@@ -128,6 +128,41 @@ def _user_is_global_admin(request: Request) -> bool:
     return _django_user_is_admin(getattr(request, "user", None))
 
 
+def _user_can_preview_workspace(
+    request: Request, workspace_id: uuid.UUID, tenant_id: uuid.UUID
+) -> bool:
+    """Return whether the caller may preview *workspace_id* (H-47).
+
+    The preview returns item counts and a title sample, so an arbitrary
+    ``workspace_id`` must not be readable by every authenticated tenant
+    member. Access requires an active role in that workspace; tenant admins
+    keep their documented system-wide standing. Fails closed on any lookup
+    error.
+    """
+    auth_context = getattr(request, "auth_context", None)
+    user_id = getattr(auth_context, "user_id", None)
+    if user_id is None:
+        return False
+    try:
+        from auth_tenancy.services import AuthorizationService
+
+        service = AuthorizationService()
+        if service.is_tenant_admin(user_id=user_id, tenant_id=tenant_id):
+            return True
+        return bool(
+            service.active_roles_for(
+                user_id=user_id, workspace_id=workspace_id
+            )
+        )
+    except Exception:  # noqa: BLE001 — deny on any lookup error
+        logger.warning(
+            "workspace authorization lookup failed for scope preview "
+            "(workspace %s); denying.",
+            workspace_id,
+            exc_info=True,
+        )
+        return False
+
 
 
 @extend_schema(
@@ -188,7 +223,8 @@ def scope_preview(request: Request) -> Response:
     Errors:
         400 — missing/invalid parameters, document scope without artifact_id
         401 — unauthenticated caller (SA-23: no anonymous access)
-        403 — global scope requested by a non-admin user
+        403 — global scope requested by a non-admin user, or the caller has
+              no access to the requested workspace
         405 — any non-GET method (the endpoint is read-only)
         500 — no active tenant context (server wiring error, AUD-027)
     """
@@ -267,6 +303,15 @@ def scope_preview(request: Request) -> Response:
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
+    # Workspace authorization (H-47): document/project previews expose
+    # counts and a title sample of one workspace, so membership is checked
+    # here instead of trusting any authenticated tenant member.
+    if not _user_can_preview_workspace(request, workspace_id, tenant_id):
+        return Response(
+            {"detail": "Workspace preview requires access to this workspace."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
     try:
         preview = preview_scope_items(
             scope=raw_scope,
@@ -291,6 +336,7 @@ def scope_preview(request: Request) -> Response:
 
 
 __all__ = [
+    "_user_can_preview_workspace",
     "_user_is_global_admin",
     "scope_preview",
 ]

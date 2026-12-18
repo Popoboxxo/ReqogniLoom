@@ -394,6 +394,24 @@ class TestScopePreviewEndpoint:
         finally:
             TenantContext.clear_tenant()
 
+    @pytest.fixture(autouse=True)
+    def _workspace_membership(self):
+        """Grant workspace access for the structural view tests (H-47).
+
+        The view now verifies the caller holds a role in the requested
+        workspace; the tests use random workspace ids, so the membership
+        lookup is stubbed. ``test_endpoint_rejects_caller_without_workspace
+        _access`` overrides it with an empty result.
+        """
+        from unittest.mock import patch
+
+        with patch(
+            "auth_tenancy.services.authorization."
+            "AuthorizationService.active_roles_for",
+            return_value=("admin",),
+        ):
+            yield
+
     def _get_view(self):
         from baseline.views import scope_preview
         return scope_preview
@@ -607,6 +625,27 @@ class TestScopePreviewEndpoint:
         response = view(request)
         assert response.status_code == 403
         assert "admin" in response.data["detail"].lower()
+
+    def test_endpoint_rejects_caller_without_workspace_access(self):
+        """H-47: a tenant member without a role in the requested workspace
+        must not read its item count or title sample."""
+        from unittest.mock import patch
+
+        view = self._get_view()
+        request = self._make_request(
+            {
+                "scope": "project",
+                "workspace_id": str(uuid.uuid4()),
+            },
+            roles=("viewer",),
+        )
+        with patch(
+            "auth_tenancy.services.authorization."
+            "AuthorizationService.active_roles_for",
+            return_value=(),
+        ):
+            response = view(request)
+        assert response.status_code == 403
 
     def test_endpoint_post_is_method_not_allowed(self):
         """Bug #1198: the endpoint is GET-only by design. All inputs are query

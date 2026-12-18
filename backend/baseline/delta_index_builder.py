@@ -303,6 +303,8 @@ class ScopeResolver:
                 FROM pl_artifact a
                 INNER JOIN edges e ON a.id = e.child_id
                 INNER JOIN descendants d ON e.parent_id = d.id
+                WHERE a.workspace_id = %s
+                  AND a.tenant_id = %s
             )
             SELECT id::text, version FROM descendants
             ORDER BY id
@@ -314,6 +316,12 @@ class ScopeResolver:
                     str(tenant_id),
                     str(tenant_id),
                     str(document_id),
+                    str(workspace_id),
+                    str(tenant_id),
+                    # The recursive term must re-apply the workspace/tenant
+                    # boundary: `edges` spans the whole tenant (H-39), so
+                    # without it a link from another workspace of the same
+                    # tenant pulls foreign artifacts into the document scope.
                     str(workspace_id),
                     str(tenant_id),
                 ],
@@ -487,17 +495,19 @@ class DeltaIndexBuilder:
         except ScopeNotAllowedError:
             raise
         except Exception:
-            # If PresetConfigEngine is unavailable (e.g. in unit tests without
-            # full Django app setup), allow the scope by default to not break
-            # integration tests.  Production deployments always have the preset
-            # engine available. Logged so the fail-open is auditable.
-            logger.warning(
+            # Fail CLOSED (H-38): an unavailable preset engine must never
+            # widen the allowed scopes. Previously any error (including a
+            # workspace outside the active tenant) silently allowed the
+            # scope, bypassing REQ-L2-BL-004. The original exception is
+            # re-raised so the real cause stays diagnosable.
+            logger.error(
                 "Preset gate unavailable for scope %r (workspace %s); "
-                "allowing scope by default.",
+                "denying scope (fail closed).",
                 scope,
                 workspace_id,
                 exc_info=True,
             )
+            raise
 
     def _validate_metadata(
         self, name: str, workspace_id: uuid.UUID, tenant_id: uuid.UUID

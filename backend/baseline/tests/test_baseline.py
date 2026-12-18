@@ -208,20 +208,23 @@ class TestBaselineStorePersistence:
         TenantContext.set_tenant(tenant.id)
         try:
             builder = DeltaIndexBuilder()
-            with pytest.raises(EmptyBaselineNameError):
-                builder.build(
-                    scope="project",
-                    workspace_id=uuid.uuid4(),
-                    name="",
-                    tenant_id=tenant.id,
-                )
-            with pytest.raises(EmptyBaselineNameError):
-                builder.build(
-                    scope="project",
-                    workspace_id=uuid.uuid4(),
-                    name="   ",
-                    tenant_id=tenant.id,
-                )
+            # The preset gate fails closed (H-38), so this non-DB test stubs a
+            # successful gate resolution to reach name validation.
+            with patch("presets.services.is_scope_allowed", return_value=True):
+                with pytest.raises(EmptyBaselineNameError):
+                    builder.build(
+                        scope="project",
+                        workspace_id=uuid.uuid4(),
+                        name="",
+                        tenant_id=tenant.id,
+                    )
+                with pytest.raises(EmptyBaselineNameError):
+                    builder.build(
+                        scope="project",
+                        workspace_id=uuid.uuid4(),
+                        name="   ",
+                        tenant_id=tenant.id,
+                    )
         finally:
             TenantContext.clear_tenant()
 
@@ -664,13 +667,28 @@ class TestDeltaIndexBuilderPresetGate:
         """REQ-L2-BL-005: Empty name rejected before any DB/preset call."""
         builder = DeltaIndexBuilder(store=MagicMock())
         with patch("baseline.delta_index_builder.BaselineSnapshot"):
-            with pytest.raises(EmptyBaselineNameError):
-                builder.build(
-                    scope="project",
-                    workspace_id=WORKSPACE_ID,
-                    name="",
-                    tenant_id=TENANT_ID,
-                )
+            with patch("presets.services.is_scope_allowed", return_value=True):
+                with pytest.raises(EmptyBaselineNameError):
+                    builder.build(
+                        scope="project",
+                        workspace_id=WORKSPACE_ID,
+                        name="",
+                        tenant_id=TENANT_ID,
+                    )
+
+    def test_preset_gate_fails_closed_when_engine_unavailable(self):
+        """H-38: an unavailable preset engine must deny, never allow.
+
+        Previously any exception from ``is_scope_allowed`` was swallowed and
+        the scope was allowed, which bypassed REQ-L2-BL-004.
+        """
+        builder = DeltaIndexBuilder(store=MagicMock())
+        with patch(
+            "presets.services.is_scope_allowed",
+            side_effect=RuntimeError("preset engine unavailable"),
+        ):
+            with pytest.raises(RuntimeError, match="preset engine unavailable"):
+                builder._check_preset_gate("project", str(WORKSPACE_ID))
 
     def test_duplicate_name_raised_by_validator(self):
         """REQ-L2-BL-005: duplicate name detection in _validate_metadata."""
@@ -692,13 +710,14 @@ class TestBaselineNaming:
     def test_whitespace_only_name_raises(self):
         builder = DeltaIndexBuilder(store=MagicMock())
         with patch("baseline.delta_index_builder.BaselineSnapshot"):
-            with pytest.raises(EmptyBaselineNameError):
-                builder.build(
-                    scope="project",
-                    workspace_id=WORKSPACE_ID,
-                    name="   ",
-                    tenant_id=TENANT_ID,
-                )
+            with patch("presets.services.is_scope_allowed", return_value=True):
+                with pytest.raises(EmptyBaselineNameError):
+                    builder.build(
+                        scope="project",
+                        workspace_id=WORKSPACE_ID,
+                        name="   ",
+                        tenant_id=TENANT_ID,
+                    )
 
     def test_valid_name_passes_validation(self):
         """No exception for a valid, non-duplicate name."""
@@ -1239,6 +1258,52 @@ class TestDocumentScopeTraceLinkDescendants:
 
             assert str(root.id) in item_ids
             assert str(child.id) in item_ids
+        finally:
+            TenantContext.clear_tenant()
+
+    def test_document_scope_excludes_derives_from_source_of_other_workspace(self):
+        """H-39: the recursive term must stay inside the requested workspace.
+
+        ``edges`` spans the whole tenant, so a derives-from link from an
+        artifact of ANOTHER workspace of the same tenant used to pull that
+        foreign artifact into the document scope.
+        """
+        from baseline.delta_index_builder import ScopeResolver
+        from persistence.models import Artifact, TraceLink, Workspace
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace = self._make_tenant_and_workspace()
+        try:
+            other_workspace = Workspace.unscoped.create(
+                tenant=tenant, name="BL-TL-Other-WS"
+            )
+            root = Artifact.objects.create(
+                tenant=tenant,
+                workspace=workspace,
+                artifact_type="requirement",
+            )
+            foreign = Artifact.objects.create(
+                tenant=tenant,
+                workspace=other_workspace,
+                artifact_type="requirement",
+            )
+            TraceLink.objects.create(
+                source=foreign,
+                target=root,
+                link_type="derives-from",
+                tenant=tenant,
+            )
+
+            tuples = ScopeResolver().resolve(
+                scope="document",
+                workspace_id=workspace.id,
+                tenant_id=tenant.id,
+                document_id=root.id,
+            )
+            item_ids = {t.item_id for t in tuples}
+
+            assert str(root.id) in item_ids
+            assert str(foreign.id) not in item_ids
         finally:
             TenantContext.clear_tenant()
 
