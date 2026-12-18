@@ -460,6 +460,11 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
 
     expect(saveD2).not.toHaveBeenCalled();
     expect(screen.getByTestId("graph-editor-save-status")).toHaveAttribute("data-status", "idle");
+    // The newly arrived content seeded the draft: its nodes are what the
+    // canvas now renders (regression: an empty envelope handed out while the
+    // content was still loading marked the diagram as loaded and this list
+    // stayed empty forever).
+    expect(readNodeDimensions().map((n) => n.id)).toEqual(PAYLOAD.nodes.map((n) => n.id));
   });
 
   it("flushes the previous diagram's pending draft through its own flush on an in-place switch (H-113)", async () => {

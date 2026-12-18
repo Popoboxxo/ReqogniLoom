@@ -239,7 +239,18 @@ export function useGraphPayload(diagramId: string | undefined): UseGraphPayloadR
     // autosave/manual save then wrote over the original content. A parse
     // failure now yields `payload: null` (nothing to seed, nothing to save)
     // plus `contentError` for the caller to surface.
-    ...parseDetailContent(detailQuery.data?.content),
+    //
+    // ...but only once the detail actually arrived. The strict parser maps
+    // `undefined` content to the empty envelope, and feeding that in while
+    // the GET is still in flight made the editor seed an empty draft and mark
+    // the diagram as loaded, so the real content was ignored when it landed
+    // (E2E diagram-node-graph: nodes never rendered). `data === undefined`
+    // means "not loaded yet", which must stay `payload: null` exactly like
+    // before H-145; a loaded diagram with missing content is still the
+    // legitimately empty envelope.
+    ...(detailQuery.data
+      ? parseDetailContent(detailQuery.data.content)
+      : { payload: null, contentError: null }),
     diagramName: detailQuery.data?.name ?? "",
     isLoading: !!diagramId && detailQuery.isLoading,
     error: detailQuery.error ? asError(detailQuery.error) : null,
