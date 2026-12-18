@@ -63,9 +63,8 @@ whenever this backend runs without an already-active request/test tenant
 context -- e.g. a Celery consolidation task or an MCP tool invocation with no
 surrounding request. This is the exact bug already fixed once in
 ``llm_adapter.tasks.run_capability`` (see its ``#444``/``#522`` comments);
-:func:`_tenant_context` below reuses ``persistence.middleware.
-set_request_tenant``/``clear_request_tenant`` (which arm both isolation
-layers) and the same "don't clear a context we did not open" nesting guard,
+:func:`_tenant_context` below reuses ``persistence.middleware.tenant_scoped``
+(which arms both isolation layers and restores the caller's context on exit),
 instead of the plan's bare ``TenantContext.set_tenant``.
 """
 from __future__ import annotations
@@ -124,8 +123,7 @@ from memory.backend_contract import (
 )
 from memory.models import MemoryEntry
 from persistence.identifiers import parse_uuid_or_none
-from persistence.middleware import clear_request_tenant, set_request_tenant
-from persistence.tenancy import TenantContext
+from persistence.middleware import tenant_scoped
 
 logger = logging.getLogger(__name__)
 
@@ -395,21 +393,16 @@ def _cosine_distance(a: list | None, b: list | None) -> float | None:
 def _tenant_context(tenant_id: UUID) -> Iterator[None]:
     """Activate ``tenant_id`` for both isolation layers (see module docstring).
 
-    Mirrors the nesting guard in ``llm_adapter.tasks.run_capability`` (#522):
-    always (re-)arm the RLS session variable via ``set_request_tenant`` so it
-    matches ``tenant_id`` regardless of any pre-existing context, but only
-    tear it down on exit if this call is the one that first activated it --
-    clearing a context we did not open would disarm the *caller's* isolation
-    (e.g. a request or a test's ``active_tenant()``) for whatever runs after
-    this call returns.
+    Delegates to :func:`persistence.middleware.tenant_scoped`, the canonical
+    nesting-safe pairing (#522, AUD-017): always (re-)arm the RLS session
+    variable so it matches ``tenant_id`` regardless of any pre-existing
+    context, and on exit *restore the tenant the caller had* -- clearing a
+    context we did not open would disarm the *caller's* isolation (e.g. a
+    request or a test's ``active_tenant()``), while leaving our own tenant
+    armed would leak it into whatever runs after this call returns.
     """
-    tenant_was_set = TenantContext.is_set()
-    set_request_tenant(tenant_id)
-    try:
+    with tenant_scoped(tenant_id):
         yield
-    finally:
-        if not tenant_was_set and TenantContext.is_set():
-            clear_request_tenant()
 
 
 def _ref_from_entry(

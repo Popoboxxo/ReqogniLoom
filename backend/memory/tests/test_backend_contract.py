@@ -41,6 +41,7 @@ from unittest import mock
 from uuid import UUID, uuid4
 
 import pytest
+from django.db import connection
 
 from memory.backends import (
     VALID_CONSOLIDATION_STATUSES,
@@ -50,6 +51,7 @@ from memory.backends import (
     MemoryDigest,
     MemoryHealth,
     PgvectorMemoryBackend,
+    _tenant_context,
     get_memory_backend,
 )
 from memory.honcho_backend import HonchoMemoryBackend
@@ -61,7 +63,9 @@ from memory.testing.conformance import (
     register_session_summaries_fixture,
 )
 from memory.tests.qdrant_fakes import FakeQdrantClient, FakeQdrantModels
+from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Artifact, Tenant
+from persistence.tenancy import TenantContext
 from persistence.tests.factories import (
     active_tenant,
     make_user,
@@ -1620,3 +1624,40 @@ def test_session_summaries_isolation_case_runs_for_every_capable_backend():
             f"{name}: registered a summaries probe without declaring the capability"
         )
         assert_session_summaries_isolated(name, SESSION_SUMMARIES_FIXTURES[name]())
+
+
+@pytest.mark.django_db
+class TestTenantContextNesting:
+    """H-267: a nested ``_tenant_context`` must restore the caller's tenant.
+
+    Leaving our own tenant armed after exit would silently re-scope every
+    query the caller runs afterwards -- the opposite of the isolation the
+    context manager exists to provide.
+    """
+
+    def test_restores_the_previous_tenant_on_exit(self):
+        outer, inner = uuid4(), uuid4()
+        set_request_tenant(outer)
+        try:
+            with _tenant_context(inner):
+                assert TenantContext.get_tenant() == inner
+            assert TenantContext.get_tenant() == outer
+            with connection.cursor() as cursor:
+                cursor.execute("SHOW app.current_tenant")
+                assert cursor.fetchone()[0] == str(outer)
+        finally:
+            clear_request_tenant()
+
+    def test_clears_both_layers_when_it_opened_the_context(self):
+        tenant = uuid4()
+        assert not TenantContext.is_set()
+        try:
+            with _tenant_context(tenant):
+                assert TenantContext.get_tenant() == tenant
+            assert not TenantContext.is_set()
+            with connection.cursor() as cursor:
+                cursor.execute("SHOW app.current_tenant")
+                assert cursor.fetchone()[0] == ""
+        finally:
+            if TenantContext.is_set():
+                clear_request_tenant()

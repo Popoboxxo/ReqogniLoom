@@ -95,6 +95,42 @@ def test_forward_then_backward_preserves_the_configuration(at_0011):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_backward_restores_the_api_keys_from_the_encrypted_blob(at_0011):
+    """H-138: reverse must decrypt the blob, not parse ciphertext as JSON.
+
+    The legacy columns are wiped first to model a rollback from the contract
+    schema, where the maps are the only remaining store -- the old reverse
+    read the Fernet token as JSON, gave up and silently dropped both keys.
+    """
+    SystemMemorySettings = at_0011.get_model("memory", "SystemMemorySettings")
+    _create_legacy_row(SystemMemorySettings)
+    _module().forwards(at_0011, None)
+    SystemMemorySettings.objects.filter(pk=SYSTEM_MEMORY_SETTINGS_ID).update(
+        honcho_api_key_encrypted="", qdrant_api_key_encrypted=""
+    )
+
+    _module().backwards(at_0011, None)
+
+    row = SystemMemorySettings.objects.get(pk=SYSTEM_MEMORY_SETTINGS_ID)
+    assert decrypt_secret(row.honcho_api_key_encrypted) == "sk-honcho"
+    assert decrypt_secret(row.qdrant_api_key_encrypted) == "sk-qdrant"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_undecryptable_secrets_blob_aborts_the_rollback(at_0011):
+    """A blob the current key cannot decrypt must abort, not drop the keys."""
+    SystemMemorySettings = at_0011.get_model("memory", "SystemMemorySettings")
+    _create_legacy_row(SystemMemorySettings)
+    _module().forwards(at_0011, None)
+    SystemMemorySettings.objects.filter(pk=SYSTEM_MEMORY_SETTINGS_ID).update(
+        backend_secrets_encrypted="gAAAA-not-a-real-token"
+    )
+
+    with pytest.raises(Exception):
+        _module().backwards(at_0011, None)
+
+
+@pytest.mark.django_db(transaction=True)
 def test_undecryptable_legacy_secret_aborts_the_backfill(at_0011):
     SystemMemorySettings = at_0011.get_model("memory", "SystemMemorySettings")
     SystemMemorySettings.objects.all().delete()
