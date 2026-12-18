@@ -48,6 +48,7 @@ health read still said ``healthy``.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from django.core.cache import cache
@@ -60,6 +61,8 @@ from memory.backends import (
     MemoryHealth,
     get_memory_backend,
 )
+
+logger = logging.getLogger(__name__)
 
 #: Short enough that a backend recovering (or going down) is reflected quickly,
 #: long enough that the honcho network probe does not run per request.
@@ -293,9 +296,20 @@ def envelope() -> dict[str, Any]:
     # A test double / third-party backend may predate the declaration; the
     # declared caps are then unknowable, so report the conservative default
     # instead of turning a health read into a 500.
-    declared = getattr(get_memory_backend(), "capabilities", None)
-    capabilities = asdict(declared if declared is not None else MemoryCapabilities())
-    capabilities["scopes"] = list(capabilities["scopes"])
+    declared = None
+    # H-221: resolving the backend or reading its capabilities must never turn
+    # a health read into a 500 -- a broken or third-party backend reports the
+    # conservative defaults instead (asdict also rejects a non-dataclass
+    # capabilities object, which is exactly the "predates the declaration"
+    # case the comment below describes).
+    try:
+        declared = getattr(get_memory_backend(), "capabilities", None)
+        capabilities = asdict(declared if declared is not None else MemoryCapabilities())
+        capabilities["scopes"] = list(capabilities["scopes"])
+    except Exception:  # noqa: BLE001 - a health read degrades, it never fails
+        logger.exception("memory health: capability lookup failed; reporting defaults")
+        capabilities = asdict(MemoryCapabilities())
+        capabilities["scopes"] = list(capabilities["scopes"])
     return {
         "backend": health.backend,
         "ok": health.ok,
