@@ -1292,10 +1292,18 @@ def _api_key_scope_write_rights_denial(
 
 
 def scope_enforcement_enabled() -> bool:
-    """Return whether the DEFAULT-DENY resource-scope seam is switched on."""
+    """Return whether the DEFAULT-DENY resource-scope seam is switched on.
+
+    The fallback is **True** (fail-closed), matching the documented default
+    since ADR-013: a deployment that never configures the setting still gets
+    the workspace boundary, and ``False`` is an explicit rollback window.
+    The previous fallback of ``False`` silently opened the seam whenever the
+    setting was absent (e.g. in a trimmed settings module or a direct-call
+    context) instead of denying.
+    """
     from django.conf import settings
 
-    return bool(getattr(settings, "AUTHZ_WORKSPACE_SCOPE_ENFORCED", False))
+    return bool(getattr(settings, "AUTHZ_WORKSPACE_SCOPE_ENFORCED", True))
 
 
 def _api_key_fence_enabled() -> bool:

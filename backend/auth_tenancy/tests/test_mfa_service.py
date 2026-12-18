@@ -407,6 +407,28 @@ class TestVerifyTotp:
         assert device.failed_attempts == 0
         assert device.locked_until is None
 
+    def test_the_whole_lower_window_is_spent_not_just_the_last_code(
+        self, tenant_a
+    ) -> None:
+        """H-132 reading: the guard is monotone, it does not only cover one step.
+
+        Using the code from the upper side of the accepted window advances
+        ``last_used_step`` past every lower step, so the neighbouring code from
+        the same window is rejected as a replay as well. The steps *above*
+        ``last_used_step`` stay fresh codes -- burning them would contradict
+        the documented drift window (rule 3) and lock a user out after every
+        login.
+        """
+        user = _staff_user(tenant_a, "verify-replay-window")
+        service = MfaService()
+        secret, _codes = _enroll(service, user)
+
+        service.verify(user, code=_code(secret, offset=1))
+        with pytest.raises(MfaInvalidCodeError):
+            service.verify(user, code=_code(secret, offset=0))
+        with pytest.raises(MfaInvalidCodeError):
+            service.verify(user, code=_code(secret, offset=1))
+
     @pytest.mark.parametrize("offset", [-1, 1])
     def test_accepts_the_neighbouring_steps(self, tenant_a, offset: int) -> None:
         """``MFA_TOTP_VALID_WINDOW=1`` absorbs one step of clock drift.
