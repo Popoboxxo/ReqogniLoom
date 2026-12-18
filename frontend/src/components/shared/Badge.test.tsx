@@ -68,12 +68,13 @@ describe("<Badge> (issue #675)", () => {
     expect(badge).toHaveAttribute("title", "tip");
     // Compare against the shared mapping, not a locally duplicated token pair:
     // a re-colour in the one source of truth must move this assertion with it.
-    // jsdom resolves the `background` shorthand away in getComputedStyle, so
-    // that one property is read from the inline style; `color` goes through
-    // toHaveStyle. Both expected values come from the shared helper.
+    // jsdom resolves the `background` shorthand away in getComputedStyle and
+    // (since jsdom 31) returns nothing for a var() in getComputedStyle either,
+    // so both properties are read exactly from the inline style. Both expected
+    // values come from the shared helper.
     const dangerStyle = getBadgeVariantStyle("danger");
     expect(badge.style.background).toBe(dangerStyle.background);
-    expect(badge).toHaveStyle({ color: dangerStyle.color });
+    expect(badge.style.getPropertyValue("color")).toBe(dangerStyle.color);
   });
 
   it("defaults to the neutral variant rather than colour-coding by accident", () => {

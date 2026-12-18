@@ -36,8 +36,15 @@ import {
   NODE_WIDTH,
   layoutWorkflow,
 } from "../components/WorkflowEditor/layout";
+import { FIT_VIEW_PADDING_PERCENT } from "../constants/xyflow";
 
 const SRC = join(__dirname, "..");
+
+/** Padding React Flow reserves on ONE side, in px: a `%` string resolves
+ *  against the viewport axis (v13 semantics). */
+function padPx(viewport: number): number {
+  return Math.floor((viewport * FIT_VIEW_PADDING_PERCENT) / 100);
+}
 
 // ---------------------------------------------------------------------------
 // Fixtures — the seeded extended Requirement workflow (the issue's graph).
@@ -134,9 +141,14 @@ describe("workflow canvas fit — overview frames every state (#2111)", () => {
     // "5 of 9 states outside".
     expect(bounds.width * plan.zoom).toBeLessThanOrEqual(width);
     expect(bounds.height * plan.zoom).toBeLessThanOrEqual(height);
-    // …and it is a padded frame, not a tight one.
-    expect(bounds.width * plan.zoom).toBeLessThan(width * (1 - FIT_PADDING / 2));
-    expect(bounds.height * plan.zoom).toBeLessThan(height * (1 - FIT_PADDING / 2));
+    // …and it is a padded frame, not a tight one: the framed graph never
+    // crosses the padded edge on either axis (v13 resolves the padding to px
+    // per side, so the limit is the viewport minus two side paddings).
+    expect(bounds.width * plan.zoom).toBeLessThanOrEqual(width - 2 * padPx(width) + 1e-6);
+    expect(bounds.height * plan.zoom).toBeLessThanOrEqual(height - 2 * padPx(height) + 1e-6);
+    // The padding is actually reserved, not zero.
+    expect(padPx(width)).toBeGreaterThan(0);
+    expect(padPx(height)).toBeGreaterThan(0);
   });
 
   it("is centred on the graph, not pinned to the top-left corner", () => {

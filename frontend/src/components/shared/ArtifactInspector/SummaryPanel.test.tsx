@@ -4,7 +4,7 @@
  * The three product rules this file pins:
  *
  *  1. no request on mount (a summary is one paid provider call),
- *  2. exactly one request per click, disabled while it runs,
+ *  2. exactly one request per click, marked busy (aria-disabled) while it runs,
  *  3. a degraded answer is shown **with** its translated reason (spec §9/E11).
  */
 
@@ -104,7 +104,7 @@ describe("SummaryPanel (#1792 S2)", () => {
     expect(screen.queryByTestId("summary-degraded")).not.toBeInTheDocument();
   });
 
-  it("fires exactly one request on click and disables the button while it runs", async () => {
+  it("fires exactly one request on click and marks the button busy while it runs", async () => {
     const pending = deferred<ArtifactSummary>();
     vi.mocked(fetchArtifactSummary).mockReturnValue(pending.promise);
     const user = userEvent.setup();
@@ -115,17 +115,25 @@ describe("SummaryPanel (#1792 S2)", () => {
 
     expect(fetchArtifactSummary).toHaveBeenCalledTimes(1);
     expect(fetchArtifactSummary).toHaveBeenCalledWith(ARTIFACT_ID, { refresh: false });
-    expect(button).toBeDisabled();
+    // The button stays FOCUSABLE while busy (aria-disabled, not the native
+    // attribute): a natively disabled control cannot keep focus in any real
+    // browser, which would drop a keyboard user back into the tablist.
+    expect(button).toHaveAttribute("aria-disabled", "true");
     // Focus stays on the action button (spec §5.2 — no jump into the panel).
     expect(button).toHaveFocus();
     expect(screen.getByTestId("summary-loading")).toHaveAttribute("role", "status");
+
+    // The click guard, not the disabled attribute, is what prevents a double
+    // request now that the control stays focusable.
+    await user.click(button);
+    expect(fetchArtifactSummary).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       pending.resolve(OK_SUMMARY);
     });
 
     expect(await screen.findByTestId("summary-text")).toHaveTextContent(OK_SUMMARY.summary ?? "");
-    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute("aria-disabled", "false");
     expect(button).toHaveTextContent("Refresh");
     expect(button).toHaveFocus();
   });

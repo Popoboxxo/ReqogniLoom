@@ -36,7 +36,7 @@
 #      `get_session_auth_hash()` unconditionally (persistence/models.py).
 #      NOTE this is a real behaviour change, not just a shim — see the security
 #      note there: pre-existing admin sessions are invalidated once on rollout.
-Django>=6.1.3,<6.2
+Django>=6.1.4,<6.2
 # 3.17.2+ declares Django 5.2 support; the existing range already resolves
 # there, so no floor change is required.
 djangorestframework>=3.18.3,<4.0
@@ -105,7 +105,7 @@ reportlab>=5.1.3,<6.0
 # transport streams without blocking a sync worker per client (REQ-044).
 # Removed <22.0 cap: 22.0+ includes CVE-2024-1135 (Request-Smuggling) fix
 gunicorn>=27.0.1,<28
-uvicorn[standard]>=0.55.0,<1.0
+uvicorn[standard]>=0.56.0,<1.0
 
 # Utilities
 python-decouple>=3.8,<4.0
@@ -123,7 +123,7 @@ cryptography>=51.0.1,<52.0
 
 # TOTP second factor for staff accounts (Plan E E3.0, issue #1308).
 # Exact pin by security sign-off (user gate U-2): MIT licence, no runtime deps.
-pyotp==2.12.4
+pyotp==2.12.5
 
 # Static files serving — production deployment (SA-40)
 # WhiteNoise serves /static/ directly without requiring nginx/separate server.
@@ -140,8 +140,8 @@ reqif>=0.1.1,<0.2
 # LLM provider SDKs (REQ-L3-LA002-001, fix #111) — without these every
 # LLM_PROVIDER=anthropic|openai call crashed with a raw RuntimeError; only
 # `mock` was actually usable. Pinned consistent with the other deps above.
-anthropic>=2.17.0,<3.0
-openai>=3.61.0,<4.0
+anthropic>=2.20.0,<3.0
+openai>=3.68.0,<4.0
 # Embedding provider (REQ-L2-VS-004) — sentence-transformers is the new default
 # embedding provider (384 dims, in-process, no external service). Optional
 # providers: ollama (768 dims) and openai (1536 dims, already listed above).
