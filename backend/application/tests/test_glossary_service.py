@@ -426,3 +426,56 @@ class TestGlossaryServiceCreateDeleteWorkflowIntegration:
             assert deleted.id in ids_incl
         finally:
             TenantContext.clear_tenant()
+
+
+# ---------------------------------------------------------------------------
+# H-77 (#2518): workspace-less legacy rows are tenant-bound
+# ---------------------------------------------------------------------------
+
+
+class TestGlossaryServiceListTenantIsolation:
+    """H-77 (#2518): ``Q(workspace__isnull=True)`` must never show another
+    tenant's legacy row in this workspace's listing."""
+
+    def test_legacy_term_of_another_tenant_is_not_listed(
+        self, glossary_real_ctx, glossary_workspace
+    ):
+        from persistence.models import GlossaryTerm, Tenant
+        from persistence.tenancy import TenantContext
+
+        other_tenant = Tenant.objects.create(name="other-h77", slug="other-h77")
+        TenantContext.set_tenant(other_tenant.id)
+        try:
+            legacy = GlossaryTerm.objects.create(
+                term="Legacy", definition="workspace-less legacy row"
+            )
+        finally:
+            TenantContext.clear_tenant()
+        assert legacy.workspace_id is None
+
+        # Even a stale/foreign ambient tenant context must not widen the list:
+        # the service arms the tenant from the caller's ctx itself.
+        TenantContext.set_tenant(other_tenant.id)
+        try:
+            results = GlossaryService().list_by_workspace(
+                glossary_real_ctx, glossary_workspace.id
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+        assert legacy.id not in {r.id for r in results}
+
+    def test_list_works_from_ctx_without_ambient_tenant_context(
+        self, glossary_real_ctx, glossary_workspace
+    ):
+        from persistence.tenancy import TenantContext
+
+        TenantContext.clear_tenant()
+        try:
+            results = GlossaryService().list_by_workspace(
+                glossary_real_ctx, glossary_workspace.id
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+        assert results == []

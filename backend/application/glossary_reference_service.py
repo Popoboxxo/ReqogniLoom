@@ -187,7 +187,12 @@ class GlossaryReferenceService(ServiceBase):
     def _resolve_one(
         self, workspace_id: UUID, ref: ParsedReference, mode: str
     ) -> ResolvedReference:
-        term = GlossaryTerm.objects.filter(artifact_id=ref.global_uuid).first()
+        # H-76 (#2518): a term is only resolvable inside the workspace that
+        # owns it. Filtering on artifact_id alone would let a token in
+        # workspace A resolve against a term of workspace B (same tenant).
+        term = GlossaryTerm.objects.filter(
+            artifact_id=ref.global_uuid, workspace_id=workspace_id
+        ).first()
         if term is None:
             # Unknown/foreign/legacy (no backing Artifact) — surfaced as an
             # unresolved reference so the renderer can flag it instead of
@@ -368,8 +373,12 @@ class GlossaryReferenceService(ServiceBase):
             if ref.revision is None:
                 continue
             if ref.global_uuid not in cache:
+                # H-76 (#2518): same workspace scope as _resolve_one — a
+                # foreign workspace's term must not drive this rewrite.
                 cache[ref.global_uuid] = (
-                    GlossaryTerm.objects.filter(artifact_id=ref.global_uuid)
+                    GlossaryTerm.objects.filter(
+                        artifact_id=ref.global_uuid, workspace_id=workspace_id
+                    )
                     .values_list("version", flat=True)
                     .first()
                 )

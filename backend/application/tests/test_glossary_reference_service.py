@@ -151,6 +151,26 @@ class TestResolveReferences:
         _, resolutions = GlossaryReferenceService().resolve_references(ctx, ws.id, text)
         assert resolutions[0].resolved is False
 
+    def test_term_of_another_workspace_is_not_resolved(self):
+        """H-76 (#2518): resolution is workspace-scoped, not artifact_id-only."""
+        tenant, ws, ctx = _setup("ref-cross-ws")
+        set_request_tenant(tenant.id)
+        try:
+            other_ws = Workspace.objects.create(
+                tenant=tenant, name="other-ws", preset={"name": "standard"}
+            )
+        finally:
+            clear_request_tenant()
+        foreign = _make_term(ctx, other_ws, term="Foreign", definition="elsewhere")
+
+        text = build_reference_token(foreign.artifact_id)
+        _, resolutions = GlossaryReferenceService().resolve_references(
+            ctx, ws.id, text
+        )
+
+        assert resolutions[0].resolved is False
+        assert resolutions[0].term == ""
+
     def test_duplicate_tokens_resolve_once(self):
         tenant, ws, ctx = _setup("ref-dup")
         dto = _make_term(ctx, ws)
@@ -247,6 +267,27 @@ class TestInsertReference:
 
 
 class TestUpgradeToHead:
+    def test_foreign_workspace_term_is_not_used_for_the_rewrite(self):
+        """H-76 (#2518): the head lookup is scoped to the caller's workspace."""
+        tenant, ws, ctx = _setup("ref-upgrade-cross-ws")
+        set_request_tenant(tenant.id)
+        try:
+            other_ws = Workspace.objects.create(
+                tenant=tenant, name="other-ws", preset={"name": "standard"}
+            )
+        finally:
+            clear_request_tenant()
+        foreign = _make_term(ctx, other_ws, term="Foreign", definition="v1")
+        _bump_definition(ctx, foreign.id, "v2")
+
+        text = build_reference_token(foreign.artifact_id, 1)
+        new_text, upgraded = GlossaryReferenceService().upgrade_text_to_head(
+            ctx, ws.id, text
+        )
+
+        assert upgraded == 0
+        assert new_text == text
+
     def test_rewrites_only_drifted_pins(self):
         tenant, ws, ctx = _setup("ref-upgrade")
         dto = _make_term(ctx, ws, definition="v1")
