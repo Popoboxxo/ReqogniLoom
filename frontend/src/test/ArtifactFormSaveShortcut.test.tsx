@@ -505,7 +505,14 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
     await pressSave();
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(title).toHaveFocus();
+    // Every control is disabled while the save runs, and a real browser blurs
+    // a disabled element (jsdom 31 implements the same focus fixup on its next
+    // rendering update) - so focus may legitimately end on <body> instead of
+    // the field. What this pins is that a SUCCESSFUL save never MOVES focus
+    // somewhere else: no banner, no save button, no other field. (The error
+    // path is the opposite by design: it focuses the offending field.)
+    expect(title).toBeEnabled();
+    expect([document.body, title]).toContain(document.activeElement);
   });
 });
 
