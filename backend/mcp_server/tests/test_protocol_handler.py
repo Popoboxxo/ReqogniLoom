@@ -321,6 +321,33 @@ class TestProtocolHandler:
         assert response["error"]["code"] == -32700  # JSON-RPC Parse error
         registry.dispatch_request.assert_not_called()
 
+    @pytest.mark.parametrize(
+        "body",
+        [
+            b'[{"jsonrpc": "2.0", "method": "ping", "id": 1}]',
+            b'"just a string"',
+            b"42",
+            b"true",
+        ],
+        ids=["array", "string", "number", "boolean"],
+    )
+    def test_non_dict_json_body_is_invalid_request_not_an_attribute_error(self, body):
+        """H-117 (#2518): a valid JSON body that is not a JSON-RPC object must
+        not crash the handler with ``AttributeError`` before validation.
+
+        JSON-RPC 2.0 §5 separates a *parse* error (-32700, malformed JSON) from
+        an *invalid request* (-32600, valid JSON that is not a Request object).
+        A non-dict body is the latter -- the same classification
+        ``JsonRpcValidator.validate`` already applies and the HTTP view already
+        returns for batch (array) bodies.
+        """
+        registry = _make_registry_mock(ToolResult.ok({}))
+        handler = ProtocolHandler(tool_registry=registry)
+        response = handler.handle_http_request(body=body)
+        assert "error" in response
+        assert response["error"]["code"] == -32600  # JSON-RPC Invalid Request
+        registry.dispatch_request.assert_not_called()
+
     def test_invalid_request_on_bad_frame(self):
         registry = _make_registry_mock(ToolResult.ok({}))
         handler = ProtocolHandler(tool_registry=registry)
