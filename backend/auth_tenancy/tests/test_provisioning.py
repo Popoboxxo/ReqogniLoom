@@ -10,7 +10,9 @@ from __future__ import annotations
 import pytest
 
 from auth_tenancy.models import TenantRole
-from auth_tenancy.provisioning import provision_admin
+from auth_tenancy.provisioning import ProvisioningError, provision_admin
+from persistence.models import Tenant, User
+from persistence.tenancy import TenantContext
 
 
 @pytest.mark.django_db
@@ -44,3 +46,32 @@ def test_provision_admin_is_idempotent_for_tenant_role_too():
         tenant_id=first.tenant.id, user_id=first.user.id, role=TenantRole.ROLE_ADMIN
     ).count() == 1
     assert second.tenant_role.id == first.tenant_role.id
+
+
+@pytest.mark.django_db
+def test_provision_admin_restores_the_callers_tenant_context():
+    """H-187: provisioning must not clear a tenant context it did not open."""
+    caller_tenant = Tenant.objects.create(name="caller", slug="caller-tenant")
+    TenantContext.set_tenant(caller_tenant.id)
+    try:
+        provision_admin(
+            username="bootstrap-test-admin3",
+            email="bootstrap-test3@demo.local",
+            password="a-real-password-123",
+        )
+        assert TenantContext.is_set()
+        assert TenantContext.get_tenant() == caller_tenant.id
+    finally:
+        TenantContext.clear_tenant()
+
+
+@pytest.mark.django_db
+def test_provision_admin_does_not_leave_a_superuser_without_a_password():
+    """H-188: a rejected password must not leave a persisted superuser behind."""
+    with pytest.raises(ProvisioningError):
+        provision_admin(
+            username="bootstrap-test-admin4",
+            email="bootstrap-test4@demo.local",
+            password=None,
+        )
+    assert not User.objects.filter(username="bootstrap-test-admin4").exists()

@@ -2108,9 +2108,12 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             )
             return False
         is_custom = ref["kind"] == REF_CUSTOM_FIELD
-        batch.changes[ref["name"]] = (
-            is_custom,
-            (_REMOVE if is_custom else _EMPTY) if clear else new_value,
+        # Keyed by carrier *and* name (H-237): a custom field may legitimately
+        # share its name with a model field (e.g. a custom "priority" moved onto
+        # the model column), and a name-only key silently dropped one of the
+        # two staged writes.
+        batch.changes[(is_custom, ref["name"])] = (
+            (_REMOVE if is_custom else _EMPTY) if clear else new_value
         )
         before = current_value if report_before is _UNSET else report_before
         batch.staged.append((ref, before, None if clear else new_value))
@@ -2162,7 +2165,7 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
         ctx: Any,
         run: Any,
         row: Any,
-        changes: dict[str, tuple[bool, Any]],
+        changes: dict[tuple[bool, str], Any],
         snapshot_ids: list[str],
         *,
         run_context: RunContext | None = None,
@@ -2184,7 +2187,7 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
         type_updates: dict[str, Any] = {}
         artifact_updates: dict[str, Any] = {}
 
-        for name, (is_custom, value) in changes.items():
+        for (is_custom, name), value in changes.items():
             if is_custom:
                 if value is _REMOVE:
                     custom_after.pop(name, None)
@@ -2276,7 +2279,7 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
                     details={
                         "run_id": str(run.id),
                         "plan_id": run.plan_id,
-                        "fields": sorted(changes),
+                        "fields": sorted({name for _is_custom, name in changes}),
                     },
                 )
 
@@ -2317,17 +2320,38 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             validate_custom_fields(custom_fields)
         now = timezone.now()
         with transaction.atomic():
+            # Every restore write is verified by its row count (H-239): a
+            # zero-row UPDATE means the target is gone or was reshaped since
+            # the run, and returning True over it reported a rollback that
+            # never happened.
+            restored_rows: dict[str, int] = {}
             if custom_fields is not None:
-                Artifact.objects.filter(id=snapshot.artifact_id).update(
+                restored_rows["custom_fields"] = Artifact.objects.filter(
+                    id=snapshot.artifact_id
+                ).update(
                     custom_fields=custom_fields, version=F("version") + 1, modified_at=now
                 )
             if type_updates and carrier_model is not None:
-                carrier_model.objects.filter(artifact_id=snapshot.artifact_id).update(
-                    **type_updates, version=F("version") + 1, modified_at=now
-                )
+                restored_rows["model_fields"] = carrier_model.objects.filter(
+                    artifact_id=snapshot.artifact_id
+                ).update(**type_updates, version=F("version") + 1, modified_at=now)
             if artifact_updates:
-                Artifact.objects.filter(id=snapshot.artifact_id).update(
-                    **artifact_updates, version=F("version") + 1, modified_at=now
+                restored_rows["artifact_fields"] = Artifact.objects.filter(
+                    id=snapshot.artifact_id
+                ).update(**artifact_updates, version=F("version") + 1, modified_at=now)
+            if not restored_rows:
+                # Nothing was even attempted: never audit or report a restore.
+                return False
+            missed = sorted(
+                target for target, updated in restored_rows.items() if updated == 0
+            )
+            if missed:
+                # Abort this artifact's whole restore (the savepoint rolls it
+                # back) instead of committing a half-restored row and calling
+                # it restored; the caller records the failure.
+                raise _StepAbort(
+                    f"rollback could not restore {', '.join(missed)} on artifact "
+                    f"{snapshot.artifact_id}"
                 )
             self._audit(
                 ctx,
