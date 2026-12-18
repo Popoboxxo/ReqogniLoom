@@ -311,6 +311,55 @@ class TestBaselineStorePersistence:
         finally:
             TenantContext.clear_tenant()
 
+    def test_explicit_created_at_round_trips(self):
+        """H-190 (#2518): an explicit created_at survives the INSERT."""
+        from baseline.models import BaselineSnapshot
+        from persistence.tenancy import TenantContext
+
+        tenant = self._make_tenant()
+        TenantContext.set_tenant(tenant.id)
+        try:
+            store = BaselineStore()
+            pinned = datetime(2021, 3, 4, 5, 6, 7, 123456, tzinfo=UTC)
+            meta = _make_metadata(name="PinnedTimestamp")
+            meta.created_at = pinned
+            bl_id = store.persist_delta_index([], meta, tenant_id=tenant.id)
+
+            stored = BaselineSnapshot.objects.get(id=bl_id)
+            assert stored.created_at == pinned
+        finally:
+            TenantContext.clear_tenant()
+
+    def test_created_at_defaults_to_now_when_omitted(self):
+        """H-190 (#2518): without an explicit value created_at defaults to now."""
+        from baseline.models import BaselineSnapshot
+        from persistence.tenancy import TenantContext
+
+        tenant = self._make_tenant()
+        TenantContext.set_tenant(tenant.id)
+        try:
+            store = BaselineStore()
+            before = datetime.now(tz=UTC)
+            meta = _make_metadata(name="DefaultTimestamp")
+            meta.created_at = None
+            bl_id = store.persist_delta_index([], meta, tenant_id=tenant.id)
+            after = datetime.now(tz=UTC)
+
+            stored = BaselineSnapshot.objects.get(id=bl_id)
+            assert stored.created_at is not None
+            assert before <= stored.created_at <= after
+
+            # The model's own default applies on a direct INSERT too.
+            direct = BaselineSnapshot.objects.create(
+                workspace_id=uuid.uuid4(),
+                name="DirectDefault",
+                tenant_id=tenant.id,
+            )
+            assert direct.created_at is not None
+            assert before <= direct.created_at <= datetime.now(tz=UTC)
+        finally:
+            TenantContext.clear_tenant()
+
 
 # ---------------------------------------------------------------------------
 # COMP-BL-002 DiffEngine — Unit tests (mock store)

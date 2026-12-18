@@ -30,6 +30,7 @@ import uuid
 
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 from persistence.models import TenantScopedModel
 
@@ -44,7 +45,18 @@ class BaselineSnapshot(TenantScopedModel):
 
     Inherits from TenantScopedModel:
         id, tenant, created_at, created_by, modified_at, modified_by, version
+
+    ``created_at`` is re-declared here (H-190, issue #2518): the inherited
+    ``AuditableModel`` field is ``auto_now_add=True``, which silently discards
+    an explicit value at INSERT.  ``BaselineStore.create`` needs to honour a
+    caller-supplied timestamp (deterministic tests, idempotent replays), so the
+    field keeps its "now" default but accepts an explicit value.  Only this
+    model is overridden — changing the shared ``AuditableModel`` would ripple
+    through every tenant-scoped model.  Immutability is unaffected: the DB
+    triggers still reject UPDATE/DELETE on this table.
     """
+
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
 
     # Baseline scope (REQ-L2-BL-001, REQ-L1-049):
     #   document — a single Artifact + all descendants + TraceLinks
