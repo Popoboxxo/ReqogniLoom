@@ -90,6 +90,11 @@ class _GroupSpec(NamedTuple):
             allowlist; suffixes handle the rest).
         governance_namespace: Whether this whole namespace is ADMIN-tier.
         governance_tools: Individual ADMIN-tier tools in a mixed namespace.
+        editor_role_tools: Tools whose API-key scope is the ADMIN tier (because
+            their namespace is governance) but whose ROLE gate is the ordinary
+            WRITE operation, i.e. Editor or above. The two gates answer
+            different questions; only list a tool here when its published
+            contract says the role gate is Editor+.
         instance_level: Tools whose authority is instance/tenant-wide, not
             workspace-scoped.
         always_visible: Tools surviving the ApiKey.tool_groups filter.
@@ -102,6 +107,7 @@ class _GroupSpec(NamedTuple):
     read_only: frozenset[str] = frozenset()
     governance_namespace: bool = False
     governance_tools: frozenset[str] = frozenset()
+    editor_role_tools: frozenset[str] = frozenset()
     instance_level: frozenset[str] = frozenset()
     always_visible: frozenset[str] = frozenset()
     tenant_admin_elevated: frozenset[str] = frozenset()
@@ -300,6 +306,17 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "workspace.list",
             "workspace.llm_system_prompt",
             "workspace.resolve_references",
+        }),
+        # The two lifecycle twins of ``POST /api/v1/workspaces/`` and
+        # ``POST /api/v1/workspaces/{pk}/clone/``: the API key needs the ADMIN
+        # tier (governance namespace), but the ROLE gate is the service's own
+        # ``_assert_write_permission``, i.e. Editor or above -- exactly what
+        # the tool descriptions publish ("editor-or-above ... and an
+        # ADMIN-tier API key"). The remaining workspace writes are admin-only
+        # by role as well.
+        editor_role_tools=frozenset({
+            "workspace.clone",
+            "workspace.create",
         }),
         governance_namespace=True,
     ),
@@ -904,6 +921,12 @@ _GOVERNANCE_TOOL_NAMESPACES: frozenset[str] = frozenset(
 )
 _GOVERNANCE_TOOL_NAMES: frozenset[str] = frozenset(
     name for spec in GROUP_SPECS for name in spec.governance_tools
+)
+#: Tools whose API-key scope gate is the ADMIN tier but whose ROLE gate is
+#: Editor+. The two decisions are separate (H-254): the scope says which
+#: capability the credential was issued for, the role matrix says who may act.
+_EDITOR_ROLE_GOVERNANCE_TOOLS: frozenset[str] = frozenset(
+    name for spec in GROUP_SPECS for name in spec.editor_role_tools
 )
 _INSTANCE_LEVEL_TOOLS: frozenset[str] = frozenset(
     name for spec in GROUP_SPECS for name in spec.instance_level

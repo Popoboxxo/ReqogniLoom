@@ -37,7 +37,7 @@ import pytest
 from django.utils import timezone
 
 from auth_tenancy.context import AuthContext, AuthMethod
-from auth_tenancy.models import UserRole
+from auth_tenancy.models import ROLE_ADMIN, UserRole
 from mcp_server.tests.helpers import extract_error_code, extract_result, post_mcp
 from mcp_server.tool_registry import ToolRegistry
 from mcp_server.workspace_scope import resolve_target_workspace_id
@@ -46,10 +46,31 @@ from persistence.models import Tenant, User
 
 #: A WRITE tool with no ``workspace_id`` parameter and no ``_TOOL_TARGETS``
 #: entry, so its gate runs on the workspaceless fallback. Its only required
-#: parameters are ``key`` and ``definition``.
+#: parameters are ``key`` and ``definition``. It is documented admin-only
+#: ("write, audited, admin only") and ``LinkTypeFacade.create_global`` enforces
+#: that with ``_require_admin``, so the RBAC matrix decides the ADMIN-tier
+#: operation for it (H-254). The tests below therefore run the caller with the
+#: Admin role -- the role the documented gate requires -- via the
+#: ``admin_member_role`` fixture.
 _TOOL = "link_type.create"
 
 _PARAMS = {"key": "w1neg-workspaceless", "definition": {"kind": "DerivedFrom"}}
+
+
+@pytest.fixture
+def admin_member_role(e2e_userrole_member: UserRole) -> UserRole:
+    """The seeded member role, upgraded to Admin.
+
+    The claim under test -- a workspaceless write is admitted while the role
+    stands and denied once it is revoked -- is only meaningful with the role
+    the documented gate actually requires. With the Editor default the tool
+    would be denied for the *wrong* reason and every denial below would be
+    vacuous. The single ``UserRole`` row is upgraded (not a second row added),
+    so revoking it still revokes the caller's whole standing.
+    """
+    e2e_userrole_member.role = ROLE_ADMIN
+    e2e_userrole_member.save(update_fields=["role"])
+    return e2e_userrole_member
 
 
 def _dispatch(api_key: str):
@@ -90,7 +111,7 @@ def test_the_chosen_tool_takes_the_workspaceless_fallback_branch() -> None:
 
 @pytest.mark.django_db
 def test_workspaceless_write_tool_is_admitted_while_the_role_is_active(
-    e2e_userrole_member: UserRole,
+    admin_member_role: UserRole,
     e2e_api_key_member: str,
 ) -> None:
     """The fallback grants the write, so the denials below are not vacuous."""
@@ -112,7 +133,7 @@ def test_workspaceless_write_tool_is_admitted_while_the_role_is_active(
 @pytest.mark.django_db
 @pytest.mark.parametrize("revocation", ["suspended", "deleted"])
 def test_workspaceless_write_tool_denies_a_role_revoked_after_the_key_was_issued(
-    e2e_userrole_member: UserRole,
+    admin_member_role: UserRole,
     e2e_api_key_member: str,
     revocation: str,
 ) -> None:
@@ -122,12 +143,12 @@ def test_workspaceless_write_tool_denies_a_role_revoked_after_the_key_was_issued
     only the ``UserRole`` row changes. A cached-roles implementation would
     still admit this call; the live re-read does not.
     """
-    assert e2e_userrole_member.suspended_at is None
+    assert admin_member_role.suspended_at is None
     if revocation == "suspended":
-        e2e_userrole_member.suspended_at = timezone.now()
-        e2e_userrole_member.save(update_fields=["suspended_at"])
+        admin_member_role.suspended_at = timezone.now()
+        admin_member_role.save(update_fields=["suspended_at"])
     else:
-        e2e_userrole_member.delete()
+        admin_member_role.delete()
 
     with patch(
         "application.link_type_facade.LinkTypeFacade.create_global"
@@ -251,15 +272,15 @@ def test_global_role_resolution_degrades_to_no_roles_when_the_lookup_fails(
 @pytest.mark.django_db
 def test_transport_reports_permission_denied_after_revocation_without_the_header(
     member_client,
-    e2e_userrole_member: UserRole,
+    admin_member_role: UserRole,
 ) -> None:
     """End-to-end: the doubled assertion (status + error code) on the wire.
 
     ``test_mcp_workspace_scope.py`` asserts transport status *and* JSON-RPC
     error code; this keeps that convention for the workspaceless branch.
     """
-    e2e_userrole_member.suspended_at = timezone.now()
-    e2e_userrole_member.save(update_fields=["suspended_at"])
+    admin_member_role.suspended_at = timezone.now()
+    admin_member_role.save(update_fields=["suspended_at"])
 
     response = post_mcp(member_client, _TOOL, dict(_PARAMS))
 
@@ -270,7 +291,7 @@ def test_transport_reports_permission_denied_after_revocation_without_the_header
 @pytest.mark.django_db
 def test_transport_admits_the_same_call_while_the_role_is_active(
     member_client,
-    e2e_userrole_member: UserRole,
+    admin_member_role: UserRole,
 ) -> None:
     """Positive control on the wire, so the denial above is attributable."""
     with patch(
