@@ -633,10 +633,12 @@ class TestCompressAsync:
         assert isinstance(task_id, str)
         assert task_id == fake_task_id
 
+    @override_settings(CELERY_BROKER_URL="")
     def test_compress_async_without_broker_returns_structured_error(
-        self, auth_ctx, workspace, requirement, architecture_element, monkeypatch,
+        self, auth_ctx, workspace, requirement, architecture_element,
     ):
-        monkeypatch.delenv("CELERY_BROKER_URL", raising=False)
+        # _broker_configured() reads settings.CELERY_BROKER_URL (H-115), so the
+        # env var must not be pinned here -- override the settings value instead.
         result = _sample_bundle_result(requirement.id, architecture_element.artifact_id)
         svc = BundleCompressionService()
         response = svc.compress_async(
@@ -648,7 +650,7 @@ class TestCompressAsync:
         assert response["error"]["code"] == "BROKER_NOT_CONFIGURED"
 
     def test_compress_async_dispatches_with_long_running_timeout(
-        self, auth_ctx, workspace, requirement, architecture_element, monkeypatch,
+        self, auth_ctx, workspace, requirement, architecture_element,
     ):
         """Issue #1243: the async branch must pass the long-running timeout.
 
@@ -658,7 +660,8 @@ class TestCompressAsync:
         worker ran under the provider's ~30s config default and a full bundle
         timed out where the sync path succeeded.
         """
-        monkeypatch.setenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+        # No broker pin needed: settings_test already sets CELERY_BROKER_URL
+        # ("memory://"), which is what _broker_configured() reads (H-115).
         result = _sample_bundle_result(requirement.id, architecture_element.artifact_id)
         svc = BundleCompressionService()
 
