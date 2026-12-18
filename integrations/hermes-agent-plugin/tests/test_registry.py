@@ -401,6 +401,37 @@ class BaseUrlPolicyTests(unittest.TestCase):
                 with self.assertRaises(registry.RegistryError):
                     registry.add_server("qs", bad)
 
+    def test_ipv4_mapped_ipv6_metadata_address_is_refused(self) -> None:
+        # H-172: ::ffff:169.254.169.254 is the metadata service in IPv6 clothing;
+        # is_link_local on the IPv6 object alone does not see it.
+        for bad in (
+            "http://[::ffff:169.254.169.254]:8001",
+            "http://[::ffff:0.0.0.0]:8001",
+        ):
+            with self.subTest(url=bad):
+                with self.assertRaises(registry.RegistryError):
+                    registry.validate_base_url(bad)
+
+    def test_a_metadata_host_name_with_a_trailing_dot_is_refused(self) -> None:
+        with self.assertRaises(registry.RegistryError):
+            registry.validate_base_url("http://metadata.google.internal.:8001")
+
+    def test_a_dns_name_resolving_to_a_metadata_address_is_refused(self) -> None:
+        # H-172: the name is not on the deny-list, but it points at link-local.
+        answer = [(2, 1, 6, "", ("169.254.169.254", 0))]
+        with patch.object(registry.socket, "getaddrinfo", return_value=answer):
+            with self.assertRaises(registry.RegistryError) as raised:
+                registry.validate_base_url("http://loom-alias.test:8001")
+        self.assertIn("resolves to", str(raised.exception))
+
+    def test_a_dns_name_resolving_to_a_private_lan_address_stays_allowed(self) -> None:
+        answer = [(2, 1, 6, "", ("172.20.5.120", 0))]
+        with patch.object(registry.socket, "getaddrinfo", return_value=answer):
+            self.assertEqual(
+                registry.validate_base_url("http://loom-alias.test:8001"),
+                "http://loom-alias.test:8001",
+            )
+
     def test_private_lan_targets_stay_allowed(self) -> None:
         # The normal case for this plugin: a ReqogniLoom install on a LAN.
         for index, good in enumerate(

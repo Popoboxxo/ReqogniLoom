@@ -345,5 +345,26 @@ class CaptureWorkerTests(_StateDirMixin):
         client.capture_suggestion.assert_not_called()
 
 
+class QueueLockOwnershipTests(_StateDirMixin):
+    """A stolen stale lock belongs to the thief, not to the old holder (H-235)."""
+
+    def test_the_old_holder_does_not_remove_a_lock_acquired_after_a_steal(self) -> None:
+        directory = plugin._listen.ensure_dir()
+        with plugin._listen.queue_lock(directory) as locked:
+            self.assertTrue(locked)
+            lock = directory / plugin._listen.LOCK_DIR
+            # What the stale-steal path does to a long drain: our lock is
+            # moved away and another process creates its own at the same path.
+            os.replace(lock, directory / "stolen-lock")
+            lock.mkdir()
+        self.assertTrue(lock.exists(), "the new holder's lock was removed by the old holder")
+
+    def test_the_holder_still_removes_its_own_lock(self) -> None:
+        directory = plugin._listen.ensure_dir()
+        with plugin._listen.queue_lock(directory) as locked:
+            self.assertTrue(locked)
+        self.assertFalse((directory / plugin._listen.LOCK_DIR).exists())
+
+
 if __name__ == "__main__":
     unittest.main()

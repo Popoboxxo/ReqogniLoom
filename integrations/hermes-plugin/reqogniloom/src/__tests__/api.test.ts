@@ -361,6 +361,30 @@ describe("listRequirements", () => {
     expect(fake.calls[0].headers["X-API-Key"]).toBe("KEY");
   });
 
+  it("refuses to send the API key to a next link of another origin", async () => {
+    // H-131: a `next` link is server-supplied. Following it with X-API-Key to
+    // a foreign host would hand the credential to whoever answers there.
+    const fetchMock = vi.fn();
+    await expect(
+      listRequirements(
+        { fetch: fetchMock },
+        CONN,
+        { url: "https://evil.example/api/v1/requirements/?page=2" }
+      )
+    ).rejects.toMatchObject({ name: "ReqogniLoomApiError" });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("follows an absolute next link on the same origin with a different default port spelling", async () => {
+    const fake = fakeNetwork({ count: 30, next: null, previous: null, results: [] });
+    const nextLink = "https://x:443/api/v1/requirements/?workspace_id=WS&page=2";
+
+    await listRequirements(fake.network, CONN, { url: nextLink });
+
+    expect(fake.calls[0].url).toBe(nextLink);
+    expect(fake.calls[0].headers["X-API-Key"]).toBe("KEY");
+  });
+
   it("throws a typed error when a 200 body has no results array", async () => {
     const fake = fakeNetwork({ count: 0, next: null, previous: null });
 

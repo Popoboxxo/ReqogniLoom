@@ -784,6 +784,24 @@ class WriteExecutionTests(_CatalogueTestBase):
         )
         self.assertEqual(plugin_api.registry.get_server("qs")["last_workspace_id"], _WORKSPACE_UUID)
 
+    def test_a_failing_workspace_memory_does_not_fail_a_landed_write(self) -> None:
+        # H-263: remember_workspace runs *after* the mutation succeeded. If it
+        # ever escapes (it is documented never to raise), the caller must still
+        # get the successful result instead of a 500 for a call that landed.
+        arguments = {"workspace_id": _WORKSPACE_UUID, "title": "T"}
+        with patch.object(
+            plugin_api.registry, "remember_workspace", side_effect=OSError("disk full")
+        ):
+            result = plugin_api.write(
+                {
+                    "tool": "requirement.create",
+                    "arguments": arguments,
+                    "confirm_token": self._token("requirement.create", arguments),
+                }
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["result"], {"created": "req-1"})
+
 
 @unittest.skipIf(TestClient is None, "fastapi.testclient is unavailable")
 class WriteApiHttpTests(unittest.TestCase):

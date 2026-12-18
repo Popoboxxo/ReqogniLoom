@@ -627,7 +627,13 @@ def write(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     except (ReqogniLoomError, registry.RegistryError) as exc:
         return {"error": str(exc), "tool": tool_name, "server": resolved_server}
     if isinstance(arguments.get("workspace_id"), str):
-        registry.remember_workspace(resolved_server, arguments["workspace_id"])
+        # The call already landed. Remembering the workspace is convenience
+        # state, so a failure here (an unwritable registry, a full disk) must
+        # not turn a successful mutation into a reported 500.
+        try:
+            registry.remember_workspace(resolved_server, arguments["workspace_id"])
+        except Exception:  # noqa: BLE001 - best effort after a landed mutation
+            pass
     return {
         "ok": True,
         "tool": tool_name,

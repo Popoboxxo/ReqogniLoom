@@ -314,6 +314,23 @@ def merge_incoming(directory: Optional[Path] = None) -> int:
 # ---------------------------------------------------------------------------
 
 
+def _release_lock(lock: Path, owner: Optional[Tuple[int, int]]) -> None:
+    """Remove the lock only while it is still the directory we acquired.
+
+    A drain can outlive ``LOCK_STALE_SECONDS``: another process then steals the
+    lock and creates its own. The old holder must not delete *that* one, so the
+    identity captured at acquisition is checked again right before removal.
+    """
+    try:
+        if owner is not None:
+            stat = lock.stat()
+            if (stat.st_dev, stat.st_ino) != owner:
+                return
+        lock.rmdir()
+    except OSError:
+        pass
+
+
 @contextmanager
 def queue_lock(directory: Optional[Path] = None) -> Iterator[bool]:
     directory = directory or listen_dir()
@@ -343,14 +360,20 @@ def queue_lock(directory: Optional[Path] = None) -> Iterator[bool]:
                 acquired = False
     except OSError:
         acquired = False
+    # The inode identifies *our* lock directory: a steal (os.replace) followed
+    # by a fresh mkdir gives the new holder a different one.
+    owner: Optional[Tuple[int, int]] = None
+    if acquired:
+        try:
+            stat = lock.stat()
+            owner = (stat.st_dev, stat.st_ino)
+        except OSError:
+            owner = None
     try:
         yield acquired
     finally:
         if acquired:
-            try:
-                lock.rmdir()
-            except OSError:
-                pass
+            _release_lock(lock, owner)
 
 
 def enqueue(
