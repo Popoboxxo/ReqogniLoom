@@ -106,12 +106,11 @@ class TestMcpRateThrottles:
     per-credential bucket and must be called with an authenticated value.
     """
 
-    def _request(self, key: str = "", ip: str = "10.0.0.1"):
-        return RequestFactory().post(
-            "/mcp/",
-            HTTP_X_API_KEY=key,
-            REMOTE_ADDR=ip,
-        )
+    def _request(self, key: str = "", ip: str = "10.0.0.1", xff: str | None = None):
+        meta: dict[str, str] = {"HTTP_X_API_KEY": key, "REMOTE_ADDR": ip}
+        if xff is not None:
+            meta["HTTP_X_FORWARDED_FOR"] = xff
+        return RequestFactory().post("/mcp/", **meta)
 
     @override_settings(REST_FRAMEWORK=_rates(mcp_key="3/min", mcp_ip="1000/min"))
     def test_allows_up_to_the_limit_then_refuses(self):
@@ -159,6 +158,28 @@ class TestMcpRateThrottles:
         assert check_mcp_ip_rate_limit(self._request(ip="10.0.0.1")) is not None
 
         assert check_mcp_ip_rate_limit(self._request(ip="10.0.0.2")) is None
+
+    @override_settings(REST_FRAMEWORK=_rates(mcp_key="1000/min", mcp_ip="2/min"))
+    def test_ip_bucket_ignores_client_supplied_x_forwarded_for(self):
+        """H-252: rotating ``X-Forwarded-For`` must not mint a fresh IP bucket.
+
+        DRF's stock ``get_ident`` keys on the client-supplied header whenever
+        ``NUM_PROXIES`` is unset (the project default), so before the fix every
+        request below got its own bucket and the backstop never fired.
+        """
+        for i in range(2):
+            assert (
+                check_mcp_ip_rate_limit(
+                    self._request(ip="10.0.0.1", xff=f"203.0.113.{i + 10}")
+                )
+                is None
+            )
+        assert (
+            check_mcp_ip_rate_limit(
+                self._request(ip="10.0.0.1", xff="198.51.100.7")
+            )
+            is not None
+        )
 
     @override_settings(REST_FRAMEWORK=_rates(mcp_key="1/min", mcp_ip="1/min"))
     def test_anonymous_request_counts_against_ip_only(self):

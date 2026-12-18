@@ -1020,6 +1020,20 @@ class RequirementsToolGroup(BaseToolGroup):
                     verification_method=verification_method,
                     custom_fields=custom_fields,
                 )
+            # H-220: the row is persisted at this point, so record the MCP audit
+            # entry BEFORE the follow-up attribute write. If apply_system_fields
+            # fails, the handler still answers an error, but the creation must
+            # never be left unaudited (a partial write with no audit trail).
+            # MCP audit entry (REQ-L2-MC-012) with agent identity + api_key_hash
+            # + tool_name — the sole entry for this create (see above).
+            write_mcp_audit(
+                ctx=auth_context,
+                operation="create",
+                entity_type="Requirement",
+                entity_id=req.id,
+                tool_name="requirement.create",
+                api_key=api_key,
+            )
             # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
             apply_system_fields(
                 "Requirement", req, system_field_values(params), auth_context
@@ -1031,16 +1045,6 @@ class RequirementsToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
-        # MCP audit entry (REQ-L2-MC-012) with agent identity + api_key_hash
-        # + tool_name — the sole entry for this create (see above).
-        write_mcp_audit(
-            ctx=auth_context,
-            operation="create",
-            entity_type="Requirement",
-            entity_id=req.id,
-            tool_name="requirement.create",
-            api_key=api_key,
-        )
         return ToolResult.ok({"requirement": _requirement_to_dict(req)})
 
     # ------------------------------------------------------------------
@@ -1432,6 +1436,18 @@ class RequirementsToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
+        if not result.children:
+            # H-219: the service contract is "one child per derive" (it wraps a
+            # single-child decompose), so an empty list is an internal
+            # inconsistency, not a client error. Answer a structured error
+            # instead of an IndexError the dispatcher would mask as INTERNAL_ERROR.
+            logger.error(
+                "requirement.derive returned no child requirement for parent=%s",
+                parent_id,
+            )
+            return ToolResult.error(
+                "INTERNAL_ERROR", "Derivation returned no child requirement."
+            )
         child = result.children[0]
         write_mcp_audit(
             ctx=auth_context,

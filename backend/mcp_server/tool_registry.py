@@ -1765,20 +1765,32 @@ class ToolRegistry:
         # rule as rest_api.auth_enforcer.RbacPermission. Kept here as well as
         # at the caller (which checks it before the RBAC exemptions, see B2)
         # so this method stays safe to call on its own.
-        scope_error = scope_denial_reason(
-            ctx.scope,
+        #
+        # H-254: resolve the tool's operation ONCE and use it for the role
+        # matrix below as well. Hardcoding WRITE there let a caller whose key
+        # carried the ADMIN tier through the scope gate but whose RBAC role was
+        # only editor pass a governance tool (WORKSPACE_CONFIG needs admin) --
+        # the tier the scope gate had just enforced was silently dropped one
+        # line later.
+        operation = (
             self._required_scope_operation(tool_name)
             if tool_name
-            else Operation.WRITE,
+            else Operation.WRITE
         )
+        scope_error = scope_denial_reason(ctx.scope, operation)
         if scope_error:
             return scope_error
 
-        decision = self._authz_service.decide_access(ctx.active_roles, Operation.WRITE)
+        decision = self._authz_service.decide_access(ctx.active_roles, operation)
         if not decision.allow:
+            required = (
+                "Admin role required."
+                if operation is Operation.WORKSPACE_CONFIG
+                else "Editor or Admin role required."
+            )
             return (
                 f"Role '{ctx.active_roles}' does not permit write operations. "
-                "Editor or Admin role required."
+                f"{required}"
             )
         return None
 

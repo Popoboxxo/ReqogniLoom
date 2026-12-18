@@ -20,11 +20,11 @@ from mcp_server.protocol_handler import ToolResult
 from mcp_server.tool_registry import ToolRegistry
 
 
-def _ctx(scope: str = "write") -> AuthContext:
+def _ctx(scope: str = "write", roles: tuple[str, ...] = ("admin",)) -> AuthContext:
     return AuthContext(
         user_id=uuid.uuid4(),
         tenant_id=uuid.uuid4(),
-        active_roles=("admin",),
+        active_roles=roles,
         auth_method=AuthMethod.API_KEY,
         api_key_id=uuid.uuid4(),
         actor_type="agent",
@@ -134,6 +134,32 @@ def test_check_rbac_without_tool_name_stays_write_only() -> None:
     """Existing callers/tests call it without a name; behaviour is unchanged."""
     assert ToolRegistry()._check_rbac(_ctx("author")) is None
     assert ToolRegistry()._check_rbac(_ctx("read")) is not None
+
+
+def test_check_rbac_denies_editor_on_governance_tool() -> None:
+    """H-254: an ADMIN-tier key must not upgrade the caller's RBAC role.
+
+    The scope gate already demands the admin tier for ``user.create``; the role
+    matrix must decide the same operation, otherwise an editor passes a check
+    only an admin role may pass.
+    """
+    message = ToolRegistry()._check_rbac(
+        _ctx("admin", roles=("editor",)), "user.create"
+    )
+    assert message is not None
+    assert "Admin role required" in message
+
+
+def test_check_rbac_allows_admin_on_governance_tool() -> None:
+    assert ToolRegistry()._check_rbac(_ctx("admin"), "user.create") is None
+
+
+def test_check_rbac_keeps_editor_on_content_tool() -> None:
+    """The narrower operation must not leak into ordinary content writes."""
+    assert (
+        ToolRegistry()._check_rbac(_ctx("admin", roles=("editor",)), "requirement.create")
+        is None
+    )
 
 
 # ---------------------------------------------------------------------------
