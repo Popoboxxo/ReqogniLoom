@@ -160,10 +160,20 @@ def resolve_proposal_authoring(
     from persistence.tenancy import TenantContext
     from workflow.definition_store import PROPOSED_STATE
 
+    # H-125: the thread-local is global state shared with the caller. Arm it
+    # for the read only, then restore whatever was there before -- a caller
+    # that already had a context keeps its own, a caller without one gets it
+    # cleared again instead of inheriting this invocation's tenant.
+    previous_tenant = TenantContext.get_tenant() if TenantContext.is_set() else None
     TenantContext.set_tenant(ctx.tenant_id)
-
-    resolved_label = label or ctx.agent_label or AI_DERIVATION_LABEL
-    dto = _definition_for(UUID(str(workspace_id)), item_type)
+    try:
+        resolved_label = label or ctx.agent_label or AI_DERIVATION_LABEL
+        dto = _definition_for(UUID(str(workspace_id)), item_type)
+    finally:
+        if previous_tenant is None:
+            TenantContext.clear_tenant()
+        else:
+            TenantContext.set_tenant(previous_tenant)
 
     if dto is None:
         return ProposalAuthoring(

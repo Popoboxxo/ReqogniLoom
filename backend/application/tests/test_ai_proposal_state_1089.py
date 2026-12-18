@@ -328,6 +328,31 @@ def test_unsupported_graph_keeps_the_honest_actor_type(
     assert authoring.create_context.actor_type == "user"
 
 
+def test_resolve_proposal_authoring_restores_the_tenant_context(
+    workspace, auth_context
+):
+    """H-125: the resolver arms the thread-local for its own read and restores
+    it afterwards -- it must not leak its tenant into the caller, and must not
+    clobber a context the caller already had armed."""
+    import uuid as _uuid
+
+    TenantContext.clear_tenant()
+    try:
+        resolve_proposal_authoring(
+            auth_context, item_type=_ITEM_TYPE, workspace_id=workspace.id
+        )
+        assert TenantContext.is_set() is False
+
+        preexisting = _uuid.uuid4()
+        TenantContext.set_tenant(preexisting)
+        resolve_proposal_authoring(
+            auth_context, item_type=_ITEM_TYPE, workspace_id=workspace.id
+        )
+        assert TenantContext.get_tenant() == preexisting
+    finally:
+        TenantContext.clear_tenant()
+
+
 def test_require_proposal_support_raises_on_a_graph_without_proposals(
     workspace, auth_context
 ):
