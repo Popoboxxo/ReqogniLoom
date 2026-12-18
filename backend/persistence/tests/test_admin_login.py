@@ -106,6 +106,19 @@ def test_user_check_password_roundtrip(db: None) -> None:
 
 
 @pytest.mark.django_db
+def test_empty_password_is_unusable(db: None) -> None:
+    """H-268 (#2518): a missing password must not become a usable credential."""
+    user = User(username="nopw", email="nopw@test.test")
+    user.set_password("")
+    assert not user.has_usable_password()
+    assert not user.check_password("")
+
+    created = User.objects.create_user(username="nopw2", email="nopw2@test.test")
+    assert not created.has_usable_password()
+    assert not created.check_password("")
+
+
+@pytest.mark.django_db
 def test_user_auth_interface_properties(db: None) -> None:
     """is_authenticated, is_anonymous, has_perm, has_module_perms work."""
     superuser = User(

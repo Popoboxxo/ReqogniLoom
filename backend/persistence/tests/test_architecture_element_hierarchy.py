@@ -56,6 +56,23 @@ class TestArchitectureElementGetLevel:
         great_grandchild = ArchitectureElement.objects.create(artifact=art4, title="GreatGrandchild", parent=grandchild)
         assert great_grandchild.get_level() == 3
 
+    def test_cyclic_parent_chain_terminates(self, workspace_a, tenant_a):
+        """H-270 (#2518): a parent cycle must not make the recursive CTE run forever."""
+        TenantContext.set_tenant(tenant_a.id)
+        art1 = Artifact.objects.create(workspace=workspace_a, artifact_type="element")
+        a = ArchitectureElement.objects.create(artifact=art1, title="A")
+        art2 = Artifact.objects.create(workspace=workspace_a, artifact_type="element")
+        b = ArchitectureElement.objects.create(artifact=art2, title="B", parent=a)
+        # Close the cycle A -> B -> A (possible via re-parenting updates; the
+        # FK only checks existence, not acyclicity).
+        a.parent = b
+        a.save(update_fields=["parent"])
+
+        levels = ArchitectureElement.annotate_levels([a, b])
+
+        assert levels[a.id] == 1
+        assert levels[b.id] == 1
+
 
 class TestArchitectureElementModel:
     """Test ArchitectureElement model structure (REQ-L1-041)."""

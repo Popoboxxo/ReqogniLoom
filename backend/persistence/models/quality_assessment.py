@@ -241,7 +241,18 @@ class QualityAssessment(TenantScopedModel):
                 name="ck_quality_assessment_prompt_scope",
             ),
             models.CheckConstraint(
-                condition=models.Q(trigger__in=["manual", "mcp"]),
+                # Issue #2518 H-271: must list every Trigger member. It used to
+                # allow only manual/mcp, so the Issue #1578 auto_* runs were
+                # rejected by the DB even though the enum accepts them.
+                condition=models.Q(
+                    trigger__in=[
+                        "manual",
+                        "mcp",
+                        "auto_transition",
+                        "auto_create",
+                        "auto_periodic",
+                    ]
+                ),
                 name="ck_quality_assessment_trigger",
             ),
             models.CheckConstraint(
