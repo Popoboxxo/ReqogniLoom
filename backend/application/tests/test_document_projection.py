@@ -21,7 +21,7 @@ from application.document_projection_render import (
 from application.document_projection_service import DocumentProjectionService
 from application.models import DomainEventOutbox
 from auth_tenancy.context import AuthContext
-from persistence.models import Artifact, Document, Tenant, User, Workspace
+from persistence.models import Artifact, Document, Tenant, TraceLink, User, Workspace
 from persistence.tenancy import TenantContext
 
 pytestmark = pytest.mark.django_db
@@ -222,32 +222,38 @@ def test_project_requires_a_read_role(tenant, workspace, ctx) -> None:
 
 def test_status_classifies_all_six_states(tenant, workspace, ctx) -> None:
     service = DocumentProjectionService()
-    in_sync = _document(tenant, workspace, title="In sync", projected_sha256=HEX_A)
-    file_changed = _document(
-        tenant, workspace, title="File changed", projected_sha256=HEX_A
-    )
-    loom_changed = _document(
-        tenant, workspace, title="Loom changed", projected_sha256=HEX_A
-    )
-    conflict = _document(tenant, workspace, title="Conflict", projected_sha256=HEX_A)
-    missing = _document(tenant, workspace, title="Missing", projected_sha256=HEX_A)
+    in_sync = _document(tenant, workspace, title="In sync")
+    file_changed = _document(tenant, workspace, title="File changed")
+    loom_changed = _document(tenant, workspace, title="Loom changed")
+    conflict = _document(tenant, workspace, title="Conflict")
+    missing = _document(tenant, workspace, title="Missing")
     untracked = _document(tenant, workspace, title="Untracked")
+
+    # Only a real projection hash can be in sync: the status re-renders.
+    projections = {}
+    for document in (in_sync, file_changed, loom_changed, conflict, missing):
+        projection = service.project(document.id, ctx)
+        service.confirm(document.id, projection.sha256, ctx)
+        projections[document.id] = projection
 
     TenantContext.set_tenant(tenant.id)
     try:
-        for document in (in_sync, file_changed, loom_changed, conflict):
-            Document.objects.filter(id=document.id).update(projected_version=1)
-        Document.objects.filter(id=loom_changed.id).update(version=2)
-        Document.objects.filter(id=conflict.id).update(version=2)
+        # Loom moved on after the projection was confirmed.
+        Document.objects.filter(id=loom_changed.id).update(version=5)
+        Document.objects.filter(id=conflict.id).update(version=5)
     finally:
         TenantContext.clear_tenant()
 
+    def path(document: Document) -> str:
+        projection = projections.get(document.id)
+        return projection.path if projection else projection_path(document)
+
     files = {
-        projection_path(_document_view(in_sync)): HEX_A,
-        projection_path(_document_view(file_changed)): HEX_B,
-        projection_path(_document_view(loom_changed)): HEX_A,
-        projection_path(_document_view(conflict)): HEX_B,
-        projection_path(_document_view(untracked)): HEX_A,
+        path(in_sync): projections[in_sync.id].sha256,
+        path(file_changed): HEX_B,
+        path(loom_changed): projections[loom_changed.id].sha256,
+        path(conflict): HEX_B,
+        path(untracked): HEX_A,
     }
 
     states = {
@@ -263,9 +269,93 @@ def test_status_classifies_all_six_states(tenant, workspace, ctx) -> None:
     assert states[str(untracked.id)] == "untracked_in_loom"
 
 
-def _document_view(document: Document):
-    """Re-read without the tenant-clearing helper (caller owns the context)."""
-    return document
+def test_status_re_renders_instead_of_trusting_the_stored_hash(
+    tenant, workspace, ctx
+) -> None:
+    """H-50: a neighbour change must not stay hidden behind the stored hash."""
+    service = DocumentProjectionService()
+    document = _document(tenant, workspace)
+    projection = service.project(document.id, ctx)
+    service.confirm(document.id, projection.sha256, ctx)
+
+    files = {projection.path: projection.sha256}
+    assert [row.state for row in service.status(workspace.id, files, ctx)] == [
+        "in_sync"
+    ]
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        target = Artifact.objects.create(
+            tenant=tenant, workspace=workspace, artifact_type="Requirement"
+        )
+        TraceLink.objects.create(
+            tenant=tenant,
+            source=document.artifact,
+            target=target,
+            link_type="satisfies",
+        )
+        document.refresh_from_db()
+    finally:
+        TenantContext.clear_tenant()
+
+    # The document itself did not move ...
+    assert document.version == (document.projected_version or 0)
+    # ... but its render did, so the repository file is no longer in sync.
+    assert [row.state for row in service.status(workspace.id, files, ctx)] == [
+        "loom_changed"
+    ]
+
+
+def test_projection_caps_edges_in_a_stable_order(tenant, workspace, ctx) -> None:
+    """H-51: with more than 500 links the same 500 must survive any insert order."""
+    service = DocumentProjectionService()
+    forward = _document(tenant, workspace, title="Forward")
+    backward = _document(tenant, workspace, title="Backward")
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+        targets = Artifact.objects.bulk_create(
+            [
+                Artifact(
+                    tenant=tenant, workspace=workspace, artifact_type="Requirement"
+                )
+                for _ in range(550)
+            ]
+        )
+        TraceLink.objects.bulk_create(
+            [
+                TraceLink(
+                    tenant=tenant,
+                    source=forward.artifact,
+                    target=target,
+                    link_type="satisfies",
+                )
+                for target in targets
+            ]
+        )
+        TraceLink.objects.bulk_create(
+            [
+                TraceLink(
+                    tenant=tenant,
+                    source=backward.artifact,
+                    target=target,
+                    link_type="satisfies",
+                )
+                for target in reversed(targets)
+            ]
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    def references(document: Document) -> list[str]:
+        content = service.project(document.id, ctx).content
+        return [
+            line for line in content.splitlines() if line.startswith("- `satisfies`")
+        ]
+
+    forward_refs = references(forward)
+    assert len(forward_refs) == 500
+    assert forward_refs == references(backward)
 
 
 def test_confirm_records_the_written_hash_and_version(tenant, workspace, ctx) -> None:
