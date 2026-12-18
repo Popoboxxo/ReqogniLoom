@@ -53,7 +53,9 @@ class TestVCRMMatrixCache:
             is not None
         )
 
-    def test_cache_invalidated_on_tracelink_create(self, tenant_a, workspace_a):
+    def test_cache_invalidated_on_tracelink_create(
+        self, tenant_a, workspace_a, django_capture_on_commit_callbacks
+    ):
         """Creating a TraceLink clears the cached matrix (post_save signal)."""
         cache.clear()
         with active_tenant(tenant_a):
@@ -64,11 +66,17 @@ class TestVCRMMatrixCache:
             key = services.traceability_matrix_cache_key(workspace_a.id)
             assert cache.get(key) is not None
 
-            make_trace_link(source, target, tenant_a, link_type="allocated-to")
+            # Invalidation is deferred to transaction commit (H-92); pytest-django
+            # rolls the test transaction back, so the callback must be executed
+            # explicitly to observe the production post-commit behaviour.
+            with django_capture_on_commit_callbacks(execute=True):
+                make_trace_link(source, target, tenant_a, link_type="allocated-to")
 
         assert cache.get(key) is None
 
-    def test_cache_invalidated_on_tracelink_delete(self, tenant_a, workspace_a):
+    def test_cache_invalidated_on_tracelink_delete(
+        self, tenant_a, workspace_a, django_capture_on_commit_callbacks
+    ):
         """Deleting a TraceLink clears the cached matrix (post_delete signal)."""
         cache.clear()
         with active_tenant(tenant_a):
@@ -80,7 +88,9 @@ class TestVCRMMatrixCache:
             key = services.traceability_matrix_cache_key(workspace_a.id)
             assert cache.get(key) is not None
 
-            link.delete()
+            # Same as above: run the deferred post-commit invalidation (H-92).
+            with django_capture_on_commit_callbacks(execute=True):
+                link.delete()
 
         assert cache.get(key) is None
 
