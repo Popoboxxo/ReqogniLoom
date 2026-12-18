@@ -121,9 +121,7 @@ const detailTree = (): JSX.Element => (
     <Routes>
       <Route
         path="/diagrams/:id"
-        element={
-          <DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />
-        }
+        element={<DiagramDetailView diagramId={DIAGRAM_ID} onBack={vi.fn()} onChanged={vi.fn()} />}
       />
       <Route path="/diagrams/:id/canvas" element={<div>canvas route</div>} />
       <Route path="/diagrams/:id/mermaid" element={<div>mermaid route</div>} />

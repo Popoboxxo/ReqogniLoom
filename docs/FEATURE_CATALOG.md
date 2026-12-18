@@ -53,9 +53,9 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
 | REST-`path()`-Routen (§5.2) | 187 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
-| ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
+| ViewSet-`@action`-Decorator-Stellen | 141 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 182 | Decorators × Router-Präfix |
-| ... davon in einer Basisklasse deklariert | 41 | Vererbungs-Abschluss |
+| ... davon in einer Basisklasse deklariert | 47 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 51 | `tool-manifest.json` |
 | MCP-Tools | 375 | `tool-manifest.json` |
@@ -65,7 +65,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 
 Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
 ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
-deshalb stehen beide Zahlen hier — 144 Stellen bedeuten nicht 144 Routen.
+deshalb stehen beide Zahlen hier — 141 Stellen bedeuten nicht 141 Routen.
 
 ### 2.1 Die drei Routen-Körbe der Shell
 
@@ -752,15 +752,15 @@ Allocation-View (`OP-05`).
 | `/api/v1/test-runs/{pk}/results/` | `TestRunViewSet` | `get,post` | `TestRunViewSet` |
 | `/api/v1/test-runs/{pk}/results/bulk/` | `TestRunViewSet` | `post` | `TestRunViewSet` |
 | `/api/v1/trace-links/bulk/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
-| `/api/v1/trace-links/cycles/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
-| `/api/v1/trace-links/impact/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
-| `/api/v1/trace-links/path/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
+| `/api/v1/trace-links/cycles/` | `TraceLinkViewSet` | `get` | `_TraceGraphReadMixin` |
+| `/api/v1/trace-links/impact/` | `TraceLinkViewSet` | `get` | `_TraceGraphReadMixin` |
+| `/api/v1/trace-links/path/` | `TraceLinkViewSet` | `get` | `_TraceGraphReadMixin` |
 | `/api/v1/trace-links/similar/` | `TraceLinkViewSet` | `get` | `TraceLinkViewSet` |
 | `/api/v1/trace-links/{pk}/confirm/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
 | `/api/v1/trace-links/{pk}/discard/` | `TraceLinkViewSet` | `post` | `TraceLinkViewSet` |
-| `/api/v1/traceability/cycles/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
-| `/api/v1/traceability/impact/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
-| `/api/v1/traceability/path/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
+| `/api/v1/traceability/cycles/` | `TraceabilityViewSet` | `get` | `_TraceGraphReadMixin` |
+| `/api/v1/traceability/impact/` | `TraceabilityViewSet` | `get` | `_TraceGraphReadMixin` |
+| `/api/v1/traceability/path/` | `TraceabilityViewSet` | `get` | `_TraceGraphReadMixin` |
 | `/api/v1/traceability/resolve/` | `TraceabilityViewSet` | `get` | `TraceabilityViewSet` |
 | `/api/v1/work-items/resume/` | `WorkItemViewSet` | `get` | `WorkItemViewSet` |
 | `/api/v1/work-items/{pk}/diff/` | `WorkItemViewSet` | `get` | `WorkItemViewSet` |
@@ -881,7 +881,7 @@ Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
 gehalten wird.
 
 1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
-   materialisiert 182 Routen aus 144 Decorator-Stellen, davon 41 in einer Basisklasse
+   materialisiert 182 Routen aus 141 Decorator-Stellen, davon 47 in einer Basisklasse
    deklariert. Die Vererbung wird nur über die Klassen von
    `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
    fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält

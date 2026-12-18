@@ -430,7 +430,7 @@ author_agent: se-migration
 | REQ-L3-SM002-003 | Missing | No test reference found | L3_COMP-SM-002_Requirements.md |
 | REQ-L3-SM004-001 | Missing | No test reference found | L3_COMP-SM-004_Requirements.md |
 | REQ-L3-SM004-002 | Missing | No test reference found | L3_COMP-SM-004_Requirements.md |
-| REQ-L3-SM003-001 | Missing | No test reference found | L3_COMP-SM-003_Requirements.md |
+| REQ-L3-SM003-001 | Missing | backend/se_metrics/tests/test_aggregator.py::TestMetricsAggregator::test_volatility_average_divides_by_workspace_requirement_population, (+1 more); No test reference found | L3_COMP-SM-003_Requirements.md |
 | REQ-L3-SM003-002 | Missing | No test reference found | L3_COMP-SM-003_Requirements.md |
 | REQ-L2-PC-001 | Covered | backend/presets/tests/test_preset_registry.py::<module>, (+1 more) | L2_PresetConfigEngineSystem_Requirements.md |
 | REQ-L2-PC-002 | Covered | backend/presets/tests/test_feature_gate_service.py::<module>, (+1 more) | L2_PresetConfigEngineSystem_Requirements.md |
@@ -484,7 +484,7 @@ author_agent: se-migration
 | REQ-L2-TE-004 | Covered | backend/traceability/tests/test_query_engine.py::TestDirectNeighborQueries::test_result_includes_entity_type, (+1 more) | L2_TraceabilityEngineSystem_Requirements.md |
 | REQ-L2-TE-005 | Covered | backend/traceability/tests/test_query_engine.py::<module> | L2_TraceabilityEngineSystem_Requirements.md |
 | REQ-L2-TE-006 | Covered | backend/traceability/tests/test_coverage_calculator.py::<module>, (+1 more) | L2_TraceabilityEngineSystem_Requirements.md |
-| REQ-L2-TE-007 | Covered | backend/traceability/tests/test_coverage_calculator.py::TestFilteredCoverage::test_custom_link_type_filter | L2_TraceabilityEngineSystem_Requirements.md |
+| REQ-L2-TE-007 | Covered | backend/traceability/tests/test_coverage_calculator.py::TestFilteredCoverage::test_artifact_type_filter_selects_the_coverage_target; backend/traceability/tests/test_coverage_calculator.py::TestFilteredCoverage::test_custom_link_type_filter | L2_TraceabilityEngineSystem_Requirements.md |
 | REQ-L2-TE-008 | Covered | backend/traceability/tests/test_query_engine.py::TestTraceGraphCollection::test_collect_empty_workspace, (+1 more) | L2_TraceabilityEngineSystem_Requirements.md |
 | REQ-L2-TE-009 | Covered | backend/traceability/tests/test_trace_link_manager.py::TestReferentialIntegrity::test_delete_source_artifact_cascades | L2_TraceabilityEngineSystem_Requirements.md |
 | REQ-L2-TE-010 | Covered | backend/traceability/tests/test_trace_link_manager.py::TestAuditMetadata::test_created_by_captured | L2_TraceabilityEngineSystem_Requirements.md |

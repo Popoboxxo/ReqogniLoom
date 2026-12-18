@@ -88,7 +88,12 @@ describe("RequirementBundleExportPanel", () => {
     exportRaw.mockResolvedValue({
       format: "json",
       items: [
-        { requirement_id: "r1", found_under_element_id: "a1", depth: 0, fields: { title: "Req A" } },
+        {
+          requirement_id: "r1",
+          found_under_element_id: "a1",
+          depth: 0,
+          fields: { title: "Req A" },
+        },
       ],
       truncated_at_depth: false,
     });
@@ -100,9 +105,7 @@ describe("RequirementBundleExportPanel", () => {
     await user.click(screen.getByTestId("arch-bundle-export-submit"));
     expect(await screen.findByTestId("arch-bundle-export-result")).toHaveTextContent("Req A");
 
-    rerender(
-      <RequirementBundleExportPanel elementId="elem-2" elementTitle="Other Subsystem" />
-    );
+    rerender(<RequirementBundleExportPanel elementId="elem-2" elementTitle="Other Subsystem" />);
 
     expect(screen.queryByTestId("arch-bundle-export-result")).toBeNull();
     expect(screen.queryByText(/Req A/)).toBeNull();

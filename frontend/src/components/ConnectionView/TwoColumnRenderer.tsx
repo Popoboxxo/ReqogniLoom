@@ -205,8 +205,7 @@ export function TwoColumnRenderer({
               // `element.id` is the entity id. Match both id spaces or the
               // selected requirement never highlights its element.
               const highlighted =
-                highlightedElementId === element.id ||
-                highlightedElementId === element.artifact_id;
+                highlightedElementId === element.id || highlightedElementId === element.artifact_id;
               const isDropTarget = dropTarget === element.id;
               return (
                 <li

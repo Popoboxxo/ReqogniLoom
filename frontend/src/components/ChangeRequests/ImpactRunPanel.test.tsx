@@ -54,9 +54,7 @@ describe("ImpactRunPanel analyze/force controls (H-144)", () => {
     const user = userEvent.setup();
     const onAnalyze = vi.fn();
     const onForceAnalyze = vi.fn();
-    render(
-      <ImpactRunPanel {...makeProps({ onAnalyze, onForceAnalyze })} />
-    );
+    render(<ImpactRunPanel {...makeProps({ onAnalyze, onForceAnalyze })} />);
 
     await user.click(screen.getByTestId("cr-impact-force"));
 
@@ -68,9 +66,7 @@ describe("ImpactRunPanel analyze/force controls (H-144)", () => {
     const user = userEvent.setup();
     const onAnalyze = vi.fn();
     const onForceAnalyze = vi.fn();
-    render(
-      <ImpactRunPanel {...makeProps({ onAnalyze, onForceAnalyze })} />
-    );
+    render(<ImpactRunPanel {...makeProps({ onAnalyze, onForceAnalyze })} />);
 
     await user.click(screen.getByTestId("cr-impact-analyze"));
 
@@ -88,11 +84,7 @@ describe("ImpactRunPanel analyze/force controls (H-144)", () => {
   });
 
   it("keeps force disabled without the approver role even when a handler exists", () => {
-    render(
-      <ImpactRunPanel
-        {...makeProps({ canForce: false, onForceAnalyze: vi.fn() })}
-      />
-    );
+    render(<ImpactRunPanel {...makeProps({ canForce: false, onForceAnalyze: vi.fn() })} />);
 
     expect(screen.getByTestId("cr-impact-force")).toBeDisabled();
     expect(screen.getByTestId("cr-impact-force-reason")).toHaveTextContent(

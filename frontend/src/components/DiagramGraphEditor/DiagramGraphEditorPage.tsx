@@ -475,9 +475,7 @@ export function DiagramGraphEditorPage(): JSX.Element {
           // H-145: no save while the stored payload is unparseable (nothing
           // loaded belongs to this diagram) or while the draft still belongs
           // to the previously routed diagram.
-          disabled={
-            isSaving || isLoading || !!displayError || loadedForId !== diagramId
-          }
+          disabled={isSaving || isLoading || !!displayError || loadedForId !== diagramId}
           data-testid="graph-editor-save"
         >
           {isSaving ? t("diagramGraph.header.saving") : t("diagramGraph.header.save")}

@@ -25,7 +25,11 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useTestRunsData } from "./useTestRunsData";
 
 /** Fresh QueryClient per render: no cache bleed, no retry delays. */
-function makeWrapper(): ({ children }: { children: ReactNode }) => ReturnType<typeof createElement> {
+function makeWrapper(): ({
+  children,
+}: {
+  children: ReactNode;
+}) => ReturnType<typeof createElement> {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

@@ -15,7 +15,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { interviewsApi, interviewSessionId, type InterviewState, type ProposalItem } from "../../api/interviews";
+import {
+  interviewsApi,
+  interviewSessionId,
+  type InterviewState,
+  type ProposalItem,
+} from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";

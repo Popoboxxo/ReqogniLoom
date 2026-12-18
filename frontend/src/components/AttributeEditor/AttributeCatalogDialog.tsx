@@ -267,7 +267,13 @@ export function AttributeCatalogDialog({
             ))}
           </fieldset>
         ) : (
-          <p id="attribute-catalog-select-hint" className={styles.hint} data-testid="attribute-catalog-select-hint">{t("attributes.catalog.selectHint")}</p>
+          <p
+            id="attribute-catalog-select-hint"
+            className={styles.hint}
+            data-testid="attribute-catalog-select-hint"
+          >
+            {t("attributes.catalog.selectHint")}
+          </p>
         )}
       </div>
     </Dialog>

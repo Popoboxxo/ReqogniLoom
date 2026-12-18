@@ -269,9 +269,7 @@ export const interviewsApi = {
 
   /** Fetch a session's full state (phase, collected/missing fields, grounding). */
   getState(id: UUID): Promise<ResolvedInterviewState> {
-    return apiClient
-      .get<InterviewState>(`/interviews/${id}/state/`)
-      .then(normalizeInterviewState);
+    return apiClient.get<InterviewState>(`/interviews/${id}/state/`).then(normalizeInterviewState);
   },
 
   /**

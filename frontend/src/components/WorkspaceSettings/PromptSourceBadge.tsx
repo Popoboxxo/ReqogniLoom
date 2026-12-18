@@ -103,10 +103,7 @@ export function PromptSourceBadge({
     >
       <span>{t("settings.promptTemplates.source.inherited", { label: inheritedLabel })}</span>
       {inherited?.differs ? (
-        <span
-          className={styles.differs}
-          data-testid={`prompt-${slotName}-inherited-differs`}
-        >
+        <span className={styles.differs} data-testid={`prompt-${slotName}-inherited-differs`}>
           {t("settings.promptTemplates.source.overrideDiffers")}
         </span>
       ) : null}
