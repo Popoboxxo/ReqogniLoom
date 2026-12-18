@@ -9,6 +9,7 @@ in isolation (the gate itself is covered by the preset test-suite).
 """
 from __future__ import annotations
 
+import copy
 import uuid
 from unittest.mock import patch
 
@@ -143,6 +144,48 @@ class TestStateMutations(_Base):
         with patch(_GATE, return_value="full"):
             with pytest.raises(OrphanedStateError):
                 self.store.delete_state(self.ws, "Requirement", "parking")
+
+
+class TestStateMetaPreservation(_Base):
+    """H-272: a granular edit must never drop ``state_meta``."""
+
+    def _stored_json(self) -> dict:
+        return WorkflowEngineDefinition.unscoped.get(
+            workspace_id=self.ws, item_type="Requirement"
+        ).workflow_json
+
+    def test_add_transition_preserves_state_meta(self) -> None:
+        before = copy.deepcopy(self._stored_json()["state_meta"])
+        assert before["released"] == {"freeze_on_enter": True}
+        with patch(_GATE, return_value="full"):
+            self.store.add_transition(self.ws, "Requirement", "draft", "released")
+        assert self._stored_json()["state_meta"] == before
+
+    def test_rename_state_moves_its_state_meta(self) -> None:
+        with patch(_GATE, return_value="full"):
+            self.store.rename_state(self.ws, "Requirement", "released", "freigegeben")
+        meta = self._stored_json()["state_meta"]
+        assert "released" not in meta
+        assert meta["freigegeben"] == {"freeze_on_enter": True}
+
+    def test_full_save_prunes_meta_of_removed_states(self) -> None:
+        with patch(_GATE, return_value="full"):
+            self.store.validate_and_persist_custom(
+                workspace_id=self.ws,
+                item_type="Requirement",
+                states=["draft", "approved"],
+                transitions=[
+                    {
+                        "from_state": "draft",
+                        "to_state": "approved",
+                        "allowed_roles": ["editor"],
+                        "requires_change_reason": False,
+                    }
+                ],
+            )
+        meta = self._stored_json().get("state_meta", {})
+        assert "released" not in meta
+        assert "deprecated" not in meta
 
 
 class TestTransitionMutations(_Base):

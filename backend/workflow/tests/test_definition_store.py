@@ -482,3 +482,61 @@ class TestPresetDowngradeBlockade:
         store = WorkflowDefinitionStore()
         # Should not raise
         store.check_downgrade_compatibility(ws, "minimal")
+
+    def _create_document_def(self, ws: str) -> WorkflowEngineDefinition:
+        return WorkflowEngineDefinition.unscoped.create(
+            tenant_id=self._tenant_id,
+            workspace_id=ws,
+            item_type="Document",
+            preset="document_default",
+            workflow_json=PRESET_SCHEMAS["document_default"],
+            is_custom=False,
+        )
+
+    def test_downgrade_uses_item_type_graph_not_requirement_preset(self):
+        """H-273: a Document state absent from the Requirement preset is fine.
+
+        "Archiviert" is not part of the Requirement minimal graph
+        (draft/done), but it is a Document state, so downgrading the workspace
+        tier must not block on it.
+        """
+        ws = _ws()
+        def_record = self._create_document_def(ws)
+        WorkflowItemState.unscoped.create(
+            tenant_id=self._tenant_id,
+            item_id=uuid.uuid4(),
+            item_type="Document",
+            workspace_id=ws,
+            definition=def_record,
+            current_state="Archiviert",
+        )
+        store = WorkflowDefinitionStore()
+        # Should not raise.
+        store.check_downgrade_compatibility(ws, "minimal", item_type="Document")
+
+    def test_downgrade_blocks_state_outside_item_type_graph(self):
+        """H-273: a state outside the item type's target graph still blocks.
+
+        ``in_review`` exists only in the extended WorkItem lifecycle, not in
+        ``work_item_minimal``, so the downgrade must be blocked.
+        """
+        ws = _ws()
+        def_record = WorkflowEngineDefinition.unscoped.create(
+            tenant_id=self._tenant_id,
+            workspace_id=ws,
+            item_type="WorkItem",
+            preset="work_item_extended",
+            workflow_json=PRESET_SCHEMAS["work_item_extended"],
+            is_custom=False,
+        )
+        WorkflowItemState.unscoped.create(
+            tenant_id=self._tenant_id,
+            item_id=uuid.uuid4(),
+            item_type="WorkItem",
+            workspace_id=ws,
+            definition=def_record,
+            current_state="in_review",
+        )
+        store = WorkflowDefinitionStore()
+        with pytest.raises(PresetDowngradeBlockedError):
+            store.check_downgrade_compatibility(ws, "minimal", item_type="WorkItem")

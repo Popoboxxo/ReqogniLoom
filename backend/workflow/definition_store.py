@@ -26,6 +26,10 @@ from uuid import UUID
 
 from presets.services import get_workflow_configurability
 
+from .item_types import (
+    WORK_ITEM_PRESET_BY_TIER,
+    WORKFLOW_ITEM_TYPE_PRESETS,
+)
 from .models import (
     GlobalWorkflowDefinition,
     WorkflowEngineDefinition,
@@ -1985,6 +1989,8 @@ class WorkflowDefinitionStore:
         item_type: str,
         states: list[str],
         transitions: list[dict[str, Any]],
+        *,
+        state_meta: dict[str, Any] | None = None,
     ) -> WorkflowDefinitionDTO:
         """Validate and persist a custom WorkflowDefinition (Extended only).
 
@@ -1996,11 +2002,21 @@ class WorkflowDefinitionStore:
 
         Orphaned-state check is run first so existing items are not stranded.
 
+        The persisted document keeps every non-structural key of the existing
+        definition instead of rebuilding it from scratch (H-272): ``state_meta``
+        in particular carries ``freeze_on_enter``, ``is_outdated_equivalent`` and
+        ``auto_approve_target`` flags that a granular edit must never silently
+        drop. ``state_meta`` entries of states no longer declared are pruned.
+
         Args:
             workspace_id: Target workspace UUID.
             item_type: Entity type.
             states: New state list.
             transitions: New transition list (dicts matching TransitionDefinitionDTO).
+            state_meta: Optional replacement ``state_meta`` map. When omitted the
+                existing map is carried over (pruned to the declared states); a
+                caller that renames a state passes the map with the entry moved
+                to the new name.
 
         Returns:
             Persisted WorkflowDefinitionDTO.
@@ -2026,10 +2042,31 @@ class WorkflowDefinitionStore:
                 workspace_id, item_type, old_states - set(states)
             )
 
-        workflow_json: dict[str, Any] = {
-            "states": states,
-            "transitions": transitions,
-        }
+        workflow_json: dict[str, Any] = (
+            copy.deepcopy(existing.workflow_json or {})
+            if existing is not None
+            else {}
+        )
+        workflow_json["states"] = states
+        workflow_json["transitions"] = transitions
+        # H-272: never drop state_meta on a rebuild. The per-state flags
+        # (freeze_on_enter, is_outdated_equivalent, auto_approve_target) drive
+        # release freezes and the automatic policies, so losing them would
+        # change behaviour silently. Entries of removed states are pruned.
+        effective_meta = (
+            state_meta if state_meta is not None else workflow_json.get("state_meta")
+        )
+        if isinstance(effective_meta, dict):
+            declared = set(states)
+            pruned_meta = {
+                name: meta
+                for name, meta in effective_meta.items()
+                if name in declared
+            }
+            if pruned_meta:
+                workflow_json["state_meta"] = pruned_meta
+            else:
+                workflow_json.pop("state_meta", None)
 
         if existing is not None:
             existing.workflow_json = workflow_json
@@ -2161,7 +2198,7 @@ class WorkflowDefinitionStore:
         if target_preset not in PRESET_SCHEMAS:
             raise WorkflowDefinitionError(f"Unknown target preset: {target_preset!r}")
 
-        target_states = set(PRESET_SCHEMAS[target_preset]["states"])
+        target_states = self._target_states_for(item_type, target_preset)
 
         # Find items in states NOT valid for target preset.
         counts = self._incompatible_state_counts(
@@ -2174,6 +2211,28 @@ class WorkflowDefinitionStore:
                 incompatible_states=incompatible,
                 count=sum(counts[state] for state in incompatible),
             )
+
+    @staticmethod
+    def _target_states_for(item_type: str, target_tier: str) -> set[str]:
+        """Return the states *item_type* will have after a downgrade to *target_tier*.
+
+        H-273: the compatibility check must compare against the graph of the
+        item type, not the generic Requirement preset. Fixed-preset types keep
+        their dedicated graph on every tier (e.g. ``Document`` stays on
+        ``document_default``), ``WorkItem`` follows ``work_item_<tier>``, and
+        only ``Requirement``/custom types map 1:1 to the tier name.
+        """
+        preset_key = WORKFLOW_ITEM_TYPE_PRESETS.get(item_type)
+        if preset_key is None and item_type == "WorkItem":
+            preset_key = WORK_ITEM_PRESET_BY_TIER.get(target_tier)
+        if preset_key is None:
+            preset_key = target_tier
+        schema = PRESET_SCHEMAS.get(preset_key)
+        if schema is None:
+            # Unknown dedicated preset: fall back to the tier graph rather
+            # than checking against nothing.
+            schema = PRESET_SCHEMAS[target_tier]
+        return set(schema["states"])
 
     def _incompatible_state_counts(
         self,
@@ -2324,8 +2383,19 @@ class WorkflowDefinitionStore:
         self._check_orphaned_state(workspace_id, item_type, old_name)
         states = [clean if s == old_name else s for s in states]
         self._rewire_transitions(transitions, old_name, clean)
+        # H-272: state_meta is keyed by state name, so the rename has to move
+        # the entry too (e.g. a renamed release state keeps freeze_on_enter).
+        state_meta = dict(
+            self.get_workflow_json(workspace_id, item_type).get("state_meta") or {}
+        )
+        if old_name in state_meta:
+            state_meta[clean] = state_meta.pop(old_name)
         return self.validate_and_persist_custom(
-            workspace_id, item_type, states, transitions
+            workspace_id,
+            item_type,
+            states,
+            transitions,
+            state_meta=state_meta,
         )
 
     def delete_state(
