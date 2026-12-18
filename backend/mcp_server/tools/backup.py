@@ -55,6 +55,7 @@ from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
+    McpAuditWriteError,
     ParameterError,
     mcp_audit_handoff,
     require_param,
@@ -62,6 +63,7 @@ from mcp_server.tools.base import (
     transport_safe,
     write_mcp_audit,
 )
+from persistence.transactions import TransactionContextManager
 
 logger = logging.getLogger(__name__)
 
@@ -265,19 +267,45 @@ class BackupToolGroup(BaseToolGroup):
             metadata["reason"] = reason
 
         try:
-            # Codeberg #313: suppress create_backup's single internal
-            # _audit() call on the success path (same entity) —
-            # write_mcp_audit below is the sole entry. NOTE: admin.restore
-            # (below) is deliberately NOT wrapped this way — its service
-            # writes two legitimate audit entries (start + complete) for a
-            # synthetic restore_event_id that differs from the entity_id
-            # write_mcp_audit uses there; wrapping would silently drop both.
-            with mcp_audit_handoff():
-                row = self._backup_service.create_backup(
-                    auth_context,
-                    backup_type=backup_type,
-                    metadata=metadata,
+            # #2518 H-191: the backup row and its MCP audit entry are one
+            # governance unit. The outer atomic spans the service call (whose
+            # own transaction becomes a nested savepoint) and the
+            # write_mcp_audit call below, so an audit-write fault rolls the
+            # row back instead of committing an unaudited admin write.
+            # fail_closed=True turns that fault into McpAuditWriteError
+            # instead of the historical silent swallow.
+            with TransactionContextManager():
+                # Codeberg #313: suppress create_backup's single internal
+                # _audit() call on the success path (same entity) —
+                # write_mcp_audit below is the sole entry. NOTE: admin.restore
+                # (below) is deliberately NOT wrapped this way — its service
+                # writes two legitimate audit entries (start + complete) for a
+                # synthetic restore_event_id that differs from the entity_id
+                # write_mcp_audit uses there; wrapping would silently drop both.
+                with mcp_audit_handoff():
+                    row = self._backup_service.create_backup(
+                        auth_context,
+                        backup_type=backup_type,
+                        metadata=metadata,
+                    )
+                write_mcp_audit(
+                    ctx=auth_context,
+                    operation="admin.backup_create",
+                    entity_type="BackupMetadata",
+                    entity_id=row.id,
+                    tool_name="admin.backup_create",
+                    api_key=api_key,
+                    fail_closed=True,
+                    details={
+                        "backup_type": backup_type,
+                        "reason": reason,
+                        "file_size_bytes": row.file_size_bytes,
+                    },
                 )
+        except McpAuditWriteError as exc:
+            # Fail-closed governance: the row was rolled back with the
+            # transaction; the caller must not see ok.
+            return ToolResult.error("INTERNAL_ERROR", str(exc))
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
@@ -289,19 +317,6 @@ class BackupToolGroup(BaseToolGroup):
             # ("Permission denied: /app/backups/") or a generic INTERNAL_ERROR.
             return ToolResult.error("BACKUP_STORAGE_ERROR", str(exc))
 
-        write_mcp_audit(
-            ctx=auth_context,
-            operation="admin.backup_create",
-            entity_type="BackupMetadata",
-            entity_id=row.id,
-            tool_name="admin.backup_create",
-            api_key=api_key,
-            details={
-                "backup_type": backup_type,
-                "reason": reason,
-                "file_size_bytes": row.file_size_bytes,
-            },
-        )
         return ToolResult.ok({"backup": _backup_to_dict(row)})
 
     # ------------------------------------------------------------------
@@ -487,23 +502,27 @@ class BackupToolGroup(BaseToolGroup):
             # Data file referenced by the row is missing on disk.
             return ToolResult.error("NOT_FOUND", str(exc))
 
-        write_mcp_audit(
-            ctx=auth_context,
-            operation="admin.restore",
-            entity_type="BackupRestore",
-            entity_id=backup_id,
-            tool_name="admin.restore",
-            api_key=api_key,
-            details={
-                "backup_id": str(backup_id),
-                "duration_seconds": (
-                    (result.completed_at - result.started_at).total_seconds()
-                    if getattr(result, "started_at", None) is not None
-                    and getattr(result, "completed_at", None) is not None
-                    else None
-                ),
-            },
-        )
+        if not dry_run:
+            # #2518 H-192: a dry run only verifies and returns a plan — it
+            # loads nothing and must leave no audit trail behind (the tool
+            # schema promises "without loading or auditing").
+            write_mcp_audit(
+                ctx=auth_context,
+                operation="admin.restore",
+                entity_type="BackupRestore",
+                entity_id=backup_id,
+                tool_name="admin.restore",
+                api_key=api_key,
+                details={
+                    "backup_id": str(backup_id),
+                    "duration_seconds": (
+                        (result.completed_at - result.started_at).total_seconds()
+                        if getattr(result, "started_at", None) is not None
+                        and getattr(result, "completed_at", None) is not None
+                        else None
+                    ),
+                },
+            )
         return ToolResult.ok({"restore": _restore_result_to_dict(result)})
 
 
