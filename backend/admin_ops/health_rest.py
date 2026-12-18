@@ -352,7 +352,22 @@ def _check_llm_provider() -> dict[str, str]:
     product actually used. When the stored row overrides a different environment
     value, both are appended to the detail by ``_llm_db_override_detail``.
     """
-    cfg = _probe_provider_config()
+    # H-178 (#2518): config resolution touches Django settings, the
+    # environment and the tenant's stored row, so it can raise like any other
+    # backend dependency. It lives inside its own guard because this module's
+    # contract is that a failing check becomes one "down" row, never a 500
+    # that blanks the whole snapshot.
+    try:
+        cfg = _probe_provider_config()
+    except Exception as exc:  # noqa: BLE001 - any failure is a "down" row
+        logger.warning(
+            "System health: LLM provider config resolution failed - %s", exc
+        )
+        return {
+            "name": "llm_provider",
+            "status": STATUS_DOWN,
+            "detail": f"provider configuration unavailable: {exc}",
+        }
     provider = cfg.provider_name
     # Issue #276: when the stored row (or anything else) makes the effective
     # configuration differ from what the environment asked for, say so with

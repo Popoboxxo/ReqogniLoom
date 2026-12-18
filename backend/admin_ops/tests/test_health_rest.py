@@ -316,6 +316,25 @@ class TestIndividualCheckGuards:
         # Default settings run with LLM_PROVIDER=mock -> always ok.
         assert result["status"] == STATUS_OK
 
+    def test_check_llm_provider_survives_config_resolution_failure(self) -> None:
+        """H-178 (#2518): an exploding provider-config resolution is a row, not a 500.
+
+        ``_probe_provider_config`` reads settings, the environment and the
+        tenant's stored row; a failure there used to escape
+        ``_check_llm_provider`` and blank the whole health snapshot.
+        """
+        from admin_ops import health_rest
+
+        def boom():
+            raise RuntimeError("settings row unavailable")
+
+        with patch.object(health_rest, "_probe_provider_config", boom):
+            result = health_rest._check_llm_provider()
+
+        assert result["name"] == "llm_provider"
+        assert result["status"] == STATUS_DOWN
+        assert "settings row unavailable" in result["detail"]
+
     def test_check_llm_provider_reports_down_on_auth_failure(self, settings) -> None:
         """R5/R7: a real probe call must surface a bad API key, not 'ok'.
 
