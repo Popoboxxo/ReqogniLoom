@@ -69,6 +69,26 @@ class _FakeP2Rule(Rule):
         ]
 
 
+class _FakePerFindingRule(Rule):
+    """Fake that derives severity per finding and opts out of the tier stamp."""
+
+    rule_id = TRACE_P1
+    is_scope_aware = False
+    keeps_finding_severity = True
+
+    def severity_for_tier(self, tier: str) -> Severity:
+        return Severity.WARNING
+
+    def check(self, context: AuditContext):
+        return [
+            Finding(
+                rule_id=self.rule_id,
+                severity=Severity.BLOCKER,
+                message="fake per-finding",
+            )
+        ]
+
+
 # ---------------------------------------------------------------------------
 # Preset map / inheritance
 # ---------------------------------------------------------------------------
@@ -201,3 +221,17 @@ class TestEngineFiltering:
         ext = engine.run(tier="extended", workspace_id="w", tenant_id="t")
         assert ext.findings[0].severity is Severity.BLOCKER
         assert ext.blockers() and not ext.warnings()
+
+    def test_per_finding_severity_is_kept_when_the_rule_opts_out(
+        self, monkeypatch
+    ):
+        engine = RuleEngine()
+        monkeypatch.setattr(
+            rule_engine, "get_registered_rules", lambda: [_FakePerFindingRule()]
+        )
+
+        result = engine.run(tier="standard", workspace_id="w", tenant_id="t")
+
+        # severity_for_tier says WARNING, but the rule's own BLOCKER survives.
+        assert result.findings[0].severity is Severity.BLOCKER
+        assert result.blockers() and not result.warnings()

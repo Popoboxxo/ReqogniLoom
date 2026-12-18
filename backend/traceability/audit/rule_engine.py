@@ -132,11 +132,16 @@ class RuleEngine:
     def _run_rule(rule, context: AuditContext, tier: str) -> list[Finding]:
         """Run one rule, stamping the tier-resolved severity onto findings.
 
-        Rules return findings with their natural severity; the engine is the
-        authority on severity (e.g. TRACE-P2 is advisory in *every* tier it
-        runs in, #581 — the rule's own ``Finding`` carries a placeholder that
-        only this stamp replaces), so it overrides each finding's severity with
-        ``rule.severity_for_tier(tier)`` to keep that policy in one place.
+        Rules return findings with their natural severity; by default the
+        engine is the authority on severity (e.g. TRACE-P2 is advisory in
+        *every* tier it runs in, #581 — the rule's own ``Finding`` carries a
+        placeholder that only this stamp replaces), so it overrides each
+        finding's severity with ``rule.severity_for_tier(tier)`` to keep that
+        policy in one place. A rule that derives the severity per finding (from
+        workspace configuration, not from the tier) opts out by setting the
+        class attribute ``keeps_finding_severity = True``; its findings are
+        then returned untouched (ALLOC-P1, see
+        :mod:`traceability.audit.rules.allocation_multiplicity`).
 
         A BLOCKER stamped here means "blocks baseline creation, waivable per
         finding" — this engine has no other enforcement surface; see the
@@ -157,6 +162,10 @@ class RuleEngine:
         if rule.deferred_reason is not None:
             return []
         severity = rule.severity_for_tier(tier)
+        # Rules with a per-finding severity opt out of the tier stamp; the
+        # attribute lives on the rule (default absent == False), so the
+        # default policy above is unchanged for every other rule.
+        keeps_finding_severity = getattr(rule, "keeps_finding_severity", False)
         try:
             raw = rule.check(context)
         except Exception:  # noqa: BLE001 — one broken rule must not sink the audit
@@ -164,7 +173,7 @@ class RuleEngine:
             return []
         stamped: list[Finding] = []
         for finding in raw:
-            if finding.severity is severity:
+            if keeps_finding_severity or finding.severity is severity:
                 stamped.append(finding)
             else:
                 # Re-stamp with the tier-authoritative severity (frozen dataclass).
