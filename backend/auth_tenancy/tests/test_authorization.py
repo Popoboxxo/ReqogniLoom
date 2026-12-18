@@ -288,6 +288,43 @@ def test_bootstrap_exception_does_not_apply_once_admin_exists(
 
 
 @pytest.mark.django_db
+def test_bootstrap_exception_does_not_apply_to_a_workspace_with_members(
+    tenant_a, user_a, workspace_a
+):
+    """H-83: the SEC-05 bootstrap must not be a takeover path.
+
+    A workspace that has an editor but no admin is *admin-less*, yet it is not
+    unclaimed. A tenant user with no admin role may not self-assign admin there
+    (previously they could, silently outranking the existing editor)."""
+    svc = AuthorizationService()
+    with active_tenant(tenant_a):
+        UserRole.objects.create(
+            tenant=tenant_a,
+            user=user_a,
+            workspace=workspace_a,
+            role=ROLE_EDITOR,
+        )
+        second_user = User.objects.create(
+            username="dave", email="dave@a.test", tenant=tenant_a
+        )
+        with pytest.raises(PermissionDenied):
+            svc.assign_role(
+                actor_roles=(),
+                actor_is_tenant_admin=False,
+                target_user_id=second_user.id,
+                workspace_id=workspace_a.id,
+                tenant_id=tenant_a.id,
+                role=ROLE_ADMIN,
+                preset="extended",
+                assigned_by_user_id=second_user.id,
+                target_is_member=False,
+            )
+        assert not UserRole.objects.filter(
+            user_id=second_user.id, workspace_id=workspace_a.id, role=ROLE_ADMIN
+        ).exists()
+
+
+@pytest.mark.django_db
 def test_admin_assignment_persists(tenant_a, user_a, workspace_a):
     svc = AuthorizationService()
     with active_tenant(tenant_a):

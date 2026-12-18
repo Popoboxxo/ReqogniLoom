@@ -24,6 +24,7 @@ def test_create_requires_tenant_admin_actor():
     with pytest.raises(PermissionDenied):
         service.create(
             actor_is_tenant_admin=False,
+            actor_tenant_id=tenant.id,
             tenant_id=tenant.id,
             username="new-user",
             email="new@t.test",
@@ -37,6 +38,7 @@ def test_create_succeeds_and_sets_a_usable_password():
     service = UserAccountService()
     user = service.create(
         actor_is_tenant_admin=True,
+        actor_tenant_id=tenant.id,
         tenant_id=tenant.id,
         username="new-user2",
         email="new2@t.test",
@@ -44,6 +46,25 @@ def test_create_succeeds_and_sets_a_usable_password():
     )
     assert user.is_active is True
     assert user.check_password("a-real-password-123") is True
+
+
+@pytest.mark.django_db
+def test_create_rejects_a_tenant_outside_the_actors_tenant():
+    """H-05: tenant-adminship does not carry across the tenant boundary."""
+    actor_tenant = Tenant.objects.create(name="UA-Own", slug="ua-own")
+    foreign_tenant = Tenant.objects.create(name="UA-Foreign", slug="ua-foreign")
+    service = UserAccountService()
+
+    with pytest.raises(PermissionDenied):
+        service.create(
+            actor_is_tenant_admin=True,
+            actor_tenant_id=actor_tenant.id,
+            tenant_id=foreign_tenant.id,
+            username="ua-cross",
+            email="ua-cross@t.test",
+            password="a-real-password-123",
+        )
+    assert not User.objects.filter(username="ua-cross").exists()
 
 
 @pytest.mark.django_db

@@ -196,6 +196,7 @@ class UserViewSet(ViewSet):
         try:
             user = self._accounts.create(
                 actor_is_tenant_admin=is_admin,
+                actor_tenant_id=ctx.tenant_id,
                 tenant_id=ctx.tenant_id,
                 username=username,
                 email=email,

@@ -8,10 +8,14 @@ Hard invariants (do not weaken):
 
 * In ``shadow`` mode the returned verdict is ALWAYS the legacy verdict — the new
   model is observed only. No access decision changes on migrate/day-1.
-* The whole comparison is wrapped fail-closed to legacy: ANY exception on the
-  shadow path (missing rows, malformed matrix, DB error while logging) is
-  swallowed and the legacy verdict is returned unchanged. A bug here can never
-  grant or deny real access.
+* The whole comparison is wrapped fail-closed: ANY exception on the shadow
+  path (missing rows, malformed matrix, DB error while logging) is swallowed.
+  While the tenant is in ``shadow`` mode the legacy verdict is returned
+  unchanged, so a bug here can never grant or deny real access. Once the mode
+  is known to be ``authoritative`` the new model governs, so an internal error
+  DENIES instead of falling back to a legacy verdict that could still allow
+  (H-11). If the mode itself cannot be read, the legacy verdict is the only
+  available answer and is returned unchanged (documented residual).
 * Divergences are appended to :class:`PermissionDecisionMismatch` (append-only)
   only while ``shadow`` is active, keeping the table small and every row a real,
   actionable regression-risk signal that gates the cutover.
@@ -71,8 +75,14 @@ def shadow_decide(
     Returns:
         In ``shadow`` mode: ``legacy_decision`` unchanged. In ``authoritative``
         mode: the new model's verdict. On ANY internal error: ``legacy_decision``
-        (fail-closed to legacy — never a behaviour change caused by this path).
+        while the mode is ``shadow`` (never a behaviour change caused by this
+        path); ``False`` once the mode is known to be ``authoritative``
+        (fail-closed, H-11), because legacy may still be an allow.
     """
+    # H-11: the mode is captured as soon as it is known so the exception
+    # handler below can tell the two regimes apart. ``None`` means the mode
+    # could not even be read (the definition lookup itself failed).
+    mode: str | None = None
     try:
         capability = operation.value if isinstance(operation, Operation) else str(operation)
         role_names = tuple(roles if roles is not None else ctx.active_roles)
@@ -83,6 +93,7 @@ def shadow_decide(
         if global_def is None:
             # No new-model definition for this tenant yet — nothing to compare.
             return legacy_decision
+        mode = global_def.enforcement_mode
 
         matrix = global_def.permission_json
         if workspace_id is not None:
@@ -93,7 +104,6 @@ def shadow_decide(
                 matrix = ws_def.permission_json
 
         new_decision = evaluate_matrix(matrix, role_names, capability)
-        mode = global_def.enforcement_mode
 
         if (
             new_decision != legacy_decision
@@ -112,7 +122,17 @@ def shadow_decide(
         if mode == GlobalPermissionDefinition.ENFORCEMENT_AUTHORITATIVE:
             return new_decision
         return legacy_decision
-    except Exception:  # noqa: BLE001 — shadow path must never affect real access
+    except Exception:  # noqa: BLE001 — the shadow path must never crash a request
+        if mode == GlobalPermissionDefinition.ENFORCEMENT_AUTHORITATIVE:
+            # H-11: in authoritative mode the NEW model governs, so falling
+            # back to the legacy verdict would be fail-OPEN (a legacy allow
+            # survives an error in the model that now decides). Deny instead.
+            logger.exception(
+                "shadow_decide failed in authoritative mode; denying "
+                "(fail-closed, operation=%s)",
+                operation,
+            )
+            return False
         logger.exception(
             "shadow_decide failed; returning legacy verdict unchanged "
             "(operation=%s)",
