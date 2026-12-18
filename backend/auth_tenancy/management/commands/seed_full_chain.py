@@ -31,6 +31,7 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.management.base import BaseCommand
+from django.db import transaction
 
 from application.architecture_service import ArchitectureService
 from application.baseline_facade import BaselineFacade
@@ -419,7 +420,12 @@ class Command(BaseCommand):
                 print(f"Workspace created with ID: {existing.id}")
                 print("Seeding skipped — workspace already present.")
                 return
-            _seed(tenant, admin)
+            # H-84: the workspace row is the idempotency marker, so it must
+            # not survive a half-finished seed. One transaction makes a
+            # failure roll the marker back and the next run retries instead
+            # of skipping forever.
+            with transaction.atomic():
+                _seed(tenant, admin)
         finally:
             clear_request_tenant()
         print("Full-chain fixture seeded.")

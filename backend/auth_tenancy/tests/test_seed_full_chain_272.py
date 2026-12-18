@@ -108,6 +108,40 @@ def test_fixture_is_idempotent(seeded):
     assert before == after
 
 
+def test_failed_seed_rolls_back_the_workspace_marker(db, monkeypatch):
+    """H-84: the workspace name is the idempotency marker. A seed that dies
+    halfway must not leave the marker behind -- without one transaction the
+    next run would skip forever and the workspace stay permanently partial."""
+    from django.core.management import call_command
+
+    from auth_tenancy.management.commands import seed_full_chain as command
+    from persistence.models import User
+
+    def half_seed(tenant, user):
+        # Mirror the real first step (the marker) and then fail.
+        command.WorkspaceService().create_workspace(
+            ctx=command._ctx(tenant, user, None),
+            name=command.WORKSPACE_NAME,
+            preset="extended",
+            terminology_profile="se_mode",
+        )
+        raise RuntimeError("seed failed halfway")
+
+    monkeypatch.setattr(command, "_seed", half_seed)
+
+    with pytest.raises(RuntimeError, match="seed failed halfway"):
+        call_command("seed_full_chain", verbosity=0)
+
+    admin = User.objects.get(username=command.DEFAULT_ADMIN_USERNAME)
+    TenantContext.set_tenant(admin.tenant_id)
+    try:
+        assert not Workspace.unscoped.filter(
+            tenant_id=admin.tenant_id, name=command.WORKSPACE_NAME
+        ).exists()
+    finally:
+        TenantContext.clear_tenant()
+
+
 def test_fixture_has_no_val_p1_findings(seeded):
     """AC-272-F4 (first half): the golden path satisfies VAL-P1."""
     from traceability.audit import RuleEngine
