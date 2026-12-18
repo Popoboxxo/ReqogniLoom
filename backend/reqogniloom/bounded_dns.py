@@ -248,6 +248,27 @@ def reset_resolver_state() -> None:
     _RESOLVER.reset()
 
 
+#: Address families that make sense for a TCP Redis connection. redis-py
+#: overloads ``socket_type`` as the *address family* selector (0 =
+#: ``AF_UNSPEC``, ``AF_INET`` forces IPv4) despite its name.
+_TCP_ADDRESS_FAMILIES = (socket.AF_UNSPEC, socket.AF_INET, socket.AF_INET6)
+
+
+def _address_family(connection: Any) -> int:
+    """Return the getaddrinfo address family for *connection* (#2518 H-111).
+
+    ``Connection.socket_type`` is an address family in redis-py's semantics,
+    not a ``SOCK_*`` type: forwarding it blindly meant a ``socket_type`` of
+    ``socket.SOCK_STREAM`` (1 == ``AF_UNIX`` on Linux) was used as the family
+    and every lookup failed. Only the TCP-relevant families are forwarded;
+    anything else falls back to ``AF_UNSPEC`` so resolution still works.
+    """
+    family = getattr(connection, "socket_type", socket.AF_UNSPEC)
+    if family in _TCP_ADDRESS_FAMILIES:
+        return family
+    return socket.AF_UNSPEC
+
+
 class _BoundedDnsMixin:
     """Mixin that replaces redis-py's unbounded ``getaddrinfo`` with a bounded one."""
 
@@ -256,7 +277,7 @@ class _BoundedDnsMixin:
         infos = resolve_host_bounded(
             original_host,
             self.port,
-            family=getattr(self, "socket_type", 0),
+            family=_address_family(self),
             socktype=socket.SOCK_STREAM,
         )
         address = infos[0][4][0]
@@ -315,7 +336,7 @@ class BoundedSslDnsConnection(_BoundedDnsMixin, redis.SSLConnection):
         infos = resolve_host_bounded(
             original_host,
             self.port,
-            family=getattr(self, "socket_type", 0),
+            family=_address_family(self),
             socktype=socket.SOCK_STREAM,
         )
         address = infos[0][4][0]

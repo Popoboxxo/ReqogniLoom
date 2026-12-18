@@ -202,3 +202,96 @@ def test_session_auth_fallback_hash_follows_secret_key_fallbacks(
     assert len(fallbacks) == 2
     assert len(set(fallbacks)) == 2, "each fallback secret yields a distinct hash"
     assert staff_user.get_session_auth_hash() not in fallbacks
+
+
+# -- Privilege/tenant field gating in the User admin (#2518 H-33) ------------
+
+
+@pytest.fixture
+def tenant_staff(db) -> User:
+    """A staff user of one tenant WITHOUT platform-superuser rights."""
+    tenant = Tenant.objects.create(name="Ops T", slug="ops-t", is_active=True)
+    user = User.objects.create(
+        username="tenantstaff",
+        email="tenantstaff@admin.test",
+        tenant=tenant,
+        is_active=True,
+        is_staff=True,
+        is_superuser=False,
+    )
+    user.set_password("tenantpass123")
+    user.save(update_fields=["password"])
+    return user
+
+
+def _user_admin():
+    """The registered User ModelAdmin, detached from the global admin site."""
+    from django.contrib.admin.sites import AdminSite
+
+    from persistence.admin import ReqogniLoomUserAdmin
+
+    return ReqogniLoomUserAdmin(User, AdminSite())
+
+
+@pytest.mark.django_db
+def test_tenant_staff_cannot_edit_privilege_flags_or_tenant(
+    tenant_staff: User,
+) -> None:
+    """#2518 H-33: is_staff/is_superuser/tenant are gated to superusers.
+
+    Without the gate a tenant-scoped admin could promote a user to
+    platform-wide superuser or move one into another tenant.
+    """
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/admin/persistence/user/")
+    request.user = tenant_staff
+
+    readonly = _user_admin().get_readonly_fields(request, tenant_staff)
+
+    assert {"is_staff", "is_superuser", "tenant"} <= set(readonly)
+
+
+@pytest.mark.django_db
+def test_superuser_keeps_editable_privilege_flags(staff_user: User) -> None:
+    """The platform operator (superuser) is not locked out by the gating."""
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/admin/persistence/user/")
+    request.user = staff_user  # fixture: is_staff=True, is_superuser=True
+
+    readonly = _user_admin().get_readonly_fields(request, staff_user)
+
+    assert not {"is_staff", "is_superuser", "tenant"} & set(readonly)
+
+
+@pytest.mark.django_db
+def test_tenant_staff_created_user_stays_in_operator_tenant(
+    tenant_staff: User,
+) -> None:
+    """A crafted POST cannot plant a superuser in another tenant.
+
+    ``tenant`` is read-only for non-superusers, so the add form would save a
+    tenantless user; ``save_model`` pins the operator's tenant and keeps the
+    privilege flags off regardless of what the request carried.
+    """
+    from types import SimpleNamespace
+
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/admin/persistence/user/add/")
+    request.user = tenant_staff
+    form = SimpleNamespace(changed_data=[], cleaned_data={})
+    new_user = User(
+        username="newuser",
+        email="newuser@admin.test",
+        is_staff=True,
+        is_superuser=True,
+    )
+
+    _user_admin().save_model(request, new_user, form, change=False)
+
+    stored = User.objects.get(pk=new_user.pk)
+    assert stored.tenant_id == tenant_staff.tenant_id
+    assert not stored.is_staff
+    assert not stored.is_superuser

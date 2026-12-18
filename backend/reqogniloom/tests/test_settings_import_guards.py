@@ -339,3 +339,69 @@ def test_invalid_values_abort_outside_production_too(
     _assert_import_refused(
         _settings_import_env(DJANGO_ENV="development", **overrides), expected_message
     )
+
+
+# ---------------------------------------------------------------------------
+# SECURE_PROXY_SSL_HEADER is decoupled from SECURE_SSL_REDIRECT (#2518 H-253)
+# ---------------------------------------------------------------------------
+#
+# The header used to be derived from SECURE_SSL_REDIRECT alone, so a deployment
+# that terminates TLS at the proxy (and redirects there, or not at all) while
+# leaving Django's redirect off never trusted X-Forwarded-Proto: request.is_secure()
+# stayed False and CSRF origin checks rejected every browser POST. The redirect
+# stays opt-in and the header stays untrusted by default; the new
+# TRUST_X_FORWARDED_PROTO opt-in enables the header without the redirect.
+
+
+def _read_setting_expression(expression: str, env: dict[str, str]) -> str:
+    """Import ``reqogniloom.settings`` in a fresh interpreter, print one value."""
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            f"import reqogniloom.settings as s; print({expression})",
+        ],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_proxy_header_defaults_to_untrusted() -> None:
+    """Neither opt-in set: Django must not trust a forgeable header (N3)."""
+    env = _settings_import_env(
+        SECURE_SSL_REDIRECT="False", TRUST_X_FORWARDED_PROTO="False"
+    )
+
+    assert _read_setting_expression("s.SECURE_PROXY_SSL_HEADER", env) == "None"
+
+
+def test_proxy_header_can_be_trusted_without_the_redirect() -> None:
+    """The regression: TLS-terminating proxy, but no Django-side redirect."""
+    env = _settings_import_env(
+        SECURE_SSL_REDIRECT="False", TRUST_X_FORWARDED_PROTO="True"
+    )
+
+    assert (
+        _read_setting_expression("s.SECURE_PROXY_SSL_HEADER", env)
+        == "('HTTP_X_FORWARDED_PROTO', 'https')"
+    )
+    # The redirect is still independently opt-in.
+    assert _read_setting_expression("s.SECURE_SSL_REDIRECT", env) == "False"
+
+
+def test_proxy_header_stays_trusted_with_the_redirect() -> None:
+    """Backward compatibility: SECURE_SSL_REDIRECT=True still trusts the header."""
+    env = _settings_import_env(
+        SECURE_SSL_REDIRECT="True", TRUST_X_FORWARDED_PROTO="False"
+    )
+
+    assert (
+        _read_setting_expression("s.SECURE_PROXY_SSL_HEADER", env)
+        == "('HTTP_X_FORWARDED_PROTO', 'https')"
+    )

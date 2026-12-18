@@ -23,6 +23,8 @@ from rest_framework.test import APIClient
 
 from persistence.free_text import (
     HTML_MARKUP_MESSAGE,
+    MAX_SCAN_DEPTH,
+    NESTING_DEPTH_MESSAGE,
     find_free_text_violation,
 )
 
@@ -246,3 +248,34 @@ def test_detection_core_classifies_the_policy_examples():
     # Rule 2 — script-capable URIs.
     assert find_free_text_violation("javascript:alert(1)") is not None
     assert find_free_text_violation("&#106;avascript:alert(1)") is not None
+
+
+def test_scan_depth_bound_fails_closed():
+    """#2518 H-121: nesting past ``MAX_SCAN_DEPTH`` is refused, not accepted.
+
+    The bound exists to cap CPU on a hand-crafted body, but returning ``None``
+    at the limit made it a bypass: everything below the limit was never
+    inspected, so a payload hidden one level too deep passed both rules.
+    """
+    hidden = "<script>alert(1)</script>"
+    for _ in range(MAX_SCAN_DEPTH + 1):
+        hidden = [hidden]
+    assert find_free_text_violation(hidden) == NESTING_DEPTH_MESSAGE
+
+    # Same for a mapping key: the deepest container is refused even when the
+    # hidden value is not itself a string.
+    nested_mapping: Any = {"ok": "<b>x</b>"}
+    for _ in range(MAX_SCAN_DEPTH):
+        nested_mapping = {"level": nested_mapping}
+    assert find_free_text_violation(nested_mapping) is not None
+
+    # Control: a fully-scanned payload exactly at the limit stays accepted,
+    # and an empty container at the limit cannot hide anything.
+    benign = "fine"
+    for _ in range(MAX_SCAN_DEPTH):
+        benign = [benign]
+    assert find_free_text_violation(benign) is None
+    empty: Any = []
+    for _ in range(MAX_SCAN_DEPTH):
+        empty = [empty]
+    assert find_free_text_violation(empty) is None

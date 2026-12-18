@@ -289,17 +289,26 @@ SESSION_COOKIE_SECURE: bool = config(
     "SESSION_COOKIE_SECURE", default=AUTH_COOKIE_SECURE, cast=bool
 )
 CSRF_COOKIE_SECURE: bool = config("CSRF_COOKIE_SECURE", default=AUTH_COOKIE_SECURE, cast=bool)
-# TLS redirect and proxy headers — only active if a reverse proxy terminates TLS
-# and forwards traffic as HTTP with X-Forwarded-Proto. SECURE_SSL_REDIRECT defaults
-# to False (opt-in). Set to True ONLY if a TLS-terminating reverse proxy is in front
+# TLS redirect and proxy headers. SECURE_SSL_REDIRECT defaults to False
+# (opt-in). Set it to True ONLY if a TLS-terminating reverse proxy is in front
 # (nginx, Traefik, HAProxy, etc.); otherwise every request redirects to https://
 # where nothing is listening and deployment breaks. See .env.example for documentation.
+# SECURE_PROXY_SSL_HEADER tells Django to trust the proxy's X-Forwarded-Proto.
+# It is a separate trust decision from the redirect (#2518 H-253): a deployment
+# can terminate TLS at the proxy (and even redirect there) without wanting
+# Django's own redirect, yet request.is_secure() must still be correct for CSRF
+# origin checks and secure-cookie handling. TRUST_X_FORWARDED_PROTO opts into
+# that without the redirect; both inputs default off, so the header is never
+# trusted unless explicitly configured (a forged X-Forwarded-Proto would
+# otherwise bypass HTTPS checks, audit N3).
 SECURE_SSL_REDIRECT: bool = config("SECURE_SSL_REDIRECT", default=False, cast=bool)
-# N3: SECURE_PROXY_SSL_HEADER must be gated on SECURE_SSL_REDIRECT, not DEBUG. Only
-# trust X-Forwarded-Proto if a TLS-terminating proxy is explicitly configured; otherwise
-# clients can forge HTTPS headers to bypass security checks.
+TRUST_X_FORWARDED_PROTO: bool = config(
+    "TRUST_X_FORWARDED_PROTO", default=False, cast=bool
+)
 SECURE_PROXY_SSL_HEADER: tuple[str, str] | None = (
-    ("HTTP_X_FORWARDED_PROTO", "https") if SECURE_SSL_REDIRECT else None
+    ("HTTP_X_FORWARDED_PROTO", "https")
+    if (SECURE_SSL_REDIRECT or TRUST_X_FORWARDED_PROTO)
+    else None
 )
 # Host-header allowlist (REQ-115). ``DJANGO_ALLOWED_HOSTS`` is a separate,
 # deliberately overlay-only variable: Docker Compose interpolation resolves the
