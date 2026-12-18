@@ -813,6 +813,76 @@ def test_test_evidence_without_any_run_reports_none(tenant, workspace, ctx):
     assert evidence["aggregation"] == "latest_completed_run"
 
 
+def test_test_evidence_ignores_runs_of_unlinked_tests(tenant, workspace, ctx):
+    """H-153: a workspace-wide run is not evidence for this CR.
+
+    The linked TestCase's run is older; a newer finished run executed only an
+    unrelated TestCase. The reported status must be the linked run's one, not
+    whichever run happens to be newest in the workspace.
+    """
+    from persistence.models import TestCase, TestRun, TestRunResult, TraceLink
+
+    cr = _change_request(tenant, workspace, "CR test evidence")
+    requirement = _requirement(tenant, workspace, "Covered REQ", "REQ-L1-510")
+    _attach(tenant, cr, requirement)
+
+    TenantContext.set_tenant(tenant.id)
+    try:
+
+        def _test_case(uid: str) -> TestCase:
+            artifact = Artifact.objects.create(
+                tenant=tenant, workspace=workspace, artifact_type="TestCase"
+            )
+            return TestCase.objects.create(
+                tenant=tenant,
+                artifact=artifact,
+                workspace=workspace,
+                title=uid,
+                uid=uid,
+            )
+
+        linked = _test_case("TC-510")
+        unrelated = _test_case("TC-511")
+        TraceLink.objects.create(
+            tenant=tenant,
+            source=linked.artifact,
+            target=requirement.artifact,
+            link_type="verifies",
+        )
+
+        linked_run = TestRun.objects.create(
+            tenant=tenant,
+            workspace=workspace,
+            name="run of the linked test",
+            status="passed",
+            finished_at=timezone.now(),
+        )
+        TestRunResult.objects.create(
+            tenant=tenant, test_run=linked_run, test_case=linked, status="passed"
+        )
+        # Newer, finished and failed -- but it never executed the linked test.
+        unrelated_run = TestRun.objects.create(
+            tenant=tenant,
+            workspace=workspace,
+            name="run of an unrelated test",
+            status="failed",
+            finished_at=timezone.now(),
+        )
+        TestRunResult.objects.create(
+            tenant=tenant,
+            test_run=unrelated_run,
+            test_case=unrelated,
+            status="failed",
+        )
+    finally:
+        TenantContext.clear_tenant()
+
+    evidence = _build(ctx, cr)["test_evidence"]
+
+    assert evidence["linked_test_cases"] == 1
+    assert evidence["last_run_status"] == "passed"
+
+
 # ---------------------------------------------------------------------------
 # Warnings / baseline
 # ---------------------------------------------------------------------------

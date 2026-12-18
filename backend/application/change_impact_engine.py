@@ -1537,11 +1537,10 @@ class ChangeImpactEngine(ServiceBase):
                     change_request_id=cr.id,
                     graph_fingerprint=graph_fingerprint,
                     forced=False,
-                    status__in=[
-                        ChangeImpactRun.Status.PENDING,
-                        ChangeImpactRun.Status.RUNNING,
-                        ChangeImpactRun.Status.COMPLETED,
-                    ],
+                    # H-241: only a *finished* run is a reusable verdict. A
+                    # pending/running run has no findings yet, so returning it
+                    # would report an unfinished analysis as the outcome.
+                    status=ChangeImpactRun.Status.COMPLETED,
                 )
                 if resumed is not None:
                     # The async placeholder is not a candidate for reuse: it
@@ -1551,10 +1550,19 @@ class ChangeImpactEngine(ServiceBase):
                 if existing is not None:
                     if resumed is not None:
                         # A concurrent run already produced the identical
-                        # result. The placeholder never produced a verdict and
-                        # nothing references it, so it is dropped instead of
-                        # being left behind as a second (stale) row.
-                        resumed.delete()
+                        # result. Keep the row the transport returned to its
+                        # caller alive (deleting it would make that run id
+                        # 404) but finish it as superseded: it produced no
+                        # verdict of its own, and leaving it pending would
+                        # block the gate until the watchdog fired.
+                        now = timezone.now()
+                        ChangeImpactRun.objects.filter(id=resumed.id).update(
+                            status=ChangeImpactRun.Status.FAILED,
+                            error=f"superseded_by:{existing.id}",
+                            heartbeat_at=now,
+                            finished_at=now,
+                            modified_at=now,
+                        )
                     return existing, False
 
             predecessor = (

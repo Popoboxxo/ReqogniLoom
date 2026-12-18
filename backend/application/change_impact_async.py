@@ -17,10 +17,12 @@ stays a thin transport:
   error text. At-least-once delivery (``task_acks_late``) makes a replayed
   message a no-op for an already completed/failed run.
 * :func:`sweep_stale_runs` — the watchdog. Any run still ``pending``/``running``
-  after :data:`WATCHDOG_TIMEOUT_MINUTES` is marked ``failed`` with
-  ``error="timeout"``, using the ``(status, created_at)`` index from the model
-  (spec §4.2.3). Without it an orphaned ``pending`` row would block both the gate
-  and the idempotency unique forever.
+  after :data:`WATCHDOG_TIMEOUT_MINUTES` without a sign of life is marked
+  ``failed`` with ``error="timeout"`` (spec §4.2.3). Liveness is the most
+  recent of ``heartbeat_at`` / ``started_at`` / ``created_at``: a queued run
+  that only started late, or a healthy long run that keeps heartbeating, is
+  not killed just because its row is old. Without the sweep an orphaned
+  ``pending`` row would block both the gate and the idempotency unique forever.
 
 Watchdog scope
 --------------
@@ -238,13 +240,38 @@ class ChangeImpactRunWorker(ServiceBase):
         return self._engine
 
 
+def stale_run_condition(cutoff: datetime) -> Any:
+    """Return the ORM condition matching a run with no sign of life since *cutoff*.
+
+    The watchdog must not kill a healthy run merely because its row is old: a
+    run that sat in the queue before a worker picked it up has a fresh
+    ``started_at``, and a long-but-healthy run keeps ``heartbeat_at`` current.
+    Liveness is therefore the most recent of ``heartbeat_at``, ``started_at``
+    and ``created_at`` (the last one only matters for a placeholder that never
+    started, which is exactly the orphan the sweep exists for).
+    """
+    from django.db.models import Q
+
+    return (
+        Q(heartbeat_at__lt=cutoff)
+        | Q(heartbeat_at__isnull=True, started_at__lt=cutoff)
+        | Q(
+            heartbeat_at__isnull=True,
+            started_at__isnull=True,
+            created_at__lt=cutoff,
+        )
+    )
+
+
 def sweep_stale_runs(
     *, now: datetime | None = None, timeout_minutes: int | None = None
 ) -> dict[str, int]:
     """Mark hung ``pending``/``running`` runs ``failed`` with ``timeout``.
 
-    Iterates every tenant (a beat task has no tenant of its own) and uses the
-    ``(status, created_at)`` index the model already declares. Returns
+    Iterates every tenant (a beat task has no tenant of its own). A run is
+    stale only when its most recent liveness stamp (``heartbeat_at``,
+    ``started_at``, else ``created_at``) is older than the timeout, so a run
+    that waited in the queue or is still heartbeating survives. Returns
     ``{"swept": <rows>, "tenants": <tenants scanned>}``.
     """
     from persistence.models import Tenant
@@ -259,11 +286,11 @@ def sweep_stale_runs(
         tenants += 1
         with armed_tenant(tenant_id):
             updated = ChangeImpactRun.objects.filter(
+                stale_run_condition(cutoff),
                 status__in=[
                     ChangeImpactRun.Status.PENDING,
                     ChangeImpactRun.Status.RUNNING,
                 ],
-                created_at__lt=cutoff,
             ).update(
                 status=ChangeImpactRun.Status.FAILED,
                 error=WATCHDOG_TIMEOUT_ERROR,
@@ -288,6 +315,7 @@ __all__ = [
     "WATCHDOG_TIMEOUT_ERROR",
     "WATCHDOG_TIMEOUT_MINUTES",
     "armed_tenant",
+    "stale_run_condition",
     "sweep_stale_runs",
     "watchdog_timeout_minutes",
 ]

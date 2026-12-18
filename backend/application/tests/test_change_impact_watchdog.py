@@ -1,7 +1,9 @@
 """Change-impact watchdog (plan S4.8 / S4.7).
 
 Spec §4.2.3: a run left ``pending``/``running`` past a bounded timeout is marked
-``failed`` with ``error="timeout"``, using the ``(status, created_at)`` index.
+``failed`` with ``error="timeout"``. Liveness is the most recent of
+``heartbeat_at``/``started_at``/``created_at``, so a run that waited in the queue
+or is still heartbeating is never killed for the age of its row alone (H-87).
 Without the sweep an orphaned ``pending`` row blocks both the gate and the
 idempotency unique forever — the reason the plan extends the watchdog to
 ``pending`` and not just ``running``.
@@ -111,6 +113,52 @@ def test_a_fresh_run_is_left_untouched(tenant, cr, status) -> None:
     assert run.status == status
     assert run.error == ""
     assert run.finished_at is None
+
+
+@pytest.mark.parametrize(
+    "liveness",
+    [{"started_at": timezone.now()}, {"heartbeat_at": timezone.now()}],
+)
+def test_a_healthy_run_with_an_old_row_is_not_swept(tenant, cr, liveness) -> None:
+    """H-87: liveness beats row age.
+
+    A run that waited in the queue (old ``created_at``) but only started
+    recently, or a long-running run that keeps heartbeating, is healthy and
+    must never be failed by the watchdog.
+    """
+    run = _run(
+        tenant,
+        cr,
+        status=ChangeImpactRun.Status.RUNNING,
+        age_minutes=WATCHDOG_TIMEOUT_MINUTES + 30,
+        **liveness,
+    )
+
+    counts = sweep_stale_runs()
+
+    assert counts["swept"] == 0
+    run.refresh_from_db()
+    assert run.status == ChangeImpactRun.Status.RUNNING
+    assert run.finished_at is None
+
+
+def test_a_run_whose_heartbeat_stopped_is_swept(tenant, cr) -> None:
+    """A stale heartbeat is the signal the watchdog acts on."""
+    run = _run(
+        tenant,
+        cr,
+        status=ChangeImpactRun.Status.RUNNING,
+        age_minutes=WATCHDOG_TIMEOUT_MINUTES + 5,
+        started_at=timezone.now() - timedelta(minutes=WATCHDOG_TIMEOUT_MINUTES + 5),
+        heartbeat_at=timezone.now() - timedelta(minutes=WATCHDOG_TIMEOUT_MINUTES + 5),
+    )
+
+    counts = sweep_stale_runs()
+
+    assert counts["swept"] == 1
+    run.refresh_from_db()
+    assert run.status == ChangeImpactRun.Status.FAILED
+    assert run.error == WATCHDOG_TIMEOUT_ERROR
 
 
 def test_a_pinned_and_forced_run_is_swept_too(tenant, cr) -> None:
