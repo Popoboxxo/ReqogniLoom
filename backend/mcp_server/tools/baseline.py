@@ -535,12 +535,14 @@ class BaselineToolGroup(BaseToolGroup):
                     title=title,
                     change_reason=str(change_reason),
                 )
-                affected = ChangeRequestService().list_affected_items(
-                    cr.id, auth_context
-                )
         except Exception as exc:  # noqa: BLE001 — every domain error is mapped
             return _rollback_error_result(exc, params)
 
+        # #2518 (H-133): the change request is committed at this point, so the
+        # audit entry must not depend on anything that runs after it. The
+        # affected-item read used to share the create's try block: a failure
+        # there reported the whole call as an error (inviting a retry that
+        # opens a SECOND change request) and skipped this audit write.
         write_mcp_audit(
             ctx=auth_context,
             operation="create",
@@ -549,12 +551,25 @@ class BaselineToolGroup(BaseToolGroup):
             tool_name="baseline.rollback_request",
             api_key=api_key,
         )
+
+        affected_items: int | None = None
+        try:
+            affected_items = len(
+                ChangeRequestService().list_affected_items(cr.id, auth_context)
+            )
+        except Exception:  # noqa: BLE001 — a read failure must not undo the CR
+            logger.warning(
+                "baseline.rollback_request: affected-item read failed for CR %s",
+                cr.id,
+                exc_info=True,
+            )
+
         return ToolResult.ok(
             {
                 "baseline_id": str(baseline_id),
                 "change_request_id": str(cr.id),
                 "status": ChangeRequestDTO.from_orm(cr).status,
-                "affected_items": len(affected),
+                "affected_items": affected_items,
             }
         )
 

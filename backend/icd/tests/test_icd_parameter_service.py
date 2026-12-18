@@ -370,3 +370,51 @@ class TestListParameters:
         result = svc.list_parameters(icd_id=uuid.uuid4(), tenant_id=tenant_a.id)
 
         assert list(result) == []
+
+
+# ===========================================================================
+# revision + index event (#2518 H-07)
+# ===========================================================================
+
+@pytest.mark.django_db
+class TestParameterWritesRecordRevision:
+    """#2518 (H-07): every parameter mutation snapshots the ICD + emits IcdUpdated."""
+
+    def test_create_update_delete_record_a_revision_and_event(self, tenant_a, icd_id):
+        from application.models import DomainEventOutbox
+        from icd.icd_parameter_service import get_parameter_service
+        from icd.models import Icd
+        from persistence.models import ArtifactVersion
+
+        svc = get_parameter_service()
+        icd = Icd.unscoped.get(id=icd_id)
+        start = icd.current_revision
+
+        param = svc.create_parameter(icd_id=icd_id, name="Rev", tenant_id=tenant_a.id)
+        icd.refresh_from_db()
+        assert icd.current_revision == start + 1
+        snapshot = ArtifactVersion.unscoped.get(
+            artifact_id=icd.artifact_id, revision=icd.current_revision
+        )
+        assert [p["name"] for p in snapshot.payload["parameters_snapshot"]] == ["Rev"]
+
+        svc.update_parameter(parameter_id=param.id, tenant_id=tenant_a.id, unit="V")
+        icd.refresh_from_db()
+        assert icd.current_revision == start + 2
+        snapshot = ArtifactVersion.unscoped.get(
+            artifact_id=icd.artifact_id, revision=icd.current_revision
+        )
+        assert snapshot.payload["parameters_snapshot"][0]["unit"] == "V"
+
+        svc.delete_parameter(parameter_id=param.id, tenant_id=tenant_a.id)
+        icd.refresh_from_db()
+        assert icd.current_revision == start + 3
+        snapshot = ArtifactVersion.unscoped.get(
+            artifact_id=icd.artifact_id, revision=icd.current_revision
+        )
+        assert snapshot.payload["parameters_snapshot"] == []
+
+        events = DomainEventOutbox.objects.filter(
+            entity_id=icd.id, event_type="IcdUpdated"
+        )
+        assert events.count() == 3

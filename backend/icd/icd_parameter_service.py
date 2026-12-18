@@ -31,9 +31,14 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
+from django.db import transaction
 from django.db.models import QuerySet
 
+from application.event_bus import publish_entity_event
+from application.models import DomainEventOutbox
+from icd.icd_manager import _record_artifact_revision
 from icd.models import Icd, IcdParameter
+from persistence.tenancy import TenantContext
 
 
 @dataclass
@@ -85,6 +90,50 @@ class IcdParameterService:
     req_id:  REQ-L2-ICD-002
     """
 
+    def _record_parameter_change(
+        self, icd: Icd, *, parameter_id: uuid.UUID, action: str
+    ) -> None:
+        """Snapshot the ICD and publish the index event after a parameter write.
+
+        #2518 (H-07): parameters are current-state-only child rows, so an
+        ``ArtifactVersion`` payload's ``parameters_snapshot`` is their only
+        recoverable history. Without a revision on every parameter mutation a
+        parameter added (or deleted) after the last contract update would never
+        appear in any snapshot, and the search index would keep serving the old
+        parameter set because no ``IcdUpdated`` event was emitted.
+
+        Must run in the caller's transaction, after the parameter row was
+        written, while holding the ICD row lock.
+        """
+        # ``_record_artifact_revision`` writes through ``ArtifactVersion.objects``
+        # (the tenant-scoped manager), while this service deliberately passes the
+        # tenant explicitly instead of relying on the thread-local context. Arm
+        # the context for the write and restore whatever was active before.
+        previous_tenant = (
+            TenantContext.get_tenant() if TenantContext.is_set() else None
+        )
+        TenantContext.set_tenant(icd.tenant_id)
+        try:
+            revision = _record_artifact_revision(icd)
+            icd.save(update_fields=["current_revision", "modified_at"])
+            publish_entity_event(
+                DomainEventOutbox.EventType.ICD_UPDATED,
+                entity_id=icd.id,
+                workspace_id=icd.workspace_id,
+                payload={
+                    "name": icd.name,
+                    "version": revision,
+                    "is_breaking": False,
+                    "parameter_id": str(parameter_id),
+                    "parameter_action": action,
+                },
+            )
+        finally:
+            if previous_tenant is None:
+                TenantContext.clear_tenant()
+            else:
+                TenantContext.set_tenant(previous_tenant)
+
     def create_parameter(
         self,
         icd_id: uuid.UUID,
@@ -128,26 +177,34 @@ class IcdParameterService:
         if not name or not name.strip():
             raise ValueError("IcdParameter name is required")
 
-        icd = Icd.unscoped.filter(id=icd_id, tenant_id=tenant_id).first()
-        if icd is None:
-            raise Icd.DoesNotExist(f"Icd {icd_id} not found")
+        with transaction.atomic():
+            icd = (
+                Icd.unscoped.select_for_update()
+                .filter(id=icd_id, tenant_id=tenant_id)
+                .first()
+            )
+            if icd is None:
+                raise Icd.DoesNotExist(f"Icd {icd_id} not found")
 
-        parameter = IcdParameter(
-            id=uuid.uuid4(),
-            tenant_id=tenant_id,
-            icd=icd,
-            name=name.strip(),
-            unit=unit,
-            data_type=data_type,
-            direction=direction,
-            description=description,
-            min_value=min_value,
-            max_value=max_value,
-            nominal_value=nominal_value,
-            tolerance=tolerance,
-            ordering=ordering,
-        )
-        parameter.save()
+            parameter = IcdParameter(
+                id=uuid.uuid4(),
+                tenant_id=tenant_id,
+                icd=icd,
+                name=name.strip(),
+                unit=unit,
+                data_type=data_type,
+                direction=direction,
+                description=description,
+                min_value=min_value,
+                max_value=max_value,
+                nominal_value=nominal_value,
+                tolerance=tolerance,
+                ordering=ordering,
+            )
+            parameter.save()
+            self._record_parameter_change(
+                icd, parameter_id=parameter.id, action="created"
+            )
         return parameter
 
     def update_parameter(
@@ -191,36 +248,53 @@ class IcdParameterService:
 
         req_id: REQ-L2-ICD-002
         """
-        parameter = IcdParameter.unscoped.filter(
-            id=parameter_id, tenant_id=tenant_id
-        ).first()
-        if parameter is None:
-            raise IcdParameterNotFoundError(f"IcdParameter {parameter_id} not found")
+        with transaction.atomic():
+            parameter = IcdParameter.unscoped.filter(
+                id=parameter_id, tenant_id=tenant_id
+            ).first()
+            if parameter is None:
+                raise IcdParameterNotFoundError(
+                    f"IcdParameter {parameter_id} not found"
+                )
+            # Serialise parameter writes of one ICD on its header row: the
+            # revision number is allocated under this lock (#2518 H-07).
+            icd = (
+                Icd.unscoped.select_for_update()
+                .filter(id=parameter.icd_id, tenant_id=tenant_id)
+                .first()
+            )
+            if icd is None:  # pragma: no cover - FK guarantees the row exists
+                raise IcdParameterNotFoundError(
+                    f"IcdParameter {parameter_id} not found"
+                )
 
-        if name is not None:
-            if not name.strip():
-                raise ValueError("IcdParameter name is required")
-            parameter.name = name.strip()
-        if unit is not None:
-            parameter.unit = unit
-        if data_type is not None:
-            parameter.data_type = data_type
-        if direction is not None:
-            parameter.direction = direction
-        if description is not None:
-            parameter.description = description
-        if min_value is not None:
-            parameter.min_value = min_value
-        if max_value is not None:
-            parameter.max_value = max_value
-        if nominal_value is not None:
-            parameter.nominal_value = nominal_value
-        if tolerance is not None:
-            parameter.tolerance = tolerance
-        if ordering is not None:
-            parameter.ordering = ordering
+            if name is not None:
+                if not name.strip():
+                    raise ValueError("IcdParameter name is required")
+                parameter.name = name.strip()
+            if unit is not None:
+                parameter.unit = unit
+            if data_type is not None:
+                parameter.data_type = data_type
+            if direction is not None:
+                parameter.direction = direction
+            if description is not None:
+                parameter.description = description
+            if min_value is not None:
+                parameter.min_value = min_value
+            if max_value is not None:
+                parameter.max_value = max_value
+            if nominal_value is not None:
+                parameter.nominal_value = nominal_value
+            if tolerance is not None:
+                parameter.tolerance = tolerance
+            if ordering is not None:
+                parameter.ordering = ordering
 
-        parameter.save()
+            parameter.save()
+            self._record_parameter_change(
+                icd, parameter_id=parameter.id, action="updated"
+            )
         return parameter
 
     def delete_parameter(self, parameter_id: uuid.UUID, tenant_id: uuid.UUID) -> None:
@@ -236,12 +310,28 @@ class IcdParameterService:
 
         req_id: REQ-L2-ICD-002
         """
-        parameter = IcdParameter.unscoped.filter(
-            id=parameter_id, tenant_id=tenant_id
-        ).first()
-        if parameter is None:
-            raise IcdParameterNotFoundError(f"IcdParameter {parameter_id} not found")
-        parameter.delete()
+        with transaction.atomic():
+            parameter = IcdParameter.unscoped.filter(
+                id=parameter_id, tenant_id=tenant_id
+            ).first()
+            if parameter is None:
+                raise IcdParameterNotFoundError(
+                    f"IcdParameter {parameter_id} not found"
+                )
+            # Same lock discipline as create/update (#2518 H-07).
+            icd = (
+                Icd.unscoped.select_for_update()
+                .filter(id=parameter.icd_id, tenant_id=tenant_id)
+                .first()
+            )
+            if icd is None:  # pragma: no cover - FK guarantees the row exists
+                raise IcdParameterNotFoundError(
+                    f"IcdParameter {parameter_id} not found"
+                )
+            parameter.delete()
+            self._record_parameter_change(
+                icd, parameter_id=parameter_id, action="deleted"
+            )
 
     def list_parameters(
         self, icd_id: uuid.UUID, tenant_id: uuid.UUID

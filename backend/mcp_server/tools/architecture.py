@@ -620,6 +620,14 @@ class ArchitectureToolGroup(BaseToolGroup):
             for optional_name in ("asil_level", "make_or_buy", "custom_fields"):
                 if optional_name in data:
                     update_kwargs[optional_name] = data[optional_name]
+            # #2518 (H-218): same rule for the core fields. They used to be
+            # forwarded via ``data.get(...)``, which sends ``None`` for an
+            # absent key; the service reads ``None`` as "keep the stored
+            # value", so an omission and an explicit null were indistinguishable
+            # and a partial update could never address them deliberately.
+            for core_name in ("title", "description", "element_type"):
+                if core_name in data:
+                    update_kwargs[core_name] = data[core_name]
 
             # Codeberg #313: suppress update_architecture_element's single
             # internal _audit() call for the same entity — write_mcp_audit
@@ -629,9 +637,6 @@ class ArchitectureToolGroup(BaseToolGroup):
                     arch_el_id=arch_id,
                     ctx=auth_context,
                     expected_version=expected_version,
-                    title=data.get("title"),
-                    description=data.get("description"),
-                    element_type=data.get("element_type"),
                     **update_kwargs,
                 )
             # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact;

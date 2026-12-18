@@ -727,10 +727,38 @@ class TestArchitectureToolGroup:
             arch_el_id=el.id,
             ctx=EDITOR_CTX,
             expected_version=1,
-            title=None,
-            description=None,
-            element_type=None,
             parent_id=UUID(parent_id),
+        )
+
+    @pytest.mark.django_db
+    @patch("mcp_server.tools.architecture.write_mcp_audit")
+    def test_architecture_update_does_not_forward_absent_core_fields(self, mock_audit):
+        """#2518 (H-218): an omitted core field is not sent as None.
+
+        ``data.get`` used to forward ``title``/``description``/``element_type``
+        as ``None`` even when the caller never sent them, making an omission
+        indistinguishable from an explicit null for the service.
+        """
+        group, svc, _ = self._group()
+        el = _mock_arch_element()
+        svc.get_architecture_element.return_value = el
+        svc.update_architecture_element.return_value = el
+
+        result = group.execute_tool(
+            tool_name="architecture.update",
+            params={
+                "id": str(el.id),
+                "data": {"expected_version": 1, "description": "only this"},
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is True
+        svc.update_architecture_element.assert_called_once_with(
+            arch_el_id=el.id,
+            ctx=EDITOR_CTX,
+            expected_version=1,
+            description="only this",
         )
 
     @patch("mcp_server.tools.architecture.write_mcp_audit")
