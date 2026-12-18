@@ -279,9 +279,18 @@ class RiskService(ServiceBase):
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        # H-101: scope the lookup to the caller's tenant explicitly (same
+        # pattern as AdrService.create_adr / MilestoneService._workspace)
+        # instead of relying on the thread-local RLS filter alone, and enforce
+        # the workspace-wide item-level rule before anything is written -- the
+        # coarse RBAC check above only says "may write somewhere", not "may
+        # write in THIS workspace".
+        workspace = Workspace.objects.filter(
+            id=workspace_id, tenant_id=ctx.tenant_id
+        ).first()
         if workspace is None:
             raise NotFoundError(f"Workspace {workspace_id} not found")
+        self._assert_item_write_permission(ctx, None, workspace_id=workspace_id)
 
         artifact = Artifact.objects.create(
             tenant=tenant,
@@ -673,13 +682,18 @@ class RiskService(ServiceBase):
         # workflow state -- item_ids_with_status routes it accordingly.
         from workflow.services import item_ids_with_status
 
-        return list(
-            Risk.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                id__in=item_ids_with_status("Risk", status, tenant_id=ctx.tenant_id),
-            ).order_by("-risk_score", "-id")
+        qs = Risk.objects.filter(
+            workspace_id=workspace_id, tenant_id=ctx.tenant_id
         )
+        # H-102 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies -- same filter and same position (right after the base
+        # filter) as list_risks. Before this, the status query returned rows
+        # the list endpoint already hid.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
+        qs = qs.filter(
+            id__in=item_ids_with_status("Risk", status, tenant_id=ctx.tenant_id)
+        )
+        return list(qs.order_by("-risk_score", "-id"))
 
     def query_risks_by_severity(
         self, workspace_id: UUID, severity: str, ctx: AuthContext
@@ -712,13 +726,16 @@ class RiskService(ServiceBase):
                 f"Invalid severity '{severity}'; must be one of "
                 f"{sorted(Risk.Severity.values)}"
             )
-        return list(
-            Risk.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                severity=severity,
-            ).order_by("-risk_score", "-id")
+        qs = Risk.objects.filter(
+            workspace_id=workspace_id,
+            tenant_id=ctx.tenant_id,
+            severity=severity,
         )
+        # H-102 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies -- the severity query must not be a side channel around the
+        # list endpoint's read filter.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
+        return list(qs.order_by("-risk_score", "-id"))
 
     def query_risks_by_score_range(
         self, workspace_id: UUID, min_score: int, max_score: int, ctx: AuthContext
@@ -735,14 +752,15 @@ class RiskService(ServiceBase):
             Filtered and score-ordered list of Risk ORM instances.
         """
         self._set_tenant_context(ctx)
-        return list(
-            Risk.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                risk_score__gte=min_score,
-                risk_score__lte=max_score,
-            ).order_by("-risk_score", "-id")
+        qs = Risk.objects.filter(
+            workspace_id=workspace_id,
+            tenant_id=ctx.tenant_id,
+            risk_score__gte=min_score,
+            risk_score__lte=max_score,
         )
+        # H-102 / SEC-01: same item-level read filter as the other queries.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
+        return list(qs.order_by("-risk_score", "-id"))
 
     # ---------- Status Transition (REQ-L3-RISK-005, IF-AS-INT-003) ----------
 

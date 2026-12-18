@@ -444,6 +444,73 @@ class TestCreateRisk:
         assert mock_audit.call_args.kwargs["operation"] == "create"
         assert mock_audit.call_args.kwargs["entity_type"] == "Risk"
 
+    def test_workspace_lookup_is_tenant_scoped_and_write_gated(self):
+        """H-101: the workspace is resolved inside the caller's tenant and the
+        workspace-wide item-level write rule is enforced before the write."""
+        svc = RiskService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+
+        with (
+            patch("application.risk_service.Risk") as mock_risk_cls,
+            patch("persistence.models.Tenant.objects") as mock_tenant,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch("persistence.models.Artifact.objects") as mock_artifact,
+            patch("application.risk_service.RiskService._set_tenant_context"),
+            patch("application.risk_service.RiskService._assert_write_permission"),
+            patch(
+                "application.risk_service.RiskService._assert_item_write_permission"
+            ) as mock_item_gate,
+            patch("application.risk_service.RiskService._audit"),
+            patch("application.risk_service.RiskService._emit_event"),
+            patch("application.risk_service.RiskService._make_event", return_value=MagicMock()),
+            patch("workflow.services.initialize_workflow_states"),
+        ):
+            mock_tenant.filter.return_value.first.return_value = MagicMock()
+            mock_ws.filter.return_value.first.return_value = MagicMock()
+            mock_artifact.create.return_value = MagicMock()
+            mock_instance = MagicMock()
+            mock_instance.probability = "low"
+            mock_instance.impact = "low"
+            mock_instance.id = RISK_ID
+            mock_instance.workspace_id = WS_ID
+            mock_instance.compute_score.return_value = 1
+            mock_risk_cls.return_value = mock_instance
+            mock_risk_cls.score_to_severity = Risk.score_to_severity
+
+            svc.create_risk(
+                workspace_id=WS_ID,
+                title="Tenant-scoped risk",
+                probability="low",
+                impact="low",
+                ctx=ctx,
+            )
+
+        mock_ws.filter.assert_called_once_with(id=WS_ID, tenant_id=TENANT_ID)
+        mock_item_gate.assert_called_once_with(ctx, None, workspace_id=WS_ID)
+
+    def test_workspace_of_another_tenant_is_not_found(self):
+        """H-101: a workspace outside the caller's tenant answers NotFound."""
+        svc = RiskService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+
+        with (
+            patch("persistence.models.Tenant.objects") as mock_tenant,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch("application.risk_service.RiskService._set_tenant_context"),
+            patch("application.risk_service.RiskService._assert_write_permission"),
+        ):
+            mock_tenant.filter.return_value.first.return_value = MagicMock()
+            mock_ws.filter.return_value.first.return_value = None
+
+            with pytest.raises(NotFoundError, match="Workspace"):
+                svc.create_risk(
+                    workspace_id=WS_ID,
+                    title="Foreign workspace risk",
+                    probability="low",
+                    impact="low",
+                    ctx=ctx,
+                )
+
 
 # ---------------------------------------------------------------------------
 # update_risk
@@ -779,9 +846,11 @@ class TestScoreOrderingTieBreaker:
             patch("application.risk_service.RiskService._set_tenant_context"),
             patch("workflow.services.item_ids_with_status", return_value=[]),
         ):
-            mock_mgr.filter.return_value.order_by.return_value = []
+            mock_mgr.filter.return_value.filter.return_value.order_by.return_value = []
             svc.list_risks_by_status(WS_ID, "Identified", ctx)
-        mock_mgr.filter.return_value.order_by.assert_called_once_with("-risk_score", "-id")
+        mock_mgr.filter.return_value.filter.return_value.order_by.assert_called_once_with(
+            "-risk_score", "-id"
+        )
 
     def test_query_risks_by_severity_uses_id_tie_breaker(self):
         svc = RiskService()
@@ -804,3 +873,67 @@ class TestScoreOrderingTieBreaker:
             mock_mgr.filter.return_value.order_by.return_value = []
             svc.query_risks_by_score_range(WS_ID, 1, 25, ctx)
         mock_mgr.filter.return_value.order_by.assert_called_once_with("-risk_score", "-id")
+
+
+# ---------------------------------------------------------------------------
+# H-102 / SEC-01: item-level read rules apply to the status/severity/score queries
+# ---------------------------------------------------------------------------
+
+
+class TestItemLevelReadFilterOnRiskQueries:
+    """H-102: an explicit item-level ``none`` rule must hide a Risk from every
+    query surface, not only from ``list_risks``."""
+
+    @pytest.fixture
+    def deny_workspace_read(self, auth_ctx, risk_workspace):
+        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+        from persistence.tenancy import TenantContext
+
+        TenantContext.set_tenant(auth_ctx.tenant_id)
+        try:
+            return ItemPermission.objects.create(
+                user_id=auth_ctx.user_id,
+                workspace_id=risk_workspace.id,
+                permission_level=ITEM_PERMISSION_NONE,
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+    @staticmethod
+    def _query_ids(risk, auth_ctx) -> set:
+        from persistence.tenancy import TenantContext
+        from workflow import state_reader
+
+        svc = RiskService()
+        TenantContext.set_tenant(auth_ctx.tenant_id)
+        try:
+            status = state_reader.current_state("Risk", risk.id)
+            assert status, "the risk fixture has a workflow state"
+            ids = {
+                r.id
+                for r in svc.list_risks_by_status(risk.workspace_id, status, auth_ctx)
+            }
+            ids |= {
+                r.id
+                for r in svc.query_risks_by_severity(
+                    risk.workspace_id, risk.severity, auth_ctx
+                )
+            }
+            ids |= {
+                r.id
+                for r in svc.query_risks_by_score_range(
+                    risk.workspace_id, 1, 25, auth_ctx
+                )
+            }
+        finally:
+            TenantContext.clear_tenant()
+        return ids
+
+    def test_queries_see_the_risk_without_a_rule(self, risk, auth_ctx):
+        assert risk.id in self._query_ids(risk, auth_ctx)
+
+    def test_queries_hide_the_risk_with_a_workspace_wide_none_rule(
+        self, risk, auth_ctx, deny_workspace_read
+    ):
+        assert self._query_ids(risk, auth_ctx) == set()
+
