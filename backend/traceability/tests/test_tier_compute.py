@@ -162,3 +162,45 @@ def test_unequal_branch_depths_are_leaf_relative():
     long_req = Requirement.unscoped.get(uid="R-RLong")
     assert short_req.tier_key == "letzte"
     assert long_req.tier_key == "letzte"
+
+
+def test_non_requirement_parent_falls_back_to_type_default():
+    """#2518 H-57: a non-Requirement parent must not leave the tier unresolved."""
+    tenant, workspace = _workspace("tier-nonreq-parent")
+    foreign_parent = Artifact.unscoped.create(
+        tenant=tenant,
+        workspace=workspace,
+        artifact_type="TestCase",
+        sort_key="a0",
+    )
+    req = _requirement(tenant, workspace, "Child", parent_artifact=foreign_parent)
+
+    recompute_workspace_tiers(workspace.id)
+
+    row = _tier(req)
+    assert row.tier_key == "erste"
+    assert row.level == 1
+    assert row.level_source == RequirementLevelSource.DERIVED_TYPE
+
+
+def test_hierarchy_link_query_is_scoped_to_workspace_requirements(monkeypatch):
+    """#2518 H-56: the derives-from/decomposes link query filters by this
+    workspace's requirement artifacts instead of scanning every tenant's links."""
+    tenant, workspace = _workspace("tier-link-scope")
+    req = _requirement(tenant, workspace, "Only")
+
+    captured: list[dict] = []
+    original_filter = TraceLink.unscoped.filter
+
+    def spy(*args, **kwargs):
+        captured.append(kwargs)
+        return original_filter(*args, **kwargs)
+
+    monkeypatch.setattr(TraceLink.unscoped, "filter", spy)
+    recompute_workspace_tiers(workspace.id)
+
+    hierarchy = [kwargs for kwargs in captured if "link_type__in" in kwargs]
+    assert hierarchy, "hierarchy link query was not issued"
+    expected = {req.artifact_id}
+    assert set(hierarchy[0]["source_id__in"]) == expected
+    assert set(hierarchy[0]["target_id__in"]) == expected

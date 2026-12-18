@@ -2150,3 +2150,100 @@ class TestRequirementTypeEnum:
                     workspace_id=ws.id, title=f"T{index}", type=value, ctx=ctx
                 )
                 assert created.type == value
+
+
+class TestItemPermissionWriteGates:
+    """#2518 H-242: every Requirement write path honours an item-level rule."""
+
+    @staticmethod
+    def _create_requirement(workspace, ctx):
+        return RequirementService().create_requirement(
+            workspace_id=workspace.id,
+            title="Gated Requirement",
+            ctx=ctx,
+        )
+
+    @staticmethod
+    def _lock_down(tenant, workspace, user, artifact_id):
+        from auth_tenancy.models import ITEM_PERMISSION_READ, ItemPermission
+        from auth_tenancy.services.permission_cache import PermissionCache
+
+        ItemPermission.unscoped.create(
+            tenant=tenant,
+            user=user,
+            workspace=workspace,
+            artifact_id=artifact_id,
+            permission_level=ITEM_PERMISSION_READ,
+        )
+        # The decision cache is thread-local and shared between service
+        # instances (60s TTL): an earlier gated call would otherwise keep
+        # serving its pre-rule "no rule" answer to the call under test.
+        PermissionCache.clear_thread()
+
+    def test_set_manual_level_honours_item_write_permission(self):
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_user,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            workspace = make_workspace(tenant)
+            user = make_user(tenant)
+            ctx = editor_ctx(tenant, workspace, user=user)
+            svc = RequirementService()
+            requirement = self._create_requirement(workspace, ctx)
+            self._lock_down(tenant, workspace, user, requirement.artifact_id)
+
+            with pytest.raises(PermissionDeniedError):
+                svc.set_manual_level(requirement.id, ctx, 2)
+
+    def test_update_acceptance_criterion_honours_item_write_permission(self):
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_user,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            workspace = make_workspace(tenant)
+            user = make_user(tenant)
+            ctx = editor_ctx(tenant, workspace, user=user)
+            svc = RequirementService()
+            requirement = self._create_requirement(workspace, ctx)
+            svc.set_acceptance_criteria(
+                requirement.id,
+                ctx,
+                [{"text": "first", "fulfilled": False}],
+            )
+            self._lock_down(tenant, workspace, user, requirement.artifact_id)
+
+            with pytest.raises(PermissionDeniedError):
+                svc.update_acceptance_criterion(
+                    requirement.id, ctx, 0, fulfilled=True
+                )
+
+    def test_set_acceptance_criteria_honours_item_write_permission(self):
+        from persistence.tests.factories import (
+            active_tenant,
+            editor_ctx,
+            make_user,
+            make_workspace,
+        )
+
+        with active_tenant() as tenant:
+            workspace = make_workspace(tenant)
+            user = make_user(tenant)
+            ctx = editor_ctx(tenant, workspace, user=user)
+            svc = RequirementService()
+            requirement = self._create_requirement(workspace, ctx)
+            self._lock_down(tenant, workspace, user, requirement.artifact_id)
+
+            with pytest.raises(PermissionDeniedError):
+                svc.set_acceptance_criteria(
+                    requirement.id,
+                    ctx,
+                    [{"text": "first", "fulfilled": False}],
+                )

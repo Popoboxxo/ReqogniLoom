@@ -117,11 +117,24 @@ def _requirement_parents(
             artifact_type="Requirement",
         ).values_list("id", "parent_id")
     ):
-        if parent_id is not None and artifact_id in requirement_artifact_ids:
+        # #2518 H-57: only Requirement parents feed the tier cascade. A
+        # non-Requirement parent (e.g. a TestCase artifact) must not turn the
+        # tier unresolved -- the requirement falls back to the type default
+        # instead, exactly like a root requirement.
+        if (
+            parent_id is not None
+            and artifact_id in requirement_artifact_ids
+            and parent_id in requirement_artifact_ids
+        ):
             parents[artifact_id].add(parent_id)
 
+    # #2518 H-56: scope the link query to this workspace's requirements (both
+    # endpoints) instead of loading every tenant's hierarchy links and
+    # filtering them in Python afterwards.
     for source_id, target_id, link_type in TraceLink.unscoped.filter(
-        link_type__in=_HIERARCHY_PARENT_TO_CHILD | _HIERARCHY_CHILD_TO_PARENT
+        link_type__in=_HIERARCHY_PARENT_TO_CHILD | _HIERARCHY_CHILD_TO_PARENT,
+        source_id__in=requirement_artifact_ids,
+        target_id__in=requirement_artifact_ids,
     ).values_list("source_id", "target_id", "link_type"):
         if link_type in _HIERARCHY_PARENT_TO_CHILD:
             parent_id, child_id = source_id, target_id

@@ -12,7 +12,7 @@ Coverage:
     failure → fail-open (False)
   - validate_transition_roles: no approval_workflows feature → allow;
     approval_workflows + non-approver → deny for 'approved' target;
-    approver role → allow; failure → fail-open
+    approver role → allow; failure → fail-closed (False)
   - check_downgrade_compatibility: no warnings → (True, []);
     warnings → (False, warnings); service failure → (False, [error])
   - get_policy: returns correct value for each supported key;
@@ -247,8 +247,12 @@ class TestValidateTransitionRoles:
 
         assert allowed is True
 
-    def test_failure_returns_true_fail_open(self):
-        """Returns (True, None) (fail-open) when _get_preset raises."""
+    def test_failure_returns_false_fail_closed(self):
+        """Returns (False, message) (fail-closed) when _get_preset raises.
+
+        #2518 H-94: a role gate that cannot read its policy must not wave the
+        transition through.
+        """
         svc = PresetPolicyService()
         ctx = _make_ctx()
 
@@ -260,7 +264,8 @@ class TestValidateTransitionRoles:
                 ctx, target_state="approved", workspace_id=WS_ID
             )
 
-        assert allowed is True
+        assert allowed is False
+        assert msg is not None
 
     def test_uses_workspace_id_not_tenant_id(self):
         """Regression (GitHub #215): preset lookup must use workspace_id, not

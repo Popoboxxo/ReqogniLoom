@@ -258,7 +258,9 @@ class PresetPolicyService:
 
         Returns:
             (True, None) if allowed.
-            (False, error_message) if denied.
+            (False, error_message) if denied or if the policy lookup failed
+            (fail-closed): a role gate that cannot read its policy must not
+            wave the transition through.
         """
         try:
             preset = self._get_preset(str(workspace_id))
@@ -273,11 +275,19 @@ class PresetPolicyService:
                         f"Role 'approver' required to transition to '{target_state}'",
                     )
             return (True, None)
+        except CrossTenantWorkspaceError:
+            raise
         except Exception:
             logger.exception(
                 "PresetPolicyService: validate_transition_roles failed"
             )
-            return (True, None)  # Fail-open; WorkflowEngine is authoritative
+            # #2518 H-94: fail closed. The WorkflowEngine's own role check is
+            # authoritative, but this preset gate must never answer "allowed"
+            # just because its policy lookup broke.
+            return (
+                False,
+                "Role check unavailable; transition denied",
+            )
 
     # ---------- Public API (downgrade) ----------
 
