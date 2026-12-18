@@ -181,3 +181,28 @@ def test_metadata_stamped_and_ttl_cleanup_removes_row_and_file() -> None:
         assert purge_expired_exports() >= 1
         assert not ExportSnapshotMetadata.unscoped.filter(id=row.id).exists()
         assert not os.path.exists(path)
+
+
+@pytest.mark.django_db
+def test_dry_run_preview_arms_the_tenant_context_itself() -> None:
+    """H-97: the preview must not run before the caller's tenant is armed.
+
+    A caller that did not set up a thread-local tenant (the worker/CLI shape)
+    still gets a working dry-run: ``start_export`` arms the context first.
+    """
+    from persistence.middleware import clear_request_tenant
+    from persistence.tenancy import TenantContext
+
+    with active_tenant() as tenant:
+        source = make_workspace(tenant)
+        make_requirement(source, title="Preview Requirement")
+        ctx = editor_ctx(tenant, source)
+        clear_request_tenant()
+        assert not TenantContext.is_set()
+
+        preview = ZipSnapshotExportService().start_export(
+            ctx=ctx, workspace_id=source.id, dry_run=True
+        )
+
+        assert preview["dry_run"] is True
+        assert preview["preview"]["requirement"] >= 1
