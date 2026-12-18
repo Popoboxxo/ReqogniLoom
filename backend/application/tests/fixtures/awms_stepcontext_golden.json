@@ -6,14 +6,20 @@
           "persist",
           1,
           [
-            "fresh"
+            [
+              true,
+              "fresh"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "fresh"
+            [
+              true,
+              "fresh"
+            ]
           ]
         ]
       ],
@@ -159,14 +165,20 @@
           "persist",
           1,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ]
       ],
@@ -336,14 +348,20 @@
           "persist",
           1,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ]
       ],
@@ -390,14 +408,20 @@
           "persist",
           1,
           [
-            "priority"
+            [
+              true,
+              "priority"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "priority"
+            [
+              true,
+              "priority"
+            ]
           ]
         ]
       ],
@@ -444,14 +468,20 @@
           "persist",
           1,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "title"
+            [
+              true,
+              "title"
+            ]
           ]
         ]
       ],
@@ -513,16 +543,28 @@
           "persist",
           1,
           [
-            "renamed",
-            "source"
+            [
+              true,
+              "renamed"
+            ],
+            [
+              true,
+              "source"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "renamed",
-            "source"
+            [
+              true,
+              "renamed"
+            ],
+            [
+              true,
+              "source"
+            ]
           ]
         ]
       ],
@@ -739,16 +781,28 @@
           "persist",
           1,
           [
-            "priority",
-            "title"
+            [
+              true,
+              "priority"
+            ],
+            [
+              true,
+              "title"
+            ]
           ]
         ],
         [
           "persist",
           2,
           [
-            "priority",
-            "title"
+            [
+              true,
+              "priority"
+            ],
+            [
+              true,
+              "title"
+            ]
           ]
         ]
       ],
