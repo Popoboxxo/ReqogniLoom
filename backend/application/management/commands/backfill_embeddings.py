@@ -43,7 +43,11 @@ would report success having changed nothing.
 
 Fails fast (``CommandError``) when the configured embedding provider's output
 width does not match the column width, instead of silently skipping every
-row — the exact silent-degradation shape #794 was about.
+row — the exact silent-degradation shape #794 was about. It also exits
+non-zero (``CommandError`` with the counter report) when rows failed to
+embed during the run (#2518 H-32), so a cron job does not mistake a partial
+backfill for success; rows are only written on success, so a re-run retries
+exactly the failures.
 """
 from __future__ import annotations
 
@@ -151,12 +155,20 @@ class Command(BaseCommand):
                 totals=totals,
             )
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                "Done. embedded={embedded} skipped_empty={skipped_empty} "
-                "failed={failed}".format(**totals)
-            )
+        summary = "embedded={embedded} skipped_empty={skipped_empty} failed={failed}".format(
+            **totals
         )
+        # H-32 (#2518): a run with failed rows must not exit 0 -- cron/CI
+        # otherwise treats a partially failed backfill as success and the gap
+        # is never retried. CommandError exits non-zero while keeping the full
+        # counter report in the message; rows are only written on success, so
+        # a re-run retries exactly the failures.
+        if totals["failed"]:
+            raise CommandError(
+                f"Backfill finished with {totals['failed']} embedding failure(s): "
+                f"{summary}. Re-run the command to retry them."
+            )
+        self.stdout.write(self.style.SUCCESS(f"Done. {summary}"))
 
     def _verify_provider_dimensions(self, models: Iterable[str]) -> int:
         """Abort before touching any row when provider and columns disagree.

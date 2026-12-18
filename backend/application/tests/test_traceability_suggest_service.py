@@ -786,6 +786,81 @@ class TestCandidatePoolExcludesOutdatedArtifacts:
         assert str(deleted.artifact_id) not in pool
 
 
+class TestCandidatePoolBuiltOncePerRule:
+    def test_candidate_pool_is_materialised_once_per_rule(
+        self, tenant, workspace, ctx, monkeypatch
+    ):
+        """H-161 (#2518): the pool depends only on (rule, tenant, workspace),
+        so a run must build it once instead of re-querying it per finding."""
+        with _active(tenant):
+            _need(
+                tenant,
+                workspace,
+                "Login authentication need",
+                "Users must authenticate securely.",
+            )
+            req_a = _requirement(
+                tenant, workspace, "First login requirement", "Authenticate users."
+            )
+            req_b = _requirement(
+                tenant, workspace, "Second login requirement", "Authenticate users securely."
+            )
+
+        def _view(index: int, artifact_id) -> AuditFindingView:
+            finding = Finding(
+                rule_id=TRACE_P1,
+                severity=Severity.BLOCKER,
+                message="missing derives-from",
+                artifact_ids=(str(artifact_id),),
+            )
+            return AuditFindingView(
+                index=index,
+                finding=finding,
+                remediation=RemediationProposal(
+                    rule_id=TRACE_P1, automatic=False, reason="manual"
+                ),
+            )
+
+        report = AuditReport(
+            tier="standard",
+            scope=None,
+            scope_artifact_id=None,
+            findings=[
+                _view(0, req_a.artifact_id),
+                _view(1, req_b.artifact_id),
+            ],
+        )
+
+        calls: list[str] = []
+        real = TraceabilitySuggestService._candidate_pool_rows
+
+        def _counting(rule_id, tenant_id, workspace_id):
+            calls.append(rule_id)
+            return real(rule_id, tenant_id, workspace_id)
+
+        monkeypatch.setattr(
+            TraceabilitySuggestService,
+            "_candidate_pool_rows",
+            staticmethod(_counting),
+        )
+
+        with _active(tenant):
+            result = TraceabilitySuggestService(
+                audit_service=_StubAuditServiceForReport(report)
+            ).suggest_links(workspace.id, ctx, tier="standard")
+
+        assert calls.count(TRACE_P1) == 1, (
+            f"candidate pool built {calls.count(TRACE_P1)}x for one rule, "
+            "expected exactly once per run"
+        )
+        # Sharing one pool must not leak a finding's own source into its
+        # candidate ranking.
+        for suggestion in result.suggestions:
+            assert suggestion.source_artifact_id not in {
+                c.artifact_id for c in suggestion.ranked_candidates
+            }
+
+
 # ---------------------------------------------------------------------------
 # ADR-019 WP5 — the producer persists one suggestion per eligible finding
 # ---------------------------------------------------------------------------

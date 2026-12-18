@@ -337,16 +337,27 @@ class TraceabilitySuggestService(ServiceBase):
 
         candidates_by_index: dict[int, list[LinkCandidate]] = {}
         finding_payloads: list[dict[str, Any]] = []
+        # H-161 (#2518): the deterministic pool depends only on (rule, tenant,
+        # workspace) -- build it once per rule instead of re-querying and
+        # re-materialising every row for each finding. Each finding still
+        # excludes its own source when scoring (_build_candidates).
+        pool_by_rule: dict[str, dict[str, tuple[str, str, str]]] = {}
         for fv in eligible:
             source_id = fv.finding.artifact_ids[0]
             source_title, source_text = self._source_lookup(source_id, tenant_id, ws_id)
+            rule_id = fv.finding.rule_id
+            pool_rows = pool_by_rule.get(rule_id)
+            if pool_rows is None:
+                pool_rows = self._candidate_pool_rows(rule_id, tenant_id, ws_id)
+                pool_by_rule[rule_id] = pool_rows
             candidates = self._build_candidates(
-                fv.finding.rule_id,
+                rule_id,
                 source_id=source_id,
                 source_text=source_text,
                 tenant_id=tenant_id,
                 workspace_id=ws_id,
                 limit=max_candidates,
+                pool_rows=pool_rows,
             )
             if not candidates:
                 # No plausible target exists yet (e.g. workspace has no
@@ -584,18 +595,23 @@ class TraceabilitySuggestService(ServiceBase):
         return title, f"{title} {description}"
 
     @staticmethod
-    def _candidate_pool(
-        rule_id: str, source_id: str, tenant_id: str, workspace_id: str
+    def _candidate_pool_rows(
+        rule_id: str, tenant_id: str, workspace_id: str
     ) -> dict[str, tuple[str, str, str]]:
         """Return ``{artifact_id: (title, description, artifact_type)}`` for
         the type-compatible candidate pool of *rule_id* (workspace-scoped,
-        active/non-deleted, excluding the source itself).
+        active/non-deleted).
 
         Mirrors the endpoint-type legality each rule itself enforces
         (``traceability/audit/rules/trace_derivation_allocation.py``):
         TRACE-P1 only accepts a StakeholderNeed target; TRACE-P1b accepts
         either a StakeholderNeed or another Requirement; TRACE-P2 only
         accepts an ArchitectureElement.
+
+        H-161 (#2518): the pool is source-independent on purpose, so one run
+        can build it once per rule and reuse it for every finding of that rule
+        (``suggest_links``); :meth:`_candidate_pool` is the single-finding view
+        that additionally excludes the source.
         """
         from persistence.models import (
             ArchitectureElement,
@@ -624,10 +640,7 @@ class TraceabilitySuggestService(ServiceBase):
                 for artifact_id, title, description in qs.values_list(
                     "artifact_id", "title", "description"
                 ):
-                    aid = str(artifact_id)
-                    if aid == source_id:
-                        continue
-                    pool[aid] = (title, description, artifact_type)
+                    pool[str(artifact_id)] = (title, description, artifact_type)
                 return
 
             rows = list(
@@ -643,10 +656,7 @@ class TraceabilitySuggestService(ServiceBase):
             for row_id, artifact_id, title, description in rows:
                 if (states.get(str(row_id)) or item_type_initial_state) == "outdated":
                     continue
-                aid = str(artifact_id)
-                if aid == source_id:
-                    continue
-                pool[aid] = (title, description, artifact_type)
+                pool[str(artifact_id)] = (title, description, artifact_type)
 
         if rule_id in (TRACE_P1, TRACE_P1B):
             needs = StakeholderNeed.unscoped.filter(
@@ -667,6 +677,19 @@ class TraceabilitySuggestService(ServiceBase):
             _add(arch, "architecture_element")
         return pool
 
+    @staticmethod
+    def _candidate_pool(
+        rule_id: str, source_id: str, tenant_id: str, workspace_id: str
+    ) -> dict[str, tuple[str, str, str]]:
+        """Single-finding view of :meth:`_candidate_pool_rows` (source excluded)."""
+        return {
+            artifact_id: row
+            for artifact_id, row in TraceabilitySuggestService._candidate_pool_rows(
+                rule_id, tenant_id, workspace_id
+            ).items()
+            if artifact_id != source_id
+        }
+
     def _build_candidates(
         self,
         rule_id: str,
@@ -676,18 +699,26 @@ class TraceabilitySuggestService(ServiceBase):
         tenant_id: str,
         workspace_id: str,
         limit: int,
+        pool_rows: dict[str, tuple[str, str, str]] | None = None,
     ) -> list[LinkCandidate]:
         """Score + sort the candidate pool by keyword overlap (deterministic).
 
         Sort key: highest overlap score first; ties broken by title then id
         so the shortlist (and therefore the LLM prompt) is reproducible
         across runs against the same data.
+
+        *pool_rows* is the source-independent pool of :meth:`_candidate_pool_rows`
+        when the caller already built it for this rule (H-161); the source is
+        always excluded here so a shared pool stays correct per finding.
         """
-        pool = self._candidate_pool(rule_id, source_id, tenant_id, workspace_id)
+        if pool_rows is None:
+            pool_rows = self._candidate_pool_rows(rule_id, tenant_id, workspace_id)
         source_kw = _keywords(source_text)
 
         scored: list[tuple[int, str, str, str]] = []
-        for artifact_id, (title, description, artifact_type) in pool.items():
+        for artifact_id, (title, description, artifact_type) in pool_rows.items():
+            if artifact_id == source_id:
+                continue
             score = len(source_kw & _keywords(f"{title} {description}"))
             scored.append((score, title, artifact_id, artifact_type))
         scored.sort(key=lambda row: (-row[0], row[1], row[2]))

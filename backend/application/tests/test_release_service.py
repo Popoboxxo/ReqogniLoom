@@ -387,3 +387,38 @@ def test_the_baseline_capture_prefers_the_pinned_tier(
     state = captured[str(requirement.artifact_id)]
     assert state["tier_key"] == "L2"
     assert state["released_tier_key"] == "L2"
+
+
+def test_requirement_ids_are_workspace_scoped(
+    tenant: Tenant, workspace: Workspace
+) -> None:
+    """H-182 (#2518): the unscoped Requirement lookup must not resolve an
+    artifact that lives in another workspace.
+
+    ``Requirement.unscoped`` bypasses the tenant manager, so without an
+    explicit workspace filter a stale/foreign allocation id would resolve to a
+    Requirement of another workspace and its workflow state would feed this
+    workspace's release decision.
+    """
+    mine = _requirement(tenant, workspace)
+
+    other_workspace = Workspace.objects.create(tenant=tenant, name="Other-WS")
+    foreign_artifact = Artifact.objects.create(
+        tenant=tenant, workspace=other_workspace, artifact_type="Requirement"
+    )
+    foreign = Requirement.objects.create(
+        tenant=tenant,
+        workspace=other_workspace,
+        artifact=foreign_artifact,
+        title="Foreign requirement",
+        type="SyReq",
+    )
+
+    resolved = ReleaseService._requirement_ids(
+        {mine.artifact_id, foreign.artifact_id}, workspace.id
+    )
+
+    assert resolved == {mine.artifact_id: mine.id}
+    assert ReleaseService._requirement_ids(
+        {foreign.artifact_id}, other_workspace.id
+    ) == {foreign.artifact_id: foreign.id}
