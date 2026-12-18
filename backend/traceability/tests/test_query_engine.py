@@ -241,3 +241,26 @@ class TestTraceGraphCollection:
             with patch.object(conn, "cursor", return_value=FakeCursor()):
                 with pytest.raises(PayloadTooLargeError):
                     engine.collect_trace_graph(workspace_a.id)
+
+
+# ---------------------------------------------------------------------------
+# REQ-L2-TE-012: statement timeout
+# ---------------------------------------------------------------------------
+
+class TestStatementTimeout:
+    """H-230: ``SET LOCAL`` only arms the timeout inside a transaction."""
+
+    # transaction=True runs the test WITHOUT pytest-django's wrapping
+    # transaction, i.e. in autocommit -- the exact condition in which the
+    # old bare ``SET LOCAL`` was silently discarded before the query ran.
+    @pytest.mark.django_db(transaction=True)
+    def test_timeout_applies_without_ambient_transaction(self, engine):
+        """A slow query is cancelled even when the caller has no transaction."""
+        from django.db import connection
+
+        assert not connection.in_atomic_block, (
+            "test premise: autocommit, so SET LOCAL needs its own transaction"
+        )
+        with pytest.raises(QueryTimeoutError):
+            engine._execute_with_timeout("SELECT pg_sleep(1)", [], timeout_ms=50)
+

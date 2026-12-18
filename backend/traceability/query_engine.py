@@ -32,7 +32,7 @@ import time
 import uuid
 from typing import Any, Optional
 
-from django.db import OperationalError, ProgrammingError, connection
+from django.db import OperationalError, ProgrammingError, connection, transaction
 
 from persistence.tenancy import TenantContext
 from traceability.exceptions import PayloadTooLargeError, QueryTimeoutError
@@ -355,14 +355,23 @@ class QueryEngine:
 
         REQ-L2-TE-012: harter DB-Timeout fuer alle Queries.
         Raises QueryTimeoutError if the DB statement timeout fires.
+
+        H-230: ``SET LOCAL`` only lives until the end of the surrounding
+        transaction. In Django's default autocommit mode every statement is
+        its own transaction, so the ``SET LOCAL`` was already discarded when
+        the query ran — the timeout was a silent no-op. The explicit
+        ``transaction.atomic()`` keeps both statements in one transaction,
+        which is what actually arms the timeout (it nests as a savepoint when
+        the caller already has one open).
         """
         try:
-            with connection.cursor() as cur:
-                cur.execute(
-                    "SET LOCAL statement_timeout = %s", [timeout_ms]
-                )
-                cur.execute(sql, params)
-                return cur.fetchall()
+            with transaction.atomic():
+                with connection.cursor() as cur:
+                    cur.execute(
+                        "SET LOCAL statement_timeout = %s", [timeout_ms]
+                    )
+                    cur.execute(sql, params)
+                    return cur.fetchall()
         except (OperationalError, ProgrammingError) as exc:
             msg = str(exc).lower()
             if "statement timeout" in msg or "canceling statement" in msg:
