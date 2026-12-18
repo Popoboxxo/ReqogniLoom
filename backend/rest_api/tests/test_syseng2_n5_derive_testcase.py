@@ -150,6 +150,20 @@ def test_testcase_serializer_steps_and_linked_requirement_id_are_optional(worksp
     )
 
 
+def test_testcase_serializer_invalid_steps_is_a_field_error(workspace):
+    """H-223: a domain ValidationError must surface as a 400, never as a 500."""
+    ser = TestCaseSerializer(
+        data={
+            "workspace_id": str(workspace.id),
+            "title": "Login test",
+            "steps": [{"step_type": "bogus", "text": "does not matter"}],
+        }
+    )
+
+    assert ser.is_valid() is False
+    assert "steps" in ser.errors
+
+
 # ---------------------------------------------------------------------------
 # TestCaseViewSet.create — steps forwarding + verifies TraceLink
 # ---------------------------------------------------------------------------

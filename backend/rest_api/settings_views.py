@@ -964,12 +964,22 @@ class ContextGraphSettingsView(AdminScopeRequiredMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        generators = ser.validated_data.get("enabled_generators")
+        if generators is None:
+            # H-85: an omitted key must not silently reset what the workspace
+            # already has configured. The read path returns the stored list
+            # ([] when no row exists yet), so it is passed through unchanged
+            # instead of letting the service fall back to its default.
+            generators = context_service.get_settings(
+                workspace_id, ctx
+            ).enabled_generators
+
         try:
             dto = context_service.update_settings(
                 workspace_id,
                 ctx,
                 enabled=ser.validated_data["enabled"],
-                enabled_generators=ser.validated_data.get("enabled_generators"),
+                enabled_generators=generators,
             )
         except context_service.NotFoundError as exc:
             return Response(

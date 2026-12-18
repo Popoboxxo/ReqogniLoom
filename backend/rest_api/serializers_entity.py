@@ -742,8 +742,16 @@ class TestStepListField(serializers.ListField):
         return context.get("testcase_id")
 
     def to_internal_value(self, data):
-        normalized = normalize_steps(data, testcase_id=self._testcase_id())
-        validate_steps(normalized)
+        # H-223: normalize_steps/validate_steps raise the domain
+        # ValidationError, which DRF does not translate -> it escaped as a
+        # 500. Convert it to a field-level DRF error so the client sees 400.
+        from application.base import ValidationError as DomainValidationError
+
+        try:
+            normalized = normalize_steps(data, testcase_id=self._testcase_id())
+            validate_steps(normalized)
+        except DomainValidationError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
         return normalized
 
     def to_representation(self, value):
