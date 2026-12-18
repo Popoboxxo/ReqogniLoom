@@ -17,6 +17,7 @@ queries are only reachable through the full middleware stack.
 """
 from __future__ import annotations
 
+import inspect
 import uuid
 
 import pytest
@@ -25,6 +26,8 @@ from rest_framework.test import APIClient
 from auth_tenancy.models import ROLE_ADMIN, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Artifact, Requirement, Tenant, TraceLink, User, Workspace
+from rest_api import views_trace_baseline
+from rest_api.views_trace_baseline import TraceabilityViewSet, TraceLinkViewSet
 from traceability.types import LinkType
 
 pytestmark = pytest.mark.django_db
@@ -133,6 +136,19 @@ def test_impact_rejects_unknown_direction(graph) -> None:
     assert "direction must be" in resp.json()["error"]["message"]
 
 
+@pytest.mark.parametrize(
+    "url",
+    ["/api/v1/tracelinks/impact/", "/api/v1/traceability/impact/"],
+)
+def test_impact_rejects_malformed_artifact_id(graph, url) -> None:
+    """H-260: a malformed UUID is a 400, never an unhandled 500."""
+    _, user, _, _ = graph
+    resp = _client(user).get(f"{url}?artifact_id=not-a-uuid")
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert resp.json()["error"]["message"] == "artifact_id must be a valid UUID"
+
+
 def test_impact_rejects_non_integer_max_depth(graph) -> None:
     _, user, _, artifacts = graph
     resp = _client(user).get(
@@ -207,6 +223,17 @@ def test_path_requires_both_ids(graph) -> None:
     resp = _client(user).get(f"/api/v1/tracelinks/path/?source_id={artifacts[0].id}")
     assert resp.status_code == 400, resp.content
     assert "source_id and target_id are required" in resp.json()["error"]["message"]
+
+
+def test_path_rejects_malformed_source_id(graph) -> None:
+    """A malformed UUID on the path query is a 400, not an unhandled 500."""
+    _, user, _, artifacts = graph
+    resp = _client(user).get(
+        f"/api/v1/tracelinks/path/?source_id=not-a-uuid&target_id={artifacts[2].id}"
+    )
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert resp.json()["error"]["message"] == "source_id must be a valid UUID"
 
 
 def test_path_rejects_non_integer_max_depth(graph) -> None:
@@ -402,3 +429,24 @@ def test_resolve_of_foreign_tenant_artifact_is_not_resolved(graph) -> None:
     assert resp.status_code == 200, resp.content
     assert len(resp.json()) == 1
     assert resp.json()[0]["resolved"] is False
+
+
+# ---------------------------------------------------------------------------
+# Shared implementation of the two namespaces
+# ---------------------------------------------------------------------------
+
+
+def test_trace_graph_actions_are_defined_once() -> None:
+    """H-259: both namespaces share one implementation instead of two copies."""
+    for action_name in ("impact", "path", "cycles"):
+        assert getattr(TraceLinkViewSet, action_name) is getattr(
+            TraceabilityViewSet, action_name
+        ), f"{action_name} is duplicated instead of inherited from the shared mixin"
+
+
+def test_trace_graph_actions_use_the_public_service_api() -> None:
+    """H-258: the shared actions must not reach into private service internals."""
+    source = inspect.getsource(views_trace_baseline._TraceGraphReadMixin)
+    assert "_resolve_artifact_id" not in source
+    assert "_set_tenant_context" not in source
+

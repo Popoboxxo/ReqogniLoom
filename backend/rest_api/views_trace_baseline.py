@@ -307,11 +307,204 @@ from .views_common import (
 
 
 # ---------------------------------------------------------------------------
+# Shared trace-graph read-model actions (REQ-L2-TE-019)
+# ---------------------------------------------------------------------------
+
+
+class _TraceGraphReadMixin:
+    """Shared ``impact``/``path``/``cycles`` actions of the trace read model.
+
+    The same three recursive-CTE queries are served twice: as actions of
+    ``TraceLinkViewSet`` under ``/api/v1/tracelinks/`` (kept for backward
+    compatibility) and under the dedicated ``/api/v1/traceability/``
+    namespace. They are implemented once here so the two namespaces cannot
+    drift apart.
+
+    The service is addressed through its public facade only (ADR-01):
+    ``resolve_entity_to_artifact_id`` sets the tenant context and maps a
+    domain-entity id to its backing Artifact id in one call.
+    """
+
+    def _svc(self) -> TraceLinkService:
+        return TraceLinkService()
+
+    @action(detail=False, methods=["get"], url_path="impact")
+    def impact(self, request: Request, **kwargs: Any) -> Response:
+        """GET .../impact/?artifact_id=<uuid>[&direction=&max_depth=&link_types=&limit=]
+
+        Returns all artifacts reachable from *artifact_id* via TraceLinks.
+        Served under both ``/api/v1/tracelinks/`` and ``/api/v1/traceability/``.
+        """
+        from traceability.service import (
+            DEFAULT_LIMIT,
+            DEFAULT_MAX_DEPTH,
+            MAX_DEPTH_CAP,
+            MAX_LIMIT,
+            impact_analysis,
+        )
+
+        lang = detect_lang(request)
+        artifact_id, error = parse_uuid_param(
+            request.query_params.get("artifact_id"), lang, name="artifact_id"
+        )
+        if error is not None:
+            return error
+        direction = request.query_params.get("direction", "outgoing")
+        if direction not in ("outgoing", "incoming", "both"):
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="direction must be outgoing|incoming|both"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
+            limit = int(request.query_params.get("limit", DEFAULT_LIMIT))
+        except ValueError:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="max_depth and limit must be integers"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if max_depth > MAX_DEPTH_CAP:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        limit = min(max(limit, 1), MAX_LIMIT)
+        link_types_raw = request.query_params.get("link_types")
+        link_types = (
+            [lt.strip() for lt in link_types_raw.split(",") if lt.strip()]
+            if link_types_raw
+            else None
+        )
+
+        try:
+            ctx = get_auth_context(request)
+            resolved_id = self._svc().resolve_entity_to_artifact_id(artifact_id, ctx=ctx)
+            nodes = impact_analysis(
+                artifact_id=resolved_id,
+                workspace_id=None,
+                tenant_id=ctx.tenant_id,
+                link_types=link_types,
+                direction=direction,
+                max_depth=max_depth,
+                limit=limit,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:
+            logger.exception("%s.impact: unhandled exception", type(self).__name__)
+            return _service_error_response(exc, lang)
+
+        serialized = [ImpactNodeSerializer(n.to_dict()).data for n in nodes]
+        response = Response(serialized)
+        if len(nodes) >= limit:
+            response["X-Result-Truncated"] = "true"
+        return response
+
+    @action(detail=False, methods=["get"], url_path="path")
+    def path(self, request: Request, **kwargs: Any) -> Response:
+        """GET .../path/?source_id=<uuid>&target_id=<uuid>[&max_depth=]
+
+        Returns the shortest path(s) between two artifacts, or 404 if none.
+        Served under both ``/api/v1/tracelinks/`` and ``/api/v1/traceability/``.
+        """
+        from traceability.service import DEFAULT_MAX_DEPTH, MAX_DEPTH_CAP, find_path
+
+        lang = detect_lang(request)
+        source_raw = request.query_params.get("source_id")
+        target_raw = request.query_params.get("target_id")
+        if not source_raw or not target_raw:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="source_id and target_id are required"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        source_id, error = parse_uuid_param(source_raw, lang, name="source_id")
+        if error is not None:
+            return error
+        target_id, error = parse_uuid_param(target_raw, lang, name="target_id")
+        if error is not None:
+            return error
+        try:
+            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
+        except ValueError:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="max_depth must be an integer"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if max_depth > MAX_DEPTH_CAP:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            ctx = get_auth_context(request)
+            svc = self._svc()
+            resolved_source = svc.resolve_entity_to_artifact_id(source_id, ctx=ctx)
+            resolved_target = svc.resolve_entity_to_artifact_id(target_id, ctx=ctx)
+            paths = find_path(
+                source_id=resolved_source,
+                target_id=resolved_target,
+                workspace_id=None,
+                tenant_id=ctx.tenant_id,
+                max_depth=max_depth,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:
+            logger.exception("%s.path: unhandled exception", type(self).__name__)
+            return _service_error_response(exc, lang)
+
+        if paths is None:
+            return Response(
+                build_error_response("NOT_FOUND", lang, message="No path between the given artifacts"),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        serialized = [TracePathSerializer(p.to_dict()).data for p in paths]
+        return Response(serialized)
+
+    @extend_schema(
+        responses={
+            200: TraceCyclesResponseSerializer,
+            400: OpenApiResponse(description="workspace_id missing or not a UUID."),
+        },
+    )
+    @action(detail=False, methods=["get"], url_path="cycles")
+    def cycles(self, request: Request, **kwargs: Any) -> Response:
+        """GET .../cycles/?workspace_id=<uuid>[&limit=]
+
+        Returns cycles detected in the workspace trace graph (list of id lists).
+        Served under both ``/api/v1/tracelinks/`` and ``/api/v1/traceability/``.
+        """
+        from traceability.service import detect_cycles
+
+        lang = detect_lang(request)
+        workspace_id, error = parse_workspace_id(
+            request.query_params.get("workspace_id"),
+            lang,
+        )
+        if error is not None:
+            return error
+        try:
+            ctx = get_auth_context(request)
+            cycles = detect_cycles(
+                workspace_id=workspace_id,
+                tenant_id=ctx.tenant_id,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:
+            logger.exception("%s.cycles: unhandled exception", type(self).__name__)
+            return _service_error_response(exc, lang)
+
+        return Response({"cycles": cycles, "count": len(cycles)})
+
+
+# ---------------------------------------------------------------------------
 # TraceLinkViewSet
 # ---------------------------------------------------------------------------
 
 
-class TraceLinkViewSet(BaseEntityViewSet):
+class TraceLinkViewSet(_TraceGraphReadMixin, BaseEntityViewSet):
     """ViewSet for TraceLink CRUD operations (REQ-L2-RA-001)."""
 
     serializer_class = TraceLinkSerializer
@@ -329,9 +522,6 @@ class TraceLinkViewSet(BaseEntityViewSet):
     # turns ~1980 links from 20 serial round-trips into 4 — see
     # TraceLinkPagination for why the ceiling is safe to raise here only.
     pagination_class = TraceLinkPagination
-
-    def _svc(self) -> TraceLinkService:
-        return TraceLinkService()
 
     @action(detail=False, methods=["post"], url_path="bulk")
     def bulk(self, request: Request, **kwargs: Any) -> Response:
@@ -874,364 +1064,22 @@ class TraceLinkViewSet(BaseEntityViewSet):
         serialized = [SimilarTraceLinkSerializer(r).data for r in results]
         return Response(serialized)
 
-    # -----------------------------------------------------------------------
-    # Read-model graph queries (REQ-L2-TE-019) — recursive CTE endpoints.
-    # -----------------------------------------------------------------------
-
-    @action(detail=False, methods=["get"], url_path="impact")
-    def impact(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/tracelinks/impact/?artifact_id=<uuid>[&direction=&max_depth=&link_types=&limit=]
-
-        Returns all artifacts reachable from *artifact_id* via TraceLinks.
-        """
-        from traceability.service import (
-            DEFAULT_LIMIT,
-            DEFAULT_MAX_DEPTH,
-            MAX_DEPTH_CAP,
-            MAX_LIMIT,
-            impact_analysis,
-        )
-
-        lang = detect_lang(request)
-        artifact_id_str = request.query_params.get("artifact_id")
-        if not artifact_id_str:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="artifact_id is required"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        direction = request.query_params.get("direction", "outgoing")
-        if direction not in ("outgoing", "incoming", "both"):
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="direction must be outgoing|incoming|both"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
-            limit = int(request.query_params.get("limit", DEFAULT_LIMIT))
-        except ValueError:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="max_depth and limit must be integers"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if max_depth > MAX_DEPTH_CAP:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        limit = min(max(limit, 1), MAX_LIMIT)
-        link_types_raw = request.query_params.get("link_types")
-        link_types = (
-            [lt.strip() for lt in link_types_raw.split(",") if lt.strip()]
-            if link_types_raw
-            else None
-        )
-
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            resolved_id = svc._resolve_artifact_id(UUID(artifact_id_str))
-            nodes = impact_analysis(
-                artifact_id=resolved_id,
-                workspace_id=None,
-                tenant_id=ctx.tenant_id,
-                link_types=link_types,
-                direction=direction,
-                max_depth=max_depth,
-                limit=limit,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceLinkViewSet.impact: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        serialized = [ImpactNodeSerializer(n.to_dict()).data for n in nodes]
-        response = Response(serialized)
-        if len(nodes) >= limit:
-            response["X-Result-Truncated"] = "true"
-        return response
-
-    @action(detail=False, methods=["get"], url_path="path")
-    def path(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/tracelinks/path/?source_id=<uuid>&target_id=<uuid>[&max_depth=]
-
-        Returns the shortest path(s) between two artifacts, or 404 if none.
-        """
-        from traceability.service import DEFAULT_MAX_DEPTH, MAX_DEPTH_CAP, find_path
-
-        lang = detect_lang(request)
-        source_id_str = request.query_params.get("source_id")
-        target_id_str = request.query_params.get("target_id")
-        if not source_id_str or not target_id_str:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="source_id and target_id are required"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
-        except ValueError:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="max_depth must be an integer"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if max_depth > MAX_DEPTH_CAP:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            resolved_source = svc._resolve_artifact_id(UUID(source_id_str))
-            resolved_target = svc._resolve_artifact_id(UUID(target_id_str))
-            paths = find_path(
-                source_id=resolved_source,
-                target_id=resolved_target,
-                workspace_id=None,
-                tenant_id=ctx.tenant_id,
-                max_depth=max_depth,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceLinkViewSet.path: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        if paths is None:
-            return Response(
-                build_error_response("NOT_FOUND", lang, message="No path between the given artifacts"),
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        serialized = [TracePathSerializer(p.to_dict()).data for p in paths]
-        return Response(serialized)
-
-    @extend_schema(
-        responses={
-            200: TraceCyclesResponseSerializer,
-            400: OpenApiResponse(description="workspace_id missing or not a UUID."),
-        },
-    )
-    @action(detail=False, methods=["get"], url_path="cycles")
-    def cycles(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/tracelinks/cycles/?workspace_id=<uuid>[&limit=]
-
-        Returns cycles detected in the workspace trace graph (list of id lists).
-        """
-        from traceability.service import detect_cycles
-
-        lang = detect_lang(request)
-        workspace_id, error = parse_workspace_id(
-            request.query_params.get("workspace_id"),
-            lang,
-        )
-        if error is not None:
-            return error
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            cycles = detect_cycles(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceLinkViewSet.cycles: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        return Response({"cycles": cycles, "count": len(cycles)})
-
-
 
 # ---------------------------------------------------------------------------
 # TraceabilityViewSet (read-model graph queries) — REQ-L2-TE-019
 # ---------------------------------------------------------------------------
 
 
-class TraceabilityViewSet(viewsets.GenericViewSet):
+class TraceabilityViewSet(_TraceGraphReadMixin, viewsets.GenericViewSet):
     """Read-only traceability graph queries (REQ-L2-TE-019).
 
     Exposes the same impact / path / cycles read-model queries as the
-    ``/tracelinks/`` actions under a dedicated ``/traceability/`` namespace.
-    The ``/tracelinks/`` CRUD ViewSet keeps its own impact/path/cycles actions
-    for backward compatibility.
+    ``/tracelinks/`` actions under a dedicated ``/traceability/`` namespace
+    (both inherit them from :class:`_TraceGraphReadMixin`), plus the
+    ``resolve`` batch endpoint.
     """
 
     serializer_class = ImpactNodeSerializer
-
-    def _svc(self) -> TraceLinkService:
-        return TraceLinkService()
-
-    @action(detail=False, methods=["get"], url_path="impact")
-    def impact(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/traceability/impact/?artifact_id=<uuid>[&direction=&max_depth=&link_types=&limit=]
-
-        Returns all artifacts reachable from *artifact_id* via TraceLinks.
-        """
-        from traceability.service import (
-            DEFAULT_LIMIT,
-            DEFAULT_MAX_DEPTH,
-            MAX_DEPTH_CAP,
-            MAX_LIMIT,
-            impact_analysis,
-        )
-
-        lang = detect_lang(request)
-        artifact_id_str = request.query_params.get("artifact_id")
-        if not artifact_id_str:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="artifact_id is required"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        direction = request.query_params.get("direction", "outgoing")
-        if direction not in ("outgoing", "incoming", "both"):
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="direction must be outgoing|incoming|both"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
-            limit = int(request.query_params.get("limit", DEFAULT_LIMIT))
-        except ValueError:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="max_depth and limit must be integers"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if max_depth > MAX_DEPTH_CAP:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        limit = min(max(limit, 1), MAX_LIMIT)
-        link_types_raw = request.query_params.get("link_types")
-        link_types = (
-            [lt.strip() for lt in link_types_raw.split(",") if lt.strip()]
-            if link_types_raw
-            else None
-        )
-
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            resolved_id = svc._resolve_artifact_id(UUID(artifact_id_str))
-            nodes = impact_analysis(
-                artifact_id=resolved_id,
-                workspace_id=None,
-                tenant_id=ctx.tenant_id,
-                link_types=link_types,
-                direction=direction,
-                max_depth=max_depth,
-                limit=limit,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceabilityViewSet.impact: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        serialized = [ImpactNodeSerializer(n.to_dict()).data for n in nodes]
-        response = Response(serialized)
-        if len(nodes) >= limit:
-            response["X-Result-Truncated"] = "true"
-        return response
-
-    @action(detail=False, methods=["get"], url_path="path")
-    def path(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/traceability/path/?source_id=<uuid>&target_id=<uuid>[&max_depth=]
-
-        Returns the shortest path(s) between two artifacts, or 404 if none.
-        """
-        from traceability.service import DEFAULT_MAX_DEPTH, MAX_DEPTH_CAP, find_path
-
-        lang = detect_lang(request)
-        source_id_str = request.query_params.get("source_id")
-        target_id_str = request.query_params.get("target_id")
-        if not source_id_str or not target_id_str:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="source_id and target_id are required"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            max_depth = int(request.query_params.get("max_depth", DEFAULT_MAX_DEPTH))
-        except ValueError:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message="max_depth must be an integer"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if max_depth > MAX_DEPTH_CAP:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=f"max_depth must be <= {MAX_DEPTH_CAP}"),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            resolved_source = svc._resolve_artifact_id(UUID(source_id_str))
-            resolved_target = svc._resolve_artifact_id(UUID(target_id_str))
-            paths = find_path(
-                source_id=resolved_source,
-                target_id=resolved_target,
-                workspace_id=None,
-                tenant_id=ctx.tenant_id,
-                max_depth=max_depth,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceabilityViewSet.path: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        if paths is None:
-            return Response(
-                build_error_response("NOT_FOUND", lang, message="No path between the given artifacts"),
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        serialized = [TracePathSerializer(p.to_dict()).data for p in paths]
-        return Response(serialized)
-
-    @extend_schema(
-        responses={
-            200: TraceCyclesResponseSerializer,
-            400: OpenApiResponse(description="workspace_id missing or not a UUID."),
-        },
-    )
-    @action(detail=False, methods=["get"], url_path="cycles")
-    def cycles(self, request: Request, **kwargs: Any) -> Response:
-        """GET /api/v1/traceability/cycles/?workspace_id=<uuid>[&limit=]
-
-        Returns cycles detected in the workspace trace graph (list of id lists).
-        """
-        from traceability.service import detect_cycles
-
-        lang = detect_lang(request)
-        workspace_id, error = parse_workspace_id(
-            request.query_params.get("workspace_id"),
-            lang,
-        )
-        if error is not None:
-            return error
-        try:
-            ctx = get_auth_context(request)
-            svc = self._svc()
-            svc._set_tenant_context(ctx)
-            cycles = detect_cycles(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-            )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
-        except Exception as exc:
-            logger.exception("TraceabilityViewSet.cycles: unhandled exception")
-            return _service_error_response(exc, lang)
-
-        return Response({"cycles": cycles, "count": len(cycles)})
 
     @action(detail=False, methods=["get"], url_path="resolve")
     def resolve(self, request: Request, **kwargs: Any) -> Response:
@@ -1356,7 +1204,6 @@ class _BaselineAutoSchema(ReqLoAutoSchema):
                 )
             ]
         return parameters
-
 
 
 # #1380: the collection and detail routes were advertised unconditionally while
