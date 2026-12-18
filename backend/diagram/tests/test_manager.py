@@ -12,6 +12,7 @@ Requires database (pytest.mark.django_db).
 """
 from __future__ import annotations
 
+import json
 import uuid
 from unittest.mock import MagicMock, patch
 
@@ -19,7 +20,12 @@ import pytest
 
 from diagram.manager import DiagramManager, DiagramResult
 from diagram.models import Diagram
-from diagram.tests.conftest import VALID_MERMAID_BLOCK, VALID_MERMAID_FLOW, active_tenant
+from diagram.tests.conftest import (
+    VALID_CANVAS_STROKES,
+    VALID_MERMAID_BLOCK,
+    VALID_MERMAID_FLOW,
+    active_tenant,
+)
 from diagram.validator import DiagramValidationError
 
 pytestmark = pytest.mark.django_db
@@ -219,6 +225,100 @@ class TestUpdateDiagram:
 
         mock_log.assert_called_once()
         assert mock_log.call_args.kwargs["operation"] == "update"
+
+    # -- H-164: canvas_json is only written when the caller supplies it ------
+
+    def _make_canvas_diagram(self, manager, tenant_a, workspace_a, canvas_json=None):
+        return manager.create_diagram(
+            name="Canvas Diagram",
+            diagram_type="canvas",
+            payload_format="canvas_stroke",
+            content=json.dumps(VALID_CANVAS_STROKES),
+            tenant=tenant_a,
+            workspace_id=workspace_a.id,
+            canvas_json=canvas_json,
+        )
+
+    def test_update_without_canvas_json_keeps_stored_value(
+        self, manager, tenant_a, workspace_a
+    ):
+        """H-164: omitting canvas_json must not silently clear it."""
+        stored = {"objects": [{"type": "rect", "left": 10, "top": 20}]}
+        with active_tenant(tenant_a):
+            diagram = self._make_canvas_diagram(
+                manager, tenant_a, workspace_a, canvas_json=stored
+            )
+            manager.update_diagram(
+                diagram_id=diagram.id,
+                payload_format="canvas_stroke",
+                content=json.dumps(VALID_CANVAS_STROKES),
+            )
+            diagram.refresh_from_db()
+
+        assert diagram.canvas_json == stored
+
+    def test_update_with_explicit_none_clears_canvas_json(
+        self, manager, tenant_a, workspace_a
+    ):
+        """H-164: an explicit None is still a clear request."""
+        with active_tenant(tenant_a):
+            diagram = self._make_canvas_diagram(
+                manager, tenant_a, workspace_a, canvas_json={"objects": []}
+            )
+            manager.update_diagram(
+                diagram_id=diagram.id,
+                payload_format="canvas_stroke",
+                content=json.dumps(VALID_CANVAS_STROKES),
+                canvas_json=None,
+            )
+            diagram.refresh_from_db()
+
+        assert diagram.canvas_json is None
+
+    def test_update_with_canvas_json_replaces_stored_value(
+        self, manager, tenant_a, workspace_a
+    ):
+        replacement = {"objects": [{"type": "circle", "left": 1, "top": 2}]}
+        with active_tenant(tenant_a):
+            diagram = self._make_canvas_diagram(
+                manager, tenant_a, workspace_a, canvas_json={"objects": []}
+            )
+            manager.update_diagram(
+                diagram_id=diagram.id,
+                payload_format="canvas_stroke",
+                content=json.dumps(VALID_CANVAS_STROKES),
+                canvas_json=replacement,
+            )
+            diagram.refresh_from_db()
+
+        assert diagram.canvas_json == replacement
+
+    # -- H-165: the Diagram row is locked before its content is read --------
+
+    def test_update_locks_diagram_row_before_reading_it(
+        self, manager, tenant_a, workspace_a
+    ):
+        """H-165: update_diagram takes a row lock before reading the snapshot."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        table = Diagram._meta.db_table
+        with active_tenant(tenant_a):
+            diagram = self._make_diagram(manager, tenant_a, workspace_a)
+            with CaptureQueriesContext(connection) as queries:
+                manager.update_diagram(
+                    diagram_id=diagram.id,
+                    payload_format="mermaid",
+                    content="flowchart TD\n  Locked --> Row",
+                )
+
+        diagram_selects = [
+            q["sql"]
+            for q in queries.captured_queries
+            if q["sql"].lstrip().upper().startswith("SELECT") and table in q["sql"]
+        ]
+        assert diagram_selects, "expected at least one SELECT on the Diagram table"
+        assert "FOR UPDATE" in diagram_selects[0].upper()
 
 
 # ---------------------------------------------------------------------------

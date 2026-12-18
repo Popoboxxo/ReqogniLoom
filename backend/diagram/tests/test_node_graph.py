@@ -367,6 +367,57 @@ class TestStructuralErrors:
 
 
 # ---------------------------------------------------------------------------
+# H-214: unhashable JSON values must yield a ValidationResult, not a TypeError
+# ---------------------------------------------------------------------------
+
+class TestUnhashableValues:
+    """Every set-membership check on untrusted JSON is hash-safe."""
+
+    def test_unhashable_node_type_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["nodes"][1]["type"] = {"nested": "object"}
+        result = validate_node_graph(data)
+        assert isinstance(result, ValidationResult)
+        assert result.is_valid is False
+        assert "type" in result.error_msg
+
+    def test_unhashable_edge_type_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["edges"][0]["type"] = ["flow"]
+        result = validate_node_graph(data)
+        assert result.is_valid is False
+        assert "type" in result.error_msg
+
+    def test_unhashable_edge_source_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["edges"][0]["source"] = {"id": "n-7f3a2c"}
+        result = validate_node_graph(data)
+        assert result.is_valid is False
+        assert "source" in result.error_msg
+
+    def test_unhashable_edge_target_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["edges"][0]["target"] = ["n-91bc4d"]
+        result = validate_node_graph(data)
+        assert result.is_valid is False
+        assert "target" in result.error_msg
+
+    def test_unhashable_handle_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["edges"][0]["source_handle"] = {"side": "top"}
+        result = validate_node_graph(data)
+        assert result.is_valid is False
+        assert "source_handle" in result.error_msg
+
+    def test_unhashable_style_value_returns_invalid_result(self) -> None:
+        data = _graph()
+        data["nodes"][1]["style"] = {"accent": ["primary"]}
+        result = validate_node_graph(data)
+        assert result.is_valid is False
+        assert "style" in result.error_msg
+
+
+# ---------------------------------------------------------------------------
 # extract_artifact_refs
 # ---------------------------------------------------------------------------
 

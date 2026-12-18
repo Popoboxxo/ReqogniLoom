@@ -135,6 +135,17 @@ def _valid() -> ValidationResult:
     )
 
 
+def _in_set(value: Any, allowed: frozenset[str] | set[str]) -> bool:
+    """Hash-safe membership in a set of strings (H-214).
+
+    A JSON value may be a list or an object, which is unhashable: plain
+    ``value in allowed`` would raise ``TypeError`` and crash the validator
+    instead of yielding a ``ValidationResult``. Non-string values can never
+    match a string set, so they are simply reported as not contained.
+    """
+    return isinstance(value, str) and value in allowed
+
+
 def _is_valid_id(value: Any) -> bool:
     return isinstance(value, str) and bool(_ID_PATTERN.match(value))
 
@@ -163,7 +174,7 @@ def _validate_style(style: Any, allowed_key: str, allowed_values: frozenset[str]
     extra_keys = [k for k in style if k != allowed_key]
     if extra_keys:
         return f"'style' must only contain '{allowed_key}'; got extra key(s): {sorted(extra_keys)!r}."
-    if allowed_key in style and style[allowed_key] not in allowed_values:
+    if allowed_key in style and not _in_set(style[allowed_key], allowed_values):
         return (
             f"'style.{allowed_key}' has invalid value {style[allowed_key]!r}; "
             f"expected one of {sorted(allowed_values)!r}."
@@ -209,7 +220,7 @@ def _validate_node(node: Any, idx: int) -> tuple[str | None, str | None, bool]:
         )
 
     node_type = node.get("type")
-    if node_type not in NODE_TYPES:
+    if not _in_set(node_type, NODE_TYPES):
         return (
             f"Node '{node_id}' at index {idx} has invalid 'type' {node_type!r}; "
             f"expected one of {sorted(NODE_TYPES)!r}.",
@@ -292,13 +303,13 @@ def _validate_edge(edge: Any, idx: int, node_ids: set[str]) -> tuple[str | None,
 
     source = edge.get("source")
     target = edge.get("target")
-    if source not in node_ids:
+    if not _in_set(source, node_ids):
         return f"Edge '{edge_id}' at index {idx} has dangling 'source' node id {source!r}.", edge_id
-    if target not in node_ids:
+    if not _in_set(target, node_ids):
         return f"Edge '{edge_id}' at index {idx} has dangling 'target' node id {target!r}.", edge_id
 
     edge_type = edge.get("type")
-    if edge_type not in EDGE_TYPES:
+    if not _in_set(edge_type, EDGE_TYPES):
         return (
             f"Edge '{edge_id}' at index {idx} has invalid 'type' {edge_type!r}; "
             f"expected one of {sorted(EDGE_TYPES)!r}.",
@@ -318,7 +329,7 @@ def _validate_edge(edge: Any, idx: int, node_ids: set[str]) -> tuple[str | None,
 
     for handle_field in ("source_handle", "target_handle"):
         if handle_field in edge and edge[handle_field] is not None:
-            if edge[handle_field] not in HANDLE_POSITIONS:
+            if not _in_set(edge[handle_field], HANDLE_POSITIONS):
                 return (
                     f"Edge '{edge_id}' at index {idx} has invalid "
                     f"'{handle_field}' {edge[handle_field]!r}; expected one of "
