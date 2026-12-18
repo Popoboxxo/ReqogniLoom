@@ -34,3 +34,37 @@ def test_set_and_clear_state_freeze_preserves_other_state_meta():
     )
     # The graph itself is untouched by a freeze toggle.
     assert cleared.workflow_json["states"] == definition.workflow_json["states"]
+
+
+def test_rename_state_moves_state_meta_entry():
+    """H-79: state_meta follows a renamed state instead of staying behind."""
+    tenant = Tenant.objects.create(name="freeze-rename", slug="freeze-rename")
+    store = GlobalWorkflowDefinitionStore()
+    store.initialize(tenant.id, "Requirement", "standard")
+    store.add_state(tenant.id, "Requirement", "standard", "draft")
+    store.add_state(tenant.id, "Requirement", "standard", "frozen")
+    store.set_state_freeze(tenant.id, "Requirement", "standard", "frozen", True)
+
+    renamed, _ = store.rename_state(
+        tenant.id, "Requirement", "standard", "frozen", "on_hold"
+    )
+
+    meta = renamed.workflow_json.get("state_meta", {})
+    assert "frozen" not in meta
+    assert meta["on_hold"]["freeze_on_enter"] is True
+
+
+def test_delete_state_drops_state_meta_entry():
+    """H-79: a deleted state must not leave its state_meta behind."""
+    tenant = Tenant.objects.create(name="freeze-delete", slug="freeze-delete")
+    store = GlobalWorkflowDefinitionStore()
+    store.initialize(tenant.id, "Requirement", "standard")
+    store.add_state(tenant.id, "Requirement", "standard", "draft")
+    store.add_state(tenant.id, "Requirement", "standard", "frozen")
+    store.set_state_freeze(tenant.id, "Requirement", "standard", "frozen", True)
+
+    deleted, _ = store.delete_state(
+        tenant.id, "Requirement", "standard", "frozen"
+    )
+
+    assert "frozen" not in deleted.workflow_json.get("state_meta", {})

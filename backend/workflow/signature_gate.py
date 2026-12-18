@@ -145,7 +145,14 @@ def _verify_password(credential: str, user_id: UUID, tenant_id: UUID) -> bool:
 
         from persistence.models import User  # type: ignore[import-untyped]
 
-        user = User.unscoped.filter(id=user_id).first()
+        # H-262: the lookup is tenant-scoped. An unscoped id lookup would
+        # verify a credential against a user of ANOTHER tenant whenever the
+        # request carries a mismatched tenant_id; a user without a tenant
+        # (platform admin) fails closed here, which is the intended behaviour
+        # for a tenant-bound signature gate. ``User.objects`` is the plain
+        # Django-compat manager (User is not a TenantScopedModel) -- there is
+        # no ``unscoped`` manager on this model.
+        user = User.objects.filter(id=user_id, tenant_id=tenant_id).first()
         if user is None:
             return False
 

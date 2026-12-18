@@ -211,6 +211,43 @@ class TestStateInitialization:
         with pytest.raises(WorkflowStateError):
             mgr.ensure_item_state(uuid.uuid4(), "Requirement", ws, "draft")
 
+    def test_ensure_item_state_recovers_from_insert_race(self):
+        """H-78: a lost insert race returns the winner's row, not a poisoned transaction.
+
+        Simulates the exact race window: the existence check misses the row, a
+        concurrent writer has committed it, and the insert then raises
+        IntegrityError. The recovery read must still be executable (savepoint),
+        and the existing row must come back unchanged.
+        """
+        from django.db import IntegrityError
+
+        ws = _ws()
+        def_record = _make_def_record(self._tenant_id, ws)
+        item_id = uuid.uuid4()
+        raced = WorkflowItemState.unscoped.create(
+            tenant_id=self._tenant_id,
+            item_id=item_id,
+            item_type="Requirement",
+            workspace_id=ws,
+            definition=def_record,
+            current_state="draft",
+        )
+        mgr = StateLifecycleManager(definition_store=_mock_store(_dto(ws)))
+
+        with (
+            patch.object(
+                StateLifecycleManager, "get_item_state", side_effect=[None, raced]
+            ),
+            patch(
+                "workflow.lifecycle_manager.WorkflowItemState.objects.create",
+                side_effect=IntegrityError("duplicate key"),
+            ),
+        ):
+            state = mgr.ensure_item_state(item_id, "Requirement", ws, "draft")
+
+        assert state.pk == raced.pk
+        assert state.current_state == "draft"
+
 
 # ---------------------------------------------------------------------------
 # REQ-L3-WE003-002: State mutation with Optimistic Locking + history
