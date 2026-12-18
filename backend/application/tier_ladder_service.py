@@ -18,7 +18,7 @@ from uuid import UUID
 
 from django.db import transaction
 
-from application.base import ServiceBase, ValidationError
+from application.base import NotFoundError, ServiceBase, ValidationError
 
 # ``DEFAULT_TIERS`` is re-exported under its old import path (the redundant
 # ``as`` alias marks it as a deliberate re-export for linters).
@@ -123,6 +123,11 @@ class TierLadderService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_permission(ctx, ROLE_ADMIN)
         workspace = self._workspace(workspace_id)
+        # H-59: the workspace is resolved unscoped, so the role gate alone would
+        # let an admin of one tenant rewrite another tenant's ladder. A foreign
+        # workspace is reported as not found (no existence leak).
+        if workspace.tenant_id != ctx.tenant_id:
+            raise NotFoundError(f"Workspace {workspace_id} not found")
         _validate_ladder(tiers)
 
         desired_keys = [str(item["tier_key"]) for item in tiers]

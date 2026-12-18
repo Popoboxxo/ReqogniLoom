@@ -2199,6 +2199,34 @@ class ReqifImportService(ServiceBase):
                 existing is not None
                 and existing.source.workspace_id == source_artifact.workspace_id
             ):
+                desired = (source_artifact.id, target_artifact.id, link_type)
+                current = (existing.source_id, existing.target_id, existing.link_type)
+                if current == desired:
+                    relations_report.updated += 1
+                    return
+                # H-229: the external identity still names this relation, but
+                # its content changed (re-targeted endpoints or another link
+                # type). Keeping the stale edge would silently drop the new
+                # one, so the identified row is refreshed instead.
+                duplicate = (
+                    TraceLink.unscoped.filter(
+                        tenant=tenant,
+                        source=source_artifact,
+                        target=target_artifact,
+                        link_type=link_type,
+                    )
+                    .exclude(id=existing.id)
+                    .first()
+                )
+                if duplicate is not None:
+                    # The desired edge already exists: the stale row is a
+                    # redundant duplicate of it, not a second relation.
+                    existing.delete()
+                else:
+                    existing.source = source_artifact
+                    existing.target = target_artifact
+                    existing.link_type = link_type
+                    existing.save(update_fields=["source", "target", "link_type"])
                 relations_report.updated += 1
                 return
 
