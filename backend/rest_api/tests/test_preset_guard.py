@@ -164,7 +164,7 @@ def _gate_request(*, workspace_id: uuid.UUID | None = None):
 
 
 class TestPresetGateMixin:
-    """H-60/H-61: the gate answers 503 on outage and fails closed."""
+    """H-60/H-61: outage -> 503, unresolvable workspace -> 404, fail closed."""
 
     def test_engine_outage_answers_503_not_404(self) -> None:
         view = _GatedView()
@@ -178,6 +178,48 @@ class TestPresetGateMixin:
                 view._guard_preset()
 
         assert excinfo.value.status_code == 503
+
+    def test_unknown_workspace_answers_404_not_503(self) -> None:
+        """An unknown workspace id is a 404, never a claimed engine outage.
+
+        ``presets.gate`` resolves the workspace through an unscoped lookup, so
+        an unknown id surfaces as ``Workspace.DoesNotExist``. That is "not
+        found here", not "the engine is down" (H-60's boundary).
+        """
+        from persistence.models import Workspace
+
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch(
+            "rest_api.preset_guard.is_feature_enabled",
+            side_effect=Workspace.DoesNotExist(
+                "Workspace matching query does not exist."
+            ),
+        ):
+            with pytest.raises(Http404):
+                view._guard_preset()
+
+    def test_foreign_workspace_answers_404_not_503(self) -> None:
+        """A cross-tenant workspace is the same opaque 404, never a 503.
+
+        The SA-15 tenant guard raises ``CrossTenantWorkspaceError``; mapping it
+        to 503 would both leak that the id exists somewhere and misreport it as
+        an outage.
+        """
+        from presets.exceptions import CrossTenantWorkspaceError
+
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch(
+            "rest_api.preset_guard.is_feature_enabled",
+            side_effect=CrossTenantWorkspaceError(
+                "Workspace does not belong to the active tenant."
+            ),
+        ):
+            with pytest.raises(Http404):
+                view._guard_preset()
 
     def test_missing_workspace_fails_closed_and_never_uses_the_tenant(self) -> None:
         """No workspace in the request -> deny; the tenant id is not a workspace."""
