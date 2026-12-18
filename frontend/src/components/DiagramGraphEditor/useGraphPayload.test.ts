@@ -231,6 +231,39 @@ describe("useGraphPayload (H-145)", () => {
     } as DiagramDetail;
   }
 
+  it("reports payload null while the detail is still loading (never seeds the empty envelope)", async () => {
+    // Regression (H-145 follow-up): parseDetailContent(detailQuery.data?.content)
+    // ran the strict parser on `undefined` while the GET was still in flight,
+    // and the strict parser maps that to EMPTY_NODE_GRAPH_PAYLOAD. The editor
+    // seeded an empty draft from it and marked the diagram as loaded, so the
+    // real content was ignored when it arrived and the graph stayed empty
+    // (E2E diagram-node-graph: graph-node-n1 never rendered).
+    let resolveDetail!: (d: DiagramDetail) => void;
+    vi.mocked(diagramsApi.get).mockReturnValue(
+      new Promise<DiagramDetail>((resolve) => {
+        resolveDetail = resolve;
+      })
+    );
+    const stored: NodeGraphPayload = {
+      schema_version: 1,
+      nodes: [{ id: "n1", type: "box", label: "Start", position: { x: 1, y: 2 } }],
+      edges: [],
+    };
+
+    const { result } = renderHook(() => useGraphPayload("d1"), {
+      wrapper: wrapper(newQueryClient()),
+    });
+
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.payload).toBeNull();
+    expect(result.current.contentError).toBeNull();
+
+    resolveDetail(detail({ content: JSON.stringify(stored) }));
+
+    await waitFor(() => expect(result.current.payload).toEqual(stored));
+    expect(result.current.contentError).toBeNull();
+  });
+
   it("surfaces unparseable stored content instead of seeding an empty graph", async () => {
     vi.mocked(diagramsApi.get).mockResolvedValue(
       detail({ content: JSON.stringify({ schema_version: 1 }) })
