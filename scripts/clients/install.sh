@@ -124,6 +124,57 @@ backup_file() {
   echo "backup: $bak"
 }
 
+# merge_mcp_server <file> <payload-json> — merge the mcpServers of a JSON
+# payload into an existing JSON config, keeping every other key and server
+# (H-150). The whole file used to be overwritten with `>`, which silently
+# dropped other MCP servers and unrelated settings a user kept there. The
+# reqogniloom entry itself is replaced wholesale (never deep-merged, so stale
+# keys cannot survive); a file that is not a JSON object (or whose mcpServers
+# is not one) is refused untouched instead of being clobbered; the caller's
+# backup_file call is the rollback path. The payload travels through the
+# environment, never argv: for clients that embed the resolved API key it is a
+# secret.
+merge_mcp_server() {
+  local file="$1" payload="$2"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "error: python3 is required to merge $file safely" >&2
+    exit 3
+  fi
+  REQLO_MCP_FILE="$file" REQLO_MCP_PAYLOAD="$payload" \
+    python3 - <<'PY'
+import json
+import os
+import sys
+
+path = os.environ["REQLO_MCP_FILE"]
+patch = json.loads(os.environ["REQLO_MCP_PAYLOAD"])
+if not isinstance(patch, dict) or not isinstance(patch.get("mcpServers"), dict):
+    sys.exit("error: internal: MCP payload has no mcpServers object")
+
+try:
+    with open(path, encoding="utf-8") as handle:
+        raw = handle.read()
+except FileNotFoundError:
+    raw = ""
+if not raw.strip():
+    data = {}
+else:
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        sys.exit(f"error: {path} is not valid JSON ({exc}); refusing to overwrite")
+if not isinstance(data, dict):
+    sys.exit(f"error: {path} is not a JSON object; refusing to overwrite")
+servers = data.setdefault("mcpServers", {})
+if not isinstance(servers, dict):
+    sys.exit(f"error: {path}: 'mcpServers' is not an object; refusing to overwrite")
+servers.update(patch["mcpServers"])
+with open(path, "w", encoding="utf-8") as handle:
+    json.dump(data, handle, indent=2)
+    handle.write("\n")
+PY
+}
+
 confirm() {
   [ "$ASSUME_YES" -eq 1 ] && return 0
   [ "$DRY_RUN" -eq 1 ] && return 0
@@ -378,9 +429,9 @@ install_kimi_code() {
 JSON
 )
   if [ "$DRY_RUN" -eq 1 ]; then
-    printf '[dry-run] write %s:\n%s\n' "$file" "$payload"
+    printf '[dry-run] merge into %s:\n%s\n' "$file" "$payload"
   else
-    printf '%s\n' "$payload" > "$file"
+    merge_mcp_server "$file" "$payload"
     echo "wrote $file"
   fi
   local skills_dir
@@ -417,9 +468,9 @@ JSON
 )
   if [ "$DRY_RUN" -eq 1 ]; then
     # A dry-run must not echo the secret it just resolved.
-    printf '[dry-run] write %s:\n%s\n' "$file" "${payload//$key_value/<hidden>}"
+    printf '[dry-run] merge into %s:\n%s\n' "$file" "${payload//$key_value/<hidden>}"
   else
-    printf '%s\n' "$payload" > "$file"
+    merge_mcp_server "$file" "$payload"
     echo "wrote $file"
   fi
   # Copy the packaged skills offline (not `npx skills add`, which needs network).

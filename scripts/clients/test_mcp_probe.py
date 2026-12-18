@@ -9,11 +9,18 @@ wrapper around `urllib`.
 from __future__ import annotations
 
 import json
+import urllib.error
 from typing import Any, Callable
 
 import pytest
 
-from mcp_probe import ProbeResult, _Response, endpoint_url, probe
+from mcp_probe import (
+    HttpTransport,
+    ProbeResult,
+    _Response,
+    endpoint_url,
+    probe,
+)
 
 Responder = Callable[[dict[str, Any]], tuple[int, Any, str]]
 
@@ -215,6 +222,38 @@ def test_probe_reports_tool_call_error_as_error() -> None:
     assert not result.call_ok
     assert not result.ok()
     assert any("tools/call error" in error for error in result.errors)
+
+
+def test_http_transport_reports_an_unreachable_server(monkeypatch) -> None:
+    """H-90: URLError (refused/DNS) must not escape the transport."""
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+
+    monkeypatch.setattr("urllib.request.urlopen", refuse)
+    transport = HttpTransport("http://stub/mcp/", "k", timeout=0.1)
+
+    post = transport.post({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+    get = transport.get(0.1, sse=True)
+
+    for response in (post, get):
+        assert response.status == 0
+        assert response.error and "URLError" in response.error
+        assert response.json() is None
+
+
+def test_probe_reports_an_unreachable_server() -> None:
+    class Unreachable(FakeTransport):
+        def post(self, frame: dict[str, Any], timeout: float | None = None) -> _Response:
+            return _Response(0, "", b"", error="URLError: [Errno 111] Connection refused")
+
+        def get(self, timeout: float | None = None, *, sse: bool = False) -> _Response:
+            return _Response(0, "", b"", error="URLError: [Errno 111] Connection refused")
+
+    result = _probe(Unreachable())
+
+    assert not result.ok()
+    assert any("Connection refused" in error for error in result.errors)
 
 
 def test_probe_reads_sse_framed_bodies() -> None:
