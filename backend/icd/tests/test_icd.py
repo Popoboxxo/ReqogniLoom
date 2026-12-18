@@ -420,6 +420,47 @@ class TestIcdCreate:
                 with pytest.raises(IcdConflictError, match="already exists"):
                     create_icd(dto)
 
+    def test_create_icd_does_not_leak_tenant_context(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        """#2518 (H-166): the thread-local tenant armed for the link is cleared.
+
+        The two tenant-scoped writes are patched out so the call can run with
+        no prior context; what remains is exactly the set/clear pair the
+        finding is about.
+        """
+        from icd.services import create_icd
+
+        dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+        assert TenantContext.is_set() is False
+        with (
+            patch("icd.icd_manager.ensure_artifact"),
+            patch("icd.icd_manager._record_artifact_revision"),
+            patch(
+                "icd.traceability_connector.TraceabilityConnector.link_to_architecture"
+            ),
+        ):
+            create_icd(dto)
+        assert TenantContext.is_set() is False
+
+    def test_create_icd_restores_the_previous_tenant_context(
+        self, tenant_a, tenant_b, workspace_id, src_id, tgt_id
+    ):
+        """#2518 (H-166): an already armed tenant survives the call unchanged."""
+        from icd.services import create_icd
+
+        dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+        with active_tenant(tenant_b):
+            with (
+                patch("icd.icd_manager.ensure_artifact"),
+                patch("icd.icd_manager._record_artifact_revision"),
+                patch(
+                    "icd.traceability_connector.TraceabilityConnector.link_to_architecture"
+                ),
+            ):
+                create_icd(dto)
+            assert TenantContext.get_tenant() == tenant_b.id
+
 
 @pytest.mark.django_db
 class TestIcdEmbeddingDimensionGuard:
@@ -948,6 +989,51 @@ class TestBreakingChangeDetection:
         with active_tenant(tenant_a):
             history = get_icd_history(icd_id=r1.icd.id, tenant_id=tenant_a.id)
         assert len(history) == 1
+
+    def test_validate_compatibility_accepts_a_partial_payload(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        """#2518 (H-06): a partial payload is merged onto the current contract."""
+        from icd.services import create_icd, validate_compatibility
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(
+                tenant_a, workspace_id, src_id, tgt_id, invariants=["idempotent"]
+            )
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+
+            result = validate_compatibility(
+                icd_id=r1.icd.id,
+                tenant_id=tenant_a.id,
+                # Only one field proposed: the rest comes from the stored contract
+                # instead of being reported as missing.
+                new_payload={"preconditions": ["auth_required", "new_req"]},
+            )
+
+        assert result.is_valid_syntax is True
+        assert result.is_breaking is True
+        assert any("new_req" in change for change in result.breaking_changes)
+
+    def test_validate_compatibility_still_rejects_an_invalid_proposed_field(
+        self, tenant_a, workspace_id, src_id, tgt_id
+    ):
+        """#2518 (H-06): merging must not mask a real syntax error."""
+        from icd.services import create_icd, validate_compatibility
+
+        with active_tenant(tenant_a):
+            dto = _make_create_dto(tenant_a, workspace_id, src_id, tgt_id)
+            with patch("icd.traceability_connector.TraceabilityConnector.link_to_architecture"):
+                r1 = create_icd(dto)
+
+            result = validate_compatibility(
+                icd_id=r1.icd.id,
+                tenant_id=tenant_a.id,
+                new_payload={"preconditions": "not-a-list"},
+            )
+
+        assert result.is_valid_syntax is False
+        assert any("preconditions" in error for error in result.syntax_errors)
 
 
 @pytest.mark.django_db
