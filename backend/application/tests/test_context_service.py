@@ -346,3 +346,104 @@ class TestSoftEdgeDeterminism:
             context_service._soft_edges_for_artifact(artifact_id, tenant_id, limit=5)
 
         qs.order_by.assert_called_once_with("-confidence", "id")
+
+
+class TestReadAuthorization:
+    """H-42: the context read path is tenant-scoped and authorized."""
+
+    def test_get_context_rejects_an_artifact_of_another_tenant(self):
+        from application.base import NotFoundError
+        from application.context_service import get_context
+
+        _tenant_a, _workspace_a, ctx_a = seed_workspace("cg-authz-a")
+        tenant_b, workspace_b, _ctx_b = seed_workspace("cg-authz-b")
+        foreign = seed_requirement(tenant_b, workspace_b, title="Foreign", uid="REQ-F")
+
+        # seed_workspace left tenant B active: the tenant must come from the
+        # caller's ctx, never from ambient thread state.
+        try:
+            with pytest.raises(NotFoundError):
+                get_context(foreign.artifact_id, ctx_a)
+        finally:
+            _clear()
+
+    def test_get_context_requires_a_read_capable_role(self):
+        from application.base import PermissionDeniedError
+        from application.context_service import get_context
+        from auth_tenancy.context import AuthContext
+
+        tenant, workspace, ctx = seed_workspace("cg-authz-roles")
+        req = seed_requirement(tenant, workspace, title="Req", uid="REQ-RO")
+        no_roles = AuthContext(
+            user_id=ctx.user_id,
+            tenant_id=tenant.id,
+            active_roles=(),
+            auth_method=ctx.auth_method,
+            workspace_id=workspace.id,
+        )
+
+        try:
+            with pytest.raises(PermissionDeniedError):
+                get_context(req.artifact_id, no_roles)
+        finally:
+            _clear()
+
+
+class TestSettingsAuthorization:
+    """H-43: settings writes are admin-only and tenant-scoped in the service."""
+
+    def test_update_settings_requires_admin(self):
+        from application.base import PermissionDeniedError
+        from application.context_service import update_settings
+
+        _tenant, workspace, ctx = seed_workspace("cg-settings-admin")
+
+        try:
+            with pytest.raises(PermissionDeniedError):
+                update_settings(workspace.id, ctx, enabled=True)
+        finally:
+            _clear()
+
+    def test_update_settings_rejects_a_foreign_workspace(self):
+        from application.base import NotFoundError
+        from application.context_service import update_settings
+        from auth_tenancy.context import AuthContext
+
+        _tenant_a, _workspace_a, ctx_a = seed_workspace("cg-settings-a")
+        _tenant_b, workspace_b, _ctx_b = seed_workspace("cg-settings-b")
+        admin_a = AuthContext(
+            user_id=ctx_a.user_id,
+            tenant_id=ctx_a.tenant_id,
+            active_roles=("admin",),
+            auth_method=ctx_a.auth_method,
+        )
+
+        try:
+            with pytest.raises(NotFoundError):
+                update_settings(workspace_b.id, admin_a, enabled=True)
+        finally:
+            _clear()
+
+    def test_trigger_manual_rebuild_rejects_a_foreign_settings_row(self):
+        from application.base import NotFoundError
+        from application.context_service import (
+            trigger_manual_rebuild,
+            update_settings,
+        )
+        from auth_tenancy.context import AuthContext
+
+        _tenant_a, _workspace_a, ctx_a = seed_workspace("cg-rebuild-a")
+        tenant_b, workspace_b, _ctx_b = seed_workspace("cg-rebuild-b")
+        seed_context_settings(tenant_b, workspace_b)
+        admin_a = AuthContext(
+            user_id=ctx_a.user_id,
+            tenant_id=ctx_a.tenant_id,
+            active_roles=("admin",),
+            auth_method=ctx_a.auth_method,
+        )
+
+        try:
+            with pytest.raises(NotFoundError):
+                trigger_manual_rebuild(workspace_b.id, admin_a)
+        finally:
+            _clear()

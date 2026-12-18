@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
+from django.db import transaction
+
 from application.artifact_transfer_contract import (
     ARTIFACT_RELATIONS,
     REMAP_ALWAYS,
@@ -181,6 +183,36 @@ class WorkspaceSnapshotService(ServiceBase):
                 result.created[spec.type_name] = len(rows)
             return result
 
+        # H-96: the whole import is one transaction. The target workspace, every
+        # entity row, the relation replay and the audit entry commit together, so
+        # a failure half-way leaves no partially imported workspace behind.
+        with transaction.atomic():
+            return self._import_into_target(
+                ctx=ctx,
+                snapshot=snapshot,
+                result=result,
+                target_workspace_id=target_workspace_id,
+                new_workspace_name=new_workspace_name,
+                dry_run=dry_run,
+                conflict_mode=conflict_mode,
+                stamp_source_id=stamp_source_id,
+                source_tenant=source_tenant,
+            )
+
+    def _import_into_target(
+        self,
+        *,
+        ctx: AuthContext,
+        snapshot: dict[str, Any],
+        result: SnapshotImportResult,
+        target_workspace_id: UUID | str | None,
+        new_workspace_name: str | None,
+        dry_run: bool,
+        conflict_mode: str,
+        stamp_source_id: bool,
+        source_tenant: Any,
+    ) -> SnapshotImportResult:
+        """Apply one validated snapshot inside a single transaction (H-96)."""
         target = self._resolve_target(ctx, target_workspace_id, new_workspace_name)
         result.workspace_id = target.id
 
@@ -233,6 +265,13 @@ class WorkspaceSnapshotService(ServiceBase):
                 existing = self._find_existing(model, values, spec, target.id)
                 if existing is not None and conflict_mode == "version-guard":
                     result.skipped[spec.type_name] = result.skipped.get(spec.type_name, 0) + 1
+                    if old_id:
+                        # H-95: a skipped row still EXISTS in the target, so its
+                        # source id must resolve to that row. Without the entry,
+                        # dependents' deferred references fall back to the raw
+                        # source FK and point across workspaces at a row that
+                        # does not exist there.
+                        result.id_map[old_id] = str(existing.pk)
                     if not self._same_version(existing, row):
                         result.warnings.append(
                             f"{spec.type_name} {old_id}: target row changed (version-guard)"
