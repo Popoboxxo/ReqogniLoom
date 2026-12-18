@@ -277,6 +277,11 @@ def update_artifact_fields(
             if replacement is not None:
                 entity = replacement
                 entity_id = updated_entity_id
+        if hasattr(entity, "version"):
+            # Keep the in-memory row in step with the version the service just
+            # returned: the gateway write below may save this instance, and a
+            # stale attribute would write the old counter back.
+            entity.version = version
         if gateway_fields:
             extended = gateway_fields.get("custom_fields") or {}
             core = {
@@ -309,10 +314,29 @@ def update_artifact_fields(
             if version == before_version:
                 # The type's service gated the bump on a content change; a
                 # gateway-only write is a write too, so bump it here.
-                model_for(item_type).objects.filter(pk=entity_id).update(
-                    version=F("version") + 1
-                )
-                version = before_version + 1
+                #
+                # Compare-and-swap, not a blind increment (H-86): the gateway
+                # write above may already have moved the counter (it persists
+                # the entity) and a concurrent writer may commit between the
+                # typed update and this line. A plain F()+1 would then count
+                # twice. Only the row that is still at ``before_version`` is
+                # bumped; otherwise the row's real value is adopted.
+                bumped = model_for(item_type).objects.filter(
+                    pk=entity_id, version=before_version
+                ).update(version=F("version") + 1)
+                if bumped:
+                    version = before_version + 1
+                else:
+                    version = int(
+                        model_for(item_type)
+                        .objects.filter(pk=entity_id)
+                        .values_list("version", flat=True)
+                        .get()
+                    )
+                if hasattr(entity, "version"):
+                    # A QuerySet update bypasses the instance: re-sync it so
+                    # nothing later in this transaction writes the old value.
+                    entity.version = version
 
     return FieldUpdateResult(
         artifact_id=artifact.id,

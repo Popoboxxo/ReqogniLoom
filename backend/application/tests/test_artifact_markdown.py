@@ -158,3 +158,55 @@ def test_covers_a_second_artifact_type_class_driven(md_auth_ctx):
     assert "- **Artifact Type:** StakeholderNeed" in markdown
     assert "## Description" in markdown
     assert "Every artifact change is traceable to an actor." in markdown
+
+
+@pytest.mark.django_db
+def test_item_level_none_rule_hides_the_artifact(seeded_requirement, md_auth_ctx):
+    """H-152 (SEC-01): an explicit deny hides the rendered artifact too."""
+    import dataclasses
+
+    from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
+    from persistence.models import User
+
+    user = User.objects.create(
+        tenant_id=md_auth_ctx.tenant_id,
+        username="md-denied",
+        email="md-denied@example.com",
+    )
+    ctx = dataclasses.replace(md_auth_ctx, user_id=user.id)
+    ItemPermission.objects.create(
+        tenant_id=md_auth_ctx.tenant_id,
+        user=user,
+        workspace=seeded_requirement.workspace,
+        artifact_id=seeded_requirement.artifact_id,
+        permission_level=ITEM_PERMISSION_NONE,
+    )
+
+    with pytest.raises(NotFoundError):
+        render_artifact_markdown(seeded_requirement.artifact_id, ctx)
+
+
+@pytest.mark.django_db
+def test_item_level_read_rule_still_renders(seeded_requirement, md_auth_ctx):
+    """A ``read`` rule narrows nothing on a read path: the render stays."""
+    import dataclasses
+
+    from auth_tenancy.models import ITEM_PERMISSION_READ, ItemPermission
+    from persistence.models import User
+
+    user = User.objects.create(
+        tenant_id=md_auth_ctx.tenant_id,
+        username="md-reader",
+        email="md-reader@example.com",
+    )
+    ctx = dataclasses.replace(md_auth_ctx, user_id=user.id)
+    ItemPermission.objects.create(
+        tenant_id=md_auth_ctx.tenant_id,
+        user=user,
+        workspace=seeded_requirement.workspace,
+        artifact_id=seeded_requirement.artifact_id,
+        permission_level=ITEM_PERMISSION_READ,
+    )
+
+    markdown = render_artifact_markdown(seeded_requirement.artifact_id, ctx)
+    assert markdown.splitlines()[0] == f"# {seeded_requirement.title}"

@@ -249,12 +249,14 @@ def _goal(
             f"Goal {entity_id} has version {getattr(source, 'version', 0)}, "
             f"not {expected_version}"
         )
-    result = service.update(
-        entity_id,
-        ctx,
-        title=fields.get("title"),
-        description=fields.get("description"),
-    )
+    # Forward only the fields the caller actually sent (H-34). GoalService
+    # treats None as "keep the current value", but relying on that convention
+    # made an omitted field indistinguishable from an explicit null; a future
+    # service change would silently turn a partial update into a clear.
+    updates = {
+        name: fields[name] for name in ("title", "description") if name in fields
+    }
+    result = service.update(entity_id, ctx, **updates)
     created = service.get(UUID(result["id"]), ctx)
     return created.id, int(getattr(created, "version", 1))
 
