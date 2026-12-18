@@ -79,6 +79,57 @@ from traceability.exceptions import TraceLinkError
 logger = logging.getLogger(__name__)
 
 
+def _assert_tenant_scoped(diagram: Any, ctx: Any) -> None:
+    """Raise ``Diagram.DoesNotExist`` when *diagram* belongs to another tenant.
+
+    H-63: retrieve/partial_update/versions/diff resolved the diagram by pk
+    alone. The view-level tenant comparison makes the isolation boundary
+    explicit instead of relying only on the thread-local tenant filter of the
+    default manager.
+    """
+    if getattr(diagram, "tenant_id", None) != ctx.tenant_id:
+        raise Diagram.DoesNotExist(
+            f"Diagram {getattr(diagram, 'id', '?')} not found."
+        )
+
+
+def _caller_may_read_workspace(workspace_id: Any, ctx: Any) -> bool:
+    """Return whether *ctx* holds READ in *workspace_id* (H-64).
+
+    ``_diagram_to_dict`` publishes ``workspace_id``/``artifact_id``, so a
+    detail route resolving a diagram by pk must not hand those out for a
+    workspace the caller has no standing in. Mirrors the fail-closed
+    ``_caller_may_read_workspace`` fence of the trace-link detail route.
+    A workspace-less legacy Diagram (``None``) has nothing to fence.
+    """
+    if workspace_id is None:
+        return True
+
+    from auth_tenancy.resource_scope import workspace_fence_denial
+    from auth_tenancy.services.authorization import AuthorizationService, Operation
+
+    fence = getattr(ctx, "api_key_workspace_ids", ())
+    if workspace_fence_denial(fence, workspace_id) is not None:
+        return False
+    try:
+        authz = AuthorizationService()
+        roles = authz.active_roles_for(
+            user_id=ctx.user_id, workspace_id=workspace_id
+        )
+    except Exception:  # noqa: BLE001 - hide metadata rather than leak it
+        logger.debug("H-64: role lookup failed for workspace=%s", workspace_id, exc_info=True)
+        return False
+    return authz.decide_access(roles, Operation.READ).allow
+
+
+def _assert_diagram_readable(diagram: Any, ctx: Any) -> None:
+    """Tenant + workspace access check for a pk-addressed Diagram (H-63/H-64)."""
+    _assert_tenant_scoped(diagram, ctx)
+    if not _caller_may_read_workspace(getattr(diagram, "workspace_id", None), ctx):
+        raise Diagram.DoesNotExist(f"Diagram {getattr(diagram, 'id', '?')} not found.")
+
+
+
 @extend_schema_view(
     # ``transitions`` serves GET and POST from one action; each method needs
     # its own response shape, so it gets one scoped decorator per verb.
@@ -369,6 +420,9 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             result: DiagramResult = get_diagram(diagram_id=UUID(pk))
             diagram = result.diagram
             version = result.version
+            # H-63/H-64: a pk-addressed read must stay inside the caller's
+            # tenant and workspace before workspace_id/artifact_id are emitted.
+            _assert_diagram_readable(diagram, get_auth_context(request))
             # #1374: the header projection (including ``artifact_id`` /
             # ``global_uuid``) is shared with list/create; the detail payload
             # is that projection plus the current version's content.
@@ -418,6 +472,10 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 )
 
             user = self._resolve_user(request)
+            # H-63: the pk-addressed write resolves the row tenant-scoped
+            # before any version is appended.
+            ctx = get_auth_context(request)
+            get_diagram_header(UUID(pk), ctx.tenant_id)
             new_version = update_diagram(
                 diagram_id=UUID(pk),
                 payload_format=str(payload_format),
@@ -506,6 +564,8 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         try:
             ctx = get_auth_context(request)
             diagram_result: DiagramResult = get_diagram(diagram_id=UUID(pk))
+            # H-63/H-64: tenant + workspace fence before any revision is read.
+            _assert_diagram_readable(diagram_result.diagram, ctx)
 
             diff_svc = ArtifactDiffService()
             if diagram_result.diagram.artifact_id is None:
@@ -572,6 +632,8 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
             try:
                 result: DiagramResult = get_diagram(diagram_id=diagram_id)
+                # H-63/H-64: tenant + workspace fence before diffing revisions.
+                _assert_diagram_readable(result.diagram, ctx)
             except Diagram.DoesNotExist:
                 return Response(
                     build_error_response("NOT_FOUND", lang),

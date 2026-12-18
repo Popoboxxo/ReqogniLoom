@@ -49,12 +49,15 @@ from rest_api.auth_enforcer import AdminScopeRequiredMixin, get_auth_context
 from rest_api.serializers import build_error_response, detect_lang
 
 
-# #865 follow-up: the applying views below are admin-only by *role* (see
-# ``_require_admin``) but declare the ADMIN-tier API-key scope through
+# #865 follow-up: every view below is admin-only by *role* (see
+# ``_require_admin``) and declares the ADMIN-tier API-key scope through
 # ``AdminScopeRequiredMixin`` as well — the REST sibling of the
-# ``attribute_migration.apply`` / ``.rollback`` MCP tools, so an AUTHOR-tier key
-# cannot run a schema migration through this transport. The read-only
-# ``plan``/``runs`` views keep their previous behaviour.
+# ``attribute_migration.*`` MCP tools (the whole namespace is governance-tier
+# in ``mcp_server/tool_policy.py``), so an AUTHOR-tier key cannot read a
+# migration report or run a schema migration through this transport. H-222:
+# the read-only ``plan``/``runs`` views carried only the role gate, which left
+# the ADMIN-tier scope hole open on exactly the endpoints that expose the
+# migration reports.
 def _require_admin(request: Request):
     """Return ``(ctx, lang)`` or a 403 Response when the caller is not admin."""
     lang = detect_lang(request)
@@ -101,7 +104,7 @@ def _plan_document(request: Request) -> dict[str, Any]:
     return body
 
 
-class AttributeMigrationPlanView(APIView):
+class AttributeMigrationPlanView(AdminScopeRequiredMixin, APIView):
     """POST /attribute-migration/plan/ — validate + full dry-run preview."""
 
     @extend_schema(
@@ -173,7 +176,7 @@ class AttributeMigrationApplyView(AdminScopeRequiredMixin, APIView):
         return Response(report, status=status.HTTP_200_OK)
 
 
-class AttributeMigrationRunListView(APIView):
+class AttributeMigrationRunListView(AdminScopeRequiredMixin, APIView):
     """GET /attribute-migration/runs/ — list runs of the active tenant."""
 
     @extend_schema(
@@ -239,7 +242,7 @@ class AttributeMigrationRunListView(APIView):
         return Response({"runs": runs, "count": len(runs)}, status=status.HTTP_200_OK)
 
 
-class AttributeMigrationRunDetailView(APIView):
+class AttributeMigrationRunDetailView(AdminScopeRequiredMixin, APIView):
     """GET /attribute-migration/runs/{run_id}/ — one run incl. its report."""
 
     @extend_schema(

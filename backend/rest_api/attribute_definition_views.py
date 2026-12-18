@@ -444,6 +444,12 @@ class WorkspaceAttributeDefinitionView(AdminScopeRequiredMixin, APIView):
             return _not_found(lang, str(exc))
         except AttributeSchemaError as exc:
             return _validation(lang, "; ".join(exc.errors))
+        except CrossTenantWorkspaceError as exc:
+            # H-167: same trap as get() above (and SYSTEMAUDIT AP-6 M-1) — the
+            # workspace gate raises this for a foreign workspace, so without a
+            # handler it would surface as an uncaught 500. 403 matches
+            # ``_EXC_TO_HTTP[CrossTenantWorkspaceError]`` in rest_api/views.py.
+            return _forbidden(lang, str(exc))
         return Response(payload, status=status.HTTP_200_OK)
 
     @extend_schema(

@@ -523,3 +523,34 @@ def test_foreign_tenant_workspace_delete_is_403_not_500(
     )
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "PERMISSION_DENIED"
+
+
+def test_put_maps_cross_tenant_workspace_error_to_403(monkeypatch) -> None:
+    """H-167: a ``CrossTenantWorkspaceError`` raised by ``update_workspace``
+    must map to 403 PERMISSION_DENIED, never escape as an uncaught 500."""
+    from unittest.mock import MagicMock
+
+    from presets.exceptions import CrossTenantWorkspaceError
+    from rest_api import attribute_definition_views as views
+
+    class _Ctx:
+        tenant_id = uuid.uuid4()
+
+        def has_role(self, role: str) -> bool:
+            return True
+
+    class _Service:
+        def update_workspace(self, *args, **kwargs):
+            raise CrossTenantWorkspaceError("workspace belongs to another tenant")
+
+    request = MagicMock()
+    request.data = {"attributes": []}
+    monkeypatch.setattr(views, "get_auth_context", lambda _request: _Ctx())
+    monkeypatch.setattr(views, "AttributeDefinitionService", lambda: _Service())
+
+    response = views.WorkspaceAttributeDefinitionView().put(
+        request, workspace_id=uuid.uuid4(), item_type="Risk"
+    )
+
+    assert response.status_code == 403
+    assert response.data["error"]["code"] == "PERMISSION_DENIED"

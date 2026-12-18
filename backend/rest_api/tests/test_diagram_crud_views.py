@@ -144,7 +144,9 @@ class TestDiagramViewSetCreateValidation:
         with patch(
             "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
         ):
-            with patch("rest_api.diagram_views.get_user"):
+            with patch("rest_api.diagram_views.get_user"), patch(
+                "rest_api.diagram_views.get_diagram_header"
+            ):
                 with patch(
                     "rest_api.diagram_views.update_diagram",
                     side_effect=DiagramValidationError(
@@ -216,7 +218,9 @@ class TestDiagramViewSetTraceLinkErrorMapping:
         with patch(
             "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
         ):
-            with patch("rest_api.diagram_views.get_user"):
+            with patch("rest_api.diagram_views.get_user"), patch(
+                "rest_api.diagram_views.get_diagram_header"
+            ):
                 with patch(
                     "rest_api.diagram_views.update_diagram",
                     side_effect=TraceLinkError(
