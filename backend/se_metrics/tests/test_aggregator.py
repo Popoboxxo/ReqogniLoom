@@ -42,6 +42,7 @@ from se_metrics.types import (
     MetricsResult,
     RiskResult,
     ThresholdConfig,
+    VerificationCoverageResult,
     VolatileRequirement,
     VolatilityResult,
     WorkflowGapResult,
@@ -134,6 +135,41 @@ class TestFetchRisksAuthContext:
             result = _fetch_risks(workspace_id=str(uuid.uuid4()), tenant_id=uuid.uuid4())
 
         assert result == []
+
+    def test_fetch_risks_materializes_queryset_inside_tenant_scope(self, db):
+        """H-139: a lazy RiskService QuerySet must be evaluated while this
+        worker thread's tenant context is armed.
+
+        ``RiskService.list_risks`` returns a lazy QuerySet. If ``_fetch_risks``
+        hands it back unevaluated, SQL runs later on the caller's thread --
+        after ``tenant_scoped`` restored the outer tenant -- against the wrong
+        tenant context/connection.
+        """
+        from application.services import RiskService
+
+        tenant_id = uuid.uuid4()
+        outer_tenant = TenantContext.get_tenant()  # armed by the fixture
+        evaluated_under: list = []
+        row = FakeRisk(status="Identified", severity="high", risk_score=4)
+
+        class _LazyRiskRows:
+            def __iter__(self):
+                evaluated_under.append(TenantContext.get_tenant())
+                return iter([row])
+
+        def _fake_list_risks(self, workspace_id, ctx):
+            return _LazyRiskRows()
+
+        with patch.object(RiskService, "list_risks", _fake_list_risks):
+            result = _fetch_risks(workspace_id=str(uuid.uuid4()), tenant_id=tenant_id)
+
+        rows = list(result)  # would evaluate the lazy object in the old code
+        assert evaluated_under == [tenant_id], (
+            "the QuerySet was evaluated outside tenant_scoped() -- under the "
+            f"outer tenant {outer_tenant} instead of {tenant_id}"
+        )
+        assert rows == [row]
+        assert isinstance(result, list)
 
 
 class TestParseTimeframeDays:
@@ -275,6 +311,43 @@ class TestMetricsAggregator:
         result = agg.compute(workspace_id="ws-1", timeframe="P30D")
         assert result.volatility.total_changes == 0
         assert result.volatility.avg_changes_per_req == 0.0
+
+    @patch("se_metrics.aggregator._fetch_verification_coverage")
+    @patch("se_metrics.aggregator._fetch_risks")
+    @patch("se_metrics.aggregator._fetch_incomplete_states")
+    @patch("se_metrics.aggregator._fetch_coverage")
+    @patch("se_metrics.aggregator._fetch_audit_entries")
+    def test_volatility_average_divides_by_workspace_requirement_population(
+        self,
+        mock_audit,
+        mock_coverage,
+        mock_gaps,
+        mock_risks,
+        mock_verification,
+    ):
+        """H-140: avg_changes_per_req averages over all workspace Requirements.
+
+        One changed Requirement with two changes in a four-Requirement
+        workspace is 0.5 changes per Requirement -- not 2.0 per *changed*
+        Requirement (REQ-L3-SM003-001 AC: 100 requirements, 50 changes → 0.5).
+        """
+        mock_audit.return_value = [
+            FakeAuditEntry(entity_type="Requirement", op="update", entity_id="req-1"),
+            FakeAuditEntry(entity_type="Requirement", op="update", entity_id="req-1"),
+        ]
+        mock_coverage.return_value = None
+        mock_gaps.return_value = []
+        mock_risks.return_value = []
+        mock_verification.return_value = VerificationCoverageResult(
+            total=4, covered=0, coverage_percent=0.0
+        )
+
+        agg = self._make_aggregator()
+        result = agg.compute(workspace_id="ws-1", timeframe="P30D")
+
+        assert result.volatility.total_changes == 2
+        assert result.volatility.total_requirements == 4
+        assert result.volatility.avg_changes_per_req == pytest.approx(0.5, abs=0.001)
 
     @patch("se_metrics.aggregator._fetch_risks")
     @patch("se_metrics.aggregator._fetch_incomplete_states")
