@@ -884,7 +884,7 @@ class ServiceBase:
         *,
         workspace_id: UUID,
     ) -> None:
-        """Enforce an explicit item-level ``none`` rule on a read path (SEC-01).
+        """Enforce an explicit item-level deny on a read path (SEC-01).
 
         Mirror of :meth:`_assert_item_write_permission` for reads. The coarse
         RBAC matrix only says "this role may read somewhere"; an explicit
@@ -893,16 +893,26 @@ class ServiceBase:
         explicitly denied stayed readable through ``GET /requirements/<id>/``,
         the list endpoint and MCP.
 
+        The decision is the one
+        :meth:`~auth_tenancy.services.item_permission.ItemPermissionService.check_permission`
+        produces, never a comparison against a raw rule level: a ``none`` rule
+        (artifact-scoped *or* workspace-wide) resolves to ``level="deny"``, not
+        to the literal ``"none"``, so ``has_explicit_rule and not is_allowed``
+        is the only correct discriminator. Comparing ``level`` to
+        ``ITEM_PERMISSION_NONE`` made the deny branch unreachable and let an
+        explicitly denied artifact render.
+
         Semantics:
-          * no item-level rule → return (RBAC alone decides),
-          * ``read``/``write`` → return,
-          * ``none``/``deny`` → :class:`NotFoundError` (404, so the read cannot
-            confirm the artifact's existence),
+          * no item-level rule → return (closed-world default; RBAC alone
+            decides),
+          * explicit ``read``/``write`` rule → return,
+          * explicit ``none`` rule → :class:`NotFoundError` (404, so the read
+            cannot confirm the artifact's existence) — the same answer
+            :meth:`_assert_item_write_permission` gives for a deny,
           * no active tenant context → :class:`PermissionDeniedError` (403):
             the rule cannot be evaluated, so the read must not silently
             proceed as if no rule existed (fail-closed, H-29).
         """
-        from auth_tenancy.models import ITEM_PERMISSION_NONE
         from auth_tenancy.services.item_permission import ItemPermissionService
 
         # Defensive normalisation first: only real ORM values can address a
@@ -933,7 +943,7 @@ class ServiceBase:
         except NotFoundError:
             return
 
-        if decision.has_explicit_rule and decision.level == ITEM_PERMISSION_NONE:
+        if decision.has_explicit_rule and not decision.is_allowed:
             raise NotFoundError(
                 f"Artifact {artifact_id} not found"
                 if artifact_id is not None

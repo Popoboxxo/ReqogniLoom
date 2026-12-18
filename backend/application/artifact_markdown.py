@@ -195,19 +195,6 @@ def render_artifact_markdown(artifact_id: UUID | str, ctx: AuthContext) -> str:
     ServiceBase._assert_item_read_permission(
         ctx, backing.id, workspace_id=backing.workspace_id
     )
-    # ``_assert_item_read_permission`` owns the fail-closed tenant rule, but
-    # its decision branch compares against the raw rule level while the
-    # resolver maps ``none`` to ``deny``; check the decision itself so an
-    # explicit deny really hides the render (SEC-01, H-152).
-    from auth_tenancy.services.item_permission import ItemPermissionService
-
-    decision = ItemPermissionService().check_permission(
-        user_id=ctx.user_id,
-        workspace_id=backing.workspace_id,
-        artifact_id=backing.id,
-    )
-    if decision.has_explicit_rule and not decision.is_allowed:
-        raise NotFoundError(f"Artifact {artifact_id} not found")
     entity_type = str(entry.entity_type)
     model = _model_for(entity_type)
     if model is None:

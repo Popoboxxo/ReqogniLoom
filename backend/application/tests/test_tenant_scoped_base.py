@@ -370,3 +370,114 @@ def test_item_read_permission_without_tenant_context_fails_closed():
         ServiceBase._assert_item_read_permission(
             ctx, uuid.uuid4(), workspace_id=uuid.uuid4()
         )
+
+
+# ---------------------------------------------------------------------------
+# ServiceBase item-permission guard: the resolved decision, not the raw level
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def item_permission_env(db):
+    """Tenant, workspace, artifact, user and AuthContext for the guard tests."""
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from persistence.models import Artifact, Tenant, User, Workspace
+
+    tenant = Tenant.objects.create(name="t-item-perm", slug="t-item-perm")
+    TenantContext.set_tenant(tenant.id)
+    workspace = Workspace.objects.create(tenant=tenant, name="ws-item-perm")
+    artifact = Artifact.objects.create(
+        tenant=tenant, workspace=workspace, artifact_type="Requirement"
+    )
+    user = User.objects.create(
+        tenant_id=tenant.id,
+        username="item-perm-user",
+        email="item-perm-user@example.com",
+    )
+    ctx = AuthContext(
+        user_id=user.id,
+        tenant_id=tenant.id,
+        active_roles=("viewer",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+    )
+    return tenant, workspace, artifact, user, ctx
+
+
+def _grant_item_rule(tenant, workspace, user, *, artifact_id, level):
+    """Create one ItemPermission rule directly (no service cache involved)."""
+    from auth_tenancy.models import ItemPermission
+
+    return ItemPermission.objects.create(
+        tenant=tenant,
+        user=user,
+        workspace=workspace,
+        artifact_id=artifact_id,
+        permission_level=level,
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("scope", ["artifact", "workspace-wide"])
+def test_item_read_permission_explicit_none_denies(item_permission_env, scope):
+    """An explicit ``none`` rule resolves to ``deny`` and must raise.
+
+    ``ItemPermissionService`` maps a ``none`` rule to
+    ``PermissionDecision(level="deny")`` — never to the literal ``"none"``.
+    The guard used to compare against the raw rule level, so this branch was
+    unreachable and an explicitly denied artifact stayed readable.
+    """
+    from application.base import NotFoundError, ServiceBase
+    from auth_tenancy.models import ITEM_PERMISSION_NONE
+
+    tenant, workspace, artifact, user, ctx = item_permission_env
+    _grant_item_rule(
+        tenant,
+        workspace,
+        user,
+        artifact_id=artifact.id if scope == "artifact" else None,
+        level=ITEM_PERMISSION_NONE,
+    )
+
+    with pytest.raises(NotFoundError):
+        ServiceBase._assert_item_read_permission(
+            ctx, artifact.id, workspace_id=workspace.id
+        )
+
+
+@pytest.mark.django_db
+def test_item_read_permission_explicit_read_allows(item_permission_env):
+    """A ``read`` rule narrows nothing on a read path: the guard returns."""
+    from application.base import ServiceBase
+    from auth_tenancy.models import ITEM_PERMISSION_READ
+
+    tenant, workspace, artifact, user, ctx = item_permission_env
+    _grant_item_rule(
+        tenant,
+        workspace,
+        user,
+        artifact_id=artifact.id,
+        level=ITEM_PERMISSION_READ,
+    )
+
+    ServiceBase._assert_item_read_permission(
+        ctx, artifact.id, workspace_id=workspace.id
+    )
+
+
+@pytest.mark.django_db
+def test_item_read_permission_without_rule_falls_back_to_closed_world_default(
+    item_permission_env,
+):
+    """No rule → the service's closed-world default has no explicit opinion.
+
+    The default is ``deny`` with ``has_explicit_rule=False``; the guard must
+    not treat that as an item-level deny, so RBAC alone decides and the read
+    proceeds.
+    """
+    from application.base import ServiceBase
+
+    _tenant, workspace, artifact, _user, ctx = item_permission_env
+
+    ServiceBase._assert_item_read_permission(
+        ctx, artifact.id, workspace_id=workspace.id
+    )
