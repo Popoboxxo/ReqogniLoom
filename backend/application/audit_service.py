@@ -1122,6 +1122,10 @@ class AuditService(ServiceBase):
     ) -> RemediationProposal:
         """Return the remediation proposal for one finding (read-only)."""
         self._set_tenant_context(ctx)
+        # A foreign workspace must answer 404 before any graph work (H-240):
+        # the proposal reads the workspace's artifacts and must not run for a
+        # workspace of another tenant.
+        self._assert_workspace_in_tenant(workspace_id, ctx)
         finding = self._build_finding(
             rule_id=rule_id,
             artifact_ids=artifact_ids,
@@ -1190,6 +1194,10 @@ class AuditService(ServiceBase):
             NotFoundError: A referenced artifact does not exist.
         """
         self._set_tenant_context(ctx)
+        # 404 before the authority choke point, exactly like the suppression
+        # surface: a foreign workspace is reported as not found regardless of
+        # the caller's role (H-240), never as a permission problem.
+        self._assert_workspace_in_tenant(workspace_id, ctx)
         self._assert_write_permission(ctx)
 
         ws_id = str(workspace_id)

@@ -340,3 +340,33 @@ def test_unscoped_still_crosses_tenants(two_tenants, model_name):
     visible = set(model.unscoped.values_list("id", flat=True))
 
     assert {ids_a[model_name], ids_b[model_name]} <= visible
+
+
+# ---------------------------------------------------------------------------
+# ServiceBase item-permission guard (audit H-29)
+# ---------------------------------------------------------------------------
+
+
+def test_item_read_permission_without_tenant_context_fails_closed():
+    """A missing tenant context must deny, never silently allow the read.
+
+    The item-level ``none`` rule is tenant-scoped, so without an active
+    context it cannot be resolved. Returning there treated "cannot check" as
+    "no rule" (fail-open, audit H-29); the guard raises PermissionDeniedError
+    instead.
+    """
+    from application.base import PermissionDeniedError, ServiceBase
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+    TenantContext.clear_tenant()
+    ctx = AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("viewer",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        ServiceBase._assert_item_read_permission(
+            ctx, uuid.uuid4(), workspace_id=uuid.uuid4()
+        )

@@ -897,18 +897,32 @@ class ServiceBase:
           * no item-level rule → return (RBAC alone decides),
           * ``read``/``write`` → return,
           * ``none``/``deny`` → :class:`NotFoundError` (404, so the read cannot
-            confirm the artifact's existence).
+            confirm the artifact's existence),
+          * no active tenant context → :class:`PermissionDeniedError` (403):
+            the rule cannot be evaluated, so the read must not silently
+            proceed as if no rule existed (fail-closed, H-29).
         """
         from auth_tenancy.models import ITEM_PERMISSION_NONE
         from auth_tenancy.services.item_permission import ItemPermissionService
 
-        if not TenantContext.is_set():
-            return
+        # Defensive normalisation first: only real ORM values can address a
+        # rule. A non-UUID here means the caller (or a test double) never had a
+        # persisted row to restrict, so there is nothing to fail closed on.
         user_id = getattr(ctx, "user_id", None)
         if not isinstance(user_id, UUID) or not isinstance(workspace_id, UUID):
             return
         if artifact_id is not None and not isinstance(artifact_id, UUID):
             return
+
+        if not TenantContext.is_set():
+            # Cannot resolve a tenant-scoped rule → deny instead of allowing
+            # (audit H-29). Every live REST/MCP read arms the context first in
+            # ``_set_tenant_context``; only a caller that deliberately skipped
+            # it lands here, and it must not get an unchecked read.
+            raise PermissionDeniedError(
+                "Permission denied: no tenant context is active, so item-level "
+                "read permissions cannot be evaluated."
+            )
 
         try:
             decision = ItemPermissionService().check_permission(
