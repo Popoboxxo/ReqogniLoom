@@ -219,6 +219,64 @@ def test_get_and_patch_a_single_criterion(env):
 
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
+def test_patch_with_a_matching_expected_version_succeeds(env):
+    """#2518 H-256: ``expected_version`` is honoured, not silently ignored."""
+    client = _client(env)
+    req = _create(client, env["workspace"].id)
+    _seed_criteria(env, req["id"], [{"text": "a", "fulfilled": False}])
+    current_version = Requirement.unscoped.get(id=req["id"]).version
+
+    resp = client.patch(
+        f"/api/v1/requirements/{req['id']}/acceptance-criteria/0/",
+        {"fulfilled": True, "expected_version": current_version},
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["criterion"]["fulfilled"] is True
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_patch_with_a_stale_expected_version_is_409_and_writes_nothing(env):
+    """#2518 H-256: a stale ``expected_version`` used to be accepted silently."""
+    client = _client(env)
+    req = _create(client, env["workspace"].id)
+    _seed_criteria(env, req["id"], [{"text": "a", "fulfilled": False}])
+    current_version = Requirement.unscoped.get(id=req["id"]).version
+
+    resp = client.patch(
+        f"/api/v1/requirements/{req['id']}/acceptance-criteria/0/",
+        {"fulfilled": True, "expected_version": current_version + 1},
+        format="json",
+    )
+
+    assert resp.status_code == 409, resp.content
+    assert resp.json()["error"]["code"] == "CONFLICT"
+    stored = Requirement.unscoped.get(id=req["id"]).acceptance_criteria_items
+    assert stored[0]["fulfilled"] is False
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_patch_with_a_non_numeric_expected_version_is_400(env):
+    """A malformed ``expected_version`` is a client error, never a 500."""
+    client = _client(env)
+    req = _create(client, env["workspace"].id)
+    _seed_criteria(env, req["id"], [{"text": "a", "fulfilled": False}])
+
+    resp = client.patch(
+        f"/api/v1/requirements/{req['id']}/acceptance-criteria/0/",
+        {"fulfilled": True, "expected_version": "not-a-number"},
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
 def test_out_of_range_criterion_index_is_404(env):
     client = _client(env)
     req = _create(client, env["workspace"].id)

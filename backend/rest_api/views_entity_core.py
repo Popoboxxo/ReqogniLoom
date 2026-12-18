@@ -1475,6 +1475,15 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
+            # P2: 'not_allocatable' is a valid create-time intent; 'allocated'
+            # without an edge is not (the allocation service owns that).
+            # Validated BEFORE the create: raising afterwards answered 400 for
+            # a requirement that was already persisted (#2518 H-255).
+            requested_intent = data.get("allocation_intent")
+            if requested_intent == "allocated":
+                raise ValidationError(
+                    "Use the allocation endpoint to mark a requirement allocated."
+                )
             item = self._svc().create_requirement(
                 workspace_id=UUID(str(data["workspace_id"])),
                 title=data["title"],
@@ -1495,13 +1504,6 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
             self._apply_artifact_system_fields(request, "Requirement", item, ctx)
-            # P2: 'not_allocatable' is a valid create-time intent; 'allocated'
-            # without an edge is not (the allocation service owns that).
-            requested_intent = data.get("allocation_intent")
-            if requested_intent == "allocated":
-                raise ValidationError(
-                    "Use the allocation endpoint to mark a requirement allocated."
-                )
             if requested_intent == "not_allocatable":
                 item = self._svc().update_requirement(
                     requirement_id=item.id,
@@ -1768,7 +1770,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
         PATCH accepts only ``text`` and ``fulfilled`` (plus optional
         ``evidence_ref`` / ``change_reason``) so an external verification tool
-        can check a criterion off without resending the whole list.
+        can check a criterion off without resending the whole list. An optional
+        ``expected_version`` guards the write: a stale value answers
+        ``409 CONFLICT`` (#2518 H-256).
         """
         lang = detect_lang(request)
         criterion_index = int(index)
@@ -1793,6 +1797,25 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     ),
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            # #2518 H-256: ``expected_version`` used to be whitelisted and then
+            # silently dropped. The criterion write takes no version argument
+            # (RequirementService.update_acceptance_criterion), so the compare
+            # runs out-of-band against the freshly loaded row -- the documented
+            # use case of ``ETagMixin.check_if_match`` ("a route that has
+            # already loaded the row and cannot forward a version to a
+            # service"). A stale value answers 409 CONFLICT instead of
+            # pretending the write was guarded.
+            expected_version = data.get("expected_version")
+            if expected_version is not None:
+                current = self._svc().get_requirement(UUID(pk), ctx)
+                if int(expected_version) != int(current.version):
+                    return _service_error_response(
+                        OptimisticLockError(
+                            f"Stale version for Requirement {pk}: expected "
+                            f"{expected_version}, current is {current.version}"
+                        ),
+                        lang,
+                    )
             return Response(
                 self._svc().update_acceptance_criterion(
                     UUID(pk),

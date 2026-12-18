@@ -5972,6 +5972,31 @@ class TestRunViewSet(BaseEntityViewSet):
             )
         name = ser.validated_data["name"]
         ci_job_id = ser.validated_data.get("ci_job_id", "")
+        # #2518 H-257: a malformed ``test_case_ids`` entry used to reach
+        # ``UUID()`` inside the broad ``except Exception`` below and came back
+        # as HTTP 500 for what is a client error. Parsed first, so a bad id is
+        # a 400 VALIDATION_ERROR.
+        raw_test_case_ids = request.data.get("test_case_ids") or []
+        if not isinstance(raw_test_case_ids, (list, tuple)):
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="test_case_ids must be a list of UUIDs",
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            test_case_ids = [UUID(str(tc_id)) for tc_id in raw_test_case_ids]
+        except (ValueError, TypeError, AttributeError):
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="test_case_ids must contain valid UUIDs",
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             ctx = get_auth_context(request)
             item = self._svc().create_test_run(
@@ -5979,7 +6004,7 @@ class TestRunViewSet(BaseEntityViewSet):
                 name=name,
                 ctx=ctx,
                 ci_job_id=ci_job_id,
-                test_case_ids=[UUID(str(tc_id)) for tc_id in request.data.get("test_case_ids", [])],
+                test_case_ids=test_case_ids,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)

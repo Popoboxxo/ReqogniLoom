@@ -126,6 +126,32 @@ def test_create_with_derived_level_returns_400() -> None:
     assert [d["field"] for d in details] == ["level"]
 
 
+def test_create_with_allocated_intent_returns_400_and_persists_nothing() -> None:
+    """#2518 H-255: the intent is validated before the create.
+
+    The 400 used to be raised after ``create_requirement`` had already
+    committed the row, so a refused request left a requirement behind.
+    """
+    _, user, workspace = _scenario()
+    client = _client(user)
+    resp = client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "never persisted",
+            "allocation_intent": "allocated",
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "allocation endpoint" in resp.json()["error"]["message"]
+    listed = client.get(f"/api/v1/requirements/?workspace_id={workspace.id}")
+    assert listed.status_code == 200, listed.content
+    assert all(row["title"] != "never persisted" for row in listed.json()["results"])
+
+
 def test_retrieve_unknown_id_returns_404() -> None:
     _, user, _ = _scenario()
     resp = _client(user).get(f"/api/v1/requirements/{uuid.uuid4()}/")
