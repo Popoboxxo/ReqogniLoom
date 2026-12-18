@@ -216,6 +216,58 @@ class TestConditions:
     def test_unknown_atom_fails_closed_at_runtime(self) -> None:
         assert evaluate_condition("mystery_atom", {}) is False
 
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "source_has_text to_is_empty",  # two atoms, no operator
+            "source_has_text and",  # dangling operator
+            "not",  # dangling negation
+            "(source_has_text",  # unclosed parenthesis
+            "source_has_text)",  # stray closing parenthesis
+            "and source_has_text",  # leading operator
+            "()",  # empty parentheses
+            "source_has_text or or to_is_empty",  # doubled operator
+        ],
+    )
+    def test_malformed_grammar_is_rejected(self, expression) -> None:
+        """H-224 (#2518): known tokens are not enough, the expression must parse."""
+        step = {
+            "op": "migrate_value",
+            "from": {"source": "custom_field", "name": "a"},
+            "to": {"target": "custom_field", "name": "b"},
+            "only_if": expression,
+        }
+        with pytest.raises(MigrationPlanError) as exc:
+            normalize_plan(_plan(steps=[step]))
+        assert "malformed 'only_if'" in "; ".join(exc.value.errors)
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "always",
+            "not source_has_text",
+            "not (source_has_text or to_is_empty)",
+            "(source_has_text and not to_is_empty) or always",
+        ],
+    )
+    def test_well_formed_grammar_is_accepted(self, expression) -> None:
+        step = {
+            "op": "migrate_value",
+            "from": {"source": "custom_field", "name": "a"},
+            "to": {"target": "custom_field", "name": "b"},
+            "only_if": expression,
+        }
+        assert normalize_plan(_plan(steps=[step]))["steps"][0]["only_if"] == expression
+
+    @pytest.mark.parametrize(
+        "expression",
+        ["source_has_text and", "source_has_text to_is_empty", "(source_has_text"],
+    )
+    def test_malformed_expression_fails_closed_at_runtime(self, expression) -> None:
+        """H-224 (#2518): the runtime guard must not evaluate a prefix of it."""
+        facts = {"source_has_text": True, "to_is_empty": True}
+        assert evaluate_condition(expression, facts) is False
+
 
 class TestVerify:
     def test_verify_assertion_parses(self) -> None:

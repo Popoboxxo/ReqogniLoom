@@ -143,6 +143,46 @@ def test_concurrent_updates_do_not_lose_a_version_increment(tenant, stores, monk
 
 
 @pytest.mark.django_db
+def test_update_works_on_the_locked_row_not_a_stale_read(tenant, stores, monkeypatch) -> None:
+    """H-143 (#2518): update() must validate / carry over from the locked row.
+
+    The initial get() is only a fast-path check; carrying the stale sections
+    over silently overwrote a concurrent writer's change.
+    """
+    g_store, ws_store = stores
+    g_store.initialize(tenant.id, "Risk", "standard", [TITLE])
+    ws = make_workspace_id(tenant.id)
+    ws_store.resolve(tenant.id, ws, "Risk", "standard")
+    stale = WorkspaceAttributeDefinition.unscoped.get(workspace_id=ws, item_type="Risk")
+    new_sections = [{"name": "concurrent", "order": 0, "visible": True}]
+    stored_sections = ws_store.update(
+        tenant.id, ws, "Risk", [TITLE], sections=new_sections
+    ).definition_json["sections"]
+    monkeypatch.setattr(ws_store, "get", lambda *args, **kwargs: stale)
+    row = ws_store.update(tenant.id, ws, "Risk", [TITLE])
+    assert row.definition_json["sections"] == stored_sections
+
+
+@pytest.mark.django_db
+def test_reset_decides_on_the_locked_row_not_a_stale_read(tenant, stores, monkeypatch) -> None:
+    """H-143 (#2518): the "nothing to reset" guard must see the locked row.
+
+    A stale get() (uncustomized, equal to the source) used to raise the
+    no-op conflict even though a concurrent writer had just customized the row.
+    """
+    g_store, ws_store = stores
+    g_store.initialize(tenant.id, "Risk", "standard", [TITLE])
+    ws = make_workspace_id(tenant.id)
+    ws_store.resolve(tenant.id, ws, "Risk", "standard")
+    stale = WorkspaceAttributeDefinition.unscoped.get(workspace_id=ws, item_type="Risk")
+    ws_store.update(tenant.id, ws, "Risk", [TITLE, NOTE])
+    monkeypatch.setattr(ws_store, "get", lambda *args, **kwargs: stale)
+    row = ws_store.reset(tenant.id, ws, "Risk")
+    assert row.is_customized is False
+    assert [a["name"] for a in row.definition_json["attributes"]] == ["title"]
+
+
+@pytest.mark.django_db
 def test_reset_restores_the_global_and_clears_is_customized(tenant, stores) -> None:
     g_store, ws_store = stores
     g_store.initialize(tenant.id, "Risk", "standard", [TITLE])
