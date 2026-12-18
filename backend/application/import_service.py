@@ -1488,17 +1488,22 @@ class ImportService(ServiceBase):
             rows, entity_type, workspace_id, artifact_type_tag
         )
         model_fields = {f.name for f in ic.entity_model._meta.fields}
+        # H-227: resolve each target exactly like ``_split_by_conflict_policy``
+        # matched it -- by case-folded natural key. The split matches
+        # case-insensitively ("req-1" finds the stored "REQ-1"), so an
+        # exact-match lookup here misses that row and silently drops it:
+        # neither updated nor created. Reusing the split's own resolver keeps
+        # both halves on one identity rule (and stays a bounded query count).
+        existing_by_key = self._existing_entities_by_key(
+            rows, entity_type, workspace_id
+        )
         updated = 0
         for _row_num, row in rows:
             parsed = _parse_import_row(row, ic=ic)
             key = self._natural_key(row)
             if key is None:
                 continue
-            column, value = key
-            lookup = {"pk": value} if column == "id" else {column: value}
-            entity = ic.entity_model.objects.filter(
-                **self._workspace_filter(entity_type, workspace_id), **lookup
-            ).first()
+            entity = existing_by_key.get((key[0], key[1].casefold()))
             if entity is None:
                 continue
             for field, field_value in parsed.content.items():
@@ -2152,7 +2157,20 @@ class ImportService(ServiceBase):
             # instead of the misleading "title is missing or empty" (083).
             reader = csv.DictReader(io.StringIO(clean_text), strict=True)
             for line_num, row in enumerate(reader, start=2):  # 2 = header is line 1
-                rows.append((line_num, dict(row)))
+                # H-228: a short row leaves the uncovered cells as ``None``
+                # (csv.DictReader's ``restval``). A CSV cell is text, so an
+                # absent cell becomes "" here and every downstream consumer
+                # (validation, attribute gate, insert) keeps its
+                # ``dict[str, str]`` contract instead of tripping over None.
+                rows.append(
+                    (
+                        line_num,
+                        {
+                            key: ("" if value is None else value)
+                            for key, value in row.items()
+                        },
+                    )
+                )
             header_fields = list(reader.fieldnames or [])
         except csv.Error as exc:
             errors.append(
@@ -2196,6 +2214,10 @@ class ImportService(ServiceBase):
     ) -> list[ImportRowError]:
         """Validate a single row. Returns list of errors (empty = valid)."""
         errors: list[ImportRowError] = []
+        # H-228: a short CSV row carries ``None`` cells (csv.DictReader's
+        # ``restval``), and a direct caller may hand one over too. Normalise to
+        # text first so ``.strip()`` / ``len()`` below never see None.
+        row = {key: ("" if value is None else value) for key, value in row.items()}
         required = _REQUIRED_FIELDS.get(entity_type, [])
 
         for field_name in required:
