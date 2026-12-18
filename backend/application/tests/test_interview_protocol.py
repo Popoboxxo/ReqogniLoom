@@ -137,6 +137,20 @@ class TestInterviewProtocolDefaults:
             "Test", "Review", "Analysis", "Inspection", "Demonstration",
         ]
 
+    def test_requirement_default_protocol_marks_se_preferences_optional(self):
+        """H-156: the SE elicitation *preferences* are declared in the
+        protocol so the interview asks for them, but they must carry
+        ``required: false`` -- otherwise they gate formalize() exactly like
+        a field the artifact is invalid without."""
+        config = parse_protocol_yaml(
+            INTERVIEW_PROTOCOL_DEFAULTS["interview.protocol.Requirement"]
+        )
+        by_name = {f.name: f for f in config.phases[0].required_fields}
+        assert by_name["title"].required is True
+        assert by_name["rationale"].required is True
+        assert by_name["acceptance_criteria"].required is False
+        assert by_name["verification_method"].required is False
+
     def test_other_defaults_keep_the_two_field_shape(self):
         """Requirement and Risk are the only types with extra fields; adding
         them everywhere would make every other interview longer for no

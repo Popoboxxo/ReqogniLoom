@@ -16,6 +16,7 @@ from django.db import transaction
 from django.db.models import F
 
 from application.base import NotFoundError, ValidationError
+from application.interview_protocol import get_protocol
 from application.models import DomainEventOutbox
 from application.sentinels import UNSET as _UNSET
 from persistence.models import InterviewSession, InterviewSessionArtifact
@@ -399,6 +400,17 @@ class InterviewFormalizationMixin:
         ``_record_single_formalization`` (audit + event); the stage order and
         every side effect below are the original inline sequence.
         """
+        # H-93: a previous attempt may have committed the artifact and then
+        # failed the engine transition (the legacy no-workflow-state
+        # fallback). The session is still `in_progress`, so without this
+        # guard the writer would run again and create a SECOND artifact for
+        # one session. Refuse instead of duplicating.
+        existing_ids = list(session.resulting_artifact_ids or [])
+        if existing_ids:
+            raise ValidationError(
+                f"InterviewSession {session.id} already produced artifact(s) "
+                f"{existing_ids}; refusing to formalize again and duplicate them."
+            )
         self._assert_interview_complete(ctx, session)
         title = self._require_formalization_title(session)
         resulting_ids = self._write_formalization_artifacts(ctx, session, title)
@@ -424,10 +436,22 @@ class InterviewFormalizationMixin:
         everything is answered). Do not proceed to create/update a real
         artifact -- e.g. an empty-string ``title`` -- off an incomplete
         session.
+
+        H-156: ``missing`` also lists still-open elicitation *preferences*
+        (``required: false``), so the chat keeps asking for them -- but only
+        genuinely required fields may block here. Computed over every phase,
+        not just the first one with a gap, so an earlier phase full of
+        optional gaps can never hide a later phase's required one.
         """
-        _, missing = self._current_phase_and_missing(ctx, session)
-        if missing:
-            missing_names = ", ".join(f.name for f in missing)
+        protocol = get_protocol(ctx, session.artifact_type, session.workspace_id)
+        blocking = [
+            f
+            for phase in protocol.phases
+            for f in phase.required_fields
+            if f.required and f.name not in session.collected_fields
+        ]
+        if blocking:
+            missing_names = ", ".join(f.name for f in blocking)
             raise ValidationError(
                 f"InterviewSession {session.id} is not complete yet -- missing "
                 f"required field(s): {missing_names}. Cannot formalize."
@@ -522,6 +546,15 @@ class InterviewFormalizationMixin:
             # later re-fetch with no engine state resolves to the
             # interview_default preset's initial state instead (documented,
             # reviewed data-loss tradeoff, see Task 12 report Finding 2).
+            #
+            # H-93: that fallback is only legitimate when the engine really
+            # has no state row. If one exists, the transition failed for a
+            # real reason and swallowing it would commit the artifact above
+            # while the engine stays on `in_progress` -- a retry then sees an
+            # open session and duplicates the artifact. Re-raise so the
+            # surrounding atomic transaction rolls the artifact back.
+            if state_reader.current_state("Interview", session.id) is not None:
+                raise
             transition_applied = False
             # CR-07: the broad except stays (it protects legacy sessions
             # without a WorkflowItemState), but the swallowed error is no

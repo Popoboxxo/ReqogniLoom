@@ -100,6 +100,12 @@ class TestStart:
         with pytest.raises(NotFoundError):
             InterviewService().start(ctx, "Requirement", uuid.uuid4())
 
+    def test_start_raises_not_found_for_malformed_workspace_id(self, ctx):
+        """H-154: a non-UUID id used to reach the UUIDField filter raw and
+        raise Django's ValidationError (a 500) instead of NotFoundError."""
+        with pytest.raises(NotFoundError):
+            InterviewService().start(ctx, "Requirement", "not-a-uuid")
+
     def test_start_rejects_unknown_session_kind(self, ctx, tenant, workspace):
         """Review-2 fix m2a: an unknown session_kind used to slip past every
         kind-specific gate and be silently created as a broken single-ish
@@ -134,6 +140,27 @@ class TestGetState:
     def test_unknown_session_raises_not_found(self, ctx):
         with pytest.raises(NotFoundError):
             InterviewService().get_state(ctx, uuid.uuid4())
+
+    def test_se_elicitation_preferences_are_asked_but_do_not_gate_completion(
+        self, ctx, workspace
+    ):
+        """H-156: acceptance_criteria/verification_method are elicitation
+        *preferences* -- still offered to the chat/UI, but never a
+        formalize() blocker."""
+        service = InterviewService()
+        session = service.start(ctx, "Requirement", workspace.id)
+        service.answer(ctx, session.id, "title", "Optional SE fields")
+        service.answer(ctx, session.id, "rationale", "they must not block")
+
+        state = service.get_state(ctx, session.id)
+
+        # Still asked ...
+        assert [f["name"] for f in state["missing_fields"]] == [
+            "acceptance_criteria",
+            "verification_method",
+        ]
+        # ... but no longer required.
+        service._assert_interview_complete(ctx, service._get_session(ctx, session.id))
 
 
 class TestAnswer:
@@ -624,6 +651,14 @@ class TestSetTarget:
         with pytest.raises(NotFoundError):
             InterviewService().set_target(ctx, session.id, uuid.uuid4())
 
+    def test_set_target_rejects_malformed_artifact_id(self, ctx, workspace):
+        """H-154: same coercion contract as start()'s workspace guard -- a
+        non-UUID id must answer NotFoundError, not a Django ValidationError."""
+        session = InterviewService().start(ctx, "Requirement", workspace.id)
+
+        with pytest.raises(NotFoundError):
+            InterviewService().set_target(ctx, session.id, "not-a-uuid")
+
     def test_set_target_rejects_non_requirement_session(self, ctx, workspace):
         session = InterviewService().start(ctx, "Risk", workspace.id)
 
@@ -1017,6 +1052,28 @@ class TestGenerateChatTurn:
         transcript_texts = [t["text"] for t in InterviewService().get(ctx, session.id).transcript]
         assert "We need SSO login support" in transcript_texts
         assert "Got it -- what is the rationale?" in transcript_texts
+
+    def test_invalid_extracted_value_is_skipped_and_the_turn_survives(
+        self, ctx, workspace, monkeypatch
+    ):
+        """H-155: a malformed model extraction used to abort the whole turn
+        (after earlier fields were already committed, one transaction each).
+        It must be dropped, the valid fields must still be recorded and the
+        reply must still be returned."""
+        session = InterviewService().start(ctx, "Requirement", workspace.id)
+        # The invalid field comes FIRST -- with the old per-field loop the
+        # exception would fire before the valid title was ever applied.
+        provider = _ChatFakeProvider(
+            '{"extracted_fields": {"verification_method": "Not A Method", '
+            '"title": "Valid title"}, "reply": "Thanks."}'
+        )
+        monkeypatch.setattr(InterviewService, "_resolve_provider", lambda self: (provider, "anthropic", None))
+
+        result = InterviewService().generate_chat_turn(ctx, session.id, "we need SSO")
+
+        assert result["reply"] == "Thanks."
+        assert result["state"]["collected_fields"]["title"] == "Valid title"
+        assert "verification_method" not in result["state"]["collected_fields"]
 
     def test_no_provider_configured_raises_not_fail_open(self, ctx, workspace, monkeypatch):
         """spec §5: chat generation is NOT fail-open, unlike grounding."""

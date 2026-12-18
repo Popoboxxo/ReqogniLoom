@@ -19,6 +19,7 @@ from application.interview_protocol import (
     get_protocol,
     normalize_artifact_type,
 )
+from persistence.identifiers import parse_uuid_or_none
 from persistence.models import InterviewSession, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
@@ -61,8 +62,14 @@ class InterviewSessionMixin:
         # InterviewSession's FK constraint raise a bare IntegrityError on an
         # unknown workspace_id, which the MCP layer's generic exception
         # handler would otherwise surface as an opaque INTERNAL_ERROR.
-        if not Workspace.objects.filter(id=workspace_id).exists():
+        #
+        # H-154: coerce before the ORM sees it. A malformed id used to hit
+        # the UUIDField filter raw and raise Django's ValidationError -- a
+        # 500, not the NotFoundError this guard exists to produce.
+        workspace_uuid = parse_uuid_or_none(workspace_id)
+        if workspace_uuid is None or not Workspace.objects.filter(id=workspace_uuid).exists():
             raise NotFoundError(f"Workspace {workspace_id} not found")
+        workspace_id = workspace_uuid
         if session_kind == InterviewSession.SESSION_KIND_MULTI:
             return self._start_multi_session(ctx, workspace_id, session_kind, seed_context)
         return self._start_single_session(
@@ -246,6 +253,11 @@ class InterviewSessionMixin:
     def _current_phase_and_missing(self, ctx, session: InterviewSession):
         protocol = get_protocol(ctx, session.artifact_type, session.workspace_id)
         for phase in protocol.phases:
+            # H-156: a field declared as an elicitation *preference*
+            # (``required: false``) still shows up in ``missing`` so the chat
+            # prompt and the UI keep asking for it -- it is only the
+            # formalize() gate (``_assert_interview_complete``) that must
+            # ignore it.
             missing = [
                 f for f in phase.required_fields
                 if f.name not in session.collected_fields
@@ -486,8 +498,17 @@ class InterviewSessionMixin:
         # that is already an Artifact id is returned unchanged (backwards
         # compatible); anything that resolves to a non-Requirement artifact is
         # still rejected by the filter below.
+        #
+        # H-154: coerce first -- a malformed id used to reach the UUIDField
+        # lookups inside _resolve_artifact raw and surface as a Django
+        # ValidationError (500) instead of this NotFoundError.
+        artifact_uuid = parse_uuid_or_none(artifact_id)
+        if artifact_uuid is None:
+            raise NotFoundError(
+                f"Requirement with artifact_id or entity id {artifact_id} not found"
+            )
         try:
-            resolved_artifact_id = TraceLinkService()._resolve_artifact_id(artifact_id)
+            resolved_artifact_id = TraceLinkService()._resolve_artifact_id(artifact_uuid)
         except NotFoundError as exc:
             raise NotFoundError(
                 f"Requirement with artifact_id or entity id {artifact_id} not found"
