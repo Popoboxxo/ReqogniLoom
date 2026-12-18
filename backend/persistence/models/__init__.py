@@ -3423,7 +3423,12 @@ class ReviewPolicy(TenantScopedModel):
         db_table = "pl_review_policy"
         constraints = [
             models.UniqueConstraint(
-                fields=["tenant", "workspace_id"], name="uq_review_policy_scope"
+                fields=["tenant", "workspace_id"],
+                name="uq_review_policy_scope",
+                # H-269 (#2518): PostgreSQL treats NULLs as distinct by
+                # default, so the tenant-global row (workspace_id IS NULL)
+                # could exist more than once per tenant.
+                nulls_distinct=False,
             ),
         ]
 
