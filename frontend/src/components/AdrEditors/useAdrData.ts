@@ -8,6 +8,7 @@
  * by react-query; the return shape is preserved so AdrEditors is unchanged.
  */
 
+import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adrsApi } from "../../api/adrs";
 import { useWorkspace } from "../../context/WorkspaceContext";
@@ -17,7 +18,9 @@ import type { Adr } from "../../types";
 export const adrKeys = {
   all: ["adrs"] as const,
   list: (workspaceId: string) => ["adrs", "list", workspaceId] as const,
-  detail: (id: string) => ["adrs", "detail", id] as const,
+  // Workspace-scoped like the list key: after a workspace switch the same
+  // route id must not be answered from the previous workspace's cache.
+  detail: (workspaceId: string, id: string) => ["adrs", "detail", workspaceId, id] as const,
 };
 
 export interface AdrData {
@@ -50,6 +53,12 @@ export function useAdrData(selectedId?: string, includeDeleted = false): AdrData
   const queryClient = useQueryClient();
 
   const listKey = [...adrKeys.list(workspaceId ?? ""), includeDeleted];
+  // Memoised: `refresh` depends on it, and a fresh array per render would
+  // defeat the useCallback below.
+  const detailKey = useMemo(
+    () => adrKeys.detail(workspaceId ?? "", selectedId ?? ""),
+    [workspaceId, selectedId]
+  );
 
   const listQuery = useQuery({
     queryKey: listKey,
@@ -68,24 +77,30 @@ export function useAdrData(selectedId?: string, includeDeleted = false): AdrData
   });
 
   const detailQuery = useQuery({
-    queryKey: adrKeys.detail(selectedId ?? ""),
+    queryKey: detailKey,
     queryFn: () => adrsApi.get(selectedId as string),
     enabled: !!selectedId,
   });
 
-  const refresh = (updated?: Adr): void => {
-    if (selectedId && updated) {
-      // Immediate, synchronous cache write — see the `refresh` doc comment
-      // above for why this exists alongside the invalidation below.
-      queryClient.setQueryData(adrKeys.detail(selectedId), updated);
-    }
-    if (workspaceId) {
-      void queryClient.invalidateQueries({ queryKey: adrKeys.list(workspaceId) });
-    }
-    if (selectedId) {
-      void queryClient.invalidateQueries({ queryKey: adrKeys.detail(selectedId) });
-    }
-  };
+  // Stable identity: callers hand `refresh` to child hooks/effects
+  // (useAdrDerive, the supersede panel), so a per-render arrow would churn
+  // their dependencies on every keystroke.
+  const refresh = useCallback(
+    (updated?: Adr): void => {
+      if (selectedId && updated) {
+        // Immediate, synchronous cache write — see the `refresh` doc comment
+        // above for why this exists alongside the invalidation below.
+        queryClient.setQueryData(detailKey, updated);
+      }
+      if (workspaceId) {
+        void queryClient.invalidateQueries({ queryKey: adrKeys.list(workspaceId) });
+      }
+      if (selectedId) {
+        void queryClient.invalidateQueries({ queryKey: detailKey });
+      }
+    },
+    [queryClient, selectedId, workspaceId, detailKey]
+  );
 
   const rawError = detailQuery.error ?? listQuery.error;
 

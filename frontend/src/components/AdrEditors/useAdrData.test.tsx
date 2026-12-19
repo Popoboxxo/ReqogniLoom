@@ -14,7 +14,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
-import { useAdrData } from "./useAdrData";
+import { useAdrData, adrKeys } from "./useAdrData";
 import { ApiRequestError } from "../../api/errors";
 
 // ---------------------------------------------------------------------------
@@ -168,5 +168,24 @@ describe("useAdrData (REQ-049)", () => {
     });
 
     await waitFor(() => expect(result.current.notFound).toBe(true));
+  });
+
+  // M-1180 regression: the detail cache key is workspace-scoped, like the
+  // list key, so a workspace switch can never answer a route id from the
+  // previous workspace's cache.
+  it("[M-1180] scopes the detail cache key by workspace", () => {
+    expect(adrKeys.detail("ws-a", "adr-001")).not.toEqual(adrKeys.detail("ws-b", "adr-001"));
+    expect(adrKeys.detail("ws-a", "adr-001")).toEqual(["adrs", "detail", "ws-a", "adr-001"]);
+  });
+
+  // M-1181 regression: `refresh` is passed to child hooks/effects, so its
+  // identity must survive re-renders that change nothing it depends on.
+  it("[M-1181] keeps refresh identity stable across re-renders", () => {
+    vi.mocked(adrsModule.adrsApi.listAll).mockReturnValue(new Promise(() => {}));
+
+    const { result, rerender } = renderHook(() => useAdrData(), { wrapper: createWrapper() });
+    const first = result.current.refresh;
+    rerender();
+    expect(result.current.refresh).toBe(first);
   });
 });

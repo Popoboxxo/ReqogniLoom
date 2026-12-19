@@ -264,7 +264,9 @@ describe("AdrArtifactForm", () => {
     render(<AdrArtifactForm adr={ADR} onSaved={onSaved} onDeleted={vi.fn()} />);
     await userEvent.click(await screen.findByTestId("artifact-form-save"));
     await waitFor(() => expect(adrsApi.update).toHaveBeenCalled());
-    expect(onSaved).toHaveBeenCalled();
+    // M-1173 regression: the host needs the saved entity to write the detail
+    // cache synchronously instead of waiting for the invalidate-triggered refetch.
+    expect(onSaved).toHaveBeenCalledWith(ADR);
   });
 
   it("marks the ADR outdated through the shared confirm dialog", async () => {
