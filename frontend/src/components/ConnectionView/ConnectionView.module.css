@@ -206,6 +206,14 @@
   gap: var(--space-1);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
+  /* Issue #2121: a <select>'s intrinsic width is driven by its longest
+     <option> (here: a long architecture-element title). The field is a flex
+     item of the wrapping `.freeFilters` row, so its automatic minimum size is
+     that intrinsic width and it overflows the row instead of shrinking into
+     it. An explicit zero minimum plus a 100% cap keeps the control inside the
+     filter bar; the select then ellipsizes its options natively. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input,
@@ -217,6 +225,7 @@
   color: var(--color-text);
   font-size: var(--font-size-sm);
   min-width: 8rem;
+  max-width: 100%;
 }
 
 .counterRow {
