@@ -187,15 +187,20 @@ class TestIcdIsPartOfTheOneDiffWorld:
 
         entries = ArtifactDiffService().list_versions(icd.artifact_id, ctx)
 
-        # Creation baseline (v0) + revision 1 (create) + revision 2 (update).
-        assert [e["version"] for e in entries] == [0, 1, 2]
-        assert entries[1]["content_available"] is True
-        assert entries[2]["content_available"] is True
+        # Creation baseline (v0) + revision 1 (create) + revision 2 (parameter
+        # added) + revision 3 (update). H-07 makes every parameter mutation
+        # write its own ArtifactVersion: the parameter snapshot is the only
+        # recoverable history of the current-state-only child rows.
+        assert [e["version"] for e in entries] == [0, 1, 2, 3]
+        assert all(e["content_available"] is True for e in entries[1:])
 
     def test_icd_diff_is_computable_through_the_generic_entry_point(self, diffable_icd):
         ctx, icd = diffable_icd
 
-        result = ArtifactDiffService().diff(icd.artifact_id, 1, 2, ctx)
+        # v2 is the parameter-only revision H-07 records on parameter create
+        # (covered by the sibling test below), so the semantic_description
+        # change made by the update is the v1 -> v3 diff.
+        result = ArtifactDiffService().diff(icd.artifact_id, 1, 3, ctx)
 
         assert result["entity_type"] == "Icd"
         field_statuses = {f["name"]: f["status"] for f in result["fields"]}

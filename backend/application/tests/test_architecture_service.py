@@ -669,26 +669,35 @@ class TestTenantIsolation:
         svc = ArchitectureService()
         ctx = _make_ctx(tenant_id=uuid.uuid4())
         mock_el = _make_arch_el()
+        order: list[str] = []
+
+        def _query(*args, **kwargs):
+            order.append("query")
+            return MagicMock(first=MagicMock(return_value=mock_el))
 
         with (
             patch(
-                "application.architecture_service.ServiceBase._set_tenant_context"
+                "application.architecture_service.ServiceBase._set_tenant_context",
+                side_effect=lambda *a, **k: order.append("tenant_context"),
             ) as mock_stc,
+            # H-29: the item-read helper fails closed without an active tenant
+            # context. This test replaces the very function that arms it with
+            # a mock, so the helper is stubbed here as well; its own contract
+            # is covered by test_tenant_scoped_base.py.
+            patch(
+                "application.architecture_service.ServiceBase._assert_item_read_permission",
+                side_effect=lambda *a, **k: order.append("item_read"),
+            ),
             patch(
                 "application.architecture_service.ArchitectureElement.objects.select_related",
-                return_value=MagicMock(
-                    filter=MagicMock(
-                        return_value=MagicMock(
-                            first=MagicMock(return_value=mock_el)
-                        )
-                    )
-                ),
+                return_value=MagicMock(filter=MagicMock(side_effect=_query)),
             ),
             patch("workflow.services.outdated_item_ids", return_value=[]),
         ):
             svc.get_architecture_element(ARCH_EL_ID, ctx)
 
         mock_stc.assert_called_once_with(ctx)
+        assert order == ["tenant_context", "query", "item_read"]
 
 
 # ---------------------------------------------------------------------------
