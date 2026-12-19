@@ -3,6 +3,17 @@ package dev.reqogniloom.android.core.auth
 import android.content.SharedPreferences
 
 /**
+ * A value is stored but cannot be decrypted (corrupt payload, invalidated
+ * Keystore key). Deliberately distinct from `null` ("nothing stored"): a trust
+ * decision must fail closed on the former, while the latter is a legitimate
+ * first-contact state.
+ */
+class SecureStoreUnreadableException(
+    val key: String,
+    cause: Throwable,
+) : IllegalStateException("The secure value for '$key' cannot be read", cause)
+
+/**
  * Minimal key/value seam for everything that must be encrypted at rest.
  *
  * Deliberately not `EncryptedSharedPreferences` (deprecated in Jetpack
@@ -14,6 +25,15 @@ interface SecureKeyValueStore {
     fun put(key: String, value: String)
     fun remove(key: String)
     fun clear()
+
+    /**
+     * Like [get], but a value that exists yet cannot be read raises
+     * [SecureStoreUnreadableException] instead of being reported as absent.
+     *
+     * Trust decisions (host binding) must use this: an unreadable store
+     * degrading to "nothing bound" would fail open for every host.
+     */
+    fun getStrict(key: String): String? = get(key)
 }
 
 /** SharedPreferences with every value encrypted by [SecretCipher]. */
@@ -22,9 +42,21 @@ class EncryptedPreferenceStore(
     private val cipher: SecretCipher,
 ) : SecureKeyValueStore {
 
-    override fun get(key: String): String? {
+    override fun get(key: String): String? = try {
+        getStrict(key)
+    } catch (e: SecureStoreUnreadableException) {
+        // Tolerant by contract: non-security consumers treat unreadable data
+        // like absent data (fresh login, defaults, ...).
+        null
+    }
+
+    override fun getStrict(key: String): String? {
         val stored = preferences.getString(key, null) ?: return null
-        return runCatching { cipher.decrypt(stored) }.getOrNull()
+        return try {
+            cipher.decrypt(stored)
+        } catch (e: Exception) {
+            throw SecureStoreUnreadableException(key, e)
+        }
     }
 
     override fun put(key: String, value: String) {

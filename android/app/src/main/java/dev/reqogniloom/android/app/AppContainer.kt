@@ -136,17 +136,21 @@ class AppContainer(private val context: Context) {
      * file (lost passphrase, corrupt DB). A crash on every launch is worse than
      * recreating an empty queue, so the file is replaced and
      * [queueOpenWarning] explains the (unsent) loss (ANDROID-14).
+     *
+     * A **lost passphrase** is not an unreadable file: [openQueueDatabase]
+     * deliberately lets that error escape instead of deleting the queue.
      */
     private val queueDatabase by lazy {
-        try {
-            QueueDatabaseFactory.open(context, queuePassphrase())
-        } catch (unreadable: Exception) {
-            queueOpenWarning =
-                "Die lokale Warteschlange war nicht lesbar und wurde zurückgesetzt. " +
-                    "Bereits gespeicherte Notizen sind verloren."
-            context.deleteDatabase(QueueDatabaseFactory.DATABASE_NAME)
-            QueueDatabaseFactory.open(context, queuePassphrase())
-        }
+        openQueueDatabase(
+            passphrase = ::queuePassphrase,
+            open = { passphrase -> QueueDatabaseFactory.open(context, passphrase) },
+            deleteDatabase = { context.deleteDatabase(QueueDatabaseFactory.DATABASE_NAME) },
+            onRecreated = {
+                queueOpenWarning =
+                    "Die lokale Warteschlange war nicht lesbar und wurde zurückgesetzt. " +
+                        "Bereits gespeicherte Notizen sind verloren."
+            },
+        )
     }
 
     private val queueStore by lazy { RoomQueueStore(queueDatabase.queueDao()) }
@@ -266,5 +270,32 @@ class AppContainer(private val context: Context) {
         val encoded = Base64.encodeToString(random, Base64.NO_WRAP)
         secure.put(key, encoded)
         return encoded.toByteArray(Charsets.UTF_8)
+    }
+}
+
+/**
+ * Opens the encrypted queue and recreates the file only when opening it fails.
+ *
+ * [passphrase] is evaluated **before** the try on purpose: when the database
+ * file exists but its passphrase is gone, [passphrase] raises the deliberate
+ * hard error of ANDROID-14. Catching that together with a SQLCipher open
+ * failure would swallow it, delete the queue and mint a new passphrase — the
+ * exact silent loss the hard error exists to prevent. The same passphrase is
+ * reused for the retry, so a corrupt file is reset without invalidating the
+ * Keystore-held secret.
+ */
+internal fun <T> openQueueDatabase(
+    passphrase: () -> ByteArray,
+    open: (ByteArray) -> T,
+    deleteDatabase: () -> Unit,
+    onRecreated: () -> Unit,
+): T {
+    val secret = passphrase()
+    return try {
+        open(secret)
+    } catch (unreadable: Exception) {
+        onRecreated()
+        deleteDatabase()
+        open(secret)
     }
 }

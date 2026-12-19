@@ -125,4 +125,92 @@ class HostBindingTest {
         assertFalse(gate.isAllowed(otherPort))
         assertFalse(gate.isAllowed(plainHttp))
     }
+
+    /**
+     * H-14: entries that exist but cannot be decrypted any more (invalidated
+     * Keystore key) must never read as "nothing bound yet".
+     */
+    @Test
+    fun `an unreadable binding refuses every host instead of allowing them`() {
+        val backing = UnreadableSecureStore()
+        backing.seedUnreadable("host_binding.host", "a.example.com")
+        val gate = BoundHostGate(HostBindingStore(backing))
+
+        val bound = okhttp3.HttpUrl.Builder().scheme("https").host("a.example.com").build()
+        val foreign = okhttp3.HttpUrl.Builder().scheme("https").host("evil.example.com").build()
+
+        // Before the fix the decrypt failure read as "unbound" -> true for every host.
+        assertFalse(gate.isAllowed(bound))
+        assertFalse(gate.isAllowed(foreign))
+    }
+
+    @Test
+    fun `an unreadable blocked flag also refuses traffic`() {
+        val backing = UnreadableSecureStore()
+        backing.seedUnreadable("host_binding.blocked", "1")
+        val gate = BoundHostGate(HostBindingStore(backing))
+
+        val url = okhttp3.HttpUrl.Builder().scheme("https").host("a.example.com").build()
+
+        assertFalse(gate.isAllowed(url))
+    }
+
+    @Test
+    fun `observe on an unreadable store blocks instead of silently rebinding`() {
+        val backing = UnreadableSecureStore()
+        backing.seedUnreadable("host_binding.host", "a.example.com")
+        val store = HostBindingStore(backing)
+
+        store.observe("evil.example.com", "f1")
+
+        assertTrue(store.isBlocked())
+        assertEquals("evil.example.com", store.pending()?.host)
+
+        // Confirmation is the explicit recovery path; afterwards the new binding is readable.
+        store.confirm()
+
+        assertFalse(store.isBlocked())
+        assertEquals("evil.example.com", store.current()?.host)
+    }
+
+    /**
+     * A store whose old entries exist but cannot be decrypted any more. New
+     * writes encrypt with the current key and are readable again -- exactly how
+     * an invalidated Keystore key behaves on a device.
+     */
+    private class UnreadableSecureStore : SecureKeyValueStore {
+        private val values = mutableMapOf<String, String>()
+        private val readable = mutableSetOf<String>()
+
+        /** A value written with an older (now invalid) key. */
+        fun seedUnreadable(key: String, value: String) {
+            values[key] = value
+            readable -= key
+        }
+
+        override fun get(key: String): String? = values[key]
+
+        override fun getStrict(key: String): String? {
+            val value = values[key] ?: return null
+            if (key !in readable) {
+                throw SecureStoreUnreadableException(key, IllegalStateException("old key"))
+            }
+            return value
+        }
+
+        override fun put(key: String, value: String) {
+            values[key] = value
+            readable += key
+        }
+
+        override fun remove(key: String) {
+            values.remove(key)
+            readable -= key
+        }
+
+        override fun clear() {
+            values.clear()
+            readable.clear()
+        }
+    }
 }

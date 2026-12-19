@@ -16,11 +16,12 @@ class QueueEngineTest {
     private fun newEngine(
         sender: QueueSender,
         preparer: QueuePreparer = QueuePreparer { PrepareResult.Ready(it) },
+        audioRetention: AudioRetention? = AudioRetention { path -> audioDeleted.add(path) },
     ) = QueueEngine(
         store = store,
         sender = sender,
         preparer = preparer,
-        audioRetention = AudioRetention { path -> audioDeleted.add(path) },
+        audioRetention = audioRetention,
         backoff = BackoffPolicy(baseMillis = 1_000, jitterRatio = 0.0),
         now = clock::now,
         idFactory = { "item-${store.size() + 1}" },
@@ -252,6 +253,75 @@ class QueueEngineTest {
         val item = store.items().single()
         assertEquals("/data/queue/audio-2.m4a", item.audioPath)
         assertEquals(QueueState.QUEUED, item.state)
+    }
+
+    @Test
+    fun `the transcript is stored before the audio is deleted`() = runTest {
+        val payloadAtDelete = mutableListOf<String>()
+        val engine = newEngine(
+            sender = QueueSender { SendOutcome.Delivered() },
+            preparer = QueuePreparer { item ->
+                PrepareResult.Ready(
+                    item.copy(payload = "{\"text\":\"transcript\",\"workspaceId\":\"ws\"}"),
+                    deleteAudio = true,
+                )
+            },
+            audioRetention = AudioRetention { path ->
+                audioDeleted.add(path)
+                payloadAtDelete.add(store.items().single().payload)
+            },
+        )
+        engine.enqueueCapture(
+            CapturePayload(text = "", workspaceId = "ws"),
+            audioPath = "/data/queue/audio-3.m4a",
+        )
+
+        engine.drain()
+
+        // The audio is only dropped once the transcript is durable (H-30).
+        assertTrue(payloadAtDelete.single().contains("transcript"))
+    }
+
+    @Test
+    fun `without an audio retention the path is kept instead of discarded`() = runTest {
+        val engine = newEngine(
+            sender = QueueSender { SendOutcome.Delivered() },
+            preparer = QueuePreparer { PrepareResult.Ready(it, deleteAudio = true) },
+            audioRetention = null,
+        )
+        engine.enqueueCapture(
+            CapturePayload(text = "Notiz", workspaceId = "ws"),
+            audioPath = "/data/queue/audio-4.m4a",
+        )
+
+        engine.drain()
+
+        // Nothing can delete the file, so its path must stay the only handle.
+        assertEquals("/data/queue/audio-4.m4a", store.items().single().audioPath)
+    }
+
+    @Test
+    fun `a failed audio delete keeps the path and is retried on the next drain`() = runTest {
+        var failDelete = true
+        val engine = newEngine(
+            sender = QueueSender { SendOutcome.Delivered() },
+            preparer = QueuePreparer { PrepareResult.Ready(it, deleteAudio = true) },
+            audioRetention = AudioRetention { path ->
+                if (failDelete) error("file locked") else audioDeleted.add(path)
+            },
+        )
+        engine.enqueueCapture(
+            CapturePayload(text = "Notiz", workspaceId = "ws"),
+            audioPath = "/data/queue/audio-5.m4a",
+        )
+
+        engine.drain()
+        assertEquals("/data/queue/audio-5.m4a", store.items().single().audioPath)
+
+        failDelete = false
+        engine.drain()
+        assertNull(store.items().single().audioPath)
+        assertEquals(listOf("/data/queue/audio-5.m4a"), audioDeleted)
     }
 
     @Test

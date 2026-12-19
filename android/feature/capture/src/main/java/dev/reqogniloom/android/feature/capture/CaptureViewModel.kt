@@ -8,6 +8,7 @@ import dev.reqogniloom.android.core.speech.SpeechStateMachine
 import dev.reqogniloom.android.core.speech.SpeechTranscriber
 import dev.reqogniloom.android.core.speech.TranscriptPipeline
 import dev.reqogniloom.android.core.speech.TranscriptResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,7 @@ data class CaptureUiState(
  * holds even when the server refuses the message.
  */
 class CaptureViewModel(
-    private val repository: CaptureRepository,
+    private val repository: CaptureGateway,
     private val transcriber: SpeechTranscriber,
 ) : ViewModel() {
 
@@ -85,7 +86,8 @@ class CaptureViewModel(
                     captureKeyRejected = false,
                 )
             }
-            applyOutcome(repository.submit(text), text = text)
+            val outcome = guarded { repository.submit(text) } ?: return@launch
+            applyOutcome(outcome, text = text)
             refresh()
         }
     }
@@ -95,7 +97,8 @@ class CaptureViewModel(
         if (text.isBlank()) return
         viewModelScope.launch {
             _state.update { it.copy(phase = CapturePhase.SUBMITTING, notice = null) }
-            applyOutcome(repository.submitOffline(text), text = text)
+            val outcome = guarded { repository.submitOffline(text) } ?: return@launch
+            applyOutcome(outcome, text = text)
             refresh()
         }
     }
@@ -132,6 +135,23 @@ class CaptureViewModel(
             }
         }
     }
+
+    /**
+     * H-208: an unexpected throw must never leave the UI in SUBMITTING. Returns
+     * `null` when the step failed; the state then already carries the notice
+     * and the untouched text.
+     */
+    private suspend fun guarded(step: suspend () -> CaptureOutcome): CaptureOutcome? =
+        try {
+            step()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            _state.update {
+                it.copy(phase = CapturePhase.FAILED, notice = CaptureNotices.unexpectedFailure())
+            }
+            null
+        }
 
     private fun applyOutcome(outcome: CaptureOutcome, text: String) {
         when (outcome) {

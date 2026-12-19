@@ -56,6 +56,21 @@ data class ConflictUi(
 )
 
 /**
+ * The slice of [CaptureRepository] the capture screen drives. An interface so
+ * [CaptureViewModel] is unit-testable without Room, HTTP or a capture key.
+ */
+interface CaptureGateway {
+    suspend fun submit(text: String, source: String = "phone", client: String = "android"): CaptureOutcome
+    suspend fun submitOffline(text: String, source: String = "phone", client: String = "android"): CaptureOutcome
+    suspend fun pendingCount(): Int
+    suspend fun conflicts(): List<ConflictUi>
+    suspend fun resend(id: String): Boolean
+    suspend fun discard(id: String)
+    suspend fun drainNow()
+    fun captureKeyReady(): Boolean
+}
+
+/**
  * Capture orchestration (plan P2.4/P2.5).
  *
  * The idempotency key is generated **before** the first attempt and reused by
@@ -72,9 +87,9 @@ class CaptureRepository(
     private val queue: QueueEngine,
     private val settings: SettingsStore,
     private val onQueueChanged: () -> Unit = {},
-) {
+) : CaptureGateway {
 
-    suspend fun submit(text: String, source: String = "phone", client: String = "android"): CaptureOutcome {
+    override suspend fun submit(text: String, source: String, client: String): CaptureOutcome {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) {
             return CaptureOutcome.Rejected(ApiFailure(FailureKind.VALIDATION, message = "empty"))
@@ -127,10 +142,10 @@ class CaptureRepository(
     }
 
     /** Explicit "save for later" — offline by choice, not by accident. */
-    suspend fun submitOffline(
+    override suspend fun submitOffline(
         text: String,
-        source: String = "phone",
-        client: String = "android",
+        source: String,
+        client: String,
     ): CaptureOutcome {
         val workspaceId = settings.workspaceId
             ?: return CaptureOutcome.Rejected(ApiFailure(FailureKind.NOT_CONFIGURED))
@@ -140,9 +155,9 @@ class CaptureRepository(
         )
     }
 
-    suspend fun pendingCount(): Int = queue.pendingCount()
+    override suspend fun pendingCount(): Int = queue.pendingCount()
 
-    suspend fun conflicts(): List<ConflictUi> = queue.conflicts().map { item ->
+    override suspend fun conflicts(): List<ConflictUi> = queue.conflicts().map { item ->
         ConflictUi(
             id = item.id,
             text = queue.decodeCapture(item)?.text
@@ -152,13 +167,15 @@ class CaptureRepository(
         )
     }
 
-    suspend fun resend(id: String): Boolean = queue.resend(id)
+    override suspend fun resend(id: String): Boolean = queue.resend(id)
 
-    suspend fun discard(id: String) = queue.discard(id)
+    override suspend fun discard(id: String) = queue.discard(id)
 
-    suspend fun drainNow() = queue.drain()
+    override suspend fun drainNow() {
+        queue.drain()
+    }
 
-    fun captureKeyReady(): Boolean {
+    override fun captureKeyReady(): Boolean {
         val credential = enroller.current() ?: return false
         return !credential.isExpired()
     }
