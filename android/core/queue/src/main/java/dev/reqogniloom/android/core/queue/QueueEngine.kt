@@ -79,6 +79,7 @@ class QueueEngine(
     suspend fun drain(): DrainReport {
         var report = DrainReport()
         val blockedGroups = mutableSetOf<String>()
+        retryPendingAudioDeletes()
         val nowMillis = now()
         // One query instead of "fetch one, maybe skip, fetch again": a skipped
         // group must not make the oldest due row loop forever.
@@ -106,15 +107,15 @@ class QueueEngine(
                 }
 
                 is PrepareResult.Ready -> {
-                    var ready = prepared.item
-                    if (prepared.deleteAudio && ready.audioPath != null) {
-                        val path = ready.audioPath
-                        runCatching { audioRetention?.delete(path) }
-                        ready = ready.copy(audioPath = null)
-                    }
-
-                    val sending = ready.copy(state = QueueState.SENDING)
+                    var sending = prepared.item.copy(state = QueueState.SENDING)
+                    // Persist the transcript before the audio file is touched:
+                    // a process death in between must never leave "audio gone,
+                    // text not stored".
                     store.update(sending)
+
+                    if (prepared.deleteAudio) {
+                        sending = dropAudio(sending) ?: sending
+                    }
 
                     val outcome = try {
                         sender.send(sending)
@@ -208,6 +209,39 @@ class QueueEngine(
             nextAttemptAtMillis = now() + backoff.delayMillis(attempt),
             lastError = reason,
         )
+    }
+
+    /**
+     * Deletes [QueueItem.audioPath] and returns the item with the path cleared,
+     * or `null` when the file was not deleted.
+     *
+     * The path is the only handle to the file: it is kept whenever the delete
+     * cannot happen (no [AudioRetention] configured) or fails, so a later pass
+     * can retry instead of leaving an unreachable file on disk (H-17).
+     */
+    private suspend fun dropAudio(item: QueueItem): QueueItem? {
+        val path = item.audioPath ?: return null
+        val retention = audioRetention ?: return null
+        return try {
+            retention.delete(path)
+            item.copy(audioPath = null)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * Finishes audio deletes that failed earlier. A done entry is never
+     * prepared again, so without this sweep its file would stay on disk even
+     * though the queue still holds the path (H-17).
+     */
+    private suspend fun retryPendingAudioDeletes() {
+        if (audioRetention == null) return
+        for (item in store.items(state = QueueState.DONE)) {
+            dropAudio(item)?.let { store.update(it) }
+        }
     }
 
     companion object {
