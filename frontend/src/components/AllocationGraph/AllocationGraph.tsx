@@ -33,7 +33,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   type Connection,
-  type NodeChange,
+  type OnNodesChange,
   type NodeTypes,
 } from "@xyflow/react";
 
@@ -49,7 +49,7 @@ import type { AllocationRow as ApiAllocationRow } from "../../api/allocation-vie
 import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { Dialog } from "../shared/Dialog";
 import { AllocationCard } from "./AllocationCard";
-import { buildGraph, type AllocationRow as ModelAllocationRow } from "./buildGraph";
+import { buildGraph, type AllocationFlowNode, type AllocationRow as ModelAllocationRow } from "./buildGraph";
 import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 import { toAllocationError, type AllocationErrorInfo } from "./errors";
 import styles from "./AllocationGraph.module.css";
@@ -162,7 +162,11 @@ function GraphCanvas({
   // the only React Flow change worth applying is selection, which drives the
   // highlight. Dropping it silently would leave the controlled flow out of
   // sync with the cards' own `selected` marker.
-  const handleNodesChange = useCallback((changes: NodeChange[]) => {
+  //
+  // Typed as the React Flow contract of THIS graph's node type (not the bare
+  // `NodeChange[]`): the `onNodesChange` prop is `OnNodesChange<AllocationFlowNode>`
+  // and a handler over the default `Node` is not assignable to it.
+  const handleNodesChange: OnNodesChange<AllocationFlowNode> = useCallback((changes) => {
     const selection = changes.filter((change) => change.type === "select");
     if (selection.length === 0) return;
     const picked = selection.find((change) => change.selected);
@@ -174,7 +178,7 @@ function GraphCanvas({
     setPickerRequirement(row);
   }, []);
 
-  const decoratedNodes = useMemo(
+  const decoratedNodes = useMemo<AllocationFlowNode[]>(
     () =>
       model.nodes.map((node) => {
         const row = node.data.row as unknown as ApiAllocationRow;
