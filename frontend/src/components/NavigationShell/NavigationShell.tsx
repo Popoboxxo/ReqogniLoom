@@ -213,6 +213,34 @@ function NoWorkspaceAccess(): JSX.Element {
   );
 }
 
+/**
+ * #2341 shell loading gate.
+ *
+ * While the workspace bootstrap has not settled, the route tree would mount
+ * against the placeholder workspace id (`PLACEHOLDER_WORKSPACE_ID`) and every
+ * interaction in that window is discarded when the validated id is adopted.
+ * #2341 explicitly treats a persisted id as a CANDIDATE that is only adopted
+ * after the workspace list validates it, so optimistically adopting it is not
+ * an option: the shell waits instead of rendering views on a workspace it may
+ * not be able to read.
+ *
+ * `role="status"` + `aria-busy` announce the wait; the text reuses the
+ * existing top-level `loading` key (de/en) so no new translation is needed.
+ */
+function WorkspaceBootstrapLoading(): JSX.Element {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      className={styles.bootstrapLoading}
+      data-testid="workspace-bootstrap-loading"
+    >
+      {t("loading")}
+    </div>
+  );
+}
+
 function AppShell(): JSX.Element {
   const { t } = useTranslation();
   // #2341: the placeholder id means no real workspace is validated yet. Once
@@ -221,13 +249,17 @@ function AppShell(): JSX.Element {
   // bootstraps against an id the backend would 403. The status (not
   // isLoadingWorkspace) decides "settled": it is `loading` from the first
   // paint after login until the first response, and stays `loaded`/`failed`
-  // while a retry is in flight, so the no-access state never blinks away.
+  // while a retry is in flight, so neither the loading gate nor the no-access
+  // state blinks away.
   //
   // Optional read: the shell's error-boundary unit test mounts AppShell
   // without a WorkspaceProvider; with no provider there is no placeholder to
   // gate on and the routes render exactly as before.
   const workspaceState = useOptionalWorkspace();
   const bootstrapStatus = useWorkspaceBootstrapStatus();
+  // Only a mounted provider has a bootstrap to wait for. Without one the
+  // status context falls back to its `idle` default and nothing is gated.
+  const bootstrapPending = workspaceState !== null && bootstrapStatus === "loading";
   const unavailable =
     isPlaceholderWorkspaceId(workspaceState?.activeWorkspace?.id) && bootstrapStatus !== "loading";
   // Issue #2216: focus mode is memory-only shell state. The attribute is read
@@ -240,6 +272,16 @@ function AppShell(): JSX.Element {
   // the user-scoped-page exemption must compare a normalized path (strip
   // trailing slashes), not the raw pathname.
   const normalizedPathname = location.pathname.replace(/\/+$/, "") || "/";
+  // #2341: `/profile` is user-scoped and must stay usable without a workspace,
+  // so it is exempt from BOTH the bootstrap loading gate and the no-access
+  // state. While the bootstrap is pending the gate wins over no-access: the
+  // placeholder is not a verdict yet.
+  const workspaceScopedRoute = normalizedPathname !== "/profile";
+  let blockedContent: JSX.Element | null = null;
+  if (workspaceScopedRoute) {
+    if (bootstrapPending) blockedContent = <WorkspaceBootstrapLoading />;
+    else if (unavailable) blockedContent = <NoWorkspaceAccess />;
+  }
   // A11Y-06: every route shares the static "ReqogniLoom" title today. Derive
   // the page title from the route catalogue so tabs, history and screen
   // readers can tell views apart.
@@ -327,9 +369,7 @@ function AppShell(): JSX.Element {
                   </div>
                 }
               >
-                {unavailable && normalizedPathname !== "/profile" ? (
-                  <NoWorkspaceAccess />
-                ) : (
+                {blockedContent ?? (
                   <Routes>
                     <Route path="/" element={<DashboardViews />} />
                     <Route path="/needs" element={<NeedsEditors />} />

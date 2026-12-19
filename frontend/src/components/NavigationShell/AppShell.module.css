@@ -57,6 +57,19 @@ a.skipLink:focus {
   transform: translateY(0);
 }
 
+/* #2341: shell loading gate while the workspace bootstrap has not settled.
+   Same muted copy treatment as the session-restore line, but it lives inside
+   <main> (the shell chrome is already mounted), so it centres in the content
+   area instead of owning the viewport. */
+.bootstrapLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
 /* Issue #876: the route host was the last inline `style={{...}}` in the shell
    (flex/padding/overflow). Moved here so the shell owns no inline layout. */
 .main {
