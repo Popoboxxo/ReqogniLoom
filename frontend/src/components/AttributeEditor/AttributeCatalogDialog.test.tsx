@@ -133,6 +133,39 @@ describe("AttributeCatalogDialog", () => {
     vi.mocked(attributeCatalogApi.listEntries).mockRejectedValue(new Error("boom"));
     renderDialog();
     expect(await screen.findByTestId("attribute-catalog-error")).toHaveTextContent("boom");
+    // M-219: a failed fetch leaves `entries` at [], which used to render the
+    // "nothing found" status right below the error alert.
+    expect(screen.queryByTestId("attribute-catalog-empty")).not.toBeInTheDocument();
+  });
+
+  it("keeps the loading indicator for every fetch, not just the first (M-220)", async () => {
+    vi.mocked(attributeCatalogApi.listEntries).mockResolvedValue([entry()]);
+    let resolveSearch: (value: AttributeCatalogEntry[]) => void = () => {};
+    vi.mocked(attributeCatalogApi.searchEntries).mockImplementation(
+      () =>
+        new Promise<AttributeCatalogEntry[]>((resolve) => {
+          resolveSearch = resolve;
+        })
+    );
+    renderDialog();
+    await screen.findByTestId("attribute-catalog-entry-e1");
+
+    fireEvent.change(screen.getByTestId("attribute-catalog-search"), {
+      target: { value: "alp" },
+    });
+
+    // After the debounce the second fetch runs; the indicator must reappear
+    // (it used to be gated on `entries === null`, i.e. the first fetch only)
+    // while the previous list stays on screen instead of flickering away.
+    expect(await screen.findByTestId("attribute-catalog-loading")).toBeInTheDocument();
+    await waitFor(() => expect(attributeCatalogApi.searchEntries).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("attribute-catalog-entry-e1")).toBeInTheDocument();
+    expect(screen.getByTestId("attribute-catalog-add")).toHaveAttribute("aria-busy", "true");
+
+    resolveSearch([entry({ name: "alpha" })]);
+    await waitFor(() =>
+      expect(screen.queryByTestId("attribute-catalog-loading")).not.toBeInTheDocument()
+    );
   });
 
   it("keeps the add action disabled until an entry is selected", async () => {

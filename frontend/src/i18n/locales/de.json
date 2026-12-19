@@ -3728,6 +3728,11 @@
       "testCase": "Testfall",
       "goal": "Ziel",
       "mainGoal": "Haupt-Ziel"
+    },
+    "fallback": {
+      "hint": "Für diese Artefakt-Art gibt es keine Felddarstellung. Rohdaten werden angezeigt.",
+      "range": "von: v{{from}}, bis: v{{to}}",
+      "rawToggle": "Roh-JSON"
     }
   },
   "linkType": {

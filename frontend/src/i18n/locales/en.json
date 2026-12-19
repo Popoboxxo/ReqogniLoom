@@ -3728,6 +3728,11 @@
       "testCase": "Test Case",
       "goal": "Goal",
       "mainGoal": "Main Goal"
+    },
+    "fallback": {
+      "hint": "No field-level renderer for this artifact kind. Showing raw payload.",
+      "range": "from: v{{from}}, to: v{{to}}",
+      "rawToggle": "Raw JSON"
     }
   },
   "linkType": {

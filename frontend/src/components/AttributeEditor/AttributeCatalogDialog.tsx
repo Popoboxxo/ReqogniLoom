@@ -140,7 +140,17 @@ export function AttributeCatalogDialog({
             // is the reason ("select an entry"), wired here so assistive tech
             // reads it with the button instead of meeting a silent disabled
             // control.
-            aria-describedby={!selectedEntry ? "attribute-catalog-select-hint" : undefined}
+            // M-220: while a fetch is in flight the button is disabled too, so
+            // the busy indicator is the described reason and the button
+            // reports its busy state instead of going silent.
+            aria-busy={busy}
+            aria-describedby={
+              !selectedEntry
+                ? "attribute-catalog-select-hint"
+                : loading
+                  ? "attribute-catalog-busy-hint"
+                  : undefined
+            }
           >
             {t("attributes.catalog.add")}
           </button>
@@ -188,15 +198,33 @@ export function AttributeCatalogDialog({
           </div>
         ) : null}
 
-        {loading && entries === null ? (
-          <p className={styles.status} data-testid="attribute-catalog-loading">
+        {/* M-220: the indicator used to exist only for the very first fetch
+            (`loading && entries === null`), so every debounced search reload
+            disabled the Add button with no visible reason. It now renders for
+            every fetch; the previous list stays on screen meanwhile instead
+            of flickering away. */}
+        {loading ? (
+          <p
+            id="attribute-catalog-busy-hint"
+            role="status"
+            aria-live="polite"
+            className={styles.status}
+            data-testid="attribute-catalog-loading"
+          >
             {t("attributes.catalog.loading")}
           </p>
-        ) : entries !== null && entries.length === 0 ? (
+        ) : null}
+
+        {/* M-219: the empty message and the error alert used to render
+            together (a failed fetch leaves `entries` at []), so the dialog
+            claimed both "nothing found" and "load failed". The error wins. */}
+        {!loadError && !loading && entries !== null && entries.length === 0 ? (
           <p className={styles.status} data-testid="attribute-catalog-empty">
             {t("attributes.catalog.empty")}
           </p>
-        ) : (
+        ) : null}
+
+        {entries !== null && entries.length > 0 ? (
           <ul
             className={styles.entryList}
             role="radiogroup"
@@ -247,7 +275,7 @@ export function AttributeCatalogDialog({
               );
             })}
           </ul>
-        )}
+        ) : null}
 
         {selectedEntry ? (
           <fieldset className={styles.collisionFieldset}>
