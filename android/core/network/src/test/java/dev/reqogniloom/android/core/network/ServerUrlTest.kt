@@ -61,10 +61,13 @@ class ServerUrlTest {
 
     @Test
     fun `the default policy follows the build type`() {
-        // JVM unit tests run against the debug variant, so the default must be
-        // permissive here; a release build flips BuildConfig.DEBUG to false.
-        assertTrue(BuildConfig.DEBUG)
-        assertTrue(ServerUrl.parse("http://172.20.5.64:8001").isSuccess)
+        // The unit tests run once per variant, so the assertion must be the
+        // POLICY == BuildConfig.DEBUG (debug permissive, release refusing
+        // plain http), never a hardcoded "we are debug".
+        assertEquals(
+            BuildConfig.DEBUG,
+            ServerUrl.parse("http://172.20.5.64:8001").isSuccess,
+        )
     }
 
     @Test
