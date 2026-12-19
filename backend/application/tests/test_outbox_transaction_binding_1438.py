@@ -691,17 +691,25 @@ def nudge_flag_reset():
 
 @pytest.fixture
 def on_commit_spy():
-    """Record every module-level ``transaction.on_commit`` registration.
+    """Record the event bus's ``transaction.on_commit`` registrations.
 
     The real function is still called, so the hook really fires on commit —
     the spy only makes the REGISTRATION observable, which is what the nudge
     contract is about.
+
+    Only hooks registered from ``application.event_bus`` are recorded: the
+    patch targets the shared ``django.db.transaction`` module, so every
+    unrelated on_commit registration of the same transaction would be caught
+    too. Since H-92 (2fe8fe3b9) the cache invalidation defers itself to
+    ``transaction.on_commit`` on each outbox insert, which is legitimate,
+    unrelated behaviour this nudge contract must not observe.
     """
     calls: list = []
     real_on_commit = db_transaction.on_commit
 
     def _spy(func, using=None, robust=False):
-        calls.append(func)
+        if getattr(func, "__module__", None) == "application.event_bus":
+            calls.append(func)
         return real_on_commit(func, using=using, robust=robust)
 
     with patch.object(event_bus.transaction, "on_commit", _spy):
