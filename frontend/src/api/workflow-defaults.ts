@@ -24,6 +24,7 @@
 import { apiClient } from "./client";
 import type { UUID } from "../types";
 import {
+  makeTransitionId,
   toWorkflowGraph,
   type WorkflowDefinitionGraph,
   type WorkflowEntityType,
@@ -194,7 +195,7 @@ export const workflowDefaultsApi = {
       signature_gate?: boolean;
     }
   ): Promise<GlobalWorkflowMutationResult> {
-    const id = `${fromState}__${toState}`;
+    const id = makeTransitionId(fromState, toState);
     const raw = await apiClient.patch<GlobalWorkflowDefinitionGraph>(
       `${basePath(entityType, preset)}/transitions/${encodeURIComponent(id)}/`,
       patch
@@ -208,7 +209,7 @@ export const workflowDefaultsApi = {
     fromState: string,
     toState: string
   ): Promise<GlobalWorkflowMutationResult> {
-    const id = `${fromState}__${toState}`;
+    const id = makeTransitionId(fromState, toState);
     const raw = await apiClient.delete<GlobalWorkflowDefinitionGraph>(
       `${basePath(entityType, preset)}/transitions/${encodeURIComponent(id)}/`
     );

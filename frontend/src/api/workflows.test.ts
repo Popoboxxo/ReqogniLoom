@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { workflowsApi, extractWorkflowError } from "./workflows";
+import { extractWorkflowError, makeTransitionId, toWorkflowGraph, workflowsApi } from "./workflows";
 import type { WorkflowDefinitionGraph } from "./workflows";
 import { ForbiddenError } from "./errors";
 
@@ -166,6 +166,51 @@ describe("workflowsApi entity types", () => {
       expect(path).toContain(`item_type=${entityType}`);
     }
   );
+});
+
+describe("makeTransitionId", () => {
+  it("builds the composite <from>__<to> id", () => {
+    expect(makeTransitionId("Entwurf", "In Prüfung")).toBe("Entwurf__In Prüfung");
+  });
+
+  it("refuses state names containing the reserved separator", () => {
+    expect(() => makeTransitionId("a__b", "c")).toThrow(/reserved separator/);
+    expect(() => makeTransitionId("a", "b__c")).toThrow(/reserved separator/);
+  });
+});
+
+describe("toWorkflowGraph state classification", () => {
+  const edge = (from_state: string, to_state: string) => ({
+    from_state,
+    to_state,
+    allowed_roles: [],
+    requires_change_reason: false,
+    signature_gate: false,
+  });
+
+  it.each(["Abgelehnt", "Verworfen", "abandoned", "dropped"])(
+    "classifies the real state %s as error",
+    (name) => {
+      // No outgoing edge: without the name heuristic this would be "terminal".
+      const graph = toWorkflowGraph(
+        "Requirement",
+        rawGraph(["Entwurf", name], [edge("Entwurf", name)])
+      );
+      expect(graph.states.find((s) => s.name === name)?.type).toBe("error");
+    }
+  );
+
+  it("keeps the initial state initial and a normal German state active", () => {
+    const graph = toWorkflowGraph(
+      "Requirement",
+      rawGraph(
+        ["Entwurf", "In Prüfung"],
+        [edge("Entwurf", "In Prüfung"), edge("In Prüfung", "Entwurf")]
+      )
+    );
+    expect(graph.states.find((s) => s.name === "Entwurf")?.type).toBe("initial");
+    expect(graph.states.find((s) => s.name === "In Prüfung")?.type).toBe("active");
+  });
 });
 
 describe("extractWorkflowError", () => {

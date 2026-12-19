@@ -20,6 +20,30 @@ import type { UUID } from "../types";
 export type ExportEntityType = "Requirement" | "StakeholderNeed" | "ArchitectureElement";
 
 // ---------------------------------------------------------------------------
+// Download helper
+// ---------------------------------------------------------------------------
+
+/**
+ * Start a browser download of `blob` under `filename`.
+ *
+ * The anchor must be attached to the DOM: a detached `click()` is ignored by
+ * some browsers. The object URL must survive the click as well — the browser
+ * reads the blob asynchronously, so revoking it synchronously can cancel the
+ * download; it is revoked on the next task instead.
+ */
+export function triggerDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+// ---------------------------------------------------------------------------
 // API
 // ---------------------------------------------------------------------------
 
@@ -54,12 +78,7 @@ export const exportApi = {
     }
 
     const blob = await resp.blob();
-    const filename = `export_${entityType.toLowerCase()}.csv`;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    triggerDownload(blob, `export_${entityType.toLowerCase()}.csv`);
   },
 
   /**
@@ -103,10 +122,6 @@ export const exportApi = {
         filename = match[1];
       }
     }
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = filename;
-    link.click();
-    URL.revokeObjectURL(link.href);
+    triggerDownload(blob, filename);
   },
 };
