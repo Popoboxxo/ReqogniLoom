@@ -11,7 +11,6 @@ import androidx.car.app.model.Pane
 import androidx.car.app.model.PaneTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
-import kotlinx.coroutines.launch
 
 /** Start screen: capture, resume interview, and (when allowed) the pending count. */
 class CarHomeScreen(carContext: CarContext) : CarScreen(carContext) {
@@ -70,7 +69,7 @@ class CarCaptureScreen(carContext: CarContext) : CarScreen(carContext) {
     private var pending: Int = 0
 
     init {
-        scope.launch {
+        launchGuarded(onFailure = { state = State.Failed(it) }) {
             pending = CarDependencies.capture?.pending() ?: 0
             invalidate()
         }
@@ -115,13 +114,13 @@ class CarCaptureScreen(carContext: CarContext) : CarScreen(carContext) {
         announce(CarText.listening())
         invalidate()
 
-        scope.launch {
+        launchGuarded(onFailure = { state = State.Failed(it) }) {
             val text = voice.listen()
             if (text == null) {
                 state = State.Failed(CarText.noSpeech())
                 announce(CarText.noSpeech())
                 invalidate()
-                return@launch
+                return@launchGuarded
             }
 
             state = State.Working
@@ -165,7 +164,7 @@ class CarInterviewScreen(carContext: CarContext) : CarScreen(carContext) {
     private var spokenQuestion: String? = null
 
     init {
-        scope.launch {
+        launchGuarded(onFailure = { state = State.Failed(it) }) {
             val snapshot = CarDependencies.interview?.resume()
             state = if (snapshot == null) {
                 State.Failed(CarText.notConfigured())
@@ -222,13 +221,13 @@ class CarInterviewScreen(carContext: CarContext) : CarScreen(carContext) {
         state = State.Listening
         invalidate()
 
-        scope.launch {
+        launchGuarded(onFailure = { state = State.Failed(it) }) {
             val text = voice.listen()
             if (text == null) {
                 state = State.Failed(CarText.noSpeech())
                 announce(CarText.noSpeech())
                 invalidate()
-                return@launch
+                return@launchGuarded
             }
 
             state = State.Done(CarText.turnResult(gateway.answer(text)))

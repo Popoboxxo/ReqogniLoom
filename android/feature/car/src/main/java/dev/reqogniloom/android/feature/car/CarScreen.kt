@@ -6,7 +6,9 @@ import androidx.car.app.model.Action
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Shared base for the car screens: one coroutine scope, TTS, and the observed
@@ -54,4 +56,28 @@ abstract class CarScreen(carContext: CarContext) : Screen(carContext) {
             .build()
 
     protected fun laterAction(): Action = action(CarText.LATER) { screenManager.pop() }
+
+    /**
+     * Launches [block] in the screen scope with one safety net: an exception in
+     * a car coroutine used to escape uncaught, leaving the template stuck on
+     * "busy" (the driver sees nothing happen) or crashing the app (H-116).
+     * [onFailure] receives a short, driver-readable message and the template is
+     * re-rendered. Cancellation (screen popped) is rethrown so the scope still
+     * ends normally.
+     */
+    protected fun launchGuarded(
+        onFailure: (String) -> Unit,
+        block: suspend CoroutineScope.() -> Unit,
+    ) {
+        scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                onFailure(CarText.unexpectedFailure())
+                invalidate()
+            }
+        }
+    }
 }

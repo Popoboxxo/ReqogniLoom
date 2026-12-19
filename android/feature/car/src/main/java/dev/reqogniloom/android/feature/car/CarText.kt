@@ -27,6 +27,8 @@ object CarText {
 
     fun noSpeech(): String = "Keine Sprache erkannt. Bitte erneut versuchen."
 
+    fun unexpectedFailure(): String = "Etwas ist schiefgelaufen. Bitte erneut versuchen."
+
     fun notConfigured(): String =
         "Die App ist noch nicht eingerichtet. Bitte am Schreibtisch anmelden."
 
