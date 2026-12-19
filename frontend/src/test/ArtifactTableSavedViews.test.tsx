@@ -156,6 +156,9 @@ describe("SavedViewBar", () => {
     await user.selectOptions(screen.getByTestId("saved-view-select"), "v1");
     await waitFor(() => expect(onApply).toHaveBeenCalled());
     expect(onApply.mock.calls[0][0].id).toBe("v1");
+    // params is required since M-1132 precisely so an empty workspace_id can
+    // never be sent; pin the exact call so a caller regression is caught.
+    expect(apply).toHaveBeenCalledWith("v1", { workspace_id: "ws", page_size: 100 });
     expect(screen.getByTestId("saved-view-warnings")).toHaveTextContent("custom_field");
   });
 
