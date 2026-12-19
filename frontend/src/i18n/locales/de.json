@@ -648,6 +648,8 @@
     "createFailed": "Architekturelement konnte nicht angelegt werden.",
     "deleteFailed": "Architekturelement konnte nicht gelöscht werden.",
     "reparentFailed": "Architekturelement konnte nicht umgehängt werden.",
+    "deriveRolledBack": "{{message}} Das bereits angelegte Requirement wurde zurückgenommen (archiviert).",
+    "derivePartialFailure": "{{message}} Achtung: Ein Requirement wurde bereits angelegt, aber die Verknüpfung zum Architekturelement ist fehlgeschlagen und die automatische Rücknahme ebenfalls. Bitte manuell prüfen (Requirement-ID: {{id}}).",
     "lifecycleStatus": {
       "active": "Aktiv",
       "outdated": "Veraltet",

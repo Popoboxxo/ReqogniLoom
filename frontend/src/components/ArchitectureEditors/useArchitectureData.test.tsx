@@ -7,7 +7,7 @@
  *   - isLoading=true initially while the list query is in-flight
  *   - elements populated after list query resolves
  *   - element + linkedTraceLinks populated after detail query resolves
- *   - error property set (only from detail query, not list)
+ *   - error property set from a failed detail query or a failed list query
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -140,6 +140,18 @@ describe("useArchitectureData (REQ-049)", () => {
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.error).toBe("architecture element not found");
+  });
+
+  it("surfaces list error via error property when the list query fails (M-203)", async () => {
+    vi.mocked(archModule.architectureApi.listAll).mockRejectedValue({
+      error: { message: "architecture list unavailable" },
+    });
+
+    const { result } = renderHook(() => useArchitectureData(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.error).not.toBeNull());
+    expect(result.current.error).toBe("architecture list unavailable");
+    expect(result.current.elements).toEqual([]);
   });
 
   it("#2225 forwards the workflow status to the list query, not the outdated flag", async () => {

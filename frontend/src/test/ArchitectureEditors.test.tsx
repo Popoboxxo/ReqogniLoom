@@ -1353,3 +1353,48 @@ describe("ArchitectureEditors — Task 5 trace footer host migration", () => {
     });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Audit #2519 M-1427 — the placeholder workspace id must never reach a
+// workspace-scoped panel: it is only the "not resolved yet" sentinel.
+// ---------------------------------------------------------------------------
+
+describe("ArchitectureEditors — placeholder workspace id (M-1427)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sessionStorage.clear();
+
+    vi.mocked(architectureApi.list).mockResolvedValue({
+      results: [MOCK_ELEMENT],
+      count: 1,
+    } as any);
+    vi.mocked(architectureApi.listAll).mockResolvedValue([MOCK_ELEMENT] as any);
+    vi.mocked(architectureApi.get).mockResolvedValue(MOCK_ELEMENT as any);
+    vi.mocked(requirementsApi.list).mockResolvedValue({
+      results: [],
+      count: 0,
+    } as any);
+    vi.mocked(requirementsApi.listAll).mockResolvedValue([]);
+    vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    });
+  });
+
+  it("queries the trace panel with the element's real workspace id, not the placeholder", async () => {
+    renderEditor(MOCK_ELEMENT.id);
+
+    // The panel (not the detail query, which also lists links for the active
+    // workspace) must receive the element's server-issued workspace id while
+    // the shell still holds the placeholder. Before the fix it received the
+    // placeholder, so this assertion is the regression.
+    await waitFor(() =>
+      expect(tracelinksApi.listForArtifact).toHaveBeenCalledWith(
+        MOCK_ELEMENT.workspace_id,
+        MOCK_ELEMENT.id
+      )
+    );
+  });
+});

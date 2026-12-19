@@ -485,6 +485,15 @@ export default function ArchitectureEditors(): JSX.Element {
   // own slot so scrolling the form cannot move it.
   // #2218: the detail panel is only built when an element is selected — with
   // no selection SplitView runs the tree at full content width (ch. 6.2).
+  //
+  // M-1427: the placeholder workspace id must never reach TraceLinkPanel (it
+  // would query a workspace that does not exist). Prefer the real active
+  // workspace, fall back to the element's own (server-issued) workspace id.
+  const traceLinkWorkspaceId = element
+    ? activeWorkspace?.id && !isPlaceholderWorkspaceId(activeWorkspace.id)
+      ? activeWorkspace.id
+      : element.workspace_id
+    : null;
   const detailPanel = element ? (
     <div className={styles.rightPane}>
       <div className={styles.detailScroll} ref={detailScrollRef}>
@@ -576,12 +585,9 @@ export default function ArchitectureEditors(): JSX.Element {
                   the linked-requirements CRUD lives HERE, the read-only trace
                   view is split between the spine (derivation/verification)
                   and the inspector's Links tab (every other type). */}
-              {(activeWorkspace?.id || element.workspace_id) && (
+              {traceLinkWorkspaceId && (
                 <div data-testid="arch-linked-reqs-panel">
-                  <TraceLinkPanel
-                    workspaceId={activeWorkspace?.id ?? element.workspace_id}
-                    artifactId={element.id}
-                  />
+                  <TraceLinkPanel workspaceId={traceLinkWorkspaceId} artifactId={element.id} />
                 </div>
               )}
 
