@@ -49,10 +49,10 @@ export interface PreferenceWriteQueue {
 /**
  * Create a queue around `write`.
  *
- * `write` must be an async function (`(value) => Promise<void>`): a synchronous
- * throw would leave the queue believing a write is still on the wire, so it is
- * not defended against here — every caller in this app passes a `fetch`-backed
- * helper.
+ * `write` must be an async function (`(value) => Promise<void>`). A synchronous
+ * throw is not part of that contract, but it is handled anyway: the click that
+ * triggered it is rejected and the queue keeps draining, instead of staying
+ * wedged with `onTheWire` stuck true forever.
  */
 export function createPreferenceWriteQueue(
   write: (value: boolean) => Promise<void>
@@ -62,18 +62,28 @@ export function createPreferenceWriteQueue(
   /** Newest click that arrived while a write was already in flight. */
   let queued: QueuedWrite | null = null;
 
+  const drain = (): void => {
+    onTheWire = false;
+    const next = queued;
+    queued = null;
+    // Drain in click order; the request that just settled can never be
+    // overtaken, because the successor only starts from here.
+    if (next) start(next);
+  };
+
   const start = (item: QueuedWrite): void => {
     onTheWire = true;
-    void write(item.value)
-      .then(item.resolve, item.reject)
-      .finally(() => {
-        onTheWire = false;
-        const next = queued;
-        queued = null;
-        // Drain in click order; the request that just settled can never be
-        // overtaken, because the successor only starts from here.
-        if (next) start(next);
-      });
+    let pending: Promise<void>;
+    try {
+      pending = write(item.value);
+    } catch (error) {
+      // A synchronous throw would otherwise skip both `.then` and `.finally`
+      // and leave the queue permanently believing a write is on the wire.
+      item.reject(error);
+      drain();
+      return;
+    }
+    void pending.then(item.resolve, item.reject).finally(drain);
   };
 
   return {

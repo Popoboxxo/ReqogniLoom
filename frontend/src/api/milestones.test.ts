@@ -49,6 +49,16 @@ describe("milestonesApi (Plan B B6-T2)", () => {
     });
   });
 
+  it("forwards paging parameters so page 2 is reachable (M-1083)", async () => {
+    await milestonesApi.list({ workspace_id: "ws-1", page: 2, page_size: 50 });
+
+    expect(mockGetList).toHaveBeenCalledWith("/milestones/", {
+      workspace_id: "ws-1",
+      page: "2",
+      page_size: "50",
+    });
+  });
+
   it("sends If-Match with the last-read version on update", async () => {
     await milestonesApi.update(MILESTONE, { name: "CDR" }, 7);
 
