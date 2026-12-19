@@ -29,6 +29,7 @@ vi.mock("../api/client", () => ({
 import { getList } from "../api/client";
 import {
   EMPTY_TABLE_VIEW_STATE,
+  listOrEmpty,
   savedViewsApi,
   tableApi,
   tableViewStateApi,
@@ -184,6 +185,22 @@ describe("tableApi", () => {
     });
   });
 
+  it("classifies a refusal by HTTP status, not by body shape (M-1131)", async () => {
+    const errors = [{ index: 0, artifact_id: "artifact-1", code: "CONFLICT", message: "stale" }];
+    const body = { workspace_id: WS, entries: [] };
+
+    // A 400 that happens to carry an `errors` array is a request defect, not a
+    // batch refusal: it must keep throwing.
+    mockPatch.mockRejectedValueOnce({ status: 400, updated: [], errors });
+    await expect(tableApi.bulkUpdate(body)).rejects.toMatchObject({ status: 400 });
+
+    // A 409 is the all-or-nothing refusal and is mapped to the UI result.
+    mockPatch.mockRejectedValueOnce({ status: 409, updated: [], errors });
+    const result = await tableApi.bulkUpdate(body);
+    expect(result.committed).toBe(false);
+    expect(result.failed).toEqual(errors);
+  });
+
   it("posts the bulk transition body without a workspace_id", async () => {
     mockPost.mockResolvedValue({
       transitioned: [{ artifact_id: "artifact-1", state: "approved" }],
@@ -254,6 +271,20 @@ describe("savedViewsApi", () => {
     await savedViewsApi.apply(VIEW, { workspace_id: WS, page: 1 });
     expect(mockGet.mock.calls[2][0]).toContain(`/saved-views/${VIEW}/apply/`);
   });
+
+  it("normalises a missing list response to an empty array (M-1130)", async () => {
+    mockGet.mockResolvedValue(undefined);
+    await expect(savedViewsApi.list(WS, "Requirement")).resolves.toEqual([]);
+  });
+
+  it("always scopes apply() to the given workspace (M-1132)", async () => {
+    mockGet.mockResolvedValue({ results: [], warnings: [] });
+    await savedViewsApi.apply(VIEW, { workspace_id: WS, page: 2 });
+    const path = mockGet.mock.calls[0][0] as string;
+    expect(path).toContain(`workspace_id=${WS}`);
+    expect(path).toContain("page=2");
+    expect(path).not.toContain("workspace_id=&");
+  });
 });
 
 describe("tableViewStateApi", () => {
@@ -275,5 +306,35 @@ describe("tableViewStateApi", () => {
     mockGet.mockResolvedValue({});
     const result = await tableViewStateApi.get(WS, "Requirement");
     expect(result).toEqual(EMPTY_TABLE_VIEW_STATE);
+  });
+});
+
+describe("listOrEmpty (M-1131)", () => {
+  function httpError(status: number): Error {
+    return Object.assign(new Error(`HTTP ${status}`), { status });
+  }
+
+  it("degrades only a 404 to an empty list", async () => {
+    await expect(
+      listOrEmpty(async () => {
+        throw httpError(404);
+      })
+    ).resolves.toEqual([]);
+  });
+
+  it("keeps the legacy body-shape fallback for doubles without a status", async () => {
+    await expect(
+      listOrEmpty(async () => {
+        throw Object.assign(new Error("legacy"), { error: { code: "NOT_FOUND" } });
+      })
+    ).resolves.toEqual([]);
+  });
+
+  it("rethrows a non-404 even when the body looks like NOT_FOUND", async () => {
+    await expect(
+      listOrEmpty(async () => {
+        throw Object.assign(new Error("boom"), { status: 500, error: { code: "NOT_FOUND" } });
+      })
+    ).rejects.toMatchObject({ status: 500 });
   });
 });
