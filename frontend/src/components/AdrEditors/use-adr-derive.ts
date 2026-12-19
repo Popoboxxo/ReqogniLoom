@@ -15,7 +15,7 @@
  *   - a successful write refreshes the list.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 
 import { adrsApi } from "../../api/adrs";
@@ -57,6 +57,13 @@ export function useAdrDerive({ workspaceId, t, refresh }: UseAdrDeriveOptions): 
   const [deriveSubmitError, setDeriveSubmitError] = useState<string | null>(null);
   const [deriveStatus, setDeriveStatus] = useState<string | null>(null);
 
+  // M-1179: in-flight guards live in refs, not in the loading/saving state --
+  // state setters are async, so two clicks within one tick both saw
+  // `loading === false` and fired two requests (two LLM calls for the
+  // preview, two persisted ADRs for the write).
+  const previewInFlightRef = useRef(false);
+  const writeInFlightRef = useRef(false);
+
   const openDeriveDialog = useCallback((): void => {
     setDeriveDecision("");
     setDeriveDrafts(null);
@@ -73,7 +80,8 @@ export function useAdrDerive({ workspaceId, t, refresh }: UseAdrDeriveOptions): 
   }, []);
 
   const handleDerivePreview = useCallback(async (): Promise<void> => {
-    if (!workspaceId || !deriveDecision.trim()) return;
+    if (previewInFlightRef.current || !workspaceId || !deriveDecision.trim()) return;
+    previewInFlightRef.current = true;
     setDeriveLoading(true);
     setDeriveLoadError(null);
     try {
@@ -100,13 +108,15 @@ export function useAdrDerive({ workspaceId, t, refresh }: UseAdrDeriveOptions): 
       const apiErr = err as ApiErrorShape;
       setDeriveLoadError(apiErr?.error?.message ?? t("needs.deriveFailed"));
     } finally {
+      previewInFlightRef.current = false;
       setDeriveLoading(false);
     }
   }, [workspaceId, deriveDecision, t]);
 
   const handleDeriveDecision = useCallback(
     async (parked: boolean): Promise<void> => {
-      if (!workspaceId || !deriveDecision.trim()) return;
+      if (writeInFlightRef.current || !workspaceId || !deriveDecision.trim()) return;
+      writeInFlightRef.current = true;
       setDeriveSaving(true);
       setDeriveSubmitError(null);
       try {
@@ -122,6 +132,7 @@ export function useAdrDerive({ workspaceId, t, refresh }: UseAdrDeriveOptions): 
         const apiErr = err as ApiErrorShape;
         setDeriveSubmitError(apiErr?.error?.message ?? t("needs.deriveFailed"));
       } finally {
+        writeInFlightRef.current = false;
         setDeriveSaving(false);
       }
     },

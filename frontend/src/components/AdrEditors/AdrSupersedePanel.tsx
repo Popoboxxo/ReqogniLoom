@@ -116,15 +116,20 @@ export function AdrSupersedePanel({
   // `AdrService.transition_status` creates (source=successor, target=this
   // ADR) — there is no dedicated `superseded_by` column on Adr, the
   // TraceLink graph is the single source of truth (REQ-L3-ADR-005).
+  //
+  // M-1176: keyed on the ADR's identity/state and the workspace id, not on
+  // the `adr` object identity. A list refetch hands back a fresh object for
+  // unchanged data, which used to re-run the lookup on every such render.
+  const lookupWorkspaceId = activeWorkspace?.id;
   useEffect(() => {
     let cancelled = false;
-    if (adr.status !== "Superseded" || !activeWorkspace) {
+    if (adr.status !== "Superseded" || !lookupWorkspaceId) {
       setSupersededByLink(null);
       return undefined;
     }
     void (async () => {
       try {
-        const resp = await tracelinksApi.listForArtifact(activeWorkspace.id, adr.id);
+        const resp = await tracelinksApi.listForArtifact(lookupWorkspaceId, adr.id);
         if (cancelled) return;
         const link = resp.results.find(
           (l) => l.link_type === "decides" && l.target_id === adr.id && l.source_type === "Adr"
@@ -140,9 +145,19 @@ export function AdrSupersedePanel({
     return () => {
       cancelled = true;
     };
-  }, [adr, activeWorkspace]);
+  }, [adr.id, adr.status, lookupWorkspaceId]);
 
-  const candidateSuccessors = otherAdrs.filter((other) => other.id !== adr.id);
+  // M-1177: only live ADRs of the same workspace are offered as successors.
+  // A `Superseded` ADR has already been replaced itself and a `Deleted` one
+  // is the soft-delete marker (REQ-006) — picking either would build a
+  // nonsensical or dangling supersession chain.
+  const candidateSuccessors = otherAdrs.filter(
+    (other) =>
+      other.id !== adr.id &&
+      other.workspace_id === adr.workspace_id &&
+      other.status !== "Superseded" &&
+      other.status !== "Deleted"
+  );
 
   // Fix (systemaudit 2026-08-29, Bug 4): the only workflow transition into
   // 'Superseded' is 'Approved' -> 'Superseded' (backend/workflow/

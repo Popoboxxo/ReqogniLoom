@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
@@ -45,6 +45,7 @@ import type { Adr } from "../../types";
 const baseAdr: Adr = {
   id: "adr-1",
   artifact_id: "art-adr-1",
+  workspace_id: "ws-1",
   uid: "ADR-001",
   title: "Use PostgreSQL",
   description: "",
@@ -135,5 +136,55 @@ describe("AdrSupersedePanel — supersede forwards the fresh ADR to onSaved (UI-
     await waitFor(() => {
       expect(onSaved).toHaveBeenCalledWith(superseded);
     });
+  });
+});
+
+// -----------------------------------------------------------------------
+// M-1176 / M-1177 (MEDIUM audit #2519): the successor lookup was keyed on
+// the whole `adr` object (every list refetch re-ran it), and the picker
+// offered every other ADR regardless of workspace or lifecycle state.
+// -----------------------------------------------------------------------
+describe("AdrSupersedePanel — successor lookup and candidate validity (M-1176, M-1177)", () => {
+  it("does not re-run the successor lookup when only the ADR object identity changes", async () => {
+    const superseded: Adr = { ...baseAdr, status: "Superseded" };
+    const { tracelinksApi } = await import("../../api/tracelinks");
+    vi.mocked(tracelinksApi.listForArtifact).mockClear();
+
+    const { rerender } = render(
+      <AdrSupersedePanel adr={superseded} otherAdrs={[]} onSaved={vi.fn()} />
+    );
+    await waitFor(() => expect(tracelinksApi.listForArtifact).toHaveBeenCalledTimes(1));
+
+    // A list refetch hands back a fresh object for unchanged data.
+    rerender(<AdrSupersedePanel adr={{ ...superseded }} otherAdrs={[]} onSaved={vi.fn()} />);
+    await act(async () => {});
+
+    expect(tracelinksApi.listForArtifact).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers only live ADRs of the same workspace as successors", async () => {
+    const user = userEvent.setup();
+    const live: Adr = { ...otherAdr, id: "adr-2", uid: "ADR-002" };
+    const alreadySuperseded: Adr = {
+      ...otherAdr,
+      id: "adr-3",
+      uid: "ADR-003",
+      status: "Superseded",
+    };
+    const deleted: Adr = { ...otherAdr, id: "adr-4", uid: "ADR-004", status: "Deleted" };
+    const foreign: Adr = { ...otherAdr, id: "adr-5", uid: "ADR-005", workspace_id: "ws-other" };
+
+    render(
+      <AdrSupersedePanel
+        adr={{ ...baseAdr, status: "Approved" }}
+        otherAdrs={[live, alreadySuperseded, deleted, foreign]}
+        onSaved={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByTestId("adr-supersede-btn"));
+
+    const select = screen.getByTestId("adr-supersede-target-select") as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual(["", "adr-2"]);
   });
 });
