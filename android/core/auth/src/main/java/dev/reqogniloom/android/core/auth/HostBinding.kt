@@ -78,26 +78,44 @@ object HostBindingPolicy {
  */
 class HostBindingStore(private val store: SecureKeyValueStore) {
 
+    /**
+     * The persisted binding, or `null` when nothing was ever bound.
+     *
+     * A stored-but-unreadable binding raises [SecureStoreUnreadableException]
+     * instead of reading as `null`: `null` means "first contact, trust on first
+     * use", which must never be the fallback for a broken store.
+     */
     fun current(): HostBinding? {
-        val host = store.get(KEY_HOST) ?: return null
+        val host = store.getStrict(KEY_HOST) ?: return null
         return HostBinding(
             host = host,
-            fingerprintSha256 = store.get(KEY_FINGERPRINT),
-            port = store.get(KEY_PORT)?.toIntOrNull(),
-            scheme = store.get(KEY_SCHEME),
+            fingerprintSha256 = store.getStrict(KEY_FINGERPRINT),
+            port = store.getStrict(KEY_PORT)?.toIntOrNull(),
+            scheme = store.getStrict(KEY_SCHEME),
         )
     }
 
-    fun isBlocked(): Boolean = store.get(KEY_BLOCKED) == "1"
+    fun isBlocked(): Boolean = store.getStrict(KEY_BLOCKED) == "1"
 
-    fun pending(): HostBinding? {
+    /**
+     * The pending change, if any. Tolerant on purpose: it only feeds the
+     * confirmation banner, and an unreadable store has nothing the user could
+     * confirm. The gate decision never depends on it.
+     */
+    fun pending(): HostBinding? = try {
+        readPending()
+    } catch (e: SecureStoreUnreadableException) {
+        null
+    }
+
+    private fun readPending(): HostBinding? {
         if (!isBlocked()) return null
-        val host = store.get(KEY_PENDING_HOST) ?: return null
+        val host = store.getStrict(KEY_PENDING_HOST) ?: return null
         return HostBinding(
             host = host,
-            fingerprintSha256 = store.get(KEY_PENDING_FINGERPRINT),
-            port = store.get(KEY_PENDING_PORT)?.toIntOrNull(),
-            scheme = store.get(KEY_PENDING_SCHEME),
+            fingerprintSha256 = store.getStrict(KEY_PENDING_FINGERPRINT),
+            port = store.getStrict(KEY_PENDING_PORT)?.toIntOrNull(),
+            scheme = store.getStrict(KEY_PENDING_SCHEME),
         )
     }
 
@@ -108,38 +126,60 @@ class HostBindingStore(private val store: SecureKeyValueStore) {
         port: Int? = null,
         scheme: String? = null,
     ) {
-        val decision = HostBindingPolicy.evaluate(
-            binding = current(),
-            presentedHost = host,
-            presentedFingerprint = fingerprintSha256,
-            presentedPort = port,
-            presentedScheme = scheme,
-        )
+        val decision = try {
+            HostBindingPolicy.evaluate(
+                binding = current(),
+                presentedHost = host,
+                presentedFingerprint = fingerprintSha256,
+                presentedPort = port,
+                presentedScheme = scheme,
+            )
+        } catch (e: SecureStoreUnreadableException) {
+            // The old binding cannot be decrypted. Treating that as "unbound"
+            // would silently pin whatever host answered first; require an
+            // explicit user confirmation instead (null = mismatch branch).
+            null
+        }
         when (decision) {
+            null -> recordPendingChange(host, fingerprintSha256, port, scheme)
             BindingDecision.Unbound -> bind(HostBinding(host, fingerprintSha256, port, scheme))
             BindingDecision.Match -> Unit
             is BindingDecision.HostChanged,
             is BindingDecision.FingerprintChanged,
-            -> {
-                store.put(KEY_PENDING_HOST, host)
-                if (fingerprintSha256 == null) {
-                    store.remove(KEY_PENDING_FINGERPRINT)
-                } else {
-                    store.put(KEY_PENDING_FINGERPRINT, fingerprintSha256)
-                }
-                putOptional(KEY_PENDING_PORT, port?.toString())
-                putOptional(KEY_PENDING_SCHEME, scheme)
-                store.put(KEY_BLOCKED, "1")
-            }
+            -> recordPendingChange(host, fingerprintSha256, port, scheme)
         }
+    }
+
+    private fun recordPendingChange(
+        host: String,
+        fingerprintSha256: String?,
+        port: Int?,
+        scheme: String?,
+    ) {
+        store.put(KEY_PENDING_HOST, host)
+        if (fingerprintSha256 == null) {
+            store.remove(KEY_PENDING_FINGERPRINT)
+        } else {
+            store.put(KEY_PENDING_FINGERPRINT, fingerprintSha256)
+        }
+        putOptional(KEY_PENDING_PORT, port?.toString())
+        putOptional(KEY_PENDING_SCHEME, scheme)
+        store.put(KEY_BLOCKED, "1")
     }
 
     /** Explicit user confirmation of the pending host/fingerprint. */
     fun confirm(): HostBinding? {
-        val pending = pending() ?: return current()
+        val pending = pending() ?: return currentOrNull()
         bind(pending)
         clearPending()
         return pending
+    }
+
+    /** [current] for UI paths that must not crash on an unreadable store. */
+    private fun currentOrNull(): HostBinding? = try {
+        current()
+    } catch (e: SecureStoreUnreadableException) {
+        null
     }
 
     /** Discards the pending change and keeps the old binding. */
@@ -199,14 +239,22 @@ class HostBindingStore(private val store: SecureKeyValueStore) {
  * [HostGate] backed by the persisted binding.
  *
  * Fail-closed: traffic is refused when the store is blocked, when the request
- * host is not the bound host (case-insensitive), or when scheme/port differ from
- * the bound endpoint. The one allowed exception is the very first contact
- * (nothing bound yet — trust on first use), which is what makes the handshake
- * that records the binding possible at all (ANDROID-04).
+ * host is not the bound host (case-insensitive), when scheme/port differ from
+ * the bound endpoint, or when the persisted binding cannot be read at all. The
+ * one allowed exception is the very first contact (nothing bound yet — trust on
+ * first use), which is what makes the handshake that records the binding
+ * possible at all (ANDROID-04).
  */
 class BoundHostGate(private val store: HostBindingStore) : HostGate {
 
-    override fun isAllowed(url: HttpUrl): Boolean {
+    override fun isAllowed(url: HttpUrl): Boolean = try {
+        allows(url)
+    } catch (e: SecureStoreUnreadableException) {
+        // An unreadable binding is not "nothing bound": refuse (fail closed).
+        false
+    }
+
+    private fun allows(url: HttpUrl): Boolean {
         if (store.isBlocked()) return false
         val bound = store.current() ?: return true
         if (!bound.host.equals(url.host, ignoreCase = true)) return false

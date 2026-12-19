@@ -195,10 +195,12 @@ class ApiContractTest {
             cookieJar = jar,
             csrf = CsrfTokenProvider { storage.csrfToken() },
             hostGate = gate,
+            fingerprints = FingerprintSink { _, _ -> },
         )
         val captureHttp = HttpClients.captureClient(
             apiKey = { "reqlo-test-capture-key" },
             hostGate = gate,
+            fingerprints = FingerprintSink { _, _ -> },
         )
         return ReqogniLoomApi(
             user = ApiClient({ base }, KtorClientFactory.create(userHttp)),

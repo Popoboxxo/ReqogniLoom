@@ -89,19 +89,24 @@ object HttpClients {
     /**
      * Cookie-authenticated client for everything human: search, interview,
      * API-key management, suggestion reads.
+     *
+     * [fingerprints] is mandatory on purpose (fail-closed): without a sink the
+     * host binding never learns a certificate fingerprint and would have to
+     * accept an unseen host, so a caller that forgets to wire it must not
+     * compile.
      */
     fun userClient(
         cookieJar: PersistentCookieJar,
         csrf: CsrfTokenProvider,
         hostGate: HostGate,
-        fingerprints: FingerprintSink? = null,
+        fingerprints: FingerprintSink,
     ): OkHttpClient = OkHttpClient.Builder()
         // OkHttp 4.12 keeps these as Java-style setters; the Kotlin properties
         // are `internal` (verified by the first real CI compile).
         .cookieJar(cookieJar)
         .addInterceptor(HostBindingInterceptor(hostGate))
         .addInterceptor(CsrfInterceptor(csrf))
-        .apply { if (fingerprints != null) addInterceptor(FingerprintInterceptor(fingerprints)) }
+        .addInterceptor(FingerprintInterceptor(fingerprints))
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)
@@ -115,18 +120,18 @@ object HttpClients {
      * **no** cookie jar: the key is used for `POST /suggestions/capture/` and
      * nothing else (spec §4.1, F21).
      *
-     * [fingerprints] is wired for the capture path too: the 90-day agent key is
-     * the stronger credential, so it must not travel to a host whose certificate
-     * was never observed (ANDROID-05).
+     * [fingerprints] is mandatory here too (fail-closed): the 90-day agent key
+     * is the stronger credential, so it must not travel to a host whose
+     * certificate was never observed (ANDROID-05).
      */
     fun captureClient(
         apiKey: () -> String?,
         hostGate: HostGate,
-        fingerprints: FingerprintSink? = null,
+        fingerprints: FingerprintSink,
     ): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(HostBindingInterceptor(hostGate))
         .addInterceptor(ApiKeyInterceptor(apiKey))
-        .apply { if (fingerprints != null) addInterceptor(FingerprintInterceptor(fingerprints)) }
+        .addInterceptor(FingerprintInterceptor(fingerprints))
         .connectTimeout(CONNECT_TIMEOUT_S, TimeUnit.SECONDS)
         .readTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
         .callTimeout(READ_TIMEOUT_S * 2, TimeUnit.SECONDS)

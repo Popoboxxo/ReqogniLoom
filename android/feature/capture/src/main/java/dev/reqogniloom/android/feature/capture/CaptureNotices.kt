@@ -42,4 +42,11 @@ object CaptureNotices {
     fun captureKeyRejected(): String =
         "Der Capture-Schlüssel wurde abgelehnt. Bitte in den Einstellungen neu " +
             "einrichten — der Text bleibt erhalten und geht nicht verloren."
+
+    /**
+     * An unexpected local error (queue/database) while submitting. H-208: it
+     * must end SUBMITTING and must not claim the note was sent or saved.
+     */
+    fun unexpectedFailure(): String =
+        "Speichern fehlgeschlagen (unerwarteter Fehler). Der Text bleibt erhalten."
 }
