@@ -4,12 +4,20 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
+/** Marker for a credential field in a hand-written [toString]. */
+private const val REDACTED = "<redacted>"
+
+/** Credentials never appear in a log line, a crash report or a debugger dump. */
+private fun String?.redacted(): String = if (this == null) "null" else REDACTED
+
 // ---------------------------------------------------------------------------
 // Auth (POST /auth/login/, /auth/refresh/, /auth/logout/, GET /auth/me/)
 // ---------------------------------------------------------------------------
 
 @Serializable
-data class LoginRequest(val username: String, val password: String)
+data class LoginRequest(val username: String, val password: String) {
+    override fun toString(): String = "LoginRequest(username=$username, password=$REDACTED)"
+}
 
 @Serializable
 data class UserDto(
@@ -30,7 +38,11 @@ data class IdentityResponse(
     val roles: List<String> = emptyList(),
     @SerialName("is_tenant_admin") val isTenantAdmin: Boolean = false,
     val token: String? = null,
-)
+) {
+    override fun toString(): String =
+        "IdentityResponse(user=$user, tenantId=$tenantId, roles=$roles, " +
+            "isTenantAdmin=$isTenantAdmin, token=${token.redacted()})"
+}
 
 /**
  * Body of `POST /auth/login/` (two-step login, backend #1308).
@@ -56,6 +68,12 @@ data class LoginResponse(
     /** True when the password step passed but the session is still withheld. */
     val secondFactorRequired: Boolean get() = mfaRequired || mfaEnrollmentRequired
 
+    override fun toString(): String =
+        "LoginResponse(user=$user, tenantId=$tenantId, roles=$roles, " +
+            "isTenantAdmin=$isTenantAdmin, token=${token.redacted()}, " +
+            "mfaRequired=$mfaRequired, mfaEnrollmentRequired=$mfaEnrollmentRequired, " +
+            "mfaChallenge=$mfaChallenge, methods=$methods)"
+
     fun identity(): IdentityResponse = IdentityResponse(
         user = user,
         tenantId = tenantId,
@@ -71,7 +89,11 @@ data class LoginMfaRequest(
     @SerialName("mfa_challenge") val mfaChallenge: String,
     val code: String? = null,
     @SerialName("recovery_code") val recoveryCode: String? = null,
-)
+) {
+    override fun toString(): String =
+        "LoginMfaRequest(mfaChallenge=$mfaChallenge, code=${code.redacted()}, " +
+            "recoveryCode=${recoveryCode.redacted()})"
+}
 
 // ---------------------------------------------------------------------------
 // Workspaces (GET /workspaces/)
@@ -115,7 +137,11 @@ data class CreatedApiKeyDto(
     @SerialName("principal_type") val principalType: String = "",
     @SerialName("agent_label") val agentLabel: String = "",
     val scope: String = "",
-)
+) {
+    override fun toString(): String =
+        "CreatedApiKeyDto(id=$id, name=$name, plaintext=$REDACTED, warning=$warning, " +
+            "principalType=$principalType, agentLabel=$agentLabel, scope=$scope)"
+}
 
 // ---------------------------------------------------------------------------
 // Capture (POST /suggestions/capture/)
