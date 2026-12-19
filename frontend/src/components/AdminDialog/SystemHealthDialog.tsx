@@ -80,7 +80,7 @@ function UnknownHint({ name }: { name: string }): JSX.Element {
         data-testid={`system-health-unknown-hint-${name}`}
         role="img"
         tabIndex={0}
-        aria-label={t("systemHealth.unknownExplanationLabel", "Why is this unknown?")}
+        aria-label={t("systemHealth.unknownExplanationLabel")}
         aria-describedby={explanationId}
         title={explanation}
         className={styles.unknownHint}

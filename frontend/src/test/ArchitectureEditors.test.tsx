@@ -1364,16 +1364,21 @@ describe("ArchitectureEditors — placeholder workspace id (M-1427)", () => {
     vi.clearAllMocks();
     sessionStorage.clear();
 
+    const element = MOCK_ELEMENT as unknown as ArchitectureElement;
     vi.mocked(architectureApi.list).mockResolvedValue({
-      results: [MOCK_ELEMENT],
+      results: [element],
       count: 1,
-    } as any);
-    vi.mocked(architectureApi.listAll).mockResolvedValue([MOCK_ELEMENT] as any);
-    vi.mocked(architectureApi.get).mockResolvedValue(MOCK_ELEMENT as any);
+      next: null,
+      previous: null,
+    });
+    vi.mocked(architectureApi.listAll).mockResolvedValue([element]);
+    vi.mocked(architectureApi.get).mockResolvedValue(element);
     vi.mocked(requirementsApi.list).mockResolvedValue({
       results: [],
       count: 0,
-    } as any);
+      next: null,
+      previous: null,
+    });
     vi.mocked(requirementsApi.listAll).mockResolvedValue([]);
     vi.mocked(tracelinksApi.listForArtifact).mockResolvedValue({
       count: 0,
