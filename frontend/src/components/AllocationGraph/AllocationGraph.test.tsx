@@ -14,7 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import de from "../../i18n/locales/de.json";
-import { stubFlowProps } from "../../test/xyflow-stub";
+import { nodeChangeset, stubFlowProps } from "../../test/xyflow-stub";
 
 import type { AllocationRow } from "../../api/allocation-view";
 import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
@@ -266,12 +266,16 @@ describe("AllocationGraph — controlled nodes", () => {
   it("applies React Flow selection changes to the edge highlight", () => {
     renderGraph();
 
-    act(() => stubFlowProps.onNodesChange?.([{ type: "select", id: "req:r2", selected: true }]));
+    act(() =>
+      stubFlowProps.onNodesChange?.(nodeChangeset([{ type: "select", id: "req:r2", selected: true }]))
+    );
     expect(screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")).toContain(
       "allocationEdge--highlighted"
     );
 
-    act(() => stubFlowProps.onNodesChange?.([{ type: "select", id: "req:r2", selected: false }]));
+    act(() =>
+      stubFlowProps.onNodesChange?.(nodeChangeset([{ type: "select", id: "req:r2", selected: false }]))
+    );
     expect(
       screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")
     ).not.toContain("allocationEdge--highlighted");

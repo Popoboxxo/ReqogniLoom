@@ -164,10 +164,11 @@ function GraphCanvas({
   // sync with the cards' own `selected` marker.
   //
   // Typed as the React Flow contract of THIS graph's node type (not the bare
-  // `NodeChange[]`): the `onNodesChange` prop is `OnNodesChange<AllocationFlowNode>`
-  // and a handler over the default `Node` is not assignable to it.
+  // `NodeChange[]`): the `onNodesChange` prop is `OnNodesChange<AllocationFlowNode>`.
+  // Since @xyflow/react 13 the argument is a `NodeChangeset` (an iterable with
+  // `toArray()`), not a plain array - flatten it before inspecting it.
   const handleNodesChange: OnNodesChange<AllocationFlowNode> = useCallback((changes) => {
-    const selection = changes.filter((change) => change.type === "select");
+    const selection = changes.toArray().filter((change) => change.type === "select");
     if (selection.length === 0) return;
     const picked = selection.find((change) => change.selected);
     setSelectedId(picked ? picked.id : null);
