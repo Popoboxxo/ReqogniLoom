@@ -267,14 +267,18 @@ describe("AllocationGraph — controlled nodes", () => {
     renderGraph();
 
     act(() =>
-      stubFlowProps.onNodesChange?.(nodeChangeset([{ type: "select", id: "req:r2", selected: true }]))
+      stubFlowProps.onNodesChange?.(
+        nodeChangeset([{ type: "select", id: "req:r2", selected: true }])
+      )
     );
     expect(screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")).toContain(
       "allocationEdge--highlighted"
     );
 
     act(() =>
-      stubFlowProps.onNodesChange?.(nodeChangeset([{ type: "select", id: "req:r2", selected: false }]))
+      stubFlowProps.onNodesChange?.(
+        nodeChangeset([{ type: "select", id: "req:r2", selected: false }])
+      )
     );
     expect(
       screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")

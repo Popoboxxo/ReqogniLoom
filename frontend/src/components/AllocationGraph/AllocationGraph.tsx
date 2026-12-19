@@ -49,7 +49,11 @@ import type { AllocationRow as ApiAllocationRow } from "../../api/allocation-vie
 import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { Dialog } from "../shared/Dialog";
 import { AllocationCard } from "./AllocationCard";
-import { buildGraph, type AllocationFlowNode, type AllocationRow as ModelAllocationRow } from "./buildGraph";
+import {
+  buildGraph,
+  type AllocationFlowNode,
+  type AllocationRow as ModelAllocationRow,
+} from "./buildGraph";
 import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 import { toAllocationError, type AllocationErrorInfo } from "./errors";
 import styles from "./AllocationGraph.module.css";

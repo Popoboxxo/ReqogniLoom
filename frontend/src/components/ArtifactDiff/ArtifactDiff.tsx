@@ -546,9 +546,7 @@ export function ArtifactDiff({
           for a future kind added ahead of its backend endpoint. */}
       {diffResult && !loading && !RICH_DIFF_KINDS.has(entityType) && (
         <div data-testid="diff-generic-fallback" data-kind={entityType}>
-          <p className={styles.fallbackHint}>
-            {t("diff.fallback.hint")}
-          </p>
+          <p className={styles.fallbackHint}>{t("diff.fallback.hint")}</p>
           <div className={styles.fallbackVersion}>
             {t("diff.fallback.range", {
               from: diffResult.from_version,

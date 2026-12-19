@@ -56,8 +56,7 @@ export const contextGraphSettingsApi = {
         ? payload
         : {
             ...payload,
-            enabled_generators: (await contextGraphSettingsApi.get(workspaceId))
-              .enabled_generators,
+            enabled_generators: (await contextGraphSettingsApi.get(workspaceId)).enabled_generators,
           };
     return apiClient.put<ContextGraphSettings>(
       `/workspaces/${workspaceId}/context-graph-settings/`,

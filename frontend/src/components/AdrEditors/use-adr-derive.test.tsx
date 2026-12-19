@@ -37,9 +37,7 @@ describe("useAdrDerive — in-flight guard (M-1179)", () => {
   it("fires one preview request for two calls in the same tick", async () => {
     const pending = deferred<AdrDerivePreview>();
     vi.mocked(adrsApi.derivePreview).mockReturnValue(pending.promise);
-    const { result } = renderHook(() =>
-      useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() })
-    );
+    const { result } = renderHook(() => useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() }));
 
     act(() => result.current.setDeriveDecision("Use PostgreSQL"));
 
@@ -55,9 +53,7 @@ describe("useAdrDerive — in-flight guard (M-1179)", () => {
   it("fires one write request for two calls in the same tick", async () => {
     const pending = deferred<AdrDeriveReceipt>();
     vi.mocked(adrsApi.deriveWrite).mockReturnValue(pending.promise);
-    const { result } = renderHook(() =>
-      useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() })
-    );
+    const { result } = renderHook(() => useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() }));
 
     act(() => result.current.setDeriveDecision("Use PostgreSQL"));
 
@@ -76,9 +72,7 @@ describe("useAdrDerive — in-flight guard (M-1179)", () => {
     vi.mocked(adrsApi.derivePreview).mockResolvedValue({
       draft: { title: "Use PostgreSQL", description: "d" },
     });
-    const { result } = renderHook(() =>
-      useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() })
-    );
+    const { result } = renderHook(() => useAdrDerive({ workspaceId: "ws-1", t, refresh: vi.fn() }));
 
     act(() => result.current.setDeriveDecision("Use PostgreSQL"));
 

@@ -30,11 +30,7 @@ describe("dataTransfer API (M-250)", () => {
     mockPost.mockResolvedValue(snapshot);
 
     await expect(exportSnapshot(WORKSPACE)).resolves.toEqual(snapshot);
-    expect(mockPost).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE}/export/snapshot/`,
-      {},
-      290_000
-    );
+    expect(mockPost).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/export/snapshot/`, {}, 290_000);
   });
 
   it("imports through apiClient and forwards every option", async () => {
@@ -62,9 +58,7 @@ describe("dataTransfer API (M-250)", () => {
   it("unwraps the {restore} envelope and the bare result alike", async () => {
     const bare = { backup_id: "b1", dry_run: true };
     mockPost.mockResolvedValueOnce({ restore: bare });
-    await expect(restoreBackup({ backupId: "b1", dryRun: true }, "RESTORE")).resolves.toEqual(
-      bare
-    );
+    await expect(restoreBackup({ backupId: "b1", dryRun: true }, "RESTORE")).resolves.toEqual(bare);
 
     const plain = { backup_id: "b2", dry_run: false };
     mockPost.mockResolvedValueOnce(plain);

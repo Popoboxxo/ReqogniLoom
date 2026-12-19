@@ -113,11 +113,7 @@ describe("card field configuration", () => {
     // the duration of the test so a requirement-only key must be rejected.
     const elementKeys = CARD_FIELD_KEYS.element as CardFieldKey[];
     const original = [...elementKeys];
-    elementKeys.splice(
-      0,
-      elementKeys.length,
-      ...original.filter((key) => key !== "owner")
-    );
+    elementKeys.splice(0, elementKeys.length, ...original.filter((key) => key !== "owner"));
     try {
       const elementConfig = defaultCardFieldConfig("element");
       elementConfig.fields.push({ key: "owner", visible: true });

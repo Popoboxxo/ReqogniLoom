@@ -43,10 +43,10 @@ describe("contextGraphSettingsApi.update (M-1249)", () => {
     await contextGraphSettingsApi.update(WORKSPACE, { enabled: true });
 
     expect(mockGet).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/context-graph-settings/`);
-    expect(mockPut).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE}/context-graph-settings/`,
-      { enabled: true, enabled_generators: ["glossary", "trace"] }
-    );
+    expect(mockPut).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/context-graph-settings/`, {
+      enabled: true,
+      enabled_generators: ["glossary", "trace"],
+    });
   });
 
   it("sends an explicit generator list without a preparatory read", async () => {
@@ -56,10 +56,10 @@ describe("contextGraphSettingsApi.update (M-1249)", () => {
     });
 
     expect(mockGet).not.toHaveBeenCalled();
-    expect(mockPut).toHaveBeenCalledWith(
-      `/workspaces/${WORKSPACE}/context-graph-settings/`,
-      { enabled: true, enabled_generators: ["glossary"] }
-    );
+    expect(mockPut).toHaveBeenCalledWith(`/workspaces/${WORKSPACE}/context-graph-settings/`, {
+      enabled: true,
+      enabled_generators: ["glossary"],
+    });
   });
 
   it("honours an explicit empty list as a deliberate clear", async () => {

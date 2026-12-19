@@ -201,9 +201,7 @@ describe("ArtifactDiff i18n (C-L9)", () => {
     expect(screen.getByTestId("diff-generic-raw-toggle")).toHaveTextContent(
       de.diff.fallback.rawToggle
     );
-    const expectedRange = de.diff.fallback.range
-      .replace("{{from}}", "1")
-      .replace("{{to}}", "2");
+    const expectedRange = de.diff.fallback.range.replace("{{from}}", "1").replace("{{to}}", "2");
     expect(screen.getByText(expectedRange)).toBeInTheDocument();
   });
 });

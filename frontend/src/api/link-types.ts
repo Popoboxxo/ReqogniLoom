@@ -93,9 +93,7 @@ export const linkTypesApi = {
    * helper instead of trusting that `page_size=100` is always one page.
    */
   listForWorkspace(workspaceId: UUID): Promise<WorkspaceLinkType[]> {
-    return getAllPages<WorkspaceLinkType>(
-      `/workspaces/${workspaceId}/link-type-definitions/`
-    );
+    return getAllPages<WorkspaceLinkType>(`/workspaces/${workspaceId}/link-type-definitions/`);
   },
 
   /** Override one link type for one workspace (sets `is_customized`). */
