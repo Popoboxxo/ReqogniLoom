@@ -28,7 +28,7 @@
  * propagates its rejection so the caller can report a failed write.
  */
 
-import { preferenceValuesApi } from "./preference-values";
+import { preferenceValuesApi, type PreferenceLevel } from "./preference-values";
 
 /** Key under which the saved views live in the preference store. */
 export const SAVED_VIEWS_PREFERENCE_KEY = "ui.connection_view.saved_views";
@@ -96,6 +96,26 @@ function parseViews(raw: unknown): SavedConnectionView[] {
   return views;
 }
 
+/**
+ * One shared in-flight read of the user preference level (M-1247).
+ *
+ * The connection view mounts four independent loaders (the saved views plus
+ * three switches) that all read the same `/users/me/preference-values/`
+ * resource, so without coalescing every mount cost four identical round-trips.
+ * Only the in-flight promise is shared: it is dropped as soon as it settles,
+ * so a later read is never served from a stale cache.
+ */
+let _userLevelInFlight: Promise<PreferenceLevel> | null = null;
+
+function readUserLevel(): Promise<PreferenceLevel> {
+  if (!_userLevelInFlight) {
+    _userLevelInFlight = preferenceValuesApi.getLevel("user").finally(() => {
+      _userLevelInFlight = null;
+    });
+  }
+  return _userLevelInFlight;
+}
+
 export const connectionViewsApi = {
   /**
    * Load the caller's saved views from the user level of the preference
@@ -103,7 +123,7 @@ export const connectionViewsApi = {
    */
   async load(): Promise<SavedConnectionView[]> {
     try {
-      const level = await preferenceValuesApi.getLevel("user");
+      const level = await readUserLevel();
       return parseViews(level.values[SAVED_VIEWS_PREFERENCE_KEY]);
     } catch {
       // Unavailable backend: show an empty list rather than breaking the view.
@@ -129,7 +149,7 @@ export const connectionViewsApi = {
  */
 async function loadUserBoolean(key: string, fallback: boolean): Promise<boolean> {
   try {
-    const level = await preferenceValuesApi.getLevel("user");
+    const level = await readUserLevel();
     const raw = level.values[key];
     return typeof raw === "boolean" ? raw : fallback;
   } catch {

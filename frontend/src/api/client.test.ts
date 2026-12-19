@@ -127,6 +127,45 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Empty 2xx bodies (M-1244)
+// ---------------------------------------------------------------------------
+
+describe("apiClient — empty 2xx bodies (M-1244)", () => {
+  beforeEach(() => {
+    advanceAuthSessionGeneration();
+    resetUnauthorizedGuard();
+    document.documentElement.lang = "en";
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("treats an empty body without a content-length header as no content", async () => {
+    // Real-world shape: HTTP/2 or chunked transfer -> no Content-Length.
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => "",
+    } as unknown as Response);
+
+    await expect(apiClient.get("/main-goals/current/")).resolves.toBeUndefined();
+  });
+
+  it("still parses a non-empty body read as text", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify({ id: "1" }),
+    } as unknown as Response);
+
+    await expect(apiClient.get("/requirements/1/")).resolves.toEqual({ id: "1" });
+  });
+});
+
+// ---------------------------------------------------------------------------
 // GitHub #135 — silent token refresh + single-flight retry
 // ---------------------------------------------------------------------------
 
@@ -261,6 +300,24 @@ describe("apiClient — silent token refresh on 401 (GitHub #135)", () => {
 
     expect(refreshCalls).toBe(0);
     expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not attempt a refresh for a 401 from an auth sub-path or with a query (M-1245)", async () => {
+    for (const path of ["/auth/login/?next=/dashboard", "/auth/login/mfa/", "/auth/refresh/"]) {
+      let refreshCalls = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+        if (isRefreshUrl(url)) refreshCalls += 1;
+        return mockResponse(401);
+      });
+
+      await expect(apiClient.post(path, {})).rejects.toBeDefined();
+
+      // /auth/refresh/ is the refresh call itself (counts once); the login
+      // variants must not trigger a refresh at all.
+      expect(refreshCalls, path).toBe(path === "/auth/refresh/" ? 1 : 0);
+      vi.restoreAllMocks();
+      resetUnauthorizedGuard();
+    }
   });
 
   it("does not attempt a second refresh for a 401 from /auth/refresh/ itself", async () => {
@@ -955,6 +1012,30 @@ describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
     // Original endpoint: 1 (401) + 1 (retry) + at most 2 × 429 retries.
     expect(originalCalls).toBe(4);
     expect(refreshCalls).toBe(1);
+  });
+
+  it("a 429 retry shares the call's total timeout budget instead of restarting it (M-1246)", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation((_url, init) => {
+      calls += 1;
+      if (calls === 1) return Promise.resolve(throttled("1"));
+      // The retry hangs until its (inherited) timeout aborts it.
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    });
+
+    const pending = apiClient.get("/requirements/1", { timeoutMs: 2000 });
+    const assertion = expect(pending).rejects.toBeInstanceOf(RequestTimeoutError);
+
+    await vi.advanceTimersByTimeAsync(1000); // Retry-After elapses, the retry starts
+    // The retry inherited only the remaining 1s of the 2s budget; with a fresh
+    // full timeout per attempt it would still be pending here.
+    await vi.advanceTimersByTimeAsync(1000);
+    await assertion;
+
+    expect(calls).toBe(2);
   });
 
   it("falls back to a short exponential delay when Retry-After is absent", async () => {

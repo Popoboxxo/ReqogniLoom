@@ -42,7 +42,7 @@ vi.mock("./preference-values", () => ({
   },
 }));
 
-import { preferenceValuesApi } from "./preference-values";
+import { preferenceValuesApi, type PreferenceLevel } from "./preference-values";
 
 const VIEWS: SavedConnectionView[] = [
   { id: "v1", name: "Offen", params: { q: "bremse", view: "graph" } },
@@ -255,6 +255,51 @@ describe("connection view display preferences (navigation plan V.0)", () => {
     });
     await expect(loadShowEdges()).resolves.toBe(SHOW_EDGES_DEFAULT);
     expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it("shares one in-flight user-level read across concurrent loaders (M-1247)", async () => {
+    let resolveRead!: (level: PreferenceLevel) => void;
+    vi.mocked(preferenceValuesApi.getLevel).mockReturnValue(
+      new Promise<PreferenceLevel>((resolve) => {
+        resolveRead = resolve;
+      })
+    );
+
+    // The connection view mounts all four loaders at once; they read the same
+    // preference level and must cost one round-trip, not four.
+    const loads = [
+      loadShowEdges(),
+      loadFiltersExpanded(),
+      loadTreesNoticeSeen(),
+      connectionViewsApi.load(),
+    ];
+    resolveRead({
+      scope: "user",
+      workspace_id: null,
+      values: {
+        [SHOW_EDGES_PREFERENCE_KEY]: false,
+        [FILTERS_EXPANDED_PREFERENCE_KEY]: true,
+        [TREES_NOTICE_PREFERENCE_KEY]: true,
+        [SAVED_VIEWS_PREFERENCE_KEY]: VIEWS.map((view) => JSON.stringify(view)),
+      },
+    });
+
+    await expect(Promise.all(loads)).resolves.toEqual([false, true, true, VIEWS]);
+    expect(preferenceValuesApi.getLevel).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops the shared read once it settles, so the next load is fresh (M-1247)", async () => {
+    vi.mocked(preferenceValuesApi.getLevel).mockResolvedValue({
+      scope: "user",
+      workspace_id: null,
+      values: {},
+    });
+
+    await loadShowEdges();
+    await loadFiltersExpanded();
+
+    // No long-lived cache: each settled read is followed by a real new one.
+    expect(preferenceValuesApi.getLevel).toHaveBeenCalledTimes(2);
   });
 });
 
