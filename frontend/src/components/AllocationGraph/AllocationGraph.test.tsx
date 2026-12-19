@@ -12,8 +12,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import de from "../../i18n/locales/de.json";
+import { stubFlowProps } from "../../test/xyflow-stub";
 
 import type { AllocationRow } from "../../api/allocation-view";
 import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
@@ -219,6 +220,61 @@ describe("AllocationGraph — keyboard path", () => {
     fireEvent.click(screen.getByTestId("graph-element-picker-option-e2"));
 
     await waitFor(() => expect(allocate).toHaveBeenCalledWith("r1", "e2"));
+  });
+});
+
+describe("AllocationGraph — allocation counters", () => {
+  it("counts allocations on the element card in the Artifact-id space", () => {
+    // `element_id` is unresolved here: the count must still land on the
+    // element card via `allocated_to` == element `artifact_id`.
+    const unresolved = row({
+      id: "r5",
+      sort_key: "c",
+      allocated_to: "art-e2",
+      element_id: null,
+    });
+    renderGraph({ requirements: [R1, unresolved] });
+
+    const card = screen.getByTestId("el-card-e2");
+    expect(within(card).getByTestId("card-field-allocationCount")).toHaveTextContent("1");
+  });
+});
+
+describe("AllocationGraph — in-flight write guard", () => {
+  it("drops a second allocation while the first write is still pending", async () => {
+    let resolveWrite: () => void = () => undefined;
+    const allocate = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveWrite = () => resolve();
+        })
+    );
+    renderGraph({ allocate });
+
+    fireEvent.click(screen.getByTestId("graph-mode-edit"));
+    fireEvent.click(screen.getByTestId("stub-connect-req:r1__el:e2"));
+    fireEvent.click(screen.getByTestId("stub-connect-req:r1__el:e1"));
+
+    expect(allocate).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveWrite();
+    });
+  });
+});
+
+describe("AllocationGraph — controlled nodes", () => {
+  it("applies React Flow selection changes to the edge highlight", () => {
+    renderGraph();
+
+    act(() => stubFlowProps.onNodesChange?.([{ type: "select", id: "req:r2", selected: true }]));
+    expect(screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")).toContain(
+      "allocationEdge--highlighted"
+    );
+
+    act(() => stubFlowProps.onNodesChange?.([{ type: "select", id: "req:r2", selected: false }]));
+    expect(
+      screen.getByTestId("stub-edge-allocation:r2").getAttribute("data-classname")
+    ).not.toContain("allocationEdge--highlighted");
   });
 });
 

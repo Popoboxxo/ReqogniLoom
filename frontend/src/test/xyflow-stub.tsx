@@ -55,6 +55,7 @@ interface StubReactFlowProps {
   nodeTypes?: Record<string, (props: StubNodeComponentProps) => ReactNode>;
   onConnect?: (connection: StubConnection) => void;
   onNodeClick?: (event: unknown, node: StubNode) => void;
+  onNodesChange?: (changes: StubNodeChange[]) => void;
   nodesConnectable?: boolean;
   children?: ReactNode;
   minZoom?: number;
@@ -62,6 +63,13 @@ interface StubReactFlowProps {
   fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
   onMove?: (event: unknown, viewport: StubViewport) => void;
   onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+}
+
+/** One React Flow node change as the stub forwards it. */
+export interface StubNodeChange {
+  type: string;
+  id?: string;
+  selected?: boolean;
 }
 
 /** Low-level viewport shape (React Flow's `Viewport`). */
@@ -89,6 +97,7 @@ export const stubFlowProps: {
   fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
   onMove?: (event: unknown, viewport: StubViewport) => void;
   onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+  onNodesChange?: (changes: StubNodeChange[]) => void;
 } = {};
 
 /** Every `setViewport` call the component made, oldest first. */
@@ -143,6 +152,7 @@ export function createXyflowStub(): Record<string, unknown> {
     stubFlowProps.fitViewOptions = props.fitViewOptions;
     stubFlowProps.onMove = props.onMove;
     stubFlowProps.onMoveEnd = props.onMoveEnd;
+    stubFlowProps.onNodesChange = props.onNodesChange;
 
     return (
       <div data-testid="xyflow-stub" data-connectable={connectable ? "true" : "false"}>
