@@ -7,30 +7,17 @@
  *          REQ-L2-RF-036 (DiffPanel),
  *          REQ-L2-RF-037 (TracePanel),
  *          REQ-L1-089..095 (UI standards baseline)
- *
- * The 10 artifact kinds that this sidebar is reused across. Order is fixed
- * and matches the design contract in docs/UI_STANDARDS.md §4.0.
- *
- * As of REQ-142 all 10 kinds expose `/versions/` and `/diff/` REST
- * endpoints on the backend — diagram and glossary were the last two,
- * backed by their immutable DiagramVersion / GlossaryTermVersion history
- * tables (see ArtifactDiffService.list_versions_for_diagram /
- * .diff_for_diagram / .list_versions_for_glossary_term /
- * .diff_for_glossary_term).
  */
-export type ArtifactKind =
-  | "icd"
-  | "diagram"
-  | "adr"
-  | "risk"
-  | "issue"
-  | "glossary"
-  | "stakeholderNeed"
-  | "requirement"
-  | "architecture"
-  | "testCase"
-  | "goal"
-  | "mainGoal";
+
+import type { ArtifactKind } from "../../../types/artifact";
+
+/**
+ * The artifact kinds this sidebar is reused across (see the canonical union
+ * in `types/artifact.ts`). Re-exported here so existing inspector imports
+ * keep working; M-1022 moved it to the shared type layer because the API
+ * barrel also publishes it and must not depend on a UI component module.
+ */
+export type { ArtifactKind };
 
 /**
  * A link-type key as the TracePanel handles it.

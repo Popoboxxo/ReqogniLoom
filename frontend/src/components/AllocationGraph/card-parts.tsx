@@ -158,8 +158,11 @@ export interface CardActionsProps {
 /** Collapse/expand and the keyboard "Allokieren auf …" path. */
 export function CardActions({ nodeId, data }: CardActionsProps): JSX.Element | null {
   const { t } = useTranslation();
-  const canCollapse = data.descendantCount > 0;
-  const canAllocate = data.editMode && data.kind === "requirement" && !data.frozen;
+  // A rendered button must do something: without its callback it is a dead
+  // control, so the action list follows the callbacks, not just the data.
+  const canCollapse = data.descendantCount > 0 && Boolean(data.onToggleCollapse);
+  const canAllocate =
+    data.editMode && data.kind === "requirement" && !data.frozen && Boolean(data.onOpenAllocator);
   if (!canCollapse && !canAllocate) return null;
 
   return (

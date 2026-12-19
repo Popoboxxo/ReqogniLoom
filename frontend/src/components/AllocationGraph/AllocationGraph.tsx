@@ -23,7 +23,7 @@
  * through the caller's mutation (which invalidates the read object).
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Background,
@@ -33,6 +33,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   type Connection,
+  type OnNodesChange,
   type NodeTypes,
 } from "@xyflow/react";
 
@@ -48,7 +49,11 @@ import type { AllocationRow as ApiAllocationRow } from "../../api/allocation-vie
 import { FIT_VIEW_PADDING } from "../../constants/xyflow";
 import { Dialog } from "../shared/Dialog";
 import { AllocationCard } from "./AllocationCard";
-import { buildGraph, type AllocationRow as ModelAllocationRow } from "./buildGraph";
+import {
+  buildGraph,
+  type AllocationFlowNode,
+  type AllocationRow as ModelAllocationRow,
+} from "./buildGraph";
 import { defaultCardFieldConfigMap, type CardFieldConfigMap } from "./cardFields";
 import { toAllocationError, type AllocationErrorInfo } from "./errors";
 import styles from "./AllocationGraph.module.css";
@@ -121,15 +126,21 @@ function GraphCanvas({
     const counts = new Map<string, number>();
     for (const requirement of requirements) {
       if (!requirement.allocated_to) continue;
-      // `allocated_to` is the element's Artifact id; the counts are keyed by
-      // the element entity id so the card can look itself up directly.
-      const elementKey = requirement.element_id ?? requirement.allocated_to;
-      counts.set(elementKey, (counts.get(elementKey) ?? 0) + 1);
+      // One id space only: `allocated_to` is the element's Artifact id, and
+      // the element card looks itself up by its own `artifact_id`. Mixing in
+      // the entity id (`element_id`) made unresolved rows count for nothing.
+      counts.set(requirement.allocated_to, (counts.get(requirement.allocated_to) ?? 0) + 1);
     }
     return counts;
   }, [requirements]);
 
+  // A write is in flight: drags/clicks that arrive meanwhile are dropped
+  // instead of firing a second bulk allocate for the same card.
+  const writeInFlight = useRef(false);
+
   const run = useCallback(async (action: () => Promise<void>): Promise<boolean> => {
+    if (writeInFlight.current) return false;
+    writeInFlight.current = true;
     setError(null);
     try {
       await action();
@@ -137,6 +148,8 @@ function GraphCanvas({
     } catch (err) {
       setError(toAllocationError(err));
       return false;
+    } finally {
+      writeInFlight.current = false;
     }
   }, []);
 
@@ -149,12 +162,28 @@ function GraphCanvas({
     });
   }, []);
 
+  // The nodes are a pure projection of the model (no dragging, no deletes):
+  // the only React Flow change worth applying is selection, which drives the
+  // highlight. Dropping it silently would leave the controlled flow out of
+  // sync with the cards' own `selected` marker.
+  //
+  // Typed as the React Flow contract of THIS graph's node type (not the bare
+  // `NodeChange[]`): the `onNodesChange` prop is `OnNodesChange<AllocationFlowNode>`.
+  // Since @xyflow/react 13 the argument is a `NodeChangeset` (an iterable with
+  // `toArray()`), not a plain array - flatten it before inspecting it.
+  const handleNodesChange: OnNodesChange<AllocationFlowNode> = useCallback((changes) => {
+    const selection = changes.toArray().filter((change) => change.type === "select");
+    if (selection.length === 0) return;
+    const picked = selection.find((change) => change.selected);
+    setSelectedId(picked ? picked.id : null);
+  }, []);
+
   const openAllocator = useCallback((row: ApiAllocationRow) => {
     setPickerQuery("");
     setPickerRequirement(row);
   }, []);
 
-  const decoratedNodes = useMemo(
+  const decoratedNodes = useMemo<AllocationFlowNode[]>(
     () =>
       model.nodes.map((node) => {
         const row = node.data.row as unknown as ApiAllocationRow;
@@ -163,7 +192,7 @@ function GraphCanvas({
             ? row.allocated_to
               ? 1
               : 0
-            : (allocationCounts.get(row.id) ?? 0);
+            : (allocationCounts.get(row.artifact_id) ?? 0);
         return {
           ...node,
           data: {
@@ -287,6 +316,7 @@ function GraphCanvas({
             nodes={decoratedNodes}
             edges={decoratedEdges}
             nodeTypes={NODE_TYPES}
+            onNodesChange={handleNodesChange}
             onNodeClick={(_event, node) => setSelectedId(node.id)}
             onPaneClick={() => setSelectedId(null)}
             onConnect={handleConnect}

@@ -24,11 +24,20 @@ import type { ArtifactDiffResult, ArtifactVersion, MainGoal, UUID } from "../typ
 const RECENT_VERSIONS_LIMIT = 10;
 
 export const mainGoalApi = {
-  /** GET /main-goals/current/?workspace_id= — newest Freigegeben MainGoal (or null). */
-  current(workspaceId: UUID): Promise<MainGoal | null> {
-    return apiClient.get<MainGoal | null>(
+  /**
+   * GET /main-goals/current/?workspace_id= — newest Freigegeben MainGoal (or null).
+   *
+   * M-1018: the cast alone did not guarantee the documented `null`. The
+   * backend answers `null` when nothing is approved yet, and `apiClient` maps
+   * a zero-length 2xx body to `undefined` (see its empty-body guard), so the
+   * declared `MainGoal | null` could be `undefined` at runtime. Normalizing
+   * here keeps the contract honest for every caller.
+   */
+  async current(workspaceId: UUID): Promise<MainGoal | null> {
+    const mainGoal = await apiClient.get<MainGoal | null>(
       `/main-goals/current/?workspace_id=${encodeURIComponent(workspaceId)}`
     );
+    return mainGoal ?? null;
   },
 
   /**

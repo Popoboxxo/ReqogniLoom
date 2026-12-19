@@ -132,6 +132,14 @@ describe("SystemHealthDialog — 'unknown' status explanation (#706)", () => {
       "title",
       "This check cannot verify process liveness from this endpoint by design — it does not mean the component is down."
     );
+    // Audit M-480: the hint is keyboard reachable and the explanation is
+    // exposed as its accessible description, not only as a hover tooltip.
+    expect(hint).toHaveAttribute("tabindex", "0");
+    const describedBy = hint.getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? "")).toHaveTextContent(
+      "This check cannot verify process liveness from this endpoint by design"
+    );
   });
 
   it("does not render the 'unknown' hint for components with a definitive status", async () => {

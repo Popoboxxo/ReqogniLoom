@@ -60,6 +60,41 @@ const STATUS_TEXT_CLASS: Record<SystemHealthStatus, string> = {
 };
 
 /**
+ * The "?" hint next to an `unknown` status (Issue #706, audit M-480).
+ *
+ * The explanation used to live only in a `title`, which a keyboard user can
+ * never reach: the span was not focusable and had no accessible description.
+ * It is now focusable and `aria-describedby` points at a visually hidden copy
+ * of the explanation, so the reason is announced on focus as well as on hover.
+ */
+function UnknownHint({ name }: { name: string }): JSX.Element {
+  const { t } = useTranslation();
+  const explanationId = `system-health-unknown-explanation-${name}`;
+  const explanation = t(
+    "systemHealth.unknownExplanation",
+    "This check cannot verify process liveness from this endpoint by design — it does not mean the component is down."
+  );
+  return (
+    <>
+      <span
+        data-testid={`system-health-unknown-hint-${name}`}
+        role="img"
+        tabIndex={0}
+        aria-label={t("systemHealth.unknownExplanationLabel")}
+        aria-describedby={explanationId}
+        title={explanation}
+        className={styles.unknownHint}
+      >
+        ?
+      </span>
+      <span id={explanationId} className="visually-hidden">
+        {explanation}
+      </span>
+    </>
+  );
+}
+
+/**
  * Admin-only system health dialog — live component status + recent
  * audit-log entries. The trigger button lives in WorkspaceSettings'
  * "admin" tab, gated by the same `isAdmin` check as BackupRestoreSection.
@@ -87,7 +122,7 @@ export function SystemHealthDialog({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   // Fetch once whenever the dialog opens.
   useEffect(() => {
@@ -231,23 +266,7 @@ export function SystemHealthDialog({
                       >
                         {t(`systemHealth.status.${component.status}`, component.status)}
                       </span>
-                      {component.status === "unknown" && (
-                        <span
-                          data-testid={`system-health-unknown-hint-${component.name}`}
-                          role="img"
-                          aria-label={t(
-                            "systemHealth.unknownExplanationLabel",
-                            "Why is this unknown?"
-                          )}
-                          title={t(
-                            "systemHealth.unknownExplanation",
-                            "This check cannot verify process liveness from this endpoint by design — it does not mean the component is down."
-                          )}
-                          className={styles.unknownHint}
-                        >
-                          ?
-                        </span>
-                      )}
+                      {component.status === "unknown" && <UnknownHint name={component.name} />}
                     </span>
                   </li>
                 ))}

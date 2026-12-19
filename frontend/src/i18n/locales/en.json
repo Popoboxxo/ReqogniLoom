@@ -648,6 +648,8 @@
     "createFailed": "Failed to create architecture element.",
     "deleteFailed": "Failed to delete architecture element.",
     "reparentFailed": "Failed to move architecture element.",
+    "deriveRolledBack": "{{message}} The already-created requirement was rolled back (archived).",
+    "derivePartialFailure": "{{message}} Warning: a requirement was already created, but linking it to the architecture element failed and the automatic rollback failed too. Please check manually (requirement id: {{id}}).",
     "lifecycleStatus": {
       "active": "Active",
       "outdated": "Outdated",
@@ -3726,6 +3728,11 @@
       "testCase": "Test Case",
       "goal": "Goal",
       "mainGoal": "Main Goal"
+    },
+    "fallback": {
+      "hint": "No field-level renderer for this artifact kind. Showing raw payload.",
+      "range": "from: v{{from}}, to: v{{to}}",
+      "rawToggle": "Raw JSON"
     }
   },
   "linkType": {

@@ -183,7 +183,32 @@ export interface WorkflowGraph {
 
 // Case-insensitive name fragments that mark a state as an error/terminal-failure
 // state (no dedicated "error" type exists in the backend model — REQ-176).
-const ERROR_STATE_PATTERN = /(reject|error|fail|cancel|wontfix|abort)/i;
+// The house vocabulary mixes English and German state names ("rejected",
+// "wontfix", "abandoned" next to "Abgelehnt", "Verworfen"), so both languages
+// are matched; the topology (no outgoing edges → terminal) stays the fallback.
+const ERROR_STATE_PATTERN =
+  /(reject|error|fail|cancel|wontfix|abort|abandon|drop|gelehnt|verworfen|fehler|abgebrochen|storniert|zur(ü|ue)ckgezogen)/i;
+
+/**
+ * Composite identity of one transition: ``<from>__<to>``.
+ *
+ * The backend uses this exact string as the URL segment of the transition
+ * detail routes and splits it into exactly two parts, so it is unambiguous
+ * only because state names may not contain ``__``
+ * (``WorkflowDefinitionStore._validate_state_name`` reserves the separator).
+ * Building it in one place keeps the workspace and the global-default
+ * wrappers from drifting apart, and the guard fails loudly instead of
+ * silently addressing the wrong edge if legacy data violates the contract.
+ */
+export function makeTransitionId(fromState: string, toState: string): string {
+  if (fromState.includes("__") || toState.includes("__")) {
+    throw new Error(
+      `Cannot build a transition id: "__" is the reserved separator ` +
+        `(from "${fromState}" to "${toState}")`
+    );
+  }
+  return `${fromState}__${toState}`;
+}
 
 /** Derive the visual state type from the graph topology and naming. */
 function deriveStateType(
@@ -228,7 +253,7 @@ export function toWorkflowGraph(
   });
 
   const transitions: WorkflowTransition[] = raw.transitions.map((t) => ({
-    id: `${t.from_state}__${t.to_state}`,
+    id: makeTransitionId(t.from_state, t.to_state),
     name: `${t.from_state} → ${t.to_state}`,
     from_state: t.from_state,
     to_state: t.to_state,
@@ -373,7 +398,7 @@ export const workflowsApi = {
       signature_gate?: boolean;
     }
   ): Promise<WorkflowGraph> {
-    const id = `${fromState}__${toState}`;
+    const id = makeTransitionId(fromState, toState);
     const raw = await apiClient.patch<WorkflowDefinitionGraph>(
       `/workflows/definition/transitions/${encodeURIComponent(id)}/`,
       { workspace_id: workspaceId, item_type: entityType, ...patch }
@@ -387,7 +412,7 @@ export const workflowsApi = {
     fromState: string,
     toState: string
   ): Promise<WorkflowGraph> {
-    const id = `${fromState}__${toState}`;
+    const id = makeTransitionId(fromState, toState);
     const qs = new URLSearchParams({
       workspace_id: workspaceId,
       item_type: entityType,

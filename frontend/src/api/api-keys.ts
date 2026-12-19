@@ -14,7 +14,7 @@
  * payload only sends what the caller actually set.
  */
 
-import { apiClient, asList } from "./client";
+import { apiClient, normalizeApiUrl } from "./client";
 import type { PaginatedResponse, UUID } from "../types";
 
 /** Who a key acts as: a human user or an agent principal. */
@@ -79,16 +79,32 @@ export const apiKeysApi = {
    * GET /api/v1/api-keys/ — metadata-only listing of the caller's keys.
    *
    * INT-05 (AUD-2026-09-074): the endpoint now paginates, so the body is the
-   * standard `{count, next, ..., results}` envelope. The request asks for the
-   * ceiling (`page_size=100`) because the settings panel renders the full key
-   * list and the number of keys a user holds is small; `asList` keeps the
-   * wrapper working during the deprecation window if an older backend still
-   * answers with a bare array.
+   * standard `{count, next, ..., results}` envelope. The first request asks for
+   * the ceiling (`page_size=100`), and every `next` page is followed as well
+   * (M-336): a user holding more than 100 keys used to see a silently
+   * truncated list. A bare array (older backend in the deprecation window, or
+   * a stub) is returned as-is.
    */
-  list(): Promise<ApiKeyMetadata[]> {
-    return apiClient
-      .get<PaginatedResponse<ApiKeyMetadata> | ApiKeyMetadata[]>("/api-keys/?page_size=100")
-      .then(asList<ApiKeyMetadata>);
+  async list(): Promise<ApiKeyMetadata[]> {
+    const first = await apiClient.get<PaginatedResponse<ApiKeyMetadata> | ApiKeyMetadata[]>(
+      "/api-keys/?page_size=100"
+    );
+    if (Array.isArray(first)) return first;
+
+    const keys = [...first.results];
+    // Guard against a malformed backend returning a self-referencing `next`.
+    const seenUrls = new Set<string>();
+    let nextUrl: string | null = first.next;
+    while (nextUrl) {
+      const normalizedNext = normalizeApiUrl(nextUrl);
+      if (seenUrls.has(normalizedNext)) break;
+      seenUrls.add(normalizedNext);
+      const page: PaginatedResponse<ApiKeyMetadata> =
+        await apiClient.get<PaginatedResponse<ApiKeyMetadata>>(normalizedNext);
+      keys.push(...page.results);
+      nextUrl = page.next;
+    }
+    return keys;
   },
 
   /**

@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CARD_FIELDS_PREFERENCE_KEY,
+  CARD_FIELD_KEYS,
   cardFieldsApi,
   defaultCardFieldConfig,
   defaultCardFieldConfigMap,
@@ -22,6 +23,7 @@ import {
   validateCardFieldConfig,
   visibleCardFields,
   type CardFieldConfigMap,
+  type CardFieldKey,
 } from "./cardFields";
 
 vi.mock("../../api/preference-values", () => ({
@@ -104,6 +106,30 @@ describe("card field configuration", () => {
 
     expect(rows).toHaveLength(2);
     expect(rows.flat()).toEqual(visibleCardFields(config));
+  });
+
+  it("validates field keys against the card kind's own allowlist", () => {
+    // Both kinds currently offer the same keys; narrow the element list for
+    // the duration of the test so a requirement-only key must be rejected.
+    const elementKeys = CARD_FIELD_KEYS.element as CardFieldKey[];
+    const original = [...elementKeys];
+    elementKeys.splice(0, elementKeys.length, ...original.filter((key) => key !== "owner"));
+    try {
+      const elementConfig = defaultCardFieldConfig("element");
+      elementConfig.fields.push({ key: "owner", visible: true });
+      expect(() => validateCardFieldConfig("element", elementConfig)).toThrow(/owner/);
+      expect(() =>
+        validateCardFieldConfig("requirement", {
+          rows: 2,
+          fields: [
+            { key: "owner", visible: true },
+            { key: "lock", visible: true },
+          ],
+        })
+      ).not.toThrow();
+    } finally {
+      elementKeys.splice(0, elementKeys.length, ...original);
+    }
   });
 });
 

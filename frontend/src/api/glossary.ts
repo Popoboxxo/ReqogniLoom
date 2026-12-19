@@ -16,6 +16,13 @@ export interface GlossaryTermPayload {
   abbreviation?: string;
 }
 
+/**
+ * PATCH payload of one glossary term. `workspace_id` is deliberately absent:
+ * a term belongs to its workspace for its whole life, so an update must not
+ * carry the create-only field (it could move the term across workspaces).
+ */
+export type GlossaryTermUpdatePayload = Omit<Partial<GlossaryTermPayload>, "workspace_id">;
+
 export const glossaryApi = {
   /**
    * Fetch all glossary terms for a workspace, following pagination links
@@ -34,8 +41,14 @@ export const glossaryApi = {
     return apiClient.post<GlossaryTerm>("/glossary/", payload);
   },
 
-  update: async (id: string, payload: Partial<GlossaryTermPayload>): Promise<GlossaryTerm> => {
-    return apiClient.patch<GlossaryTerm>(`/glossary/${id}/`, payload);
+  update: async (id: string, payload: GlossaryTermUpdatePayload): Promise<GlossaryTerm> => {
+    // `workspace_id` is create-only. Callers share one payload object between
+    // create and update, so it is stripped here even when an untyped caller
+    // passes it anyway.
+    const { workspace_id: _workspaceId, ...patch } = payload as GlossaryTermUpdatePayload & {
+      workspace_id?: string;
+    };
+    return apiClient.patch<GlossaryTerm>(`/glossary/${id}/`, patch);
   },
 
   delete: async (id: string): Promise<void> => {

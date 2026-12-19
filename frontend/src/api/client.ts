@@ -176,6 +176,21 @@ const BASE_URL = "/api/v1";
 // 401s are simply "wrong credentials", not an expired session.
 const _NO_REFRESH_PATHS = ["/auth/refresh/", "/auth/login/"];
 
+/**
+ * Whether `path` addresses one of the auth endpoints above (M-1245).
+ *
+ * Matched on the pathname only and by prefix: a caller may append a query
+ * string (`/auth/login/?next=/dashboard`) or address a sub-route
+ * (`/auth/login/mfa/`), and an exact match against the bare path would miss
+ * both -- turning a wrong-password 401 into a pointless refresh attempt.
+ */
+function isNoRefreshPath(path: string): boolean {
+  const pathname = path.split(/[?#]/, 1)[0];
+  return _NO_REFRESH_PATHS.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix) || `${pathname}/` === prefix
+  );
+}
+
 // A hung `fetch()` (dropped connection, unresponsive proxy, a slow endpoint
 // that never answers) previously left the returned Promise pending forever —
 // any caller `await`-ing it inside a `try { } finally { setIsLoading(false) }`
@@ -413,6 +428,16 @@ export interface ApiFetchOptions extends RequestInit {
   /** Overrides both the default 30s and the long-running-path 180s. */
   timeoutMs?: number;
   suppressUnauthorizedNotification?: boolean;
+  /**
+   * How the successful (2xx) body is read (M-481). `"json"` (default) keeps
+   * every existing caller byte-identical; `"blob"` returns the raw `Blob`
+   * instead of parsing it, so a binary download (the workspace PDF report)
+   * can go through this client as well -- cookie auth, the 401 refresh retry
+   * and the typed error envelope all still apply, which a hand-rolled
+   * `fetch("/api/v1/...")` in a wrapper module silently re-implemented.
+   * Error responses are JSON in both modes and are handled before this.
+   */
+  responseType?: "json" | "blob";
 }
 
 /**
@@ -499,6 +524,10 @@ async function apiFetch<T>(
   // installs our own abort — callers don't pass a `signal` today, but if one
   // is ever added it takes precedence.
   const timeoutMs = options.timeoutMs ?? defaultTimeoutMsFor(path);
+  // One deadline for the whole logical call (M-1246): a 429 replay must not
+  // reset the clock, otherwise N retries each get a fresh full timeout and the
+  // call can take (retries + 1) x timeoutMs. The retry only gets what is left.
+  const deadlineMs = Date.now() + timeoutMs;
   const hasCallerSignal = options.signal !== undefined && options.signal !== null;
 
   // `timeoutMs` is our own option, not a `RequestInit` field — strip it
@@ -506,16 +535,18 @@ async function apiFetch<T>(
   const {
     timeoutMs: _timeoutMsOverride,
     suppressUnauthorizedNotification: _suppressUnauthorizedNotification,
+    responseType = "json",
     ...fetchOptions
   } = options;
 
-  // Every attempt gets its own timeout controller/timer: a retried 429 must
-  // not inherit the deadline (or the already-cleared timer) of the attempt
-  // before it.
+  // Every attempt gets its own controller/timer (a retried 429 must not reuse
+  // the already-cleared timer of the attempt before it), but the timer is
+  // bounded by what is left of the call's total deadline (M-1246).
   const fetchOnce = async (): Promise<Response> => {
+    const attemptTimeoutMs = Math.max(0, Math.min(timeoutMs, deadlineMs - Date.now()));
     const timeoutController = hasCallerSignal ? null : new AbortController();
     const timeoutId = timeoutController
-      ? setTimeout(() => timeoutController.abort(), timeoutMs)
+      ? setTimeout(() => timeoutController.abort(), attemptTimeoutMs)
       : null;
 
     try {
@@ -528,7 +559,7 @@ async function apiFetch<T>(
       });
     } catch (err) {
       if (timeoutController?.signal.aborted) {
-        throw new RequestTimeoutError(path, timeoutMs);
+        throw new RequestTimeoutError(path, attemptTimeoutMs);
       }
       throw err;
     } finally {
@@ -567,7 +598,7 @@ async function apiFetch<T>(
     if (authSessionGeneration !== _authSessionGeneration) {
       throw authenticationRequiredError(parsed.requestId);
     }
-    const canTryRefresh = !_isRetryAfterRefresh && !_NO_REFRESH_PATHS.includes(path);
+    const canTryRefresh = !_isRetryAfterRefresh && !isNoRefreshPath(path);
     if (canTryRefresh) {
       const refreshed = await attemptRefresh(authSessionGeneration);
       if (refreshed && authSessionGeneration === _authSessionGeneration) {
@@ -632,6 +663,13 @@ async function apiFetch<T>(
     });
   }
 
+  // M-481: binary downloads return the raw body. Every error path above has
+  // already produced the typed JSON envelope, so this only applies to a
+  // real 2xx.
+  if (responseType === "blob") {
+    return (await response.blob()) as T;
+  }
+
   if (response.status === 204) {
     // HTTP 204 No Content: response body is empty. Callers should declare
     // their response type as void, undefined, or a union (T | undefined).
@@ -644,8 +682,15 @@ async function apiFetch<T>(
   // (see MainGoalViewSet.current, which answers "no approved main goal yet"
   // exactly that way), so without this guard a legitimate empty result
   // reached the UI as "SyntaxError: Unexpected end of JSON input".
-  // Optional access on purpose: not every caller/mock supplies a full
-  // Headers object, and a missing header must never break a normal response.
+  // Content-Length is optional (HTTP/2, chunked transfer), so a header-only
+  // check misses empty bodies that carry no such header (M-1244): read the
+  // body as text where the platform offers it. Responses without `text()`
+  // (hand-rolled test doubles) keep the old header check as a fallback.
+  if (typeof response.text === "function") {
+    const text = await response.text();
+    if (!text.trim()) return undefined as T;
+    return JSON.parse(text) as T;
+  }
   if (response.headers?.get?.("content-length") === "0") {
     return undefined as T;
   }

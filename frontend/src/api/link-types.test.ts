@@ -1,10 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-import { apiClient } from "./client";
+import { apiClient, getAllPages } from "./client";
 import { linkTypesApi } from "./link-types";
 
-// Preserve the real `asList`/type exports (INT-05) while stubbing the HTTP
-// client, so the wrapper's envelope-unwrapping logic is exercised for real.
+// M-1021: the catalog lists are read through the central `getAllPages`
+// walker (it follows the paginator's `next` link), so the walker is stubbed
+// here and the HTTP client only for the write routes.
 vi.mock("./client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./client")>();
   return {
@@ -15,6 +16,7 @@ vi.mock("./client", async (importOriginal) => {
       put: vi.fn(),
       delete: vi.fn(),
     },
+    getAllPages: vi.fn(),
   };
 });
 
@@ -46,13 +48,25 @@ const row = {
 describe("linkTypesApi", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("reads the workspace catalog from the workspace-scoped route", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue([row]);
+  it("reads the workspace catalog through the pagination walker", async () => {
+    vi.mocked(getAllPages).mockResolvedValue([row]);
     const result = await linkTypesApi.listForWorkspace(row.workspace_id);
-    expect(apiClient.get).toHaveBeenCalledWith(
-      `/workspaces/${row.workspace_id}/link-type-definitions/?page_size=100`
+    expect(getAllPages).toHaveBeenCalledWith(
+      `/workspaces/${row.workspace_id}/link-type-definitions/`
     );
     expect(result[0].key).toBe("verifies");
+  });
+
+  it("reads global defaults through the pagination walker", async () => {
+    vi.mocked(getAllPages).mockResolvedValue([]);
+    await linkTypesApi.listGlobal();
+    expect(getAllPages).toHaveBeenCalledWith("/link-type-defaults/");
+  });
+
+  it("returns every row the walker collected across pages", async () => {
+    const second = { ...row, id: "33333333-3333-3333-3333-333333333333", key: "satisfies" };
+    vi.mocked(getAllPages).mockResolvedValue([row, second]);
+    await expect(linkTypesApi.listForWorkspace(row.workspace_id)).resolves.toEqual([row, second]);
   });
 
   it("sends the definition wrapped in a definition envelope on update", async () => {
@@ -74,26 +88,6 @@ describe("linkTypesApi", () => {
     );
   });
 
-  it("reads global defaults from the tenant route", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue([]);
-    await linkTypesApi.listGlobal();
-    expect(apiClient.get).toHaveBeenCalledWith("/link-type-defaults/?page_size=100");
-  });
-
-  it("unwraps the StandardPagination envelope from the backend (INT-05)", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({
-      count: 1,
-      next: null,
-      previous: null,
-      page_size: 100,
-      max_page_size: 100,
-      results: [row],
-    });
-    const result = await linkTypesApi.listForWorkspace(row.workspace_id);
-    expect(result).toHaveLength(1);
-    expect(result[0].key).toBe("verifies");
-  });
-
   it("creates a global type with key and definition", async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ key: "conflicts-with", definition });
     await linkTypesApi.createGlobal("conflicts-with", definition);
@@ -101,10 +95,5 @@ describe("linkTypesApi", () => {
       key: "conflicts-with",
       definition,
     });
-  });
-
-  it("returns an empty list when the response is not an array", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue(undefined as never);
-    await expect(linkTypesApi.listForWorkspace(row.workspace_id)).resolves.toEqual([]);
   });
 });

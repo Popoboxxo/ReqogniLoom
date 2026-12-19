@@ -59,6 +59,14 @@ export interface Milestone {
   updated_at: ISODateTime | null;
 }
 
+export interface MilestoneListParams {
+  workspace_id: UUID;
+  /** 1-based page number; the backend paginates the stable `target_date, id` order. */
+  page?: number;
+  /** Rows per page (backend default when omitted). */
+  page_size?: number;
+}
+
 export interface MilestoneCreatePayload {
   workspace_id: UUID;
   name: string;
@@ -78,10 +86,17 @@ export interface MilestoneUpdatePayload {
 }
 
 export const milestonesApi = {
-  /** List a workspace's milestones (ordered by `target_date`, then `id`). */
-  list(params: { workspace_id: UUID }): Promise<PaginatedResponse<Milestone>> {
+  /**
+   * List a workspace's milestones (ordered by `target_date`, then `id`).
+   *
+   * `page`/`page_size` are forwarded verbatim: the backend paginates the
+   * stable order, so without them a caller could never reach page 2.
+   */
+  list(params: MilestoneListParams): Promise<PaginatedResponse<Milestone>> {
     return getList<Milestone>("/milestones/", {
       workspace_id: params.workspace_id,
+      ...(params.page !== undefined ? { page: String(params.page) } : {}),
+      ...(params.page_size !== undefined ? { page_size: String(params.page_size) } : {}),
     });
   },
 

@@ -55,6 +55,7 @@ interface StubReactFlowProps {
   nodeTypes?: Record<string, (props: StubNodeComponentProps) => ReactNode>;
   onConnect?: (connection: StubConnection) => void;
   onNodeClick?: (event: unknown, node: StubNode) => void;
+  onNodesChange?: (changes: StubNodeChangeset) => void;
   nodesConnectable?: boolean;
   children?: ReactNode;
   minZoom?: number;
@@ -62,6 +63,28 @@ interface StubReactFlowProps {
   fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
   onMove?: (event: unknown, viewport: StubViewport) => void;
   onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+}
+
+/** One React Flow node change as the stub forwards it. */
+export interface StubNodeChange {
+  type: string;
+  id?: string;
+  selected?: boolean;
+}
+
+/**
+ * The surface `onNodesChange` receives since @xyflow/react 13: a
+ * `NodeChangeset` (iterable, with `toArray()`), not a plain array. The stub
+ * models only what the app reads, so a test builds one with
+ * {@link nodeChangeset} instead of passing a bare array.
+ */
+export interface StubNodeChangeset {
+  toArray(): StubNodeChange[];
+}
+
+/** Build a {@link StubNodeChangeset} from queued changes. */
+export function nodeChangeset(changes: StubNodeChange[]): StubNodeChangeset {
+  return { toArray: () => changes };
 }
 
 /** Low-level viewport shape (React Flow's `Viewport`). */
@@ -89,6 +112,7 @@ export const stubFlowProps: {
   fitViewOptions?: { minZoom?: number; padding?: number; duration?: number };
   onMove?: (event: unknown, viewport: StubViewport) => void;
   onMoveEnd?: (event: unknown, viewport: StubViewport) => void;
+  onNodesChange?: (changes: StubNodeChangeset) => void;
 } = {};
 
 /** Every `setViewport` call the component made, oldest first. */
@@ -143,6 +167,7 @@ export function createXyflowStub(): Record<string, unknown> {
     stubFlowProps.fitViewOptions = props.fitViewOptions;
     stubFlowProps.onMove = props.onMove;
     stubFlowProps.onMoveEnd = props.onMoveEnd;
+    stubFlowProps.onNodesChange = props.onNodesChange;
 
     return (
       <div data-testid="xyflow-stub" data-connectable={connectable ? "true" : "false"}>

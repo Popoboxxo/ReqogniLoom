@@ -6,11 +6,14 @@
  *   POST /api/v1/workspaces/{id}/import/snapshot/
  *   POST /api/v1/admin/restore/
  *
- * Auth flows via the httpOnly session cookie (REQ-052); every write carries
- * the CSRF token from the `csrftoken` cookie and the active Accept-Language.
+ * Every call goes through the shared `apiClient` (M-250): httpOnly session
+ * cookie (REQ-052), CSRF header on writes, Accept-Language, the single-flight
+ * 401 refresh-and-retry and the typed error envelope are exactly the same here
+ * as on every other API module. The previous hand-rolled `fetch` wrapper
+ * duplicated that logic and skipped the refresh path entirely.
  */
 
-import { readCookie } from "./client";
+import { apiClient } from "./client";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,30 +67,13 @@ export interface RestoreResult {
   plan: RestorePlan | null;
 }
 
-function headers(): Record<string, string> {
-  const result: Record<string, string> = {
-    "Content-Type": "application/json",
-    Accept: "application/json",
-    "Accept-Language": document.documentElement.lang || "en",
-  };
-  const csrf = readCookie("csrftoken");
-  if (csrf) result["X-CSRFToken"] = csrf;
-  return result;
-}
-
-async function parseBody(resp: Response): Promise<Record<string, unknown>> {
-  try {
-    return (await resp.json()) as Record<string, unknown>;
-  } catch {
-    return {};
-  }
-}
-
-function messageOf(body: Record<string, unknown>, fallback: string): string {
-  const error = body.error as { message?: string } | undefined;
-  const detail = body.detail;
-  return error?.message ?? (typeof detail === "string" ? detail : fallback);
-}
+/**
+ * A snapshot transfer or restore is a bulk operation, so it gets the longest
+ * budget the client knows instead of the 30 s default. It stays bounded on
+ * purpose (GitHub #450) where the old raw `fetch` had no timeout at all and
+ * could hang forever.
+ */
+const TRANSFER_TIMEOUT_MS = 290_000;
 
 // ---------------------------------------------------------------------------
 // Snapshot export / import
@@ -98,16 +84,11 @@ function messageOf(body: Record<string, unknown>, fallback: string): string {
  * The returned document can be handed straight back to `importSnapshot`.
  */
 export async function exportSnapshot(workspaceId: string): Promise<SnapshotDocument> {
-  const resp = await fetch(`/api/v1/workspaces/${workspaceId}/export/snapshot/`, {
-    method: "POST",
-    headers: headers(),
-    credentials: "same-origin",
-  });
-  const body = await parseBody(resp);
-  if (!resp.ok) {
-    throw new Error(messageOf(body, `Snapshot export failed (HTTP ${resp.status})`));
-  }
-  return body as unknown as SnapshotDocument;
+  return apiClient.post<SnapshotDocument>(
+    `/workspaces/${workspaceId}/export/snapshot/`,
+    {},
+    TRANSFER_TIMEOUT_MS
+  );
 }
 
 export interface SnapshotImportOptions {
@@ -133,17 +114,11 @@ export async function importSnapshot(
   if (options.dryRun) body.dry_run = true;
   if (options.conflictMode) body.conflict_mode = options.conflictMode;
 
-  const resp = await fetch(`/api/v1/workspaces/${workspaceId}/import/snapshot/`, {
-    method: "POST",
-    headers: headers(),
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  const parsed = await parseBody(resp);
-  if (!resp.ok) {
-    throw new Error(messageOf(parsed, `Snapshot import failed (HTTP ${resp.status})`));
-  }
-  return parsed as unknown as SnapshotImportResult;
+  return apiClient.post<SnapshotImportResult>(
+    `/workspaces/${workspaceId}/import/snapshot/`,
+    body,
+    TRANSFER_TIMEOUT_MS
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -170,17 +145,14 @@ export async function restoreBackup(
   if (options.targetTenant) body.target_tenant = options.targetTenant;
   if (options.targetWorkspace) body.target_workspace = options.targetWorkspace;
 
-  const resp = await fetch("/api/v1/admin/restore/", {
-    method: "POST",
-    headers: headers(),
-    credentials: "same-origin",
-    body: JSON.stringify(body),
-  });
-  const parsed = await parseBody(resp);
-  if (!resp.ok) {
-    throw new Error(messageOf(parsed, `Restore failed (HTTP ${resp.status})`));
-  }
-  return (parsed.restore ?? parsed) as RestoreResult;
+  // The route wraps its answer as `{restore: {...}}` on some paths and returns
+  // the bare result on others; both are accepted.
+  const parsed = await apiClient.post<RestoreResult & { restore?: RestoreResult }>(
+    "/admin/restore/",
+    body,
+    TRANSFER_TIMEOUT_MS
+  );
+  return parsed.restore ?? parsed;
 }
 
 /** Download a snapshot document as a JSON file in the browser. */

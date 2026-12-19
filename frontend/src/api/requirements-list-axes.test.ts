@@ -53,4 +53,30 @@ describe("requirementsApi list axes", () => {
     expect(params).not.toHaveProperty("workflow_state");
     expect(params).not.toHaveProperty("filter");
   });
+
+  // M-1129: the server silently prefers workflow_state when both status and
+  // workflow_state arrive, so one of two active filters vanished.
+  it("sends exactly one workflow-axis parameter when status and workflowState collide", async () => {
+    await requirementsApi.list(WORKSPACE, "approved", { workflowState: "draft" });
+    const params = mockGetAllPagesWithCount.mock.calls[0][1];
+    expect(params).toMatchObject({ workflow_state: "draft" });
+    expect(params).not.toHaveProperty("status");
+  });
+
+  it("keeps status when workflowState is only an empty string", async () => {
+    await requirementsApi.list(WORKSPACE, undefined, {
+      status: "in_review",
+      workflowState: "",
+    });
+    const params = mockGetAllPagesWithCount.mock.calls[0][1];
+    expect(params).toMatchObject({ status: "in_review" });
+    expect(params).not.toHaveProperty("workflow_state");
+  });
+
+  it("lets listAll send only workflow_state when both aliases are set", async () => {
+    await requirementsApi.listAll(WORKSPACE, { status: "approved", workflowState: "draft" });
+    const params = mockGetAllPagesWithCount.mock.calls[0][1];
+    expect(params).toMatchObject({ workflow_state: "draft" });
+    expect(params).not.toHaveProperty("status");
+  });
 });

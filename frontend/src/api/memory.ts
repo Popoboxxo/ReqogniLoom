@@ -333,32 +333,6 @@ interface RawHealthComponent {
   degraded?: boolean;
 }
 
-/**
- * Fetch a raw (non-JSON-negotiated by `apiClient`) memory export. The export
- * endpoint answers `text/csv` for `?format=csv`, which `apiClient` (JSON-only)
- * cannot represent, so this bypasses it while keeping the same cookie/CSRF-free
- * GET conventions. Errors are surfaced as the parsed error body so callers can
- * reuse `extractApiErrorMessage`.
- */
-async function fetchExport(path: string): Promise<Response> {
-  const lang = document.documentElement.lang || "en";
-  const response = await fetch(`/api/v1${path}`, {
-    credentials: "same-origin",
-    headers: { Accept: "application/json", "Accept-Language": lang },
-  });
-  if (!response.ok) {
-    let body: unknown = null;
-    try {
-      body = await response.json();
-    } catch {
-      // Non-JSON error body → fall through to a generic Error below.
-    }
-    if (body !== null) throw body;
-    throw new Error(`HTTP ${response.status}`);
-  }
-  return response;
-}
-
 // ---------------------------------------------------------------------------
 // Client
 // ---------------------------------------------------------------------------
@@ -531,15 +505,30 @@ export const memoryApi = {
     return apiClient.get<MemoryProjection>(`/system/memory/projection/${qs}`);
   },
 
-  /** GET /system/memory/entries/export/?format=json — DSGVO export (JSON). */
-  async exportSystemEntriesJson(): Promise<SystemMemoryExport> {
-    const response = await fetchExport("/system/memory/entries/export/?format=json");
-    return response.json() as Promise<SystemMemoryExport>;
+  /**
+   * GET /system/memory/entries/export/?format=json — DSGVO export (JSON).
+   *
+   * M-1020: goes through `apiClient` like every other call, so the request
+   * timeout, the silent 401 refresh-and-retry and the typed error envelope
+   * apply. The previous hand-rolled `fetch` had none of them and re-threw the
+   * raw error body (which may be any JSON value, not an `Error`).
+   */
+  exportSystemEntriesJson(): Promise<SystemMemoryExport> {
+    return apiClient.get<SystemMemoryExport>("/system/memory/entries/export/?format=json");
   },
 
-  /** GET /system/memory/entries/export/?format=csv — DSGVO export (CSV text). */
+  /**
+   * GET /system/memory/entries/export/?format=csv — DSGVO export (CSV text).
+   *
+   * M-1020: the CSV body is not JSON, so it is read as a raw `Blob`
+   * (`responseType: "blob"`, the same route the workspace PDF report uses) and
+   * decoded here. Error responses stay JSON and are handled by `apiClient`
+   * before the blob is returned.
+   */
   async exportSystemEntriesCsv(): Promise<string> {
-    const response = await fetchExport("/system/memory/entries/export/?format=csv");
-    return response.text();
+    const blob = await apiClient.get<Blob>("/system/memory/entries/export/?format=csv", {
+      responseType: "blob",
+    });
+    return blob.text();
   },
 };

@@ -259,6 +259,54 @@ describe("SystemHealthDialog — embedding maintenance (#2210)", () => {
     );
   });
 
+  it("invalidates a preview when the health snapshot is refreshed", async () => {
+    // Audit M-482: a preview may only authorise an apply against the snapshot
+    // it was computed from. The parent refresh hands over a NEW snapshot row.
+    const user = userEvent.setup();
+    vi.mocked(adminOpsModule.adminOpsApi.alignEmbeddings).mockResolvedValueOnce(ALIGN_PREVIEW);
+
+    renderDialog();
+    await screen.findByTestId("embedding-maintenance");
+    await user.click(screen.getByTestId("embedding-align-preview"));
+    expect(await screen.findByTestId("embedding-align-preview-box")).toBeInTheDocument();
+    expect(screen.getByTestId("embedding-align-apply")).toBeEnabled();
+
+    // The refresh answers with a NEW snapshot row (new object identities).
+    vi.mocked(adminOpsModule.adminOpsApi.getSystemHealth).mockResolvedValueOnce({
+      components: SNAPSHOT.components.map((component) => ({ ...component })),
+      recent_events: [],
+    });
+    await user.click(screen.getByTestId("system-health-refresh"));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("embedding-align-preview-box")).not.toBeInTheDocument();
+    });
+    expect(screen.getByTestId("embedding-align-apply")).toBeDisabled();
+  });
+
+  it("marks a running action aria-busy without losing its accessible name", async () => {
+    // Audit M-483: the busy button used to show only "…" as its label.
+    const user = userEvent.setup();
+    let resolvePreview!: (value: adminOpsModule.AlignPreview) => void;
+    vi.mocked(adminOpsModule.adminOpsApi.alignEmbeddings).mockImplementationOnce(
+      () =>
+        new Promise<adminOpsModule.AlignPreview>((resolve) => {
+          resolvePreview = resolve;
+        })
+    );
+
+    renderDialog();
+    await screen.findByTestId("embedding-maintenance");
+    const button = screen.getByTestId("embedding-align-preview");
+    await user.click(button);
+
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "true"));
+    expect(button).toHaveAccessibleName("Preview column alignment");
+
+    resolvePreview(ALIGN_PREVIEW);
+    await waitFor(() => expect(button).not.toHaveAttribute("aria-busy"));
+  });
+
   it("keeps the force mode behind its own preview", async () => {
     const user = userEvent.setup();
     vi.mocked(adminOpsModule.adminOpsApi.reembedEmbeddings)

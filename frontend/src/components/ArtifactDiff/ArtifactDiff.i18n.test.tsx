@@ -20,6 +20,7 @@ import i18next from "i18next";
 import de from "../../i18n/locales/de.json";
 import en from "../../i18n/locales/en.json";
 import type { ArtifactDiffResult, ArtifactVersion } from "../../types";
+import type { ArtifactKind } from "../../types/artifact";
 import { ArtifactDiff } from "./ArtifactDiff";
 
 const i18n = i18next.createInstance();
@@ -70,13 +71,14 @@ const DIFF: ArtifactDiffResult = {
 
 function renderDiff(
   versions: ArtifactVersion[] = VERSIONS,
-  currentVersion = 2
+  currentVersion = 2,
+  entityType: ArtifactKind = "requirement"
 ): ReturnType<typeof render> {
   return render(
     <I18nextProvider i18n={i18n}>
       <ArtifactDiff
         entityId={ENTITY_ID}
-        entityType="requirement"
+        entityType={entityType}
         currentVersion={currentVersion}
         diffFetcher={vi.fn().mockResolvedValue(DIFF)}
         versionsFetcher={vi.fn().mockResolvedValue(versions)}
@@ -181,5 +183,25 @@ describe("ArtifactDiff i18n (C-L9)", () => {
 
     expect(screen.getByText(en.diff.status.added)).toBeInTheDocument();
     expect(screen.getByText(en.diff.close)).toBeInTheDocument();
+  });
+
+  it("localises the generic fallback branch (M-197)", async () => {
+    // Every ArtifactKind is in RICH_DIFF_KINDS today, so the fallback is a
+    // defensive net for a future kind whose backend endpoint lags behind.
+    // It used to hardcode English UI chrome; exercise it with a kind the
+    // rich set does not know and assert the German locale is what renders.
+    renderDiff(VERSIONS, 2, "futureKind" as ArtifactKind);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("diff-generic-fallback")).toBeInTheDocument();
+    });
+
+    expect(de.diff.fallback.hint).not.toBe(en.diff.fallback.hint);
+    expect(screen.getByText(de.diff.fallback.hint)).toBeInTheDocument();
+    expect(screen.getByTestId("diff-generic-raw-toggle")).toHaveTextContent(
+      de.diff.fallback.rawToggle
+    );
+    const expectedRange = de.diff.fallback.range.replace("{{from}}", "1").replace("{{to}}", "2");
+    expect(screen.getByText(expectedRange)).toBeInTheDocument();
   });
 });

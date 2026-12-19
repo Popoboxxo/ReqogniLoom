@@ -28,6 +28,7 @@
 import { apiClient, getAllPages } from "./client";
 import { postWorkflowTransition, type WorkflowTransitionResult } from "./workflow-transitions";
 import type { CustomFields, Document, DocumentKind, DocumentReading, UUID } from "../types";
+import { DOCUMENT_KINDS } from "../types/documents";
 
 export interface DocumentCreatePayload {
   workspace_id: UUID;
@@ -52,6 +53,68 @@ export interface DocumentUpdatePayload {
   doc_date?: string | null;
   change_reason?: string;
   custom_fields?: CustomFields;
+}
+
+/**
+ * Fields `updateField` may write one at a time (R5). A closed allowlist on
+ * purpose: the caller sends exactly one key, and a name that is not editable
+ * (a frozen field, `workspace_id`, `change_reason`, ...) has to be refused
+ * instead of being trusted through a cast.
+ */
+const INLINE_EDITABLE_FIELDS = [
+  "title",
+  "kind",
+  "description",
+  "body",
+  "doc_date",
+  "custom_fields",
+] as const;
+
+export type DocumentInlineField = (typeof INLINE_EDITABLE_FIELDS)[number];
+
+function isInlineEditableField(field: string): field is DocumentInlineField {
+  return (INLINE_EDITABLE_FIELDS as readonly string[]).includes(field);
+}
+
+function expectString(field: DocumentInlineField, value: unknown): string {
+  if (typeof value !== "string") throw new Error(`updateField: "${field}" expects a string`);
+  return value;
+}
+
+/** One-key PATCH body for `updateField`; field name and value are checked. */
+function inlineFieldPayload(field: DocumentInlineField, value: unknown): DocumentUpdatePayload {
+  switch (field) {
+    case "title":
+      return { title: expectString(field, value) };
+    case "kind": {
+      const kind =
+        typeof value === "string"
+          ? DOCUMENT_KINDS.find((candidate) => candidate === value)
+          : undefined;
+      if (!kind) {
+        throw new Error(`updateField: "${field}" expects one of ${DOCUMENT_KINDS.join(", ")}`);
+      }
+      return { kind };
+    }
+    case "description":
+      return { description: expectString(field, value) };
+    case "body":
+      return { body: expectString(field, value) };
+    case "doc_date":
+      if (value !== null && typeof value !== "string") {
+        throw new Error(`updateField: "${field}" expects an ISO date string or null`);
+      }
+      return { doc_date: value };
+    case "custom_fields":
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new Error(`updateField: "${field}" expects a custom-fields object`);
+      }
+      return { custom_fields: value as CustomFields };
+    default: {
+      const unreachable: never = field;
+      throw new Error(`updateField: unsupported document field "${String(unreachable)}"`);
+    }
+  }
 }
 
 /** One move allowed from the document's current state. */
@@ -144,9 +207,12 @@ export const documentsApi = {
    * failure the reading view has to surface instead.
    */
   updateField(id: UUID, field: string, value: unknown, expectedVersion: number): Promise<Document> {
+    if (!isInlineEditableField(field)) {
+      throw new Error(`updateField: "${field}" is not an editable document field`);
+    }
     return apiClient.patch<Document>(
       `/documents/${id}/`,
-      { [field]: value } as DocumentUpdatePayload,
+      inlineFieldPayload(field, value),
       undefined,
       { "If-Match": `"${expectedVersion}"` }
     );

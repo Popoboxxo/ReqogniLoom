@@ -127,17 +127,63 @@ export const groupsApi = {
 };
 
 /**
+ * How many member requests `loadGroupsWithMembers` keeps in flight at once.
+ *
+ * M-247: the previous `Promise.all` fired one request per group with no
+ * bound at all, so a workspace with many groups opened as many parallel
+ * connections as it had groups.
+ */
+const GROUP_MEMBERS_CONCURRENCY = 6;
+
+/**
+ * Map `items` through `fn` with at most `limit` calls in flight.
+ *
+ * Unlike `Promise.all` over an unbounded fan-out this keeps the connection
+ * count flat. A rejection still propagates to the caller (per-item error
+ * handling is the caller's job) — pass a `fn` that handles its own errors
+ * when one failure must not stop the rest.
+ */
+async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+  const worker = async (): Promise<void> => {
+    while (nextIndex < items.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await fn(items[index]);
+    }
+  };
+  const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+/**
  * Load every group of a workspace together with its ordered membership.
  *
  * One request per group: the committed REST surface has no bulk endpoint, and
- * the group count is expected to stay in the tens. Requests run in parallel.
+ * the group count is expected to stay in the tens. Requests run with bounded
+ * concurrency ({@link GROUP_MEMBERS_CONCURRENCY}).
+ *
+ * M-247: one broken group no longer fails the whole load. A group whose
+ * members cannot be read is returned with an empty membership and logged, so
+ * every other group (and the editor itself) stays usable.
  */
 export async function loadGroupsWithMembers(workspaceId: UUID): Promise<GroupWithMembers[]> {
   const groups = await groupsApi.list(workspaceId);
-  return Promise.all(
-    groups.map(async (group) => ({
-      ...group,
-      members: await groupsApi.members(group.id),
-    }))
-  );
+  return mapWithConcurrency(groups, GROUP_MEMBERS_CONCURRENCY, async (group) => {
+    try {
+      return { ...group, members: await groupsApi.members(group.id) };
+    } catch (error) {
+      console.warn(
+        `loadGroupsWithMembers(${workspaceId}): members of group ${group.id} could not be loaded`,
+        error
+      );
+      return { ...group, members: [] };
+    }
+  });
 }

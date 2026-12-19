@@ -135,10 +135,8 @@ export function defaultCardFieldConfigMap(): CardFieldConfigMap {
   };
 }
 
-function isCardFieldKey(value: unknown): value is CardFieldKey {
-  return (
-    typeof value === "string" && (CARD_FIELD_KEYS.requirement as readonly string[]).includes(value)
-  );
+function isCardFieldKey(kind: CardKind, value: unknown): value is CardFieldKey {
+  return typeof value === "string" && (CARD_FIELD_KEYS[kind] as readonly string[]).includes(value);
 }
 
 function clampRows(value: unknown): number {
@@ -175,13 +173,7 @@ export function normalizeCardFieldConfig(kind: CardKind, raw: unknown): CardFiel
           : entry && typeof entry === "object"
             ? (entry as { key?: unknown; visible?: unknown })
             : null;
-      const allowed = CARD_FIELD_KEYS[kind] as readonly string[];
-      if (
-        !candidate ||
-        !isCardFieldKey(candidate.key) ||
-        !allowed.includes(candidate.key) ||
-        seen.has(candidate.key)
-      ) {
+      if (!candidate || !isCardFieldKey(kind, candidate.key) || seen.has(candidate.key)) {
         continue;
       }
       seen.add(candidate.key);
@@ -231,7 +223,7 @@ export function validateCardFieldConfig(kind: CardKind, config: CardFieldConfig)
 
   const seen = new Set<CardFieldKey>();
   for (const field of config.fields) {
-    if (!isCardFieldKey(field.key)) {
+    if (!isCardFieldKey(kind, field.key)) {
       throw new Error(`Unknown card field "${String(field.key)}"`);
     }
     if (seen.has(field.key)) {

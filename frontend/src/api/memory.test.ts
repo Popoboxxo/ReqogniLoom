@@ -179,4 +179,29 @@ describe("memoryApi", () => {
     await memoryApi.getSystemProjection({ scope: "global" });
     expect(apiClient.get).toHaveBeenCalledWith("/system/memory/projection/?scope=global");
   });
+
+  // M-1020: the DSGVO export used a hand-rolled `fetch` (no timeout, no 401
+  // refresh, re-threw raw bodies). It now goes through `apiClient`.
+  it("exports system entries as JSON through the API client", async () => {
+    const payload = {
+      entries: [],
+      count: 0,
+      truncated: false,
+      backend: "pgvector",
+      degraded: false,
+    };
+    vi.mocked(apiClient.get).mockResolvedValue(payload);
+    await expect(memoryApi.exportSystemEntriesJson()).resolves.toEqual(payload);
+    expect(apiClient.get).toHaveBeenCalledWith("/system/memory/entries/export/?format=json");
+  });
+
+  it("reads the CSV export as a blob and decodes it to text", async () => {
+    const csv = "id,content\n1,hello\n";
+    const blob = { text: async () => csv } as unknown as Blob;
+    vi.mocked(apiClient.get).mockResolvedValue(blob);
+    await expect(memoryApi.exportSystemEntriesCsv()).resolves.toBe(csv);
+    expect(apiClient.get).toHaveBeenCalledWith("/system/memory/entries/export/?format=csv", {
+      responseType: "blob",
+    });
+  });
 });

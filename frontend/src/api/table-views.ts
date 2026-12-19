@@ -29,6 +29,7 @@
  */
 
 import { apiClient, getList } from "./client";
+import { isNotFoundError } from "./errors";
 import type { PaginatedResponse, UUID } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -207,12 +208,17 @@ function tableParams(params: TableQueryParams): Record<string, string> {
  * Read the 409 refusal body of a bulk-update, if the thrown value is one.
  *
  * The contract answers a refused batch with `{updated: [], errors: [...]}` and
- * status 409; the shared client throws the parsed body. A 400 request defect
- * arrives as the house error envelope (`{error: {code, message, details}}`)
- * instead and must keep throwing — hence the explicit `error`-key exclusion.
+ * status 409. Classification is by HTTP status first (M-1131): a typed
+ * `ApiRequestError` for any other status (400 request defect, 403 no write
+ * role, …) is never a refusal and keeps throwing. Only legacy raw-body doubles
+ * that carry no status at all fall back to the shape check, with the explicit
+ * `error`-key exclusion for the house envelope.
  */
 function refusedBatchBody(error: unknown): BulkUpdateResponseBody | null {
-  if (!isRecord(error) || "error" in error) return null;
+  if (!isRecord(error)) return null;
+  const status = typeof error.status === "number" ? error.status : null;
+  if (status !== null && status !== 409) return null;
+  if (status === null && "error" in error) return null;
   if (!Array.isArray(error.errors)) return null;
   return {
     updated: Array.isArray(error.updated) ? (error.updated as BulkUpdatedEntry[]) : [],
@@ -233,8 +239,13 @@ export async function listOrEmpty<T>(fn: () => Promise<T[]>): Promise<T[]> {
   try {
     return await fn();
   } catch (error) {
+    // Classify by HTTP status (M-1131): the typed client error carries
+    // `status: 404` for an absent endpoint. The legacy `{error: {code}}`
+    // check stays only as a fallback for raw-body doubles without a status.
+    if (isNotFoundError(error)) return [];
+    const status = isRecord(error) ? error.status : undefined;
     const code = (error as { error?: { code?: string } } | null)?.error?.code;
-    if (code === "NOT_FOUND") return [];
+    if (typeof status !== "number" && code === "NOT_FOUND") return [];
     throw error;
   }
 }
@@ -252,7 +263,9 @@ async function listSavedViews(workspaceId: UUID, itemType: string): Promise<Save
     }).toString()}`
   );
   if (Array.isArray(response)) return response;
-  return response.results;
+  // M-1130: the response may be undefined (empty 2xx body) or malformed;
+  // never dereference it blindly.
+  return Array.isArray(response?.results) ? response.results : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -341,11 +354,15 @@ export const savedViewsApi = {
     return apiClient.delete(`/saved-views/${id}/`);
   },
 
+  /**
+   * `GET /saved-views/{id}/apply/`.
+   *
+   * M-1132: `workspace_id` is required — the old default sent an empty
+   * `workspace_id=` in the query string, which the backend cannot scope.
+   */
   apply(
     id: string,
-    params: { workspace_id: UUID; page?: number; page_size?: number } = {
-      workspace_id: "",
-    }
+    params: { workspace_id: UUID; page?: number; page_size?: number }
   ): Promise<SavedViewApplyResult> {
     const query: Record<string, string> = {
       workspace_id: params.workspace_id,

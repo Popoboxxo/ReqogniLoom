@@ -10,11 +10,12 @@
  * requires a non-empty options list" rule; the real options editor is Task 6.
  */
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { AttributeType, NewAttributeInput } from "../../api/attribute-definitions";
 import { Dialog } from "../shared/Dialog";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import editorStyles from "./AttributeEditor.module.css";
 import styles from "./AttributeCreateDialog.module.css";
 
@@ -61,6 +62,9 @@ export function AttributeCreateDialog({
   const [optionsInput, setOptionsInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // The submit button lives in the Dialog footer, outside the <form>, so it
+  // references the form by id (M-222).
+  const formId = useId();
 
   const handleSubmit = async (): Promise<void> => {
     setError(null);
@@ -99,7 +103,9 @@ export function AttributeCreateDialog({
       });
       onClose();
     } catch (exc: unknown) {
-      setError(exc instanceof Error ? exc.message : String(exc));
+      // M-221: classify before showing anything, so a transport failure never
+      // leaks "TypeError: Failed to fetch" into the alert.
+      setError(toUserErrorMessage(exc, t));
     } finally {
       setSubmitting(false);
     }
@@ -127,10 +133,10 @@ export function AttributeCreateDialog({
             {t("actions.cancel")}
           </button>
           <button
-            type="button"
+            type="submit"
+            form={formId}
             className="btn-primary"
             data-testid="attribute-create-dialog-submit"
-            onClick={() => void handleSubmit()}
             disabled={submitting}
           >
             {t("actions.create")}
@@ -138,7 +144,17 @@ export function AttributeCreateDialog({
         </>
       }
     >
-      <div className={styles.form}>
+      {/* M-222: a real <form>, so Enter in any field submits like the button
+          does instead of doing nothing. */}
+      <form
+        id={formId}
+        className={styles.form}
+        data-testid="attribute-create-dialog-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void handleSubmit();
+        }}
+      >
         {scope === "workspace" ? (
           <p className={styles.hint} data-testid="attribute-create-dialog-workspace-hint">
             {t("attributes.create.workspaceOnlyHint")}
@@ -217,7 +233,7 @@ export function AttributeCreateDialog({
             onChange={(event) => setSectionValue(event.target.value)}
           />
         </label>
-      </div>
+      </form>
     </Dialog>
   );
 }

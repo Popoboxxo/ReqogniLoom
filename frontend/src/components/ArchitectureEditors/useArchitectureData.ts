@@ -8,8 +8,10 @@
  *
  * TanStack Query replacement for the hand-rolled fetch/loading/error state.
  * The list is fetched exhaustively (listAll) so the decomposition tree can
- * resolve parent_id chains (REQ-001). List errors stay non-fatal — only a
- * failed detail fetch surfaces as `error`, matching the legacy behaviour.
+ * resolve parent_id chains (REQ-001). A failed list fetch surfaces as
+ * `error` too (M-203): a swallowed list error rendered as an empty tree,
+ * indistinguishable from "no elements yet". A detail error wins when both
+ * fail, matching useAdrData/useIssueData/useRiskData/useNeedData.
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -82,6 +84,10 @@ export function useArchitectureData(
     }
   };
 
+  // M-203: the detail error is the more specific one, so it wins when both
+  // fail; the list error is the fallback instead of being dropped.
+  const rawError = detailQuery.error ?? listQuery.error;
+
   return {
     elements: listQuery.data ?? [],
     element: selectedId ? (detailQuery.data?.element ?? null) : null,
@@ -90,8 +96,7 @@ export function useArchitectureData(
     // an element is selected — its detail fetch has resolved too (matches
     // useAdrData/useIssueData/useRiskData/useNeedData).
     isLoading: !workspaceId || listQuery.isLoading || (!!selectedId && detailQuery.isLoading),
-    // List errors are non-fatal; only detail failures surface.
-    error: detailQuery.error ? extractErrorMessage(detailQuery.error) : null,
+    error: rawError ? extractErrorMessage(rawError) : null,
     refresh,
   };
 }

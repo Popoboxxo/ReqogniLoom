@@ -347,7 +347,7 @@ export default function AdrEditors(): JSX.Element {
                       <AdrArtifactForm
                         key={`${item.id}:${item.status}`}
                         adr={item}
-                        onSaved={() => handleSaved()}
+                        onSaved={handleSaved}
                         onDeleted={handleDeleted}
                       />
                       <AdrSupersedePanel adr={item} otherAdrs={items} onSaved={handleSaved} />

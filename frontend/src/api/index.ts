@@ -136,11 +136,13 @@ export type {
 } from "./attribute-definitions";
 
 // ---------------------------------------------------------------------------
-// Shared types — re-exported from the ArtifactInspector module so callers
-// can import the 10-kind union from the central API barrel (UI standards
-// §4.0 / §4.5 — DiffPanel and ArtifactDiff use it as the type contract).
+// Shared types — the 10-kind union is imported from the shared type layer
+// (`types/artifact.ts`) and re-exported here so callers can import it from
+// the central API barrel (UI standards §4.0 / §4.5 — DiffPanel and
+// ArtifactDiff use it as the type contract). M-1022: this barrel must not
+// depend on a UI component module.
 // ---------------------------------------------------------------------------
-export type { ArtifactKind } from "../components/shared/ArtifactInspector/types";
+export type { ArtifactKind } from "../types";
 
 // ---------------------------------------------------------------------------
 // Menschen-im-System spec §4/§5 — artifact comments and the notification feed.

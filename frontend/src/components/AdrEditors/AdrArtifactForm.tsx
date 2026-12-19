@@ -55,7 +55,8 @@ export function formValuesToAdrPatch(values: ArtifactFormValues): Record<string,
 
 export interface AdrArtifactFormProps {
   adr: Adr;
-  onSaved: () => void;
+  /** Receives the saved entity so the host can write it into the detail cache synchronously. */
+  onSaved: (adr: Adr) => void;
   onDeleted: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
 }
@@ -92,7 +93,7 @@ export function AdrArtifactForm({
         onDirtyChange={onDirtyChange}
         onSave={async (values) => {
           const saved = await adrsApi.update(adr.id, formValuesToAdrPatch(values));
-          onSaved();
+          onSaved(saved);
           return adrToFormValues(saved);
         }}
         onDeprecate={async (targetState, changeReason) => {

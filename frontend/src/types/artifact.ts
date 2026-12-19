@@ -9,6 +9,41 @@
 import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./common";
 
 // ---------------------------------------------------------------------------
+// ArtifactKind
+// ---------------------------------------------------------------------------
+
+/**
+ * The artifact kinds the ArtifactInspector sidebar is reused across. Order is
+ * fixed and matches the design contract in docs/UI_STANDARDS.md §4.0.
+ *
+ * Lives in the shared type layer (M-1022) instead of the inspector's own
+ * `components/shared/ArtifactInspector/types.ts`: the API barrel re-exports it
+ * as a public type contract, and an `api/` module must not depend on a UI
+ * component module. The inspector types re-export it, so its import path
+ * there stays unchanged.
+ *
+ * As of REQ-142 all 10 kinds expose `/versions/` and `/diff/` REST
+ * endpoints on the backend — diagram and glossary were the last two,
+ * backed by their immutable DiagramVersion / GlossaryTermVersion history
+ * tables (see ArtifactDiffService.list_versions_for_diagram /
+ * .diff_for_diagram / .list_versions_for_glossary_term /
+ * .diff_for_glossary_term).
+ */
+export type ArtifactKind =
+  | "icd"
+  | "diagram"
+  | "adr"
+  | "risk"
+  | "issue"
+  | "glossary"
+  | "stakeholderNeed"
+  | "requirement"
+  | "architecture"
+  | "testCase"
+  | "goal"
+  | "mainGoal";
+
+// ---------------------------------------------------------------------------
 // Artifact (mirrors ArtifactSerializer)
 // ---------------------------------------------------------------------------
 

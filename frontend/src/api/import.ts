@@ -136,13 +136,25 @@ export interface ReqifImportResult {
  * full result envelope — that is a result, not a transport error. Treating
  * every non-2xx as opaque would discard the per-item report (the same UI-30
  * regression the CSV path already fixed).
+ *
+ * M-1019: the mandatory per-entity reports are checked as well, not just
+ * `needs` — the backend always emits all three (a file-level parse failure
+ * answers empty `ReqifEntityReport`s), so a body carrying only one of them is
+ * a truncated response, and accepting it made the missing `requirements`/
+ * `relations` reports render as `undefined`.
  */
+function isReqifEntityReport(value: unknown): value is ReqifEntityReport {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function isReqifImportResult(body: unknown): body is ReqifImportResult {
+  if (typeof body !== "object" || body === null) return false;
+  const candidate = body as ReqifImportResult;
   return (
-    typeof body === "object" &&
-    body !== null &&
-    typeof (body as ReqifImportResult).success === "boolean" &&
-    typeof (body as ReqifImportResult).needs === "object"
+    typeof candidate.success === "boolean" &&
+    isReqifEntityReport(candidate.needs) &&
+    isReqifEntityReport(candidate.requirements) &&
+    isReqifEntityReport(candidate.relations)
   );
 }
 

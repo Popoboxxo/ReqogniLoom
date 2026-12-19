@@ -19,9 +19,9 @@
  * current version number returned by retrieve.
  *
  * Traceability: the backend's IcdViewSet does not yet expose a dedicated
- * /traceability/ endpoint. getIcdTraceability() falls back to the
- * tracelinks API (IF-RF-EXT-OUT-001) and filters by the ICD's
- * source_element_id and target_element_id.
+ * /traceability/ endpoint. getTraceability() reads the tracelinks API
+ * (IF-RF-EXT-OUT-001) and classifies the links touching the ICD's
+ * source_element_id / target_element_id into upstream and downstream.
  */
 
 import { apiClient, getAllPages, getList } from "./client";
@@ -86,7 +86,12 @@ export interface IcdDetail extends Icd {
 export interface IcdTimelineEntry {
   version_number: number;
   is_current: boolean;
-  created_at: ISODateTime;
+  /**
+   * M-244: only the current version's timestamp is exposed by the retrieve
+   * endpoint. Past versions answer `null` ("unknown") instead of being stamped
+   * with the current version's timestamp.
+   */
+  created_at: ISODateTime | null;
 }
 
 /** Traceability summary — linked artifacts for an ICD. */
@@ -181,13 +186,16 @@ export const icdsApi = {
   async getVersionTimeline(id: UUID): Promise<IcdTimelineEntry[]> {
     const detail = await this.get(id);
     const total = Math.max(1, detail.version);
-    const createdAt = detail.created_at ?? new Date().toISOString();
     const entries: IcdTimelineEntry[] = [];
     for (let v = 1; v <= total; v += 1) {
+      const isCurrent = v === total;
       entries.push({
         version_number: v,
-        is_current: v === total,
-        created_at: v === total ? createdAt : createdAt,
+        is_current: isCurrent,
+        // M-244: past version timestamps are not exposed via REST, so they are
+        // reported as unknown (null) rather than stamped with the current
+        // version's timestamp.
+        created_at: isCurrent ? (detail.created_at ?? null) : null,
       });
     }
     return entries;
@@ -204,38 +212,33 @@ export const icdsApi = {
     const sourceId = detail.source_element_id;
     const targetId = detail.target_element_id;
 
-    let allLinks: Array<{
+    // M-243: a failed tracelink fetch is NOT "the ICD has no links" — let the
+    // typed client error propagate so the caller can render a failure state
+    // instead of an empty traceability panel.
+    const resp = await tracelinksApi.list(detail.workspace_id);
+    const allLinks = (Array.isArray(resp?.results) ? resp.results : []) as Array<{
       id: UUID;
       source_id: UUID;
       target_id: UUID;
       link_type: string;
     }>;
-    try {
-      const resp = await tracelinksApi.list(detail.workspace_id);
-      allLinks = resp.results as Array<{
-        id: UUID;
-        source_id: UUID;
-        target_id: UUID;
-        link_type: string;
-      }>;
-    } catch {
-      allLinks = [];
-    }
 
-    const touching = allLinks.filter(
-      (l) =>
-        l.source_id === sourceId ||
-        l.target_id === sourceId ||
-        l.source_id === targetId ||
-        l.target_id === targetId
-    );
+    const endpoints = new Set([sourceId, targetId]);
+
+    // M-242: classify every touching link by its direction relative to the
+    // ICD's own endpoints instead of dumping everything into `upstream` and
+    // hardcoding `downstream` to empty. A link that ends at an endpoint comes
+    // from upstream; a link that starts there leads downstream. A link between
+    // the ICD's two endpoints is both and appears in both buckets.
+    const upstream = allLinks.filter((l) => endpoints.has(l.target_id));
+    const downstream = allLinks.filter((l) => endpoints.has(l.source_id));
 
     return {
       icd_id: id,
       source_artifact_id: sourceId,
       target_artifact_id: targetId,
-      upstream_links: touching,
-      downstream_links: [],
+      upstream_links: upstream,
+      downstream_links: downstream,
     };
   },
 

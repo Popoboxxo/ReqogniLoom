@@ -242,6 +242,64 @@ describe("AttributeCreateDialog", () => {
     );
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("classifies a transport failure instead of leaking the raw message (M-221)", async () => {
+    const onCreate = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    render(
+      <AttributeCreateDialog
+        scope="global"
+        section="general"
+        existingNames={[]}
+        onCreate={onCreate}
+        onClose={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByTestId("attribute-create-dialog-name"), {
+      target: { value: "risk_comment" },
+    });
+    fireEvent.click(screen.getByTestId("attribute-create-dialog-submit"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("attribute-create-dialog-error")).toHaveTextContent(
+        "errors.network"
+      )
+    );
+    expect(screen.getByTestId("attribute-create-dialog-error")).not.toHaveTextContent(
+      "Failed to fetch"
+    );
+  });
+
+  it("submits through the form so Enter works like the button (M-222)", async () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <AttributeCreateDialog
+        scope="global"
+        section="general"
+        existingNames={[]}
+        onCreate={onCreate}
+        onClose={vi.fn()}
+      />
+    );
+    const form = screen.getByTestId("attribute-create-dialog-form");
+    const submit = screen.getByTestId("attribute-create-dialog-submit");
+    expect(submit).toHaveAttribute("type", "submit");
+    expect(submit).toHaveAttribute("form", form.id);
+
+    fireEvent.change(screen.getByTestId("attribute-create-dialog-name"), {
+      target: { value: "risk_comment" },
+    });
+    // jsdom does not synthesise the browser's implicit Enter submission, so
+    // submit the form directly: this is exactly the handler Enter triggers.
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    expect(onCreate).toHaveBeenCalledWith({
+      name: "risk_comment",
+      type: "text",
+      required: false,
+      section: "general",
+    });
+  });
 });
 
 /**

@@ -16,6 +16,7 @@
  */
 
 import { apiClient } from "./client";
+import { ApiRequestError } from "./errors";
 
 export type FilterMode = "all" | "visible" | "custom";
 export type OutputFormat = "json" | "markdown" | "csv";
@@ -112,14 +113,21 @@ export const requirementBundleApi = {
       credentials: "same-origin",
     });
     if (!resp.ok) {
+      // Keep the HTTP status (and the backend's stable error code when the
+      // envelope is readable) on the thrown error: a plain `Error` forces
+      // callers to parse the message to tell a 403 from a 500.
       let message = `Bundle export failed (HTTP ${resp.status})`;
+      let code: string | undefined;
       try {
-        const body = (await resp.json()) as { error?: { message?: string } };
+        const body = (await resp.json()) as {
+          error?: { code?: string; message?: string };
+        };
         message = body?.error?.message ?? message;
+        code = body?.error?.code;
       } catch {
-        // ignore — fall back to default message
+        // ignore — non-JSON error body, fall back to the default message
       }
-      throw new Error(message);
+      throw new ApiRequestError({ status: resp.status, message, code });
     }
     const content = await resp.text();
     return { format: options.output_format, content };

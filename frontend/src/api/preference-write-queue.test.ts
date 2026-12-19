@@ -115,4 +115,21 @@ describe("createPreferenceWriteQueue", () => {
     expect(calls.map((call) => call.value)).toEqual([false, true]);
     calls[1].settle();
   });
+
+  it("does not wedge on a synchronous throw from write (M-1082)", async () => {
+    const failure = new Error("transport exploded");
+    const write = vi.fn((value: boolean): Promise<void> => {
+      if (value === false) throw failure;
+      return Promise.resolve();
+    });
+    const queue = createPreferenceWriteQueue(write);
+
+    // The throwing click is reported to its caller …
+    await expect(queue.request(false)).rejects.toBe(failure);
+    // … and the queue is free again: the next click is written instead of
+    // waiting forever for a predecessor that can never settle.
+    await expect(queue.request(true)).resolves.toBeUndefined();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenLastCalledWith(true);
+  });
 });

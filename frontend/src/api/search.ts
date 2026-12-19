@@ -127,6 +127,25 @@ export function searchFallback(response: SearchResponse): SearchFallback | null 
  */
 export const MAX_SEARCH_QUERY_LENGTH = 2000;
 
+/**
+ * M-1133: clip `query` to `max` UTF-16 code units without splitting a
+ * surrogate pair (an emoji or any other astral character).
+ *
+ * `String.prototype.slice` counts UTF-16 code units, so a naive slice at the
+ * bound can keep the high surrogate of a pair and drop its low half — the
+ * server then receives a lone surrogate (a replacement character after any
+ * round-trip) instead of the character the user typed. One code unit is
+ * dropped in that case, so the result never ends in an unpaired high
+ * surrogate.
+ */
+export function truncateSearchQuery(query: string, max: number = MAX_SEARCH_QUERY_LENGTH): string {
+  if (query.length <= max) return query;
+  let cut = Math.max(0, max);
+  const lastKept = query.charCodeAt(cut - 1);
+  if (lastKept >= 0xd800 && lastKept <= 0xdbff) cut -= 1;
+  return query.slice(0, cut);
+}
+
 export const searchApi = {
   search(
     query: string,
@@ -144,8 +163,9 @@ export const searchApi = {
     const params = new URLSearchParams();
     // Defence in depth: callers other than the bounded input must not be able
     // to produce a 414 either. Normal queries are far below this limit and are
-    // passed through byte-for-byte.
-    params.set("q", query.slice(0, MAX_SEARCH_QUERY_LENGTH));
+    // passed through byte-for-byte. M-1133: the clip never splits a surrogate
+    // pair, so an astral character at the boundary is dropped whole.
+    params.set("q", truncateSearchQuery(query));
     params.set("workspace_id", workspaceId);
     if (options.type && options.type.length > 0) {
       for (const t of options.type) {
