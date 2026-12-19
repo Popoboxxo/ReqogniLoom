@@ -278,6 +278,12 @@ function AppShell(): JSX.Element {
     <div
       className={styles.shell}
       data-focus-mode={focusMode ? "on" : "off"}
+      // #2341: the bootstrap status is observable on the shell. Views mount
+      // against the placeholder id while it is `loading`, and anything a user
+      // (or an E2E spec) does in that window is discarded when the validated
+      // workspace arrives. Exposing the state lets callers wait for the
+      // settled document instead of racing the adoption.
+      data-workspace-ready={bootstrapStatus === "loaded" ? "true" : "false"}
       data-testid="app-shell"
     >
       <a

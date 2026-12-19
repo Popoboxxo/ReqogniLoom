@@ -16,6 +16,7 @@ import {
   loginAsAdmin,
   getAuthToken,
   setWorkspaceId,
+  waitForWorkspaceReady,
   SEEDED_WORKSPACE_ID,
 } from '../helpers/auth';
 // #2169/#947: the shared helper sends the `change_reason` the extended preset
@@ -67,6 +68,10 @@ async function openSeededList(page: import('@playwright/test').Page): Promise<vo
   await setWorkspaceId(page, SEEDED_WORKSPACE_ID);
   await loginAsAdmin(page);
   await page.goto(`${FRONTEND_URL}/requirements`);
+  // #2341: the pinned workspace is adopted asynchronously; a search typed
+  // before that is discarded when the validated id arrives and the
+  // workspace-scoped list state is re-read.
+  await waitForWorkspaceReady(page);
   await page.getByTestId('req-list-search-input').fill(PREFIX);
   await expect(page.getByTestId(`req-row-${fixture.id}`)).toBeVisible({ timeout: 10000 });
 }

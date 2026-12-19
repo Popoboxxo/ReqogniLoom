@@ -6,7 +6,12 @@
 // footer actually disappear and reappear, `Esc` exits, and no display
 // preference is written while the mode is active.
 import { test, expect, type Page } from '../helpers/test-base';
-import { loginAsAdmin, setWorkspaceId, SEEDED_WORKSPACE_ID } from '../helpers/auth';
+import {
+  loginAsAdmin,
+  setWorkspaceId,
+  waitForWorkspaceReady,
+  SEEDED_WORKSPACE_ID,
+} from '../helpers/auth';
 import { collapseInspector } from '../helpers/inspector';
 
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
@@ -17,6 +22,9 @@ const TRACE_FOOTER_STORAGE_KEY = 'reqflow-display-trace-footer';
 
 async function openRequirement(page: Page): Promise<void> {
   await page.goto(`${FRONTEND_URL}/requirements`);
+  // #2341: wait for the pinned workspace before creating; the list/detail
+  // state is re-keyed when the validated id arrives.
+  await waitForWorkspaceReady(page);
   // Open one detail pane so the trace footer is mounted (it renders only with a
   // selection). Mirrors the established quick-create helper in
   // requirement-editor.spec.ts.
@@ -34,6 +42,27 @@ async function openRequirement(page: Page): Promise<void> {
 async function openRequirementWithFooter(page: Page): Promise<void> {
   await openRequirement(page);
   await expect(page.getByTestId('trace-footer')).toBeVisible();
+}
+
+/**
+ * Flip the persisted trace-footer switch and wait until its PATCH settled.
+ *
+ * `goto` while the preference PATCH is still in flight aborts the request, so
+ * the next document reads the OLD value and the test fails on a state it
+ * believes it changed. Waiting for the response keeps the switch's UI
+ * assertion connected to the persisted state.
+ */
+async function setTraceFooter(page: Page, checked: boolean): Promise<void> {
+  const footerSwitch = page.getByTestId('appearance-trace-footer-switch');
+  if ((await footerSwitch.getAttribute('aria-checked')) === String(checked)) return;
+  const persisted = page.waitForResponse(
+    (response) =>
+      response.url().includes('/users/me/display-preferences/') &&
+      response.request().method() === 'PATCH'
+  );
+  await footerSwitch.click();
+  await expect(footerSwitch).toHaveAttribute('aria-checked', String(checked));
+  await persisted;
 }
 
 test.describe('[#2216] focus mode', () => {
@@ -109,13 +138,10 @@ test.describe('[#2216] focus mode', () => {
     // Hide the footer through the real persisted preference switch.
     await page.goto(`${FRONTEND_URL}/profile`);
     const footerSwitch = page.getByTestId('appearance-trace-footer-switch');
-    const initialChecked = await footerSwitch.getAttribute('aria-checked');
+    const initialChecked = (await footerSwitch.getAttribute('aria-checked')) === 'true';
 
     try {
-      if (initialChecked !== 'false') {
-        await footerSwitch.click();
-        await expect(footerSwitch).toHaveAttribute('aria-checked', 'false');
-      }
+      await setTraceFooter(page, false);
 
       // A fresh detail route: the persisted preference keeps the footer out of
       // the DOM. (Creating the requirement also proves the preference is not
@@ -137,13 +163,9 @@ test.describe('[#2216] focus mode', () => {
       ).toHaveAttribute('aria-checked', 'false');
     } finally {
       // Restore the shared admin preference for every later spec in the shard.
-      if (initialChecked !== 'false') {
+      if (initialChecked) {
         await page.goto(`${FRONTEND_URL}/profile`);
-        const restore = page.getByTestId('appearance-trace-footer-switch');
-        if ((await restore.getAttribute('aria-checked')) === 'false') {
-          await restore.click();
-          await expect(restore).toHaveAttribute('aria-checked', 'true');
-        }
+        await setTraceFooter(page, true);
       }
     }
   });
