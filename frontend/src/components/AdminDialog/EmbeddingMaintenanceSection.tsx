@@ -15,7 +15,7 @@
  * (e.g. the ownership refusal of the align DDL).
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   adminOpsApi,
@@ -72,6 +72,14 @@ export function EmbeddingMaintenanceSection({
   const [reembedPreview, setReembedPreview] = useState<ReembedPreview | null>(null);
   const [reembedResult, setReembedResult] = useState<ReembedResult | null>(null);
   const [confirming, setConfirming] = useState<"align" | "reembed" | null>(null);
+
+  // The snapshot row is the input every preview was computed from. A parent
+  // refresh hands over a new row, so previews taken against the previous one
+  // must not keep the apply buttons enabled on stale numbers (audit M-482).
+  useEffect(() => {
+    setAlignPreview(null);
+    setReembedPreview(null);
+  }, [component]);
 
   const previewAlign = useCallback(async (): Promise<void> => {
     setBusy("align-preview");
@@ -230,8 +238,16 @@ export function EmbeddingMaintenanceSection({
           data-testid="embedding-align-preview"
           onClick={() => void previewAlign()}
           disabled={busy !== null}
+          aria-busy={busy === "align-preview" || undefined}
+          aria-label={
+            busy === "align-preview" ? t("systemHealth.embeddings.previewAlign") : undefined
+          }
         >
-          {busy === "align-preview" ? "…" : t("systemHealth.embeddings.previewAlign")}
+          {busy === "align-preview" ? (
+            <span aria-hidden="true">…</span>
+          ) : (
+            t("systemHealth.embeddings.previewAlign")
+          )}
         </button>
         <button
           type="button"
@@ -239,8 +255,14 @@ export function EmbeddingMaintenanceSection({
           data-testid="embedding-align-apply"
           onClick={() => setConfirming("align")}
           disabled={alignDisabled}
+          aria-busy={busy === "align-apply" || undefined}
+          aria-label={busy === "align-apply" ? t("systemHealth.embeddings.applyAlign") : undefined}
         >
-          {busy === "align-apply" ? "…" : t("systemHealth.embeddings.applyAlign")}
+          {busy === "align-apply" ? (
+            <span aria-hidden="true">…</span>
+          ) : (
+            t("systemHealth.embeddings.applyAlign")
+          )}
         </button>
       </div>
 
@@ -274,7 +296,7 @@ export function EmbeddingMaintenanceSection({
       )}
 
       {alignResult && (
-        <p data-testid="embedding-align-result" className={styles.embeddingResult}>
+        <p data-testid="embedding-align-result" role="status" className={styles.embeddingResult}>
           {t("systemHealth.embeddings.alignResult", {
             columns: alignResult.resized_columns.length,
             discarded: alignResult.rows_discarded,
@@ -304,8 +326,16 @@ export function EmbeddingMaintenanceSection({
           data-testid="embedding-reembed-preview"
           onClick={() => void previewReembed()}
           disabled={busy !== null}
+          aria-busy={busy === "reembed-preview" || undefined}
+          aria-label={
+            busy === "reembed-preview" ? t("systemHealth.embeddings.previewReembed") : undefined
+          }
         >
-          {busy === "reembed-preview" ? "…" : t("systemHealth.embeddings.previewReembed")}
+          {busy === "reembed-preview" ? (
+            <span aria-hidden="true">…</span>
+          ) : (
+            t("systemHealth.embeddings.previewReembed")
+          )}
         </button>
         <button
           type="button"
@@ -313,8 +343,16 @@ export function EmbeddingMaintenanceSection({
           data-testid="embedding-reembed-apply"
           onClick={() => setConfirming("reembed")}
           disabled={reembedDisabled}
+          aria-busy={busy === "reembed-apply" || undefined}
+          aria-label={
+            busy === "reembed-apply" ? t("systemHealth.embeddings.applyReembed") : undefined
+          }
         >
-          {busy === "reembed-apply" ? "…" : t("systemHealth.embeddings.applyReembed")}
+          {busy === "reembed-apply" ? (
+            <span aria-hidden="true">…</span>
+          ) : (
+            t("systemHealth.embeddings.applyReembed")
+          )}
         </button>
       </div>
 
@@ -343,7 +381,7 @@ export function EmbeddingMaintenanceSection({
       )}
 
       {reembedResult && (
-        <p data-testid="embedding-reembed-result" className={styles.embeddingResult}>
+        <p data-testid="embedding-reembed-result" role="status" className={styles.embeddingResult}>
           {t("systemHealth.embeddings.reembedResult", {
             embedded: reembedResult.embedded,
             failed: reembedResult.failed,
