@@ -26,6 +26,12 @@ export interface ContextGraphSettings {
 
 export interface ContextGraphSettingsUpdate {
   enabled: boolean;
+  /**
+   * Generators to run. Optional, but the endpoint is a PUT that replaces the
+   * whole settings row: an omitted list is carried over from the current
+   * settings by {@link contextGraphSettingsApi.update} instead of resetting
+   * the stored selection (M-1249). Pass `[]` to clear it deliberately.
+   */
   enabled_generators?: string[];
 }
 
@@ -40,9 +46,22 @@ export const contextGraphSettingsApi = {
     workspaceId: UUID,
     payload: ContextGraphSettingsUpdate
   ): Promise<ContextGraphSettings> {
+    // The endpoint is a full PUT, so a caller that only toggles `enabled`
+    // would silently reset `enabled_generators` to the server default. Carry
+    // the current list over instead of dropping it (M-1249) — an explicit
+    // list (including `[]`) always wins. A failed read aborts the update: a
+    // reset is worse than a visible error.
+    const body: ContextGraphSettingsUpdate =
+      payload.enabled_generators !== undefined
+        ? payload
+        : {
+            ...payload,
+            enabled_generators: (await contextGraphSettingsApi.get(workspaceId))
+              .enabled_generators,
+          };
     return apiClient.put<ContextGraphSettings>(
       `/workspaces/${workspaceId}/context-graph-settings/`,
-      payload
+      body
     );
   },
 

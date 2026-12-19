@@ -10,6 +10,7 @@
  */
 
 import { apiClient } from "./client";
+import { ApiRequestError } from "./errors";
 import type { ApiError, UUID, WorkspacePreset } from "../types";
 
 /**
@@ -323,8 +324,9 @@ export interface AttributeReorderRequest {
 /**
  * The 409 body of a reorder (feature #1260): the standard error envelope plus
  * the server's *current* definition, so the editor can rebase without a second
- * GET. `apiClient` throws the parsed body for a 409, so callers read
- * `error.current`.
+ * GET. `apiClient` throws a typed error that drops `current`, so the reorder
+ * wrappers re-read the definition on a 409 and attach it to the thrown error
+ * (M-1586) — callers keep reading `error.current`.
  */
 export interface AttributeReorderConflict {
   error?: ApiError["error"];
@@ -374,6 +376,29 @@ function reorderBody(request: AttributeReorderRequest): Record<string, unknown> 
     after: request.after ?? null,
     ...(request.version !== undefined ? { version: request.version } : {}),
   };
+}
+
+/**
+ * Attach the server's current definition to a reorder conflict (M-1586).
+ *
+ * The 409 body is `{error, current}`, but `apiClient` throws a typed
+ * `ApiRequestError` that keeps only the envelope fields, so `current` never
+ * reached the caller and the documented rebase path was dead code. On a 409
+ * the definition is re-read once and attached to the thrown error; the
+ * original error is rethrown unchanged if that read fails.
+ */
+async function rethrowReorderConflict<T>(
+  exc: unknown,
+  readCurrent: () => Promise<T>
+): Promise<never> {
+  if (exc instanceof ApiRequestError && exc.status === 409) {
+    try {
+      (exc as ApiRequestError & { current?: T }).current = await readCurrent();
+    } catch {
+      // Keep the original conflict; the caller still sees the 409.
+    }
+  }
+  throw exc;
 }
 
 export const attributeDefinitionsApi = {
@@ -468,18 +493,24 @@ export const attributeDefinitionsApi = {
    * attribute inside/into a section, writing `section` and its sparse position
    * key atomically.
    *
-   * Rejects with the raw 409 body (see {@link AttributeReorderConflict}) when
-   * `version` is stale.
+   * Rejects with the 409 error enriched with `current` (see
+   * {@link AttributeReorderConflict}) when `version` is stale.
    */
   reorderGlobal(
     itemType: AttributeItemType,
     preset: WorkspacePreset,
     request: AttributeReorderRequest
   ): Promise<GlobalAttributeDefinition> {
-    return apiClient.post<GlobalAttributeDefinition>(
-      `${globalPath(itemType, preset)}reorder/`,
-      reorderBody(request)
-    );
+    return apiClient
+      .post<GlobalAttributeDefinition>(
+        `${globalPath(itemType, preset)}reorder/`,
+        reorderBody(request)
+      )
+      .catch((exc: unknown) =>
+        rethrowReorderConflict(exc, () =>
+          apiClient.get<GlobalAttributeDefinition>(globalPath(itemType, preset))
+        )
+      );
   },
 
   /** Workspace-scoped sibling of {@link reorderGlobal} (feature #1260). */
@@ -488,10 +519,16 @@ export const attributeDefinitionsApi = {
     itemType: AttributeItemType,
     request: AttributeReorderRequest
   ): Promise<ResolvedAttributeDefinition> {
-    return apiClient.post<ResolvedAttributeDefinition>(
-      `${workspacePath(workspaceId, itemType)}reorder/`,
-      reorderBody(request)
-    );
+    return apiClient
+      .post<ResolvedAttributeDefinition>(
+        `${workspacePath(workspaceId, itemType)}reorder/`,
+        reorderBody(request)
+      )
+      .catch((exc: unknown) =>
+        rethrowReorderConflict(exc, () =>
+          apiClient.get<ResolvedAttributeDefinition>(workspacePath(workspaceId, itemType))
+        )
+      );
   },
 
   createGlobalAttribute(

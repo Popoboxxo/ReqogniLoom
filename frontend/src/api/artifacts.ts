@@ -162,6 +162,28 @@ export interface BulkUpdateResult {
 export const BULK_UPDATE_MAX_ENTRIES = 100;
 
 /**
+ * Coerce one server-supplied error row into the documented entry shape.
+ *
+ * The wire is not the contract: a row can be `null`, a string or an object
+ * missing `code`/`message` (a proxy error page, a future server-side change),
+ * and an unchecked cast would hand consumers `undefined` where the type
+ * promises a string (M-335). Known values are kept, everything else gets the
+ * entry's positional defaults.
+ */
+function toBulkErrorEntry(raw: unknown, index: number): BulkUpdateErrorEntry {
+  const record = raw !== null && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const field =
+    typeof record.field === "string" && record.field.length > 0 ? record.field : undefined;
+  return {
+    index: typeof record.index === "number" ? record.index : index,
+    artifact_id: typeof record.artifact_id === "string" ? record.artifact_id : "",
+    code: typeof record.code === "string" ? record.code : "UNKNOWN",
+    message: typeof record.message === "string" ? record.message : "",
+    ...(field ? { field } : {}),
+  };
+}
+
+/**
  * Normalise the two shapes a rejected batch can arrive in into one
  * `BulkUpdateErrorEntry[]`.
  *
@@ -176,7 +198,7 @@ export const BULK_UPDATE_MAX_ENTRIES = 100;
 export function extractBulkErrors(error: unknown): BulkUpdateErrorEntry[] {
   const rawErrors = (error as { errors?: unknown } | null | undefined)?.errors;
   if (Array.isArray(rawErrors)) {
-    return rawErrors as BulkUpdateErrorEntry[];
+    return rawErrors.map(toBulkErrorEntry);
   }
 
   // No envelope at all (e.g. a transport error) -> nothing to map.
