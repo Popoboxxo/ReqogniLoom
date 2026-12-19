@@ -28,6 +28,7 @@ import {
 } from "../../api/memory-me-settings";
 import { memorySettingsApi, type MemorySlot } from "../../api/memory-settings";
 import { useOptionalWorkspace } from "../../context/WorkspaceContext";
+import { isPlaceholderWorkspaceId } from "../../utils/workspaceId";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { formatMemoryDate } from "../Memory/memory-format";
 import styles from "./MemorySection.module.css";
@@ -65,6 +66,17 @@ export function MemorySection(): JSX.Element {
   // then there is simply no slot catalogue and no workspace policy hint.
   const workspace = useOptionalWorkspace();
   const activeWorkspaceId = workspace?.activeWorkspace?.id ?? null;
+  // Issue B: activeWorkspace starts as the DEFAULT_WORKSPACE placeholder
+  // (truthy fake UUID), so passing it through fires the memory-settings read
+  // with `workspace_id=00000000-...` before the real workspace has loaded and
+  // the backend correctly answers 404 (console noise on /profile). Wait for
+  // the bootstrap to settle; once it has, a still-placeholder id means "no
+  // workspace", which the endpoint accepts by omitting the query parameter.
+  const isLoadingWorkspace = workspace?.isLoadingWorkspace ?? false;
+  const workspaceId =
+    activeWorkspaceId !== null && !isPlaceholderWorkspaceId(activeWorkspaceId)
+      ? activeWorkspaceId
+      : null;
 
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [entryCount, setEntryCount] = useState(0);
@@ -108,10 +120,14 @@ export function MemorySection(): JSX.Element {
   }, [t]);
 
   const loadSettings = useCallback(async (): Promise<void> => {
+    // Issue B: no request while the workspace bootstrap is still running.
+    // Returning early (instead of requesting with the placeholder id) keeps
+    // isLoadingSettings true; the effect re-runs when isLoadingWorkspace flips.
+    if (isLoadingWorkspace) return;
     setIsLoadingSettings(true);
     setSettingsError(null);
     try {
-      const settings = await memoryMeSettingsApi.get(activeWorkspaceId ?? undefined);
+      const settings = await memoryMeSettingsApi.get(workspaceId ?? undefined);
       setSelfEnabled(settings.enabled);
       setSelfDisabledSlots(settings.disabled_slots ?? []);
       setOptOutBlocked(settings.effective?.opt_out_allowed === false);
@@ -123,7 +139,7 @@ export function MemorySection(): JSX.Element {
     } finally {
       setIsLoadingSettings(false);
     }
-    if (!activeWorkspaceId) {
+    if (!workspaceId) {
       setAvailableSlots([]);
       return;
     }
@@ -131,12 +147,12 @@ export function MemorySection(): JSX.Element {
     // payload carries none). A failed read leaves the switches usable and only
     // drops the per-slot list — never the whole section.
     try {
-      const workspaceSettings = await memorySettingsApi.get(activeWorkspaceId);
+      const workspaceSettings = await memorySettingsApi.get(workspaceId);
       setAvailableSlots(workspaceSettings.available_slots ?? []);
     } catch {
       setAvailableSlots([]);
     }
-  }, [activeWorkspaceId, t]);
+  }, [workspaceId, isLoadingWorkspace, t]);
 
   useEffect(() => {
     void load();

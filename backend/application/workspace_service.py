@@ -861,11 +861,19 @@ class WorkspaceService(ServiceBase):
         # window where such a row has already lost its backing Artifact
         # (SET_NULL). The outbox has no SET_NULL shadow: its workspace FK
         # cascades directly, so it needs no explicit delete here.
+        from auth_tenancy.models import UserWorkspacePreference
         from diagram.models import Diagram
         from icd.models import Icd
 
         Icd.unscoped.filter(workspace_id=workspace_pk).delete()
         Diagram.unscoped.filter(workspace_id=workspace_pk).delete()
+
+        # Per-user workspace preferences (REQ-L1-027) hold an FK to the
+        # workspace. Removed explicitly for the same reason as the ICD/Diagram
+        # rows above: the cascade stays deterministic and the hard delete never
+        # depends on the ORM collector (or on the row being visible through
+        # RLS) to clear the reference before step 7.
+        UserWorkspacePreference.unscoped.filter(workspace_id=workspace_pk).delete()
 
         # Also delete WorkspacePresetConfig companion
         WorkspacePresetConfig.unscoped.filter(workspace_id=workspace_pk).delete()

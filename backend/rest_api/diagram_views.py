@@ -45,6 +45,7 @@ from application.artifact_diff_service import (
 )
 from application.base import NotFoundError
 from application.workspace_context_service import get_tenant, get_user
+from application.workspace_service import WorkspaceService
 from diagram.models import Diagram, DiagramType, PayloadFormat
 from diagram.services import (
     DiagramResult,
@@ -360,6 +361,23 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if error is not None:
                 return error
+
+            # The id must also *resolve* in the caller's tenant. parse_workspace_id
+            # only proves it is a well-formed UUID: the nil UUID a client sends
+            # when no workspace is selected would otherwise reach create_diagram
+            # and only blow up later in the outbox event's tenant resolution
+            # (UnresolvedTenantError -> HTTP 500). Mirror the preferences read
+            # path: resolve through WorkspaceService before anything is written.
+            ctx = get_auth_context(request)
+            try:
+                WorkspaceService().get_workspace(workspace_id, ctx)
+            except NotFoundError:
+                return Response(
+                    build_error_response(
+                        "VALIDATION_ERROR", lang, message="workspace_id is required"
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
             tenant = self._resolve_tenant(request)
             user = self._resolve_user(request)

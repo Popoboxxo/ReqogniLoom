@@ -22,6 +22,7 @@ from application.base import NotFoundError, PermissionDeniedError, ValidationErr
 from application.requirement_service import RequirementService
 from application.workspace_service import BaselineImmutabilityError, WorkspaceService
 from audit.models import AuditEntry
+from auth_tenancy.models import UserWorkspacePreference
 from baseline.models import BaselineSnapshot
 from persistence.models import (
     ArchitectureElement,
@@ -353,6 +354,32 @@ class TestDeleteWorkspace:
             svc.delete_workspace(workspace.id, "ArchElement Test", ctx)
 
         assert not ArchitectureElement.unscoped.filter(pk=arch.pk).exists()
+
+    def test_delete_workspace_cascades_to_user_workspace_preferences(self):
+        """REQ-L1-027: ``at_user_workspace_preference`` rows are removed.
+
+        Regression: the preference row kept its FK to the workspace, so the
+        final Workspace DELETE failed with an IntegrityError (HTTP 500) once
+        any user had opened /users/me/preferences/ for that workspace.
+        """
+        tenant, user = _create_tenant_and_user()
+        workspace = _create_workspace(tenant, name="Preference Test")
+
+        pref = UserWorkspacePreference.unscoped.create(
+            user=user,
+            workspace=workspace,
+            tenant=tenant,
+            optional_artifact_visibility={"diagrams": True},
+        )
+
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant.id, user_id=user.id)
+        svc = WorkspaceService()
+
+        with patch("application.workspace_service.ServiceBase._audit"):
+            svc.delete_workspace(workspace.id, "Preference Test", ctx)
+
+        assert not Workspace.unscoped.filter(pk=workspace.pk).exists()
+        assert not UserWorkspacePreference.unscoped.filter(pk=pref.pk).exists()
 
     def test_delete_workspace_is_atomic(self):
         """If cascade fails mid-way, all changes are rolled back."""
