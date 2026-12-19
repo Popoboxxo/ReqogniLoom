@@ -19,6 +19,7 @@ import {
   getAuthToken,
   loginAsAdmin,
   setWorkspaceId,
+  waitForWorkspaceReady,
 } from '../helpers/auth';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:8001';
@@ -79,6 +80,9 @@ test.describe('Allocation graph — modes, locks and error parity', () => {
     page,
   }) => {
     await page.goto(`${FRONTEND_URL}/connections?view=graph`);
+    // #2341: wait for the pinned workspace before interacting; the graph
+    // remounts (and drops its edit mode) when the validated id arrives.
+    await waitForWorkspaceReady(page);
     await expect(page.getByTestId('allocation-graph')).toBeVisible();
 
     await expect(page.getByTestId('graph-mode-view')).toHaveAttribute(
@@ -112,8 +116,16 @@ test.describe('Allocation graph — modes, locks and error parity', () => {
       async (route) => {
         const response = await route.fetch();
         const body = (await response.json()) as {
-          results: Array<Record<string, unknown>>;
+          results?: Array<Record<string, unknown>>;
         };
+        // The app can still be bootstrapping against the placeholder workspace
+        // (#2341), and that allocation-view request answers a 404 error
+        // envelope without `results`. Pass such a response through untouched
+        // instead of crashing the handler.
+        if (response.status() !== 200 || !Array.isArray(body.results)) {
+          await route.fulfill({ response });
+          return;
+        }
         body.results = body.results.map((row) =>
           row.kind === 'requirement'
             ? { ...row, locked: 'Freigegeben' }
@@ -124,6 +136,7 @@ test.describe('Allocation graph — modes, locks and error parity', () => {
     );
 
     await page.goto(`${FRONTEND_URL}/connections?view=graph`);
+    await waitForWorkspaceReady(page);
     await expect(page.getByTestId(`req-card-${requirementId}`)).toHaveAttribute(
       'data-frozen',
       'true'
@@ -160,6 +173,7 @@ test.describe('Allocation graph — modes, locks and error parity', () => {
     );
 
     await page.goto(`${FRONTEND_URL}/connections?view=graph`);
+    await waitForWorkspaceReady(page);
     await expect(page.getByTestId('allocation-graph')).toBeVisible();
 
     await page.getByTestId('graph-mode-edit').click();

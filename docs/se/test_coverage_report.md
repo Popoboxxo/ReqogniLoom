@@ -41,7 +41,7 @@ author_agent: se-migration
 | REQ-L1-024 | Covered | backend/application/tests/test_webhook_dispatcher.py::<module> | L1_Gesamtsystem_Requirements.md |
 | REQ-L1-025 | Covered | backend/audit/tests/test_op_vocabulary.py::<module> (via REQ-L2-AL-004) | L1_Gesamtsystem_Requirements.md |
 | REQ-L1-026 | Covered | backend/application/tests/test_event_bus.py::<module> (via REQ-L2-AS-029) | L1_Gesamtsystem_Requirements.md |
-| REQ-L1-027 | Covered | backend/auth_tenancy/tests/test_preference_service.py::<module>, (+2 more) | L1_Gesamtsystem_Requirements.md |
+| REQ-L1-027 | Covered | backend/application/tests/test_workspace_lifecycle.py::TestDeleteWorkspace::test_delete_workspace_cascades_to_user_workspace_preferences, (+4 more); backend/auth_tenancy/tests/test_preference_service.py::<module>, (+2 more) | L1_Gesamtsystem_Requirements.md |
 | REQ-L1-028 | Covered | backend/icd/tests/test_icd.py::<module> | L1_Gesamtsystem_Requirements.md |
 | REQ-L1-029 | Covered | backend/application/tests/test_risk_service.py::TestCreateRisk::test_detection_and_owner_user_id_passed_to_risk, (+4 more) | L1_Gesamtsystem_Requirements.md |
 | REQ-L1-030 | Missing | No test reference found | L1_Gesamtsystem_Requirements.md |

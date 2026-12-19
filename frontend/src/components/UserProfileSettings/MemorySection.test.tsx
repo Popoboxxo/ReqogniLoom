@@ -7,6 +7,7 @@ import { memoryMeSettingsApi, type MemorySelfServiceSettings } from "../../api/m
 import { memorySettingsApi, type MemorySettings } from "../../api/memory-settings";
 // Real i18n singleton — assertions rely on rendered copy resolving.
 import { i18n } from "../../i18n/index";
+import { PLACEHOLDER_WORKSPACE_ID } from "../../utils/workspaceId";
 
 vi.mock("../../api/memory", () => ({
   memoryApi: {
@@ -26,9 +27,18 @@ vi.mock("../../api/memory-settings", () => ({
 
 // The slot catalogue comes from the workspace surface (the self-service
 // payload carries no `available_slots`); the component reads the active
-// workspace through the non-throwing context reader.
+// workspace through the non-throwing context reader. The state is mutable so
+// the bootstrap-order regression tests can start on the placeholder id and
+// then deliver the real workspace.
+const workspaceState = vi.hoisted(() => ({
+  current: {
+    activeWorkspace: { id: "ws-1" } as { id: string } | null,
+    isLoadingWorkspace: false,
+  },
+}));
+
 vi.mock("../../context/WorkspaceContext", () => ({
-  useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-1" } }),
+  useOptionalWorkspace: () => workspaceState.current,
 }));
 
 function entry(id: string, content: string): MemoryEntry {
@@ -147,6 +157,10 @@ describe("MemorySection", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     vi.clearAllMocks();
+    workspaceState.current = {
+      activeWorkspace: { id: "ws-1" },
+      isLoadingWorkspace: false,
+    };
     vi.mocked(memoryApi.getSelfOverview).mockResolvedValue({ ...OVERVIEW_TWO });
     vi.mocked(memoryApi.deleteSelfMemory).mockResolvedValue({ deleted: 2 });
     vi.mocked(memoryApi.forgetEntry).mockResolvedValue({ deleted: true });
@@ -356,5 +370,43 @@ describe("MemorySection", () => {
         `raw slot name "${name}" rendered as visible text`
       ).not.toBeInTheDocument();
     }
+  });
+
+  // Issue B (same family as useNeedData): activeWorkspace starts as a truthy
+  // placeholder UUID, so an unguarded read fires
+  // /memory/me/settings/?workspace_id=00000000-... during bootstrap and the
+  // backend correctly answers 404 (console noise on /profile).
+  it("waits for the real workspace: no settings request with the placeholder id", async () => {
+    workspaceState.current = {
+      activeWorkspace: { id: PLACEHOLDER_WORKSPACE_ID },
+      isLoadingWorkspace: true,
+    };
+
+    const { rerender } = render(<MemorySection />);
+
+    // The overview read is workspace-independent: it proves the section mounted.
+    await screen.findByTestId("memory-self-service-count");
+    expect(memoryMeSettingsApi.get).not.toHaveBeenCalled();
+    expect(memorySettingsApi.get).not.toHaveBeenCalled();
+
+    workspaceState.current = { activeWorkspace: { id: "ws-1" }, isLoadingWorkspace: false };
+    rerender(<MemorySection />);
+
+    await waitFor(() => expect(memoryMeSettingsApi.get).toHaveBeenCalledTimes(1));
+    expect(memoryMeSettingsApi.get).toHaveBeenCalledWith("ws-1");
+    await waitFor(() => expect(memorySettingsApi.get).toHaveBeenCalledWith("ws-1"));
+  });
+
+  it("once bootstrap settles without a real workspace, reads the level without workspace_id", async () => {
+    workspaceState.current = {
+      activeWorkspace: { id: PLACEHOLDER_WORKSPACE_ID },
+      isLoadingWorkspace: false,
+    };
+
+    render(<MemorySection />);
+
+    await waitFor(() => expect(memoryMeSettingsApi.get).toHaveBeenCalledTimes(1));
+    expect(memoryMeSettingsApi.get).toHaveBeenCalledWith(undefined);
+    expect(memorySettingsApi.get).not.toHaveBeenCalled();
   });
 });

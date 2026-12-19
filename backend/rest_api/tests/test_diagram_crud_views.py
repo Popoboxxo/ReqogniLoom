@@ -46,8 +46,67 @@ def _make_auth_context() -> MagicMock:
     )
 
 
+@pytest.fixture(autouse=True)
+def _resolved_workspace() -> Any:
+    """Resolve ``workspace_id`` to a dummy workspace for every test here.
+
+    ``create`` validates the workspace through ``WorkspaceService`` before
+    calling ``create_diagram`` (a well-formed UUID is not a workspace). These
+    tests mock the domain services, so the default is a successful resolution;
+    the regression test for an unresolvable id overrides it with a
+    ``NotFoundError``.
+    """
+    with patch("rest_api.diagram_views.WorkspaceService") as svc_cls:
+        svc_cls.return_value.get_workspace.return_value = MagicMock()
+        yield svc_cls.return_value
+
+
 class TestDiagramViewSetCreateValidation:
     """CR-02: DiagramValidationError must surface as HTTP 400, not 500."""
+
+    def test_create_with_an_unresolvable_workspace_returns_400(
+        self, _resolved_workspace: MagicMock
+    ) -> None:
+        """A well-formed but unknown workspace id is a 400, never a 500.
+
+        Regression: the nil UUID a client sends when no workspace is selected
+        passed ``parse_workspace_id`` and only failed later in the outbox
+        tenant resolution (``UnresolvedTenantError`` -> HTTP 500).
+        """
+        from application.base import NotFoundError
+
+        _resolved_workspace.get_workspace.side_effect = NotFoundError(
+            "Workspace 00000000-0000-0000-0000-000000000000 not found"
+        )
+        factory = APIRequestFactory()
+        req = factory.post(
+            "/api/v1/diagrams/",
+            data={
+                "workspace_id": "00000000-0000-0000-0000-000000000000",
+                "name": "No Workspace",
+                "diagram_type": "block",
+                "payload_format": "json",
+                "content": '{"nodes": []}',
+            },
+            format="json",
+        )
+        req.auth_context = _make_auth_context()
+
+        view = DiagramViewSet.as_view({"post": "create"})
+
+        with patch(
+            "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch("rest_api.diagram_views.get_tenant"), patch(
+                "rest_api.diagram_views.get_user"
+            ):
+                with patch("rest_api.diagram_views.create_diagram") as create_diagram:
+                    response = view(req)
+
+        assert response.status_code == 400
+        assert response.data["error"]["code"] == "VALIDATION_ERROR"
+        assert "workspace_id" in response.data["error"]["message"]
+        create_diagram.assert_not_called()
 
     def test_create_block_without_nodes_returns_400(self) -> None:
         """type=block, content='{}' (no 'nodes' key) -> 400 VALIDATION_ERROR."""

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.db import IntegrityError
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
@@ -142,14 +143,23 @@ class UserPreferenceView(APIView):
         ctx = get_auth_context(request)
         try:
             WorkspaceService().get_workspace(workspace_id, ctx)
+
+            # REQ-137: use get_or_create so first access returns 200 with empty
+            # defaults instead of 404, consistent with PATCH which already uses
+            # get_or_create. Kept inside the try: a workspace hard-deleted
+            # between the resolution above and this insert would otherwise
+            # escape as an FK IntegrityError (HTTP 500) instead of the
+            # documented 404 (see _workspace_not_found).
+            pref = self._svc.get_or_create_preference(
+                user_id=ctx.user_id, workspace_id=workspace_id, ctx=ctx
+            )
         except NotFoundError:
             return _workspace_not_found(workspace_id, lang)
-
-        # REQ-137: use get_or_create so first access returns 200 with empty defaults
-        # instead of 404, consistent with PATCH which already uses get_or_create.
-        pref = self._svc.get_or_create_preference(
-            user_id=ctx.user_id, workspace_id=workspace_id, ctx=ctx
-        )
+        except IntegrityError:
+            # The workspace row vanished after it was resolved (concurrent
+            # hard delete): the preference insert violates its FK. Answer the
+            # endpoint's documented NOT_FOUND contract, never a 500.
+            return _workspace_not_found(workspace_id, lang)
         return Response(UserWorkspacePreferenceSerializer(pref).data)
 
     # ---- PATCH --------------------------------------------------------
@@ -181,15 +191,17 @@ class UserPreferenceView(APIView):
         # H-62: same resolution as GET, before the row is created or merged.
         try:
             WorkspaceService().get_workspace(data["workspace_id"], ctx)
+            pref = self._svc.update_visibility(
+                user_id=ctx.user_id,
+                workspace_id=data["workspace_id"],
+                overrides=data["optional_artifact_visibility"],
+                ctx=ctx,
+            )
         except NotFoundError:
             return _workspace_not_found(data["workspace_id"], lang)
-
-        pref = self._svc.update_visibility(
-            user_id=ctx.user_id,
-            workspace_id=data["workspace_id"],
-            overrides=data["optional_artifact_visibility"],
-            ctx=ctx,
-        )
+        except IntegrityError:
+            # Same concurrent-hard-delete race as GET: never a 500.
+            return _workspace_not_found(data["workspace_id"], lang)
         return Response(UserWorkspacePreferenceSerializer(pref).data)
 
 

@@ -997,7 +997,7 @@ und stellen Traceability zwischen grafischen Modellen und textuellen Anforderung
 **Implementation State:** Implemented
 **Review Findings:** Anforderung ist durch Tests verifiziert und im Code auffindbar.
 **Test Status:** Covered
-**Verification:** backend/auth_tenancy/tests/test_preference_service.py::<module>, backend/diagram/tests/test_services_facade.py::<module>, backend/rest_api/tests/test_preference_views.py::<module>
+**Verification:** backend/application/tests/test_workspace_lifecycle.py::TestDeleteWorkspace::test_delete_workspace_cascades_to_user_workspace_preferences, backend/auth_tenancy/tests/test_preference_service.py::<module>, backend/diagram/tests/test_services_facade.py::<module>, (+2 more)
 **Remarks:** Regelmäßig auf Regressionen prüfen.
 
 **Domain:** software

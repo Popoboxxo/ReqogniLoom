@@ -1,4 +1,4 @@
-import { Page, request } from '@playwright/test';
+import { Page, expect, request } from '@playwright/test';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from './write-response.mjs';
 import { hasAccessCookie, seedWorkspaceId } from './auth-storage';
@@ -495,6 +495,30 @@ export async function setAuthToken(page: Page, token: string): Promise<void> {
  */
 export async function setWorkspaceId(page: Page, workspaceId: string): Promise<void> {
   await seedWorkspaceId(page.context(), workspaceId);
+}
+
+/**
+ * Wait until the app has adopted the pinned workspace for THIS document.
+ *
+ * `WorkspaceContext` only adopts `sessionStorage["reqflow_workspace_id"]`
+ * after `GET /workspaces/` resolved (issue #2341), and the shell publishes the
+ * settled state as `data-workspace-ready` on `app-shell`. Views mount against
+ * the placeholder id while the bootstrap is still `loading`; interacting in
+ * that window loses UI state when the validated id arrives (a typed search
+ * filter is reset, the allocation graph's edit mode remounts back to view) and
+ * fires requests against the placeholder id. On a tenant with hundreds of
+ * workspaces the list walk is several round trips, so the window is wide.
+ *
+ * Call this after every full page load (`page.goto`) and before the first
+ * interaction.
+ */
+export async function waitForWorkspaceReady(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () => page.getByTestId('app-shell').getAttribute('data-workspace-ready'),
+      { timeout: 30000 }
+    )
+    .toBe('true');
 }
 
 /**

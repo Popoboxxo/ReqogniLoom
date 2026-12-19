@@ -19,14 +19,16 @@ from __future__ import annotations
 
 import json
 import uuid
+from unittest.mock import patch
 
 import pytest
+from django.db import IntegrityError
 from rest_framework.test import APIClient
 
 from application.preference_registry import PreferenceKey, register_preference_key
 from auth_tenancy.models import ROLE_ADMIN, UserRole
 from auth_tenancy.services.authentication import AuthenticationService
-from persistence.errors import ValidationError
+from persistence.errors import NotFoundError, ValidationError
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
 from rest_api.tests.conftest import _role_client
@@ -486,6 +488,76 @@ class TestGlobalLevel:
 
         assert response.status_code == 403, response.content
         assert response.json()["error"]["code"] == "PERMISSION_DENIED"
+
+
+# ---------------------------------------------------------------------------
+# Legacy per-user workspace preferences (REQ-L1-027)
+# ---------------------------------------------------------------------------
+
+
+class TestLegacyUserWorkspacePreferences:
+    """``/api/v1/users/me/preferences/`` must never leak a dangling-FK 500.
+
+    Regression for the E2E finding after a workspace hard delete: the
+    preference row still referenced the deleted workspace, and the read/write
+    path turned the FK violation into an HTTP 500 instead of the documented
+    404 NOT_FOUND.
+    """
+
+    LEGACY_PATH = "/api/v1/users/me/preferences/"
+
+    def test_get_for_a_deleted_workspace_is_404(
+        self, admin_client: APIClient, workspace_fixture: Workspace
+    ) -> None:
+        """A workspace that no longer resolves answers 404, not a 500."""
+        with patch(
+            "rest_api.preference_views.WorkspaceService.get_workspace",
+            side_effect=NotFoundError("Workspace not found"),
+        ):
+            response = admin_client.get(
+                self.LEGACY_PATH, {"workspace_id": str(workspace_fixture.id)}
+            )
+
+        assert response.status_code == 404, response.content
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+    def test_get_survives_an_fk_race_with_a_concurrently_deleted_workspace(
+        self, admin_client: APIClient, workspace_fixture: Workspace
+    ) -> None:
+        """A workspace deleted between resolution and insert must not 500."""
+        with patch(
+            "rest_api.preference_views.PreferenceService.get_or_create_preference",
+            side_effect=IntegrityError(
+                'insert or update on table "at_user_workspace_preference" violates '
+                'foreign key constraint "at_user_workspace_preference_workspace_id_fk"'
+            ),
+        ):
+            response = admin_client.get(
+                self.LEGACY_PATH, {"workspace_id": str(workspace_fixture.id)}
+            )
+
+        assert response.status_code == 404, response.content
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+    def test_patch_survives_an_fk_race_with_a_concurrently_deleted_workspace(
+        self, admin_client: APIClient, workspace_fixture: Workspace
+    ) -> None:
+        """The write path answers 404 on the same dangling-FK race as GET."""
+        with patch(
+            "rest_api.preference_views.PreferenceService.update_visibility",
+            side_effect=IntegrityError(
+                'insert or update on table "at_user_workspace_preference" violates '
+                'foreign key constraint "at_user_workspace_preference_workspace_id_fk"'
+            ),
+        ):
+            response = admin_client.patch(
+                self.LEGACY_PATH,
+                {"workspace_id": str(workspace_fixture.id), "optional_artifact_visibility": {}},
+                format="json",
+            )
+
+        assert response.status_code == 404, response.content
+        assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
 # ---------------------------------------------------------------------------
