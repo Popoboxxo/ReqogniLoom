@@ -9,15 +9,20 @@
  * row sharing the same `lineage_id`.
  */
 
-import { apiClient, getList } from "./client";
+import { apiClient, getAllPages } from "./client";
 import type { ArtifactDiffResult, ArtifactVersion, Goal, UUID } from "../types";
 import type { WorkflowTransitionResult, WorkflowTransitionsResponse } from "./workflow-transitions";
 
 export const goalsApi = {
-  /** GET /goals/?workspace_id= — the latest version of every Goal lineage. */
-  async list(workspaceId: UUID): Promise<Goal[]> {
-    const page = await getList<Goal>("/goals/", { workspace_id: workspaceId });
-    return page.results;
+  /**
+   * GET /goals/?workspace_id= — the latest version of every Goal lineage.
+   *
+   * M-249: walks every page through the central `getAllPages` helper. Reading
+   * only page 1 silently truncated the list at the backend's page size (25 by
+   * default), so Goals beyond the first page simply disappeared from the UI.
+   */
+  list(workspaceId: UUID): Promise<Goal[]> {
+    return getAllPages<Goal>("/goals/", { workspace_id: workspaceId });
   },
 
   /** POST /goals/ — start a new Goal lineage. */
