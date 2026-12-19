@@ -14,8 +14,8 @@
  *   DELETE /api/v1/users/{id}/tenant-admin/     — revoke tenant-admin (last-admin protected)
  */
 
-import { apiClient, asList } from "./client";
-import type { PaginatedResponse, UUID } from "../types";
+import { apiClient, getAllPages } from "./client";
+import type { UUID } from "../types";
 
 export interface ManagedUser {
   id: UUID;
@@ -35,16 +35,13 @@ export const usersApi = {
   /**
    * List all users of the caller's tenant. Requires tenant-admin.
    *
-   * INT-05 (AUD-2026-09-074): the endpoint now paginates, so the body is the
-   * standard envelope. Requests the ceiling (`page_size=100`) because a tenant
-   * roster is small and the picker renders all of it; `asList` tolerates the
-   * legacy bare array during the deprecation window.
+   * INT-05 (AUD-2026-09-074): the endpoint paginates, so this walks every page
+   * (M-386): the previous single request with `page_size=100` silently cut the
+   * roster at 100 users. `getAllPages` is the central walker (R2A-005/R2A-008)
+   * and de-duplicates by id.
    */
   list: async (): Promise<ManagedUser[]> => {
-    const body = await apiClient.get<PaginatedResponse<ManagedUser> | ManagedUser[]>(
-      "/users/?page_size=100"
-    );
-    return asList<ManagedUser>(body);
+    return getAllPages<ManagedUser>("/users/");
   },
 
   /** Create a new user in the caller's tenant. Requires tenant-admin. */

@@ -428,6 +428,16 @@ export interface ApiFetchOptions extends RequestInit {
   /** Overrides both the default 30s and the long-running-path 180s. */
   timeoutMs?: number;
   suppressUnauthorizedNotification?: boolean;
+  /**
+   * How the successful (2xx) body is read (M-481). `"json"` (default) keeps
+   * every existing caller byte-identical; `"blob"` returns the raw `Blob`
+   * instead of parsing it, so a binary download (the workspace PDF report)
+   * can go through this client as well -- cookie auth, the 401 refresh retry
+   * and the typed error envelope all still apply, which a hand-rolled
+   * `fetch("/api/v1/...")` in a wrapper module silently re-implemented.
+   * Error responses are JSON in both modes and are handled before this.
+   */
+  responseType?: "json" | "blob";
 }
 
 /**
@@ -525,6 +535,7 @@ async function apiFetch<T>(
   const {
     timeoutMs: _timeoutMsOverride,
     suppressUnauthorizedNotification: _suppressUnauthorizedNotification,
+    responseType = "json",
     ...fetchOptions
   } = options;
 
@@ -650,6 +661,13 @@ async function apiFetch<T>(
       details: parsed.details,
       requestId: parsed.requestId,
     });
+  }
+
+  // M-481: binary downloads return the raw body. Every error path above has
+  // already produced the typed JSON envelope, so this only applies to a
+  // real 2xx.
+  if (responseType === "blob") {
+    return (await response.blob()) as T;
   }
 
   if (response.status === 204) {

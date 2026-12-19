@@ -78,7 +78,7 @@ export interface RequirementListOptions {
    * Workflow-status filter, mirroring the positional `status` argument of
    * {@link requirementsApi.list}. Honored by both `list` (positional wins on
    * conflict) and `listAll`, so the full-pagination walk is reachable through
-   * either entry point.
+   * either entry point. `workflowState` takes precedence over it (M-1129).
    */
   status?: string;
   /**
@@ -200,6 +200,27 @@ export interface RequirementCoverageReport {
   requirements: CoverageReportRequirement[];
 }
 
+/**
+ * M-1129: resolve the ONE workflow-axis query parameter a list request sends.
+ *
+ * `workflow_state` is the canonical axis and `status` its deprecated alias;
+ * the server silently prefers `workflow_state` when both are sent, so sending
+ * both made one of two active filters vanish without notice. The explicit
+ * `workflowState` option therefore wins over the `status` alias, and an empty
+ * string counts as "unset" for both (it used to silently disable the filter
+ * while the other parameter was still sent).
+ */
+function resolveWorkflowAxis(
+  status: string | undefined,
+  options?: RequirementListOptions
+): { key: "status" | "workflow_state"; value: string } | null {
+  if (options?.workflowState) {
+    return { key: "workflow_state", value: options.workflowState };
+  }
+  const effectiveStatus = status || options?.status;
+  return effectiveStatus ? { key: "status", value: effectiveStatus } : null;
+}
+
 export const requirementsApi = {
   /**
    * REQ-144: optional `status` filters the list by the WorkflowEngine
@@ -208,7 +229,8 @@ export const requirementsApi = {
    *
    * F2: `options.status` is honored as well (it mirrors the positional
    * argument for parity with {@link listAll}); the positional `status` takes
-   * precedence when both are given.
+   * precedence when both are given. `options.workflowState` wins over both
+   * (M-1129) and exactly one workflow-axis parameter is sent.
    *
    * B1: follows the paginator to exhaustion, so the review queue sees *every*
    * matching item, not only the backend's default first page of 25.
@@ -218,10 +240,9 @@ export const requirementsApi = {
     status?: string,
     options?: RequirementListOptions
   ): Promise<PaginatedResponse<Requirement>> {
-    const effectiveStatus = status ?? options?.status;
     const params: Record<string, string> = { workspace_id: workspaceId };
-    if (effectiveStatus) params.status = effectiveStatus;
-    if (options?.workflowState) params.workflow_state = options.workflowState;
+    const workflowAxis = resolveWorkflowAxis(status, options);
+    if (workflowAxis) params[workflowAxis.key] = workflowAxis.value;
     if (options?.lifecycleStatus) {
       params.lifecycle_status = options.lifecycleStatus;
     } else if (options?.includeDeleted) {
@@ -253,8 +274,8 @@ export const requirementsApi = {
     onPage?: (rows: readonly Requirement[]) => void
   ): Promise<Requirement[]> {
     const params: Record<string, string> = { workspace_id: workspaceId };
-    if (options?.status) params.status = options.status;
-    if (options?.workflowState) params.workflow_state = options.workflowState;
+    const workflowAxis = resolveWorkflowAxis(undefined, options);
+    if (workflowAxis) params[workflowAxis.key] = workflowAxis.value;
     if (options?.lifecycleStatus) {
       params.lifecycle_status = options.lifecycleStatus;
     } else if (options?.includeDeleted) {

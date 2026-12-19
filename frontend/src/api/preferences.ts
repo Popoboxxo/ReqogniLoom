@@ -16,6 +16,7 @@
  */
 
 import { apiClient } from "./client";
+import { isNotFoundError } from "./errors";
 import type { UUID } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -82,8 +83,10 @@ export const preferencesApi = {
       );
     } catch (err: unknown) {
       // 404 → no preference row yet → caller falls back to preset defaults.
-      const apiErr = err as { error?: { code?: string } };
-      if (apiErr?.error?.code === "NOT_FOUND") return null;
+      // M-1084: decided on the HTTP status, not on the error-code string --
+      // a 404 carrying a different code and a non-404 carrying NOT_FOUND
+      // both used to be misread.
+      if (isNotFoundError(err)) return null;
       throw err;
     }
     const v = resp.optional_artifact_visibility;

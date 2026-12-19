@@ -89,19 +89,19 @@ export const workspacesApi = {
   /**
    * Download a PDF report for the workspace.
    * REQ-L2-AS-016 / REQ-L2-RF-005 / REQ-L2-RF-006.
+   *
+   * M-481: goes through `apiClient` (cookie auth, 401 refresh retry, typed
+   * errors) with a `blob` response instead of a hand-rolled
+   * `fetch("/api/v1/...")` that bypassed the client.
    */
   async downloadPdfReport(
     id: UUID,
     layout: "requirement_document" | "traceability_matrix" = "requirement_document"
   ): Promise<Blob> {
-    // Auth flows via the httpOnly cookie (REQ-052) — send credentials, no header.
-    const resp = await fetch(`/api/v1/workspaces/${id}/reports/pdf/?layout=${layout}`, {
-      credentials: "same-origin",
-    });
-    if (!resp.ok) {
-      throw new Error(`PDF export failed: ${resp.status}`);
-    }
-    return resp.blob();
+    return apiClient.get<Blob>(
+      `/workspaces/${id}/reports/pdf/?layout=${encodeURIComponent(layout)}`,
+      { responseType: "blob" }
+    );
   },
 
   // ---- Lifecycle API (REQ-L1-042) ----
