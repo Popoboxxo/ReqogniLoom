@@ -14,6 +14,7 @@ import type {
   InterviewState,
   MultiFormalizeResult,
   ProposalItem,
+  ResolvedInterviewState,
   SingleFormalizeResult,
 } from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
@@ -21,6 +22,10 @@ import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 
 vi.mock("../../api/interviews", () => ({
   interviewsApi: { chat: vi.fn(), propose: vi.fn(), formalize: vi.fn() },
+  // Pure accessor, mirrored from the real module (covered by
+  // src/api/interviews.test.ts) so the pane can resolve id/session_id here.
+  interviewSessionId: (state: { id?: string; session_id?: string }): string | undefined =>
+    state.id ?? state.session_id,
 }));
 import { interviewsApi } from "../../api/interviews";
 
@@ -39,7 +44,10 @@ const CHAT_PLACEHOLDER = resolveLocaleKey("interview.multi.chatPlaceholder") ?? 
 const SEND_LABEL = resolveLocaleKey("interview.multi.send") ?? "";
 const CREATED_BADGE_TITLE = resolveLocaleKey("interview.multi.createdBadge") ?? "";
 
-function makeInterview(overrides: Partial<InterviewState> = {}): InterviewState {
+// H-120: `chat()` now hands back a ResolvedInterviewState (the id is
+// normalised from `id`/`session_id`), so the fixture is typed as one; every
+// fixture below carries `id`.
+function makeInterview(overrides: Partial<InterviewState> = {}): ResolvedInterviewState {
   return {
     id: "s-1",
     status: "in_progress",
@@ -49,7 +57,7 @@ function makeInterview(overrides: Partial<InterviewState> = {}): InterviewState 
     grounding_snapshot: { candidates: [] },
     transcript: [],
     ...overrides,
-  } as InterviewState;
+  } as ResolvedInterviewState;
 }
 
 // The result summary renders a react-router <Link>, which requires a Router
@@ -141,6 +149,27 @@ describe("InterviewChatPane", () => {
 
     await screen.findByText("no provider");
     expect(input.value).toBe("hello");
+  });
+
+  // H-41: an error belongs to the session that produced it -- it must not
+  // linger after the widget switched to another interview.
+  it("clears an error from the previous session when the session id changes", async () => {
+    vi.mocked(interviewsApi.chat).mockRejectedValue(new Error("no provider"));
+    const { rerender } = renderPane(
+      <InterviewChatPane interview={makeInterview({ id: "s-1" })} onStateChange={vi.fn()} />
+    );
+
+    fireEvent.change(screen.getByTestId("interview-chat-input"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByTestId("interview-chat-send"));
+    await screen.findByText("no provider");
+
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane interview={makeInterview({ id: "s-2" })} onStateChange={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
@@ -401,5 +430,62 @@ describe("InterviewChatPane multi-mode", () => {
     expect(screen.getByPlaceholderText(CHAT_PLACEHOLDER)).toBeInTheDocument();
     expect(screen.getByTestId("interview-chat-send")).toHaveTextContent(SEND_LABEL);
     expect(screen.queryByText("Send")).not.toBeInTheDocument();
+  });
+
+  // H-41: result state is per-session. The pane survives an `interview.id`
+  // switch, so without the reset an old proposal stayed visible and could be
+  // confirmed into the newly selected session.
+  it("clears the pending proposal when the session id changes", async () => {
+    vi.mocked(interviewsApi.propose).mockResolvedValue({ proposal, missing_fields: [] });
+    const { rerender } = renderPane(
+      <InterviewChatPane
+        interview={makeMultiInterview({ id: "s1", session_kind: "multi" })}
+        onStateChange={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByTestId("interview-multi-confirm")).toBeInTheDocument();
+
+    // A single-kind session never re-fetches the proposal, so only the
+    // session-change reset can remove the stale card.
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane
+          interview={makeMultiInterview({ id: "s2", session_kind: "single" })}
+          onStateChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId("interview-multi-confirm")).not.toBeInTheDocument();
+  });
+
+  it("clears the created-artifacts summary when the session id changes", async () => {
+    vi.mocked(interviewsApi.propose).mockResolvedValue({ proposal, missing_fields: [] });
+    vi.mocked(interviewsApi.formalize).mockResolvedValue({
+      created: [{ artifact_id: "a1", artifact_type: "StakeholderNeed" }],
+      status: "completed",
+    } as unknown as SingleFormalizeResult);
+    const { rerender } = renderPane(
+      <InterviewChatPane
+        interview={makeMultiInterview({ id: "s1", session_kind: "multi" })}
+        onStateChange={vi.fn()}
+        onFormalized={vi.fn()}
+      />
+    );
+
+    fireEvent.click(await screen.findByTestId("interview-multi-confirm"));
+    await screen.findByTestId("interview-multi-result");
+
+    rerender(
+      <MemoryRouter>
+        <InterviewChatPane
+          interview={makeMultiInterview({ id: "s2", session_kind: "single" })}
+          onStateChange={vi.fn()}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByTestId("interview-multi-result")).not.toBeInTheDocument();
   });
 });

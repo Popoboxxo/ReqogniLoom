@@ -49,6 +49,7 @@ from persistence.models import (
     Workspace,
 )
 from persistence.transactions import atomic_transaction
+from presets.exceptions import CrossTenantWorkspaceError
 from presets.models import (
     PRESET_CHOICES,
     TERMINOLOGY_CHOICES,
@@ -478,6 +479,12 @@ class WorkspaceService(ServiceBase):
         target_name_clean = (target_name or "").strip()
         if not target_name_clean:
             raise ValidationError("target_name is required")
+        # Same name contract as create_workspace(): the clone name is written
+        # straight to the ORM, so markup must be rejected and the DB column
+        # cap enforced here (#56/#57/#80) instead of crashing in the database.
+        target_name_clean = _validate_and_cap(
+            target_name_clean, max_length=_NAME_MAX_LENGTH, field_name="target_name"
+        )
 
         _assert_workspace_name_free(target_name_clean, ctx.tenant_id)
 
@@ -1033,20 +1040,38 @@ class WorkspaceService(ServiceBase):
     ) -> Workspace:
         """Switch the active preset tier and mirror it onto the preset blob (REQ-066).
 
+        Requires the ``admin`` role: the tier decides approval rigor, baseline
+        scopes and workflow configurability for the whole workspace.
+
         Raises:
             ValidationError: target_tier is not minimal/standard/extended.
+            PermissionDeniedError: caller lacks the admin role.
             NotFoundError: workspace does not exist in the active tenant.
+            CrossTenantWorkspaceError: the workspace exists in another tenant.
         """
         if not target_tier or target_tier not in ("minimal", "standard", "extended"):
             raise ValidationError("preset must be minimal, standard or extended")
 
+        # Scoping + authorization BEFORE the first write: the preset gate
+        # resolves workspaces through unscoped managers, so calling it first
+        # used to mutate a workspace the caller neither owns nor may configure.
+        self._set_tenant_context(ctx)
+        self._assert_permission(ctx, "admin")
+
+        ws = Workspace.objects.filter(id=workspace_id).first()
+        if ws is None:
+            # A row that exists only in another tenant stays a
+            # PERMISSION_DENIED (403), the answer the gate produced before and
+            # that REST/MCP map explicitly; a truly unknown id stays a 404.
+            if Workspace.unscoped.filter(id=workspace_id).exists():
+                raise CrossTenantWorkspaceError(
+                    "Workspace does not belong to the active tenant."
+                )
+            raise NotFoundError(f"Workspace {workspace_id} not found")
+
         from presets.services import switch_preset
         switch_preset(workspace_id=str(workspace_id), target_preset=str(target_tier))
 
-        self._set_tenant_context(ctx)
-        ws = Workspace.objects.filter(id=workspace_id).first()
-        if ws is None:
-            raise NotFoundError(f"Workspace {workspace_id} not found")
         preset_blob = dict(ws.preset or {})
         preset_blob["tier"] = target_tier
         preset_blob["name"] = target_tier

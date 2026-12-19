@@ -78,7 +78,15 @@ export interface ImpactRunPanelProps {
   forceUnavailableReason?: string | null;
   /** In-flight refresh/analysis — drives `aria-busy`. */
   isBusy: boolean;
+  /** Starts a normal impact analysis. Omitted while the write slice is unwired. */
   onAnalyze?: () => void;
+  /**
+   * Starts a *forced* impact analysis (`force: true`). Deliberately separate
+   * from {@link onAnalyze}: forcing bypasses the graph fingerprint and is gated
+   * on a different role (approver vs editor), so sharing one handler silently
+   * sent the wrong request (H-144).
+   */
+  onForceAnalyze?: () => void;
   onRefresh: () => void;
 }
 
@@ -112,6 +120,7 @@ export function ImpactRunPanel({
   forceUnavailableReason,
   isBusy,
   onAnalyze,
+  onForceAnalyze,
   onRefresh,
 }: ImpactRunPanelProps): JSX.Element {
   const { t } = useTranslation();
@@ -130,7 +139,7 @@ export function ImpactRunPanel({
   // applies to them.
   const analyzeDisabled = !canAnalyze || !onAnalyze || Boolean(analyzeUnavailableReason);
   const forceDisabled =
-    !canForce || !onAnalyze || Boolean(forceUnavailableReason ?? analyzeUnavailableReason);
+    !canForce || !onForceAnalyze || Boolean(forceUnavailableReason ?? analyzeUnavailableReason);
   const analyzeReason = !canAnalyze
     ? t("changeRequests.gate.analyze")
     : (analyzeUnavailableReason ?? null);
@@ -175,7 +184,7 @@ export function ImpactRunPanel({
             type="button"
             className="btn-secondary"
             data-testid="cr-impact-force"
-            onClick={onAnalyze}
+            onClick={onForceAnalyze}
             disabled={forceDisabled}
           >
             {t("changeRequests.run.force")}

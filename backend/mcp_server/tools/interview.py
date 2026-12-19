@@ -453,7 +453,14 @@ class InterviewToolGroup(BaseToolGroup):
     ) -> ToolResult:
         session_id = require_uuid(params, "session_id")
         try:
-            state = self._service.get_state(auth_context, session_id)
+            # H-98: load the session and serve it through the same state
+            # producer interview.start uses. get_state() is protocol-driven
+            # and has no answer for a multi session (artifact_type=None);
+            # _started_session_state() bypasses the protocol for exactly
+            # that kind and still returns get_state()'s payload unchanged
+            # for a single-kind session.
+            session = self._service.get(auth_context, session_id)
+            state = self._started_session_state(auth_context, session)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         return ToolResult.ok(state)

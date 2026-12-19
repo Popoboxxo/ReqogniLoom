@@ -112,6 +112,42 @@ async function parseNetworkResult(raw: unknown, label: string): Promise<{ status
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+// The scheme://host[:port] of an absolute http(s) URL, normalised (lower case,
+// default port dropped); null for anything else. Deliberately string-based:
+// this module also runs in the plugin host, and only needs the origin.
+function originOf(url: string): string | null {
+  const match = /^(https?):\/\/([^/?#]+)/i.exec(url);
+  if (!match) {
+    return null;
+  }
+  const scheme = match[1].toLowerCase();
+  let authority = match[2].toLowerCase();
+  const defaultPort = scheme === "http" ? ":80" : ":443";
+  if (authority.endsWith(defaultPort)) {
+    authority = authority.slice(0, -defaultPort.length);
+  }
+  return `${scheme}://${authority}`;
+}
+
+function resolveRequestUrl(baseUrl: string, path: string): string {
+  if (!/^https?:\/\//i.test(path)) {
+    return `${baseUrl.replace(/\/$/, "")}${path}`;
+  }
+  // `path` is normally app-relative, but a paginated `next` link is an
+  // absolute URL built by DRF. That URL comes from a server response, and the
+  // request carries the API key: following it to a foreign origin would hand
+  // the key to whatever host it names. Only a same-origin absolute URL is
+  // followed through.
+  if (originOf(path) !== originOf(baseUrl)) {
+    throw new ReqogniLoomApiError(
+      0,
+      null,
+      `refusing to send the API key to a foreign origin: ${path}`
+    );
+  }
+  return path;
+}
+
 async function reqloFetch(
   network: HermesNetworkAPI,
   baseUrl: string,
@@ -119,10 +155,7 @@ async function reqloFetch(
   path: string,
   options: RequestInit = {}
 ): Promise<unknown> {
-  // `path` is normally app-relative, but a paginated `next` link is an
-  // absolute URL built by DRF — accept both so the pagination loop can pass
-  // `next` straight through.
-  const url = /^https?:\/\//i.test(path) ? path : `${baseUrl.replace(/\/$/, "")}${path}`;
+  const url = resolveRequestUrl(baseUrl, path);
   const raw = await network.fetch(url, {
     ...options,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),

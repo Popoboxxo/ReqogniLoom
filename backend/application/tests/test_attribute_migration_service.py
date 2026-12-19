@@ -240,6 +240,42 @@ class TestApply:
         assert first.artifact.custom_fields["new"] == "alpha"
         assert "old" not in first.artifact.custom_fields
 
+    def test_move_between_carriers_with_the_same_name_keeps_both_writes(
+        self, service, admin_ctx, tenant, requirements
+    ) -> None:
+        """H-237: a custom field and a model field may share a name.
+
+        A name-only batch key let the source-clear overwrite the target write,
+        silently dropping the migrated value.
+        """
+        TenantContext.set_tenant(tenant.id)
+        try:
+            Artifact.objects.filter(id=requirements[0].artifact_id).update(
+                custom_fields={"priority": "Must"}
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+        report = service.apply(
+            admin_ctx,
+            _plan(
+                id="carrier-collision",
+                steps=[
+                    {
+                        "op": "migrate_value",
+                        "from": {"source": "custom_field", "name": "priority"},
+                        "to": {"target": "model_field", "name": "priority"},
+                        "mode": "move",
+                        "only_if": "source_has_text",
+                    }
+                ],
+            ),
+        )
+        assert report["status"] == "applied"
+        first = _reload(requirements[0])
+        assert first.artifact.priority == "Must"
+        assert "priority" not in first.artifact.custom_fields
+
     def test_scope_tenant_mismatch_is_denied(self, service, admin_ctx, requirements) -> None:
         with pytest.raises(PermissionDeniedError):
             service.apply(
@@ -372,6 +408,40 @@ class TestRollback:
             ).count()
             == 1
         )
+
+    def test_rollback_does_not_report_an_unverified_restore(
+        self, service, admin_ctx, tenant, requirements
+    ) -> None:
+        """H-239: a restore UPDATE that matches no row must not count as restored."""
+        report = service.apply(
+            admin_ctx,
+            _plan(
+                id="unverified-rollback",
+                steps=[
+                    {
+                        "op": "migrate_value",
+                        "from": {"source": "custom_field", "name": "old"},
+                        "to": {"target": "model_field", "name": "title"},
+                        "only_if": "source_has_text",
+                    }
+                ],
+            ),
+        )
+        # Remove the type row the snapshot points at while keeping the Artifact:
+        # the restore UPDATE for the type-carried model field then matches zero
+        # rows.
+        TenantContext.set_tenant(tenant.id)
+        try:
+            Requirement.objects.filter(id=requirements[0].id).delete()
+        finally:
+            TenantContext.clear_tenant()
+
+        result = service.rollback(admin_ctx, report["run_id"])
+
+        assert result["restored_artifacts"] == 0
+        assert result["status"] == "partially_rolled_back"
+        assert result["samples"][0]["restored"] is False
+        assert result["not_reverted"]
 
     def test_rollback_dry_run_is_rejected(self, service, admin_ctx, requirements) -> None:
         report = service.dry_run(admin_ctx, _plan())

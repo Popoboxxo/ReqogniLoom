@@ -189,6 +189,14 @@ def test_entity_type_outside_choices_still_persists(tenant_a, workspace_a):
     assert QualityAssessment.unscoped.get(pk=row.pk).entity_type == "StakeholderNeed"
 
 
+@pytest.mark.parametrize("trigger", ["auto_transition", "auto_create", "auto_periodic"])
+def test_auto_triggers_are_persisted(tenant_a, workspace_a, trigger):
+    """H-271 (#2518): the DB check must allow every Trigger enum member."""
+    row = _create_assessment(tenant_a, workspace_a, trigger=trigger)
+
+    assert QualityAssessment.unscoped.get(pk=row.pk).trigger == trigger
+
+
 # ---------------------------------------------------------------------------
 # RLS tenant isolation
 # ---------------------------------------------------------------------------

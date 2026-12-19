@@ -2,9 +2,10 @@
 //
 // ReqogniLoom OpenCode plugin: registers the MCP server as a `remote`
 // (Streamable HTTP on /mcp/) and exposes the bundled skills. The module never
-// carries a credential — the config holds OpenCode's {env:...} placeholder,
-// which OpenCode expands at connect time. A bare {...} would be sent literally
-// and rejected as an invalid key.
+// carries a credential: OpenCode does not expand {env:...} inside MCP header
+// values (#2336), so a literal "{env:REQOGNILOOM_API_KEY}" header would be
+// sent verbatim and rejected as an invalid key. The key is read from the
+// environment instead.
 //
 // It also wires the listen mode: OpenCode V1 `chat.message` and V2
 // `session.hook("prompt")` both hand the user message to the same relay core
@@ -23,7 +24,7 @@ const MCP_URL = "{env:REQOGNILOOM_MCP_URL}/mcp/";
 // mcp.servers. Both speak Streamable HTTP on the same /mcp/ endpoint; V1 only
 // falls back to the SSE endpoint when the server does not answer the
 // Streamable HTTP POST, so a single config serves both tested generations.
-const API_KEY = "{env:REQOGNILOOM_API_KEY}";
+const API_KEY = process.env.REQOGNILOOM_API_KEY ?? "";
 
 //: Directory holding this package's skills/<name>/SKILL.md files.
 export const skillsDir = join(

@@ -90,4 +90,63 @@ describe("WorkspaceBannerSection", () => {
       await screen.findByText("workspace-admin or System-Admin role required.")
     ).toBeInTheDocument();
   });
+
+  it("resets the form and blocks saving when a newly selected workspace fails to load (H-53)", async () => {
+    vi.mocked(bannersApi.getWorkspace)
+      .mockResolvedValueOnce({
+        id: "w1",
+        scope: "workspace",
+        workspace_id: "ws-1",
+        level: "warning",
+        message: "ws-1 banner",
+        enabled: true,
+        dismissible: false,
+        show_on_login_page: false,
+        updated_at: "2026-08-23T00:00:00Z",
+      })
+      .mockRejectedValueOnce(new Error("ws-2 load failed"));
+
+    const { rerender } = render(<WorkspaceBannerSection workspaceId="ws-1" />);
+    expect(await screen.findByDisplayValue("ws-1 banner")).toBeInTheDocument();
+
+    rerender(<WorkspaceBannerSection workspaceId="ws-2" />);
+
+    expect(await screen.findByTestId("workspace-banner-load-error")).toHaveTextContent(
+      "ws-2 load failed"
+    );
+    // Nothing of ws-1 may stay in the form ...
+    expect(screen.getByTestId("workspace-banner-message-input")).toHaveValue("");
+    expect(screen.getByTestId("workspace-banner-enabled-toggle")).not.toBeChecked();
+    expect(screen.getByTestId("workspace-banner-level-neutral")).toBeChecked();
+    // ... and Save must not write it into ws-2.
+    expect(screen.getByTestId("workspace-banner-save-button")).toBeDisabled();
+    fireEvent.click(screen.getByTestId("workspace-banner-save-button"));
+    expect(bannersApi.putWorkspace).not.toHaveBeenCalled();
+  });
+
+  it("retries a failed load and unblocks the form once it succeeds (H-53)", async () => {
+    vi.mocked(bannersApi.getWorkspace)
+      .mockRejectedValueOnce(new Error("temporary failure"))
+      .mockResolvedValueOnce({
+        id: "w2",
+        scope: "workspace",
+        workspace_id: "ws-2",
+        level: "info",
+        message: "ws-2 banner",
+        enabled: true,
+        dismissible: true,
+        show_on_login_page: false,
+        updated_at: "2026-08-24T00:00:00Z",
+      });
+
+    render(<WorkspaceBannerSection workspaceId="ws-2" />);
+
+    expect(await screen.findByTestId("workspace-banner-load-error")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("workspace-banner-retry"));
+
+    expect(await screen.findByDisplayValue("ws-2 banner")).toBeInTheDocument();
+    expect(screen.queryByTestId("workspace-banner-load-error")).toBeNull();
+    expect(screen.getByTestId("workspace-banner-save-button")).not.toBeDisabled();
+  });
 });

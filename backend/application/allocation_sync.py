@@ -29,17 +29,35 @@ def sync_allocation_for_edge(
 
     Returns ``None`` when the requirement artifact has no workspace row yet —
     a defensive branch for half-created artifacts during imports; the edge then
-    exists without a status and the consistency check reports it.
+    exists without a status and the consistency check reports it. Also returns
+    ``None`` when no tenant can be resolved (no ``tenant_id`` argument and no
+    thread-local context): the read is never performed unscoped (H-126).
     """
     from persistence.models import Allocation, AllocationStatus, Artifact
+    from persistence.tenancy import TenantContext
+
+    # H-126: never read the Artifact table unscoped. An explicit tenant_id
+    # wins; otherwise the thread-local context (armed by the request) is the
+    # tenant. With neither, there is nothing to scope the read with -- an
+    # unscoped lookup by id could return another tenant's artifact and seed a
+    # cross-tenant Allocation. Fail closed: the edge still exists and the
+    # consistency check reports the missing allocation.
+    effective_tenant_id = tenant_id
+    if effective_tenant_id is None and TenantContext.is_set():
+        effective_tenant_id = TenantContext.get_tenant()
+    if effective_tenant_id is None:
+        return None
 
     # ``unscoped`` on purpose: the caller may run without a thread-local tenant
     # (unit tests, import bootstrap) while the link row already carries the
-    # tenant. Filtering by ``tenant_id`` keeps the read tenant-safe.
-    artifacts = Artifact.unscoped.filter(id=requirement_artifact_id)
-    if tenant_id is not None:
-        artifacts = artifacts.filter(tenant_id=tenant_id)
-    requirement_artifact = artifacts.only("id", "tenant_id", "workspace_id").first()
+    # tenant. Filtering by the effective tenant keeps the read tenant-safe.
+    requirement_artifact = (
+        Artifact.unscoped.filter(
+            id=requirement_artifact_id, tenant_id=effective_tenant_id
+        )
+        .only("id", "tenant_id", "workspace_id")
+        .first()
+    )
     if requirement_artifact is None:
         return None
 

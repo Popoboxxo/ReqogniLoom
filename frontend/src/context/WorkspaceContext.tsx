@@ -77,6 +77,19 @@ export function isWorkspacePreset(v: unknown): v is WorkspacePreset {
   return typeof v === "string" && (WORKSPACE_PRESETS as readonly string[]).includes(v);
 }
 
+/**
+ * H-31: runtime guard for the backend-supplied terminology profile. The API
+ * field is a plain string at runtime (older rows, future profiles, typos), so
+ * indexing `TERMINOLOGY_LABELS` with it yielded `undefined` and the following
+ * key lookup threw. Unknown values fall back to the default profile.
+ */
+function terminologyProfileOf(workspace: Workspace | null | undefined): TerminologyProfile {
+  const raw: unknown = workspace?.terminology_profile;
+  return typeof raw === "string" && Object.prototype.hasOwnProperty.call(TERMINOLOGY_LABELS, raw)
+    ? (raw as TerminologyProfile)
+    : "se_mode";
+}
+
 // Normalize preset field: backend may return {name: "extended"}, {tier: "minimal", language, terminology_profile}, or "extended"
 function normalizePreset(ws: Workspace): Workspace {
   const raw = ws.preset as unknown;
@@ -519,8 +532,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }): JSX.El
   // Terminology label lookup (REQ-L2-RF-008)
   const terminologyLabel = useCallback(
     (key: string): string => {
-      const profile: TerminologyProfile = activeWorkspace?.terminology_profile ?? "se_mode";
-      const labels = TERMINOLOGY_LABELS[profile];
+      // H-31: the profile comes from the API unvalidated; an unknown value
+      // must degrade to the default labels instead of throwing on lookup.
+      const labels = TERMINOLOGY_LABELS[terminologyProfileOf(activeWorkspace)];
       return (labels as Record<string, string>)[key] ?? key;
     },
     [activeWorkspace]

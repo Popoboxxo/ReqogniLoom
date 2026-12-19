@@ -50,11 +50,21 @@ class UserAccountService:
         *,
         actor_is_tenant_admin: bool,
         tenant_id: UUID,
+        actor_tenant_id: UUID | None = None,
         username: str,
         email: str,
         password: str,
     ) -> User:
         """Create a new user with an initial password (tenant-admin-guarded).
+
+        ``actor_tenant_id`` is the caller's own tenant (H-05): a tenant-admin of
+        tenant A may not create users in tenant B by handing in a foreign
+        ``tenant_id``. ``None`` skips that check and is reserved for callers
+        that already constrained ``tenant_id`` themselves (the MCP path forces
+        every non-superuser to their own tenant and only honours an override
+        for a genuine Django superuser, whose cross-tenant provisioning is
+        intentional). A caller that cannot attest the actor's tenant must not
+        pass ``None``.
 
         Ports the validation ``mcp_server/tools/users.py::_handle_user_create``
         already performs inline, so this service is a strict superset (Task 6
@@ -76,6 +86,13 @@ class UserAccountService:
         password.
         """
         if not actor_is_tenant_admin:
+            raise PermissionDenied(required_role="tenant-admin")
+
+        # H-05: tenant-adminship is only meaningful for the actor's OWN tenant.
+        # Without this check a tenant-admin of A could create users in B (the
+        # ``tenant_id`` is caller-supplied), writing rows across the tenant
+        # boundary. Mirrors the cross-tenant guard in activate/deactivate.
+        if actor_tenant_id is not None and tenant_id != actor_tenant_id:
             raise PermissionDenied(required_role="tenant-admin")
 
         username = (username or "").strip()

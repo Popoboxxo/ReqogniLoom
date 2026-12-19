@@ -38,6 +38,12 @@ export interface PromptSourceInherited {
   label: string;
   /** The inherited body, shown behind a disclosure when non-empty. */
   content?: string | null;
+  /**
+   * #2517: true when the workspace override differs from the inherited body.
+   * Renders an explicit marker, so "there is an override" and "the override
+   * actually changed something" are no longer the same visual state.
+   */
+  differs?: boolean;
 }
 
 export interface PromptSourceBadgeProps {
@@ -90,19 +96,24 @@ export function PromptSourceBadge({
   const inheritedLabel = present(inherited?.label);
   const inheritedContent = present(inherited?.content);
   const inheritedLine = inheritedLabel ? (
-    <p
+    <div
       className={styles.inherited}
       data-testid={`prompt-${slotName}-inherited`}
       data-inherited-label={inheritedLabel}
     >
       <span>{t("settings.promptTemplates.source.inherited", { label: inheritedLabel })}</span>
+      {inherited?.differs ? (
+        <span className={styles.differs} data-testid={`prompt-${slotName}-inherited-differs`}>
+          {t("settings.promptTemplates.source.overrideDiffers")}
+        </span>
+      ) : null}
       {inheritedContent ? (
         <details className={styles.inheritedDetails}>
           <summary>{t("settings.promptTemplates.source.showInherited")}</summary>
           <pre className={styles.inheritedContent}>{inheritedContent}</pre>
         </details>
       ) : null}
-    </p>
+    </div>
   ) : null;
 
   // Empty state: nothing to show is better than a wrong provenance.

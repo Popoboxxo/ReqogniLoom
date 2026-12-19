@@ -220,6 +220,17 @@ export function useRequirementGroups(
         afterTraceLinkId = others[others.length - 1]?.trace_link_id;
       } else if (afterRequirementId !== null) {
         afterTraceLinkId = linkIdOf(afterRequirementId);
+        if (!afterTraceLinkId) {
+          // H-44: the anchor requirement has no membership link in this group
+          // (it is not a member, or its artifact id is not resolvable from the
+          // loaded requirement list). Forwarding `undefined` would hit the
+          // API's "insert first" branch and silently move the member to the
+          // wrong position -- abort instead, so the caller surfaces the
+          // rejection and rolls its optimistic order back.
+          throw new Error(
+            `Cannot reorder: requirement ${afterRequirementId} is not a resolvable member of group ${groupId}`
+          );
+        }
       }
 
       await groupsApi.moveMember(groupId, requirementId, afterTraceLinkId);

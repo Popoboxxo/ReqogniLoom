@@ -136,6 +136,11 @@ export function AttributeCatalogDialog({
             data-testid="attribute-catalog-add"
             onClick={() => void handleConfirm()}
             disabled={!selectedEntry || busy}
+            // #2516: a disabled action must say why. The hint below the list
+            // is the reason ("select an entry"), wired here so assistive tech
+            // reads it with the button instead of meeting a silent disabled
+            // control.
+            aria-describedby={!selectedEntry ? "attribute-catalog-select-hint" : undefined}
           >
             {t("attributes.catalog.add")}
           </button>
@@ -262,7 +267,13 @@ export function AttributeCatalogDialog({
             ))}
           </fieldset>
         ) : (
-          <p className={styles.hint}>{t("attributes.catalog.selectHint")}</p>
+          <p
+            id="attribute-catalog-select-hint"
+            className={styles.hint}
+            data-testid="attribute-catalog-select-hint"
+          >
+            {t("attributes.catalog.selectHint")}
+          </p>
         )}
       </div>
     </Dialog>

@@ -61,6 +61,20 @@ _CONTENT_UPDATE_FIELDS = [
 ]
 
 
+class _Unset:
+    """Sentinel type distinguishing an omitted argument from an explicit ``None``."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid only
+        return "<unset>"
+
+
+#: Default for :meth:`DiagramManager.update_diagram`'s ``canvas_json`` (H-164):
+#: omitting the argument keeps the stored value, passing ``None`` clears it.
+_UNSET = _Unset()
+
+
 # ---------------------------------------------------------------------------
 # Content history (Datenmodell-Konsolidierung Phase 5, spec section 6.1)
 # ---------------------------------------------------------------------------
@@ -389,7 +403,7 @@ class DiagramManager:
         content: str,
         modified_by: object | None = None,
         target_id: uuid.UUID | None = None,
-        canvas_json: dict | None = None,
+        canvas_json: dict | None | _Unset = _UNSET,
     ) -> DiagramRevision:
         """Record content revision N+1; recorded revisions remain unchanged.
 
@@ -404,6 +418,9 @@ class DiagramManager:
             content:        New raw payload string.
             modified_by:    Optional User ORM object for audit.
             target_id:      Optional UUID for additional TraceLink.
+            canvas_json:    Optional full-fidelity canvas JSON. Omitted: the
+                            stored value is kept untouched (H-164). Explicit
+                            ``None``: clears it. A dict: replaces it.
 
         Returns:
             The newly recorded DiagramRevision.
@@ -412,7 +429,11 @@ class DiagramManager:
             Diagram.DoesNotExist:  If diagram_id is not found.
             DiagramValidationError: If the new payload fails validation.
         """
-        diagram = Diagram.objects.get(id=diagram_id)
+        # H-165: lock the row for the whole transaction before reading it, so
+        # two concurrent writers cannot both base their revision and content
+        # write on the same stale snapshot (the revision allocator in
+        # _record_artifact_revision then re-locks the row it already owns).
+        diagram = Diagram.objects.select_for_update().get(id=diagram_id)
 
         # IF-DS-INT-001: validate new payload before persistence
         self._validator.validate_payload(diagram.diagram_type, payload_format, content)
@@ -426,7 +447,10 @@ class DiagramManager:
         # trail appended below.
         diagram.payload_format = payload_format
         diagram.payload = content
-        diagram.canvas_json = canvas_json
+        if canvas_json is not _UNSET:
+            # H-164: an omitted canvas_json keeps the stored value; only an
+            # explicit value (None clears, a dict replaces) is written.
+            diagram.canvas_json = canvas_json
         diagram.modified_by = modified_by
 
         # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the

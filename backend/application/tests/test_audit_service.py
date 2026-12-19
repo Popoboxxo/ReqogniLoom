@@ -26,7 +26,7 @@ from uuid import uuid4
 import pytest
 
 from application.audit_service import AuditService
-from application.base import ValidationError
+from application.base import NotFoundError, ValidationError
 from auth_tenancy.context import AuthContext
 from baseline.waivers import SuppressionRecord, finding_key
 from persistence.models import (
@@ -1012,3 +1012,43 @@ class TestNoAutomaticRemediation:
                     rule_id=TRACE_P4,
                     artifact_ids=list(p4[0].finding.artifact_ids),
                 )
+
+
+# ---------------------------------------------------------------------------
+# Workspace membership guard (H-240)
+# ---------------------------------------------------------------------------
+
+
+class TestRemediationWorkspaceGuard:
+    """propose_remediation()/remediate() must reject a foreign workspace.
+
+    Both methods only validated the caller's role, never that the target
+    workspace belongs to the caller's tenant, so a workspace id of another
+    tenant fell through to the graph analysis (H-240).
+    """
+
+    @staticmethod
+    def _foreign_workspace() -> Workspace:
+        other = Tenant.objects.create(
+            name="Other Audit Tenant", slug="other-audit-tenant"
+        )
+        with _active(other):
+            return make_workspace(other, name="Other-Audit-WS")
+
+    def test_propose_remediation_rejects_a_foreign_workspace(
+        self, tenant, user, ctx
+    ):
+        foreign = self._foreign_workspace()
+
+        with pytest.raises(NotFoundError):
+            AuditService().propose_remediation(
+                foreign.id, ctx, rule_id=TRACE_P4, artifact_ids=[str(uuid4())]
+            )
+
+    def test_remediate_rejects_a_foreign_workspace(self, tenant, user, ctx):
+        foreign = self._foreign_workspace()
+
+        with pytest.raises(NotFoundError):
+            AuditService().remediate(
+                foreign.id, ctx, rule_id=TRACE_P4, artifact_ids=[str(uuid4())]
+            )

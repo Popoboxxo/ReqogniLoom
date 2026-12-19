@@ -13,6 +13,14 @@ from attribute_definitions.migration_plan import load_plan_file
 from attribute_definitions.plans import plan_path
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Artifact, Requirement
+from rest_api.attribute_migration_views import (
+    AttributeMigrationApplyView,
+    AttributeMigrationPlanView,
+    AttributeMigrationRollbackView,
+    AttributeMigrationRunDetailView,
+    AttributeMigrationRunListView,
+)
+from rest_api.auth_enforcer import AdminScopeRequiredMixin
 
 pytestmark = pytest.mark.django_db
 
@@ -124,3 +132,24 @@ def test_unknown_run_is_a_404(admin_client) -> None:
     )
     assert response.status_code == 404, response.content
     assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.parametrize(
+    "view_cls",
+    [
+        AttributeMigrationPlanView,
+        AttributeMigrationApplyView,
+        AttributeMigrationRunListView,
+        AttributeMigrationRunDetailView,
+        AttributeMigrationRollbackView,
+    ],
+)
+def test_every_migration_view_declares_the_admin_scope_gate(view_cls) -> None:
+    """H-222: the whole ``attribute_migration`` namespace is governance-tier.
+
+    On MCP every tool of the namespace is ADMIN-tier
+    (``mcp_server/tool_policy.py``), so no REST view of the resource may be
+    reachable with an AUTHOR-tier API key. The read-only plan/run views
+    previously carried only the admin *role* check.
+    """
+    assert issubclass(view_cls, AdminScopeRequiredMixin)

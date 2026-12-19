@@ -194,3 +194,28 @@ class TestBackfillEmbeddings:
         monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
         with pytest.raises(CommandError, match="No tenant with id"):
             _run(tenant=str(uuid.uuid4()))
+
+    def test_exits_non_zero_when_rows_failed_to_embed(self, monkeypatch):
+        """H-32 (#2518): a run with embedding failures must not exit 0.
+
+        ``embed_rows`` counts a failed row in ``totals["failed"]`` and keeps
+        going; the command used to print the counters and return normally, so
+        cron saw success and the gap was never retried.
+        """
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+
+        def _failing_embed_rows(name, ids, *, totals=None):
+            if totals is not None:
+                totals["failed"] = totals.get("failed", 0) + len(ids)
+            return 0
+
+        monkeypatch.setattr(
+            "application.embedding_backfill.embed_rows", _failing_embed_rows
+        )
+
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            make_requirement(ws, title="Requirement that fails to embed")
+
+            with pytest.raises(CommandError, match="failed=1"):
+                _run(tenant=str(tenant.id), model="requirement")

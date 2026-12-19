@@ -210,6 +210,9 @@ def _resolve_agent_context(tenant_id: str, api_key_id: str | None) -> AuthContex
     """
     from uuid import UUID
 
+    from django.db.models import Q
+    from django.utils import timezone
+
     from application.base import ProducerContextRequiredError, require_producer_context
     from auth_tenancy.context import AuthContext, AuthMethod
     from auth_tenancy.models import ApiKey
@@ -227,6 +230,10 @@ def _resolve_agent_context(tenant_id: str, api_key_id: str | None) -> AuthContex
             id=api_key_id,
             revoked_at__isnull=True,
         )
+        # H-58: an expired key is as dead as a revoked one -- rebuilding the
+        # worker context must not resurrect it (same predicate the auth path
+        # applies: authentication.py).
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
         .select_related("user")
         .first()
     )

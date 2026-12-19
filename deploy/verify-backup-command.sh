@@ -147,9 +147,12 @@ dump_count() {
   local f
   f=$(ls -1t "${dir}"/reqogniloom_*.sql.gz 2>/dev/null | head -1 || true)
   [ -n "${f}" ] || { echo 0; return; }
+  # ${f} is a HOST path; inside the container the directory is mounted at
+  # /backups, so the file must be addressed by its name below that mount.
   docker run --rm --mount "type=bind,source=${dir},target=/backups,readonly" \
     "${PG_IMAGE}" bash -c \
-    "gunzip -c '${f}' | grep -c '^COPY ' || true" 2>/dev/null | tr -d ' \r'
+    'gunzip -c "/backups/$1" | grep -c "^COPY " || true' _ "$(basename "${f}")" \
+    2>/dev/null | tr -d ' \r'
 }
 
 # ── CASE 1: healthy database with data ───────────────────────────────────────

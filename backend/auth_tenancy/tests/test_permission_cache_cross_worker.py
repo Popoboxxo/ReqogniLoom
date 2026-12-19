@@ -28,6 +28,8 @@ from auth_tenancy.services.permission_cache import (
 )
 from persistence import cache_generation as cache_generation_module
 
+from .conftest import active_tenant
+
 ALLOW = PermissionDecision(level="write", reason="workspace-wide rule")
 DENY = PermissionDecision(level="deny", reason="closed-world default")
 
@@ -123,6 +125,60 @@ class TestCrossThreadInvalidation:
         cache_obj.invalidate_all()
         cache_obj.set(**key, decision=DENY)
         assert cache_obj.get(**key) == DENY
+
+
+class TestDecisionTimeGeneration:
+    """H-12: an entry carries the generation seen at decision time."""
+
+    def test_invalidation_between_decision_and_write_is_not_stamped_over(
+        self,
+    ) -> None:
+        cache_obj = PermissionCache()
+        key = _key()
+        decision_generation = current_generation()
+
+        # Another worker revokes while this worker is still computing the
+        # decision from pre-revoke data.
+        bump_generation()
+        cache_generation_module.reset_read_memo()
+
+        # The write must record the generation the decision was based on,
+        # not the one current at write time.
+        cache_obj.set(**key, decision=ALLOW, generation=decision_generation)
+        assert cache_obj.get(**key) is None
+
+    @pytest.mark.django_db
+    def test_check_permission_captures_generation_before_lookup(
+        self, monkeypatch
+    ) -> None:
+        """The service seam, not just the cache: the generation is read before
+        the cache lookup / DB resolution and handed to the write."""
+        from auth_tenancy.services.item_permission import ItemPermissionService
+        from persistence.models import Tenant
+
+        tenant = Tenant.objects.create(name="PC-Gen", slug="pc-gen")
+        with active_tenant(tenant):
+            svc = ItemPermissionService()
+            key = _key()
+            real_get = svc._cache.get
+
+            def _get_and_bump(**kwargs):
+                result = real_get(**kwargs)
+                bump_generation()
+                cache_generation_module.reset_read_memo()
+                return result
+
+            monkeypatch.setattr(svc._cache, "get", _get_and_bump)
+            svc.check_permission(**key)
+
+            entry = svc._cache._local.store[
+                (key["user_id"], key["workspace_id"], None)
+            ]
+            assert entry.generation == 0, (
+                "H-12: the entry must keep the pre-lookup generation, so the "
+                "concurrent bump invalidates it instead of being absorbed"
+            )
+            assert svc._cache.get(**key) is None
 
 
 class TestGenerationCounter:

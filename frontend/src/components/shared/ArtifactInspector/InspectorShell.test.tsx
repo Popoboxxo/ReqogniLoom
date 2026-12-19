@@ -429,11 +429,13 @@ describe("InspectorShell (#1762 M1)", () => {
     expect(interviewsModule.interviewsApi.getProvenance).toHaveBeenCalledWith("artifact-1");
   });
 
-  it("falls back to the entity id for kinds without a backing Artifact UUID", async () => {
+  it("does not query provenance with the entity id for kinds without a backing Artifact UUID", async () => {
+    // H-89: entityId and the Artifact UUID are different id spaces - asking
+    // the provenance endpoint about the entity id can only 404.
     renderShell({ artifactPk: null });
 
     await waitFor(() => {
-      expect(interviewsModule.interviewsApi.getProvenance).toHaveBeenCalledWith("req-entity-1");
+      expect(interviewsModule.interviewsApi.getProvenance).not.toHaveBeenCalled();
     });
     expect(screen.queryByTestId("interview-provenance-badge")).not.toBeInTheDocument();
   });

@@ -231,6 +231,52 @@ class TestFilteredCoverage:
         assert standard.covered == 0
         assert filtered.covered == 1
 
+    def test_artifact_type_filter_selects_the_coverage_target(
+        self, calc, tenant_a, workspace_a
+    ):
+        """#2518 H-194: artifact_type narrows the report instead of being ignored.
+
+        REQ-L2-TE-007 AC:
+        ``coverage(workspace_id, artifact_type='ArchitectureElement',
+        link_type='satisfies')`` must return a report over the architecture
+        elements, not the (unfiltered) Requirement report.
+        """
+        from persistence.models import ArchitectureElement
+
+        with active_tenant(tenant_a):
+            art_req, _ = make_requirement(tenant_a, workspace_a, "R-A")
+            arch_art = make_artifact(tenant_a, workspace_a, "architecture_element")
+            ArchitectureElement.objects.create(
+                tenant=tenant_a, artifact=arch_art, title="A-1"
+            )
+            # Requirement --satisfies--> ArchitectureElement
+            make_trace_link(art_req, arch_art, tenant_a, "satisfies")
+
+            default = calc.coverage(workspace_a.id)
+            filtered = calc.coverage(
+                workspace_a.id,
+                artifact_type="ArchitectureElement",
+                link_type="satisfies",
+            )
+            legacy_alias = calc.coverage(
+                workspace_a.id,
+                artifact_type="architecture_element",
+                link_type="satisfies",
+            )
+
+        # Without the filter, the Requirement is the denominator and the
+        # satisfies link is not a verifies link -> nothing covered.
+        assert default.total == 1
+        assert default.covered == 0
+        # With the filter, ArchitectureElements are the denominator and the
+        # single satisfies link covers the only element.
+        assert filtered.total == 1
+        assert filtered.covered == 1
+        assert filtered.percentage == 100.0
+        # The legacy snake_case spelling resolves to the same target type.
+        assert legacy_alias.total == 1
+        assert legacy_alias.covered == 1
+
 
 # ---------------------------------------------------------------------------
 # REQ-L2-TE-011: Tenant isolation for coverage

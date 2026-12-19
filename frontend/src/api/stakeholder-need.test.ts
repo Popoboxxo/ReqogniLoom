@@ -21,15 +21,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { stakeholderNeedApi } from "./stakeholder-need";
 
 const mockPost = vi.fn();
+const mockDelete = vi.fn();
 
 vi.mock("./client", () => ({
   apiClient: {
     get: vi.fn(),
     post: (...a: unknown[]) => mockPost(...a),
     patch: vi.fn(),
-    delete: vi.fn(),
+    delete: (...a: unknown[]) => mockDelete(...a),
   },
   getAllPages: vi.fn(),
+  getAllPagesWithProgress: vi.fn(),
   extractErrorMessage: (err: unknown) => String(err),
 }));
 
@@ -74,6 +76,33 @@ describe("stakeholderNeedApi.deriveRequirements", () => {
 
     expect(mockPost).toHaveBeenCalledWith(`/needs/${NEED}/derive/`, {});
     expect(res.task_id).toBe("task-1");
+  });
+});
+
+describe("stakeholderNeedApi.delete (#2518/H-130)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("sends change_reason as the request body, never nested under data", async () => {
+    mockDelete.mockResolvedValue(undefined);
+
+    await stakeholderNeedApi.delete(NEED, "obsolete after redesign");
+
+    expect(mockDelete).toHaveBeenCalledWith(`/needs/${NEED}/`, {
+      change_reason: "obsolete after redesign",
+    });
+    // apiClient.delete's second argument IS the body; an axios-style
+    // `{ data: ... }` wrapper made the backend reject the delete.
+    expect(mockDelete.mock.calls[0][1]).not.toHaveProperty("data");
+  });
+
+  it("always sends the change_reason key (empty string when omitted)", async () => {
+    mockDelete.mockResolvedValue(undefined);
+
+    await stakeholderNeedApi.delete(NEED);
+
+    expect(mockDelete).toHaveBeenCalledWith(`/needs/${NEED}/`, { change_reason: "" });
   });
 });
 

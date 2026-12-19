@@ -21,14 +21,14 @@ Graceful stub:
     returns {"error": {"code": "BROKER_NOT_CONFIGURED"}} immediately.
     The module is importable without celery installed.
 
-Celery configuration (env vars):
+Celery configuration (Django settings, resolved from the environment in
+reqogniloom/settings.py):
     CELERY_BROKER_URL          — Redis or RabbitMQ URL
     CELERY_TASK_SOFT_TIME_LIMIT — Worker soft timeout (seconds)
     CELERY_TASK_TIME_LIMIT      — Worker hard timeout (seconds)
 """
 from __future__ import annotations
 
-import os
 import warnings
 from dataclasses import dataclass, field
 from typing import Any
@@ -65,10 +65,18 @@ class TaskStatusResult:
 def _broker_configured() -> bool:
     """Return True when a Celery broker URL is configured.
 
+    Reads ``settings.CELERY_BROKER_URL`` instead of the raw ``os.environ``
+    (issue #2518 H-115): Django settings are the single configuration source
+    (settings.py resolves the env var at startup), so an override applied
+    through settings or a test settings module is honoured instead of being
+    silently ignored. Mirrors ``admin_ops.health_rest._check_redis``.
+
     The graceful stub (BROKER_NOT_CONFIGURED) relies on this: without a broker
     there is no point queueing a message no worker will consume.
     """
-    return bool(os.environ.get("CELERY_BROKER_URL", ""))
+    from django.conf import settings  # noqa: PLC0415 - keep the module importable without Django setup
+
+    return bool(getattr(settings, "CELERY_BROKER_URL", "") or "")
 
 
 def _resolve_tenant_id() -> str | None:

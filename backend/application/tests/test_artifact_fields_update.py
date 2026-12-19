@@ -170,6 +170,40 @@ def test_gateway_only_change_bumps_entity_version(env):
     assert Artifact.objects.get(id=requirement.artifact_id).priority == "high"
 
 
+def test_gateway_write_that_bumps_version_is_not_counted_twice(env, monkeypatch):
+    """H-86: a version move during the gateway write is adopted, not re-bumped."""
+    from django.db.models import F
+
+    from application.artifact_attribute_gateway import ArtifactAttributeGateway
+    from persistence.models import Requirement as RequirementModel
+
+    requirement = _requirement(env)
+    original_write = ArtifactAttributeGateway.write
+
+    def _write_and_bump(self, ctx, item_type, artifact, values, **kwargs):
+        # Simulate a gateway write that persists the entity and moves the
+        # counter itself, desynchronising the caller's in-memory version.
+        RequirementModel.objects.filter(id=requirement.id).update(
+            version=F("version") + 1
+        )
+        return original_write(self, ctx, item_type, artifact, values, **kwargs)
+
+    monkeypatch.setattr(ArtifactAttributeGateway, "write", _write_and_bump)
+
+    result = update_artifact_fields(
+        env["ctx"],
+        "Requirement",
+        requirement.artifact_id,
+        {"priority": "high"},
+        requirement.version,
+        change_reason="test",
+    )
+
+    stored = _reload(requirement)
+    assert stored.version == result.version
+    assert stored.version == requirement.version + 1
+
+
 def test_replaying_same_expected_version_after_gateway_only_change_conflicts(env):
     requirement = _requirement(env)
     update_artifact_fields(

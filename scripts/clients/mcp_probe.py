@@ -67,10 +67,15 @@ class ProbeResult:
 
 
 class _Response:
-    def __init__(self, status: int, content_type: str, body: bytes):
+    def __init__(
+        self, status: int, content_type: str, body: bytes, error: str | None = None
+    ):
         self.status = status
         self.content_type = content_type
         self.body = body
+        # Transport-level failure (unreachable server, DNS, timeout): status is
+        # then 0 and no HTTP answer exists, so the reason travels here instead.
+        self.error = error
 
     def json(self) -> Any:
         """Parse the body, tolerating SSE framing (``data: {...}``)."""
@@ -122,6 +127,12 @@ class HttpTransport:
                 )
         except urllib.error.HTTPError as exc:
             return _Response(exc.code, exc.headers.get("Content-Type", ""), exc.read())
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            # Unreachable server, DNS failure, refused connection or timeout:
+            # report it as a transport error instead of letting it escape (the
+            # probe promises to turn every exception into an `errors` entry).
+            reason = getattr(exc, "reason", None) or exc
+            return _Response(0, "", b"", error=f"{type(exc).__name__}: {reason}")
 
     def get(self, timeout: float | None = None, *, sse: bool = False) -> "_Response":
         headers = {"X-API-Key": self.api_key}
@@ -137,6 +148,16 @@ class HttpTransport:
                 )
         except urllib.error.HTTPError as exc:
             return _Response(exc.code, exc.headers.get("Content-Type", ""), exc.read())
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            reason = getattr(exc, "reason", None) or exc
+            return _Response(0, "", b"", error=f"{type(exc).__name__}: {reason}")
+
+
+def _failure(label: str, response: _Response) -> str:
+    """Human-readable reason for a non-200 step, transport errors included."""
+    if response.error:
+        return f"{label} failed: {response.error}"
+    return f"{label} failed with HTTP {response.status}"
 
 
 def _result_count(result: Any) -> int | None:
@@ -210,7 +231,7 @@ def probe(
         if not result.initialize_ok:
             result.errors.append(f"initialize returned no result: {frame.get('error')}")
     else:
-        result.errors.append(f"initialize failed with HTTP {response.status}")
+        result.errors.append(_failure("initialize", response))
         # A 401 is the expected answer for a bad key: report it and stop
         # cleanly instead of hammering the endpoint with the remaining steps.
         return result
@@ -223,9 +244,7 @@ def probe(
     # The server acknowledges notifications with an empty 202 (REQ-108).
     result.initialized_ok = notification.status in (200, 202, 204)
     if not result.initialized_ok:
-        result.errors.append(
-            f"notifications/initialized failed with HTTP {notification.status}"
-        )
+        result.errors.append(_failure("notifications/initialized", notification))
 
     # Discovery GET: 405 is the documented, deliberate answer for an SSE accept.
     started = time.perf_counter()
@@ -233,7 +252,7 @@ def probe(
     result.latency_ms["discovery_get"] = round((time.perf_counter() - started) * 1000, 1)
     result.sse_status = discovery.status
     if discovery.status not in (200, 405):
-        result.errors.append(f"discovery GET returned HTTP {discovery.status}")
+        result.errors.append(_failure("discovery GET", discovery))
 
     # tools/list, following nextCursor until the catalogue is complete.
     cursor: str | None = None
@@ -247,7 +266,7 @@ def probe(
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": params}
         )
         if listing.status != 200:
-            result.errors.append(f"tools/list failed with HTTP {listing.status}")
+            result.errors.append(_failure("tools/list", listing))
             break
         frame = listing.json() or {}
         payload = frame.get("result") or {}
@@ -287,7 +306,7 @@ def probe(
             if not result.call_ok:
                 result.errors.append("tools/call returned no result")
     else:
-        result.errors.append(f"tools/call failed with HTTP {call.status}")
+        result.errors.append(_failure("tools/call", call))
 
     return result
 

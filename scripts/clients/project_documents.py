@@ -200,7 +200,7 @@ def run(
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8", newline="\n")
             sha256 = content_sha256(content)
-            rpc(
+            confirmed = rpc(
                 "document.projection_status",
                 {
                     "workspace_id": workspace,
@@ -211,9 +211,24 @@ def run(
         except Exception as exc:  # noqa: BLE001 - one failed write is exit 2
             print(f"write failed for {path}: {exc}", file=err)
             return 2
+        # The written content is the local truth from now on: later
+        # confirmations in this pass must send it, not the pre-write hash.
+        local[path] = sha256
         if sha256 != str(projection.get("sha256")):
             print(f"hash mismatch after writing {path}", file=err)
             return 1
+        # Consume the confirmation answer: a path the server still reports as
+        # deviating did not accept the write, so the run is not a success.
+        confirmed_rows = (
+            confirmed.get("documents") if isinstance(confirmed, dict) else None
+        )
+        for row in confirmed_rows or []:
+            if str(row.get("path")) == path and str(row.get("state")) != "in_sync":
+                print(
+                    f"confirmation for {path} reported {row.get('state')}",
+                    file=err,
+                )
+                exit_code = 1
         print(f"wrote {path}", file=out)
     return exit_code
 

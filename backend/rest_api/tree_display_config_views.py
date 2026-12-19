@@ -193,6 +193,13 @@ class _TreeDisplayConfigBaseView(APIView):
                 item_type=item_type,
                 workspace_id=workspace_id,
             )
+        except PermissionDeniedError as exc:
+            # H-100: the read path can hit the same service-level gate as the
+            # write path; map it to 403 instead of letting it escape as a 500.
+            return Response(
+                build_error_response("PERMISSION_DENIED", lang, message=str(exc)),
+                status=status.HTTP_403_FORBIDDEN,
+            )
         except ValidationError as exc:
             return _validation_error(lang, str(exc))
         return Response(payload)

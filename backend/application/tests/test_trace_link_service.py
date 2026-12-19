@@ -21,6 +21,7 @@ Coverage:
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from unittest.mock import MagicMock, patch
 
@@ -30,6 +31,7 @@ from application.base import AllocationConflictError, NotFoundError, ValidationE
 from application.trace_link_service import (
     MANUAL_LINK_TYPES,
     VALID_LINK_TYPES,
+    AgentSelfConfirmError,
     TraceLinkService,
 )
 
@@ -436,6 +438,31 @@ class TestCascadeDeleteTraceLinks:
         assert link_id_2 in call_args
         assert count == 2
 
+    def test_query_failure_is_not_reported_as_zero_deleted(self):
+        """H-249: a failing graph query aborts instead of looking empty.
+
+        ``query`` returns an empty list for an entity without links; it never
+        raises for that. Swallowing every exception therefore turned a real
+        failure (timeout, DB error) into a successful "0 deleted" run that left
+        the links behind.
+        """
+        svc = TraceLinkService()
+        ctx = _make_ctx()
+
+        with (
+            patch("application.trace_link_service.ServiceBase._set_tenant_context"),
+            patch(
+                "traceability.services.query",
+                side_effect=RuntimeError("graph query timed out"),
+            ),
+            patch("traceability.services.batch_delete_trace_links") as mock_batch,
+            patch("traceability.types.Direction", create=True),
+            pytest.raises(RuntimeError, match="graph query timed out"),
+        ):
+            svc.cascade_delete_trace_links(SOURCE_ID, ctx)
+
+        mock_batch.assert_not_called()
+
 
 @pytest.mark.django_db
 class TestDeleteTraceLink:
@@ -511,6 +538,72 @@ class TestDeleteTraceLink:
             svc.delete_trace_link(link_id, ctx)
 
         mock_set_ctx.assert_called_once_with(ctx)
+
+    def test_failed_snapshot_fails_closed_for_an_agent(self, caplog):
+        """H-247: a failed endpoint snapshot must not silently skip Rule 0.
+
+        The guard exists to stop an agent from erasing a proposal. When the
+        snapshot lookup fails the proposal state is unknown, so the guard has
+        to refuse (fail closed) instead of treating the link as confirmed, and
+        the underlying failure must stay visible in the log.
+        """
+        svc = TraceLinkService()
+        ctx = _make_ctx()
+        ctx.actor_type = "agent"
+        link_id = uuid.uuid4()
+
+        with (
+            patch("application.trace_link_service.ServiceBase._set_tenant_context"),
+            patch(
+                "persistence.models.TraceLink.objects.filter",
+                side_effect=RuntimeError("snapshot unavailable"),
+            ),
+            caplog.at_level(logging.ERROR, logger="application.trace_link_service"),
+            pytest.raises(
+                AgentSelfConfirmError, match="proposal state could not be verified"
+            ),
+        ):
+            svc.delete_trace_link(link_id, ctx)
+
+        assert "snapshot unavailable" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# discard_proposed_link (M2 proposal lifecycle)
+# ---------------------------------------------------------------------------
+
+
+class TestDiscardProposedLink:
+    """H-248: the discard is a normal delete and uses the normal delete path."""
+
+    def test_discard_routes_through_the_manager(self):
+        """The delete goes through TraceLinkManager, not link.delete().
+
+        The manager is where the graph advisory lock and the ADR-005 level
+        recompute live; deleting the row directly bypassed both.
+        """
+        svc = TraceLinkService()
+        ctx = _make_ctx()
+        link_id = uuid.uuid4()
+        link = MagicMock()
+        link.id = link_id
+        link.is_proposal = True
+        mock_manager = MagicMock()
+
+        with (
+            patch("application.trace_link_service.ServiceBase._set_tenant_context"),
+            patch("application.trace_link_service.TraceLinkService._audit"),
+            patch("persistence.models.TraceLink.objects.filter") as mock_filter,
+            patch(
+                "traceability.trace_link_manager.TraceLinkManager",
+                return_value=mock_manager,
+            ),
+        ):
+            mock_filter.return_value.first.return_value = link
+            svc.discard_proposed_link(link_id, ctx)
+
+        mock_manager.delete.assert_called_once_with(link_id)
+        link.delete.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -1064,6 +1157,114 @@ class TestPropagateSuspectStatus:
             ),
         ):
             assert svc.propagate_suspect_status(SOURCE_ID, ctx) == 0
+
+
+class TestFlagSuspectArtifactsRace:
+    """H-250: report only the ids this call actually transitioned."""
+
+    def test_a_row_flagged_by_another_transaction_is_not_reported(self):
+        """The locked re-read, not the caller's candidate set, is the truth.
+
+        ``theirs`` was flagged by a competing transaction between the first
+        look and the UPDATE. ORing the input set into ``newly_flagged_ids``
+        claimed it anyway, which stamped the wrong link and sent a false
+        notification.
+        """
+        svc = TraceLinkService()
+        ours, theirs = uuid.uuid4(), uuid.uuid4()
+
+        model = MagicMock()
+        locked_queryset = model.objects.select_for_update.return_value
+        locked_queryset.filter.return_value.values_list.return_value = [ours]
+        model.objects.filter.return_value.update.return_value = 1
+
+        flagged, newly_flagged = svc._flag_suspect_artifacts({ours, theirs}, (model,))
+
+        model.objects.select_for_update.assert_called_once()
+        assert flagged == 1
+        assert newly_flagged == {ours}
+
+
+@pytest.fixture
+def suspect_env(db):
+    """Requirement --verifies--> TestCase in a provisioned workspace."""
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from link_types.workspace_store import provision_workspace_link_types
+    from persistence.models import (
+        Artifact,
+        Requirement,
+        Tenant,
+        TestCase,
+        TraceLink,
+        Workspace,
+    )
+    from persistence.tenancy import TenantContext
+
+    tenant = Tenant.objects.create(name="suspect-atomic")
+    TenantContext.set_tenant(tenant.id)
+    workspace = Workspace.objects.create(tenant=tenant, name="ws")
+    provision_workspace_link_types(workspace_id=workspace.id, tenant_id=tenant.id)
+
+    source_artifact = Artifact.objects.create(
+        tenant=tenant, workspace=workspace, artifact_type="Requirement"
+    )
+    source = Requirement.objects.create(
+        tenant=tenant,
+        workspace=workspace,
+        artifact=source_artifact,
+        title="source",
+        suspect=False,
+    )
+    target_artifact = Artifact.objects.create(
+        tenant=tenant, workspace=workspace, artifact_type="TestCase"
+    )
+    target = TestCase.objects.create(
+        tenant=tenant, artifact=target_artifact, title="target", suspect=False
+    )
+    TraceLink.objects.create(
+        tenant=tenant,
+        source_id=target.artifact_id,
+        target_id=source.artifact_id,
+        link_type="verifies",
+    )
+    ctx = AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=tenant.id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+        workspace_id=workspace.id,
+    )
+    try:
+        yield {"source": source, "target": target, "ctx": ctx}
+    finally:
+        TenantContext.clear_tenant()
+
+
+@pytest.mark.django_db
+class TestPropagateSuspectStatusAtomicity:
+    """H-251: flags, stamps and notifications share one transaction."""
+
+    def test_a_stamp_failure_rolls_the_flags_back(self, suspect_env):
+        """A failure after the flag write must not leave a half-propagated state."""
+        svc = TraceLinkService()
+        source, target, ctx = (
+            suspect_env["source"],
+            suspect_env["target"],
+            suspect_env["ctx"],
+        )
+
+        with (
+            patch.object(
+                svc,
+                "_stamp_suspect_provenance",
+                side_effect=RuntimeError("stamp failed"),
+            ),
+            pytest.raises(RuntimeError, match="stamp failed"),
+        ):
+            svc.propagate_suspect_status(source.artifact_id, ctx)
+
+        target.refresh_from_db()
+        assert target.suspect is False
 
 
 # ---------------------------------------------------------------------------

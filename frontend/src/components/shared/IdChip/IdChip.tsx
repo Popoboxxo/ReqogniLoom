@@ -161,8 +161,16 @@ export function IdChip({
     // `navigator.clipboard` is undefined on insecure origins and in jsdom.
     // A refused copy is a real outcome here (the user is told whether they got
     // a UUID), so it is reported rather than swallowed.
-    const write = navigator.clipboard?.writeText?.(copyValue);
-    void Promise.resolve(write)
+    // #2518/H-22: optional chaining made a MISSING clipboard API look like a
+    // resolved write (Promise.resolve(undefined) fulfilled) and reported a
+    // successful copy. It is a failure, not a success.
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) {
+      report("failed", null);
+      return;
+    }
+    void clipboard
+      .writeText(copyValue)
       .then(() => {
         report(copiesSystemId ? "system" : "uid", copyValue);
       })

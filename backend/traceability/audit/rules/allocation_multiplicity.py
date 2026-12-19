@@ -33,6 +33,10 @@ class AllocationMultiplicityRule(Rule):
 
     rule_id = ALLOC_P1
     is_scope_aware = False
+    #: The severity is decided per finding from ``allocation.conflict_severity``
+    #: (see :meth:`severity_for_tier`), not from the rigor tier — so the engine
+    #: must not re-stamp it (default policy: the tier stamp wins).
+    keeps_finding_severity = True
     title = "Requirement mit mehreren aktiven Allokationen"
     description = (
         "Ein Requirement ist auf mehr als ein Architekturelement alloziert. "
@@ -67,6 +71,7 @@ class AllocationMultiplicityRule(Rule):
         rows = (
             Allocation.unscoped.filter(
                 tenant_id=context.tenant_id,
+                workspace_id=context.workspace_id,
                 status__in=[AllocationStatus.DRAFT, AllocationStatus.RELEASED],
             )
             .values("requirement_artifact_id")

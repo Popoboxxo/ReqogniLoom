@@ -480,6 +480,35 @@ describe("MainGoalPanel", () => {
     expect(await screen.findByTestId("main-goal-empty")).toBeInTheDocument();
   });
 
+  it("clears the previous workspace's approved main goal and its open archive dialog on a workspace switch", async () => {
+    // #2518 H-105: only `draft`/`error` were cleared up front, so the old
+    // workspace's approved MainGoal (and an open archive dialog bound to it)
+    // stayed on screen until the new fetch resolved.
+    const goalA = makeMainGoal({ id: "mg-a", content: "Workspace A goal." });
+    const goalB = makeMainGoal({ id: "mg-b", content: "Workspace B goal." });
+    vi.mocked(mainGoalModule.mainGoalApi.current).mockImplementation((workspaceId) =>
+      workspaceId === "a"
+        ? Promise.resolve(goalA)
+        : new Promise((resolve) => setTimeout(() => resolve(goalB), 10))
+    );
+    mockMainGoalTransitions({ target_state: "Archiviert" });
+
+    const { rerender } = render(<MainGoalPanel workspaceId="a" aiEnabled={false} />);
+
+    expect(await screen.findByText("Workspace A goal.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId("main-goal-archive-button"));
+    expect(await screen.findByTestId("main-goal-archive-dialog")).toBeInTheDocument();
+
+    rerender(<MainGoalPanel workspaceId="b" aiEnabled={false} />);
+
+    // Synchronously after the switch, before B's fetch resolves: A's goal is
+    // gone and the dialog (which would archive A's row) is closed.
+    expect(screen.queryByText("Workspace A goal.")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("main-goal-archive-dialog")).not.toBeInTheDocument();
+
+    expect(await screen.findByText("Workspace B goal.")).toBeInTheDocument();
+  });
+
   it("clears a stale error banner when the panel is reused for a different workspace", async () => {
     vi.mocked(mainGoalModule.mainGoalApi.current).mockImplementation((workspaceId) =>
       workspaceId === "a"

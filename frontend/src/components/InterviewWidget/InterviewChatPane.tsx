@@ -15,7 +15,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { interviewsApi, type InterviewState, type ProposalItem } from "../../api/interviews";
+import {
+  interviewsApi,
+  interviewSessionId,
+  type InterviewState,
+  type ProposalItem,
+} from "../../api/interviews";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";
@@ -55,6 +60,25 @@ export function InterviewChatPane({
   const [pendingProposal, setPendingProposal] = useState<ProposalItem[] | null>(null);
   const [createdArtifacts, setCreatedArtifacts] = useState<CreatedArtifactRef[] | null>(null);
 
+  // H-41: every piece of result state above belongs to ONE session, but the
+  // pane survives a session switch (the widget re-renders it with the newly
+  // selected session). Without this reset an old pending proposal could be
+  // confirmed into a different session. Reset *during render* when the id
+  // changes (React's "adjust state when a prop changes" pattern, same as
+  // BaselinesView): an effect would leave one stale render in between.
+  //
+  // H-120: the id arrives as `id` (start) or `session_id` (state/chat), so it
+  // is read through the accessor -- never as `interview.id`, which may be
+  // undefined on a non-normalised payload.
+  const sessionId = interviewSessionId(interview);
+  const [resultSessionId, setResultSessionId] = useState(sessionId);
+  if (resultSessionId !== sessionId) {
+    setResultSessionId(sessionId);
+    setPendingProposal(null);
+    setCreatedArtifacts(null);
+    setError(null);
+  }
+
   // Issue #1967: a fresh single-kind session knows its open fields but shows
   // an empty chat view -- the user had to invent a first sentence before the
   // backend asked anything. Drive one empty first turn on mount so the
@@ -67,21 +91,22 @@ export function InterviewChatPane({
   const greetingActiveRef = useRef(true);
 
   useEffect(() => {
+    if (!sessionId) return;
     if (interview.session_kind && interview.session_kind !== "single") return;
     if (interview.transcript.length > 0) return;
     if (!interview.missing_fields?.length) return;
 
-    const shouldGreet = greetingSessionRef.current !== interview.id;
-    greetingSessionRef.current = interview.id;
+    const shouldGreet = greetingSessionRef.current !== sessionId;
+    greetingSessionRef.current = sessionId;
     greetingActiveRef.current = true; // re-arm after StrictMode's first cleanup
 
     if (shouldGreet) {
       // `Promise.resolve` normalises a transport that returns `undefined`
       // instead of a Promise (e.g. a stubbed/mocked `chat` in tests). Without
       // it, `.then` on `undefined` throws synchronously and crashes the pane.
-      Promise.resolve(interviewsApi.chat(interview.id, ""))
+      Promise.resolve(interviewsApi.chat(sessionId, ""))
         .then(({ state }) => {
-          if (greetingActiveRef.current && greetingSessionRef.current === interview.id) {
+          if (greetingActiveRef.current && greetingSessionRef.current === sessionId) {
             onStateChange(state);
           }
         })
@@ -94,7 +119,7 @@ export function InterviewChatPane({
       greetingActiveRef.current = false;
     };
   }, [
-    interview.id,
+    sessionId,
     interview.session_kind,
     interview.transcript,
     interview.missing_fields,
@@ -106,10 +131,10 @@ export function InterviewChatPane({
   // chat round-trip, so transcript identity marks a new turn. The cancelled
   // flag drops stale responses (unmount / superseded effect run).
   useEffect(() => {
-    if (interview.session_kind !== "multi") return;
+    if (!sessionId || interview.session_kind !== "multi") return;
     let cancelled = false;
     interviewsApi
-      .propose(interview.id)
+      .propose(sessionId)
       .then((r) => {
         if (!cancelled) setPendingProposal(r.proposal);
       })
@@ -121,14 +146,14 @@ export function InterviewChatPane({
     return () => {
       cancelled = true;
     };
-  }, [interview.id, interview.session_kind, interview.transcript]);
+  }, [sessionId, interview.session_kind, interview.transcript]);
 
   const send = async () => {
-    if (!draft.trim()) return;
+    if (!draft.trim() || !sessionId) return;
     setSending(true);
     setError(null);
     try {
-      const { state } = await interviewsApi.chat(interview.id, draft);
+      const { state } = await interviewsApi.chat(sessionId, draft);
       onStateChange(state);
       setDraft("");
     } catch (err) {
@@ -139,11 +164,11 @@ export function InterviewChatPane({
   };
 
   const confirmProposal = async (): Promise<void> => {
-    if (!pendingProposal || creating) return;
+    if (!pendingProposal || creating || !sessionId) return;
     setCreating(true);
     setError(null);
     try {
-      const result = await interviewsApi.formalize(interview.id, pendingProposal);
+      const result = await interviewsApi.formalize(sessionId, pendingProposal);
       if ("created" in result) {
         setCreatedArtifacts(result.created);
         setPendingProposal(null);

@@ -161,10 +161,17 @@ class GlossaryService(ServiceBase):
         routes to the soft-delete flag) and ``search`` matches term, definition
         or abbreviation case-insensitively.
         """
+        # H-77 (#2518): workspace-less legacy rows have no workspace to scope
+        # by, so they are only ever shown inside their OWN tenant. Setting the
+        # tenant context from the caller's ctx (instead of trusting ambient
+        # thread-local state) plus the explicit tenant_id on the legacy branch
+        # keeps them from leaking into another tenant's workspace listing.
+        self._set_tenant_context(ctx)
         qs = GlossaryTerm.objects.select_related(
             "artifact", "artifact__owner", "artifact__reporter"
         ).filter(
-            Q(workspace_id=workspace_id) | Q(workspace__isnull=True)
+            Q(workspace_id=workspace_id)
+            | Q(workspace__isnull=True, tenant_id=ctx.tenant_id)
         )
         if not include_deleted and status != "outdated":
             # Phase 0: delete() routes soft-delete through

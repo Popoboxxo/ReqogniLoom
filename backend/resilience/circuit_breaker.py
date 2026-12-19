@@ -33,6 +33,12 @@ from resilience import audit_logger
 from resilience.models import CircuitBreakerState
 from resilience.policies import Policy, resolve_policy
 
+#: #2518 H-119: how long a Half-Open probe may stay outstanding before it is
+#: considered lost (crashed worker, never-reported result) and replaced by a
+#: fresh probe. Without this escape a single lost probe would block the target
+#: forever, because Half-Open admits exactly one probe.
+HALF_OPEN_PROBE_TIMEOUT_SECONDS = 60.0
+
 
 class CircuitBreaker:
     """Stateful breaker for a single (active tenant, target) pair.
@@ -72,7 +78,14 @@ class CircuitBreaker:
 
             if row.state == CircuitBreakerState.STATE_HALF_OPEN:
                 # A probe is already in flight; reject further calls until it
-                # reports back (REQ-L3-RO-003-04 single probe).
+                # reports back (REQ-L3-RO-003-04 single probe). A probe that
+                # never reports (crashed worker, lost result) would otherwise
+                # block the target forever (#2518 H-119): once its window
+                # expired, re-arm it and let this caller probe instead.
+                if self._probe_expired(row):
+                    row.opened_at = timezone.now()
+                    row.save(update_fields=["opened_at"])
+                    return True
                 return False
 
             # Open: allow a probe only after the recovery timeout elapsed.
@@ -239,6 +252,21 @@ class CircuitBreaker:
         )
         return timezone.now() >= deadline
 
+    def _probe_expired(self, row: CircuitBreakerState) -> bool:
+        """True if the Half-Open probe has been outstanding too long (#2518 H-119).
+
+        While Half-Open, ``opened_at`` is the probe start (set on the
+        Open -> Half-Open transition). A missing timestamp cannot prove a probe
+        is in flight, so it counts as expired: permanent blocking is exactly the
+        failure mode this guards against.
+        """
+        if row.opened_at is None:
+            return True
+        deadline = row.opened_at + timedelta(
+            seconds=HALF_OPEN_PROBE_TIMEOUT_SECONDS
+        )
+        return timezone.now() >= deadline
+
     def _transition(
         self,
         row: CircuitBreakerState,
@@ -255,6 +283,10 @@ class CircuitBreaker:
             return
         row.state = new_state
         if new_state == CircuitBreakerState.STATE_OPEN:
+            row.opened_at = opened_at or timezone.now()
+        elif new_state == CircuitBreakerState.STATE_HALF_OPEN:
+            # #2518 H-119: opened_at doubles as the probe start while
+            # Half-Open, so a lost probe can be detected and replaced.
             row.opened_at = opened_at or timezone.now()
         elif new_state == CircuitBreakerState.STATE_CLOSED:
             row.opened_at = None

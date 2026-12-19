@@ -48,6 +48,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any
 
@@ -369,9 +370,17 @@ class _CachedDocument:
     gzipped: bytes | None = None
 
 
+#: Upper bound on cached documents (H-134 / #2518). The key includes the
+#: client-controlled ``?version=`` value, so an unbounded dict lets any caller
+#: grow process memory by requesting ever-new versions. Eviction is LRU: the
+#: common case (one version, one language) always stays cached.
+OPENAPI_CACHE_MAX_ENTRIES = 8
+
 #: ``(app version, language, ?version=)`` -> rendered document. Process-wide on
-#: purpose: the document only changes when the code does.
-_CACHE: dict[tuple[str, str, str | None], _CachedDocument] = {}
+#: purpose: the document only changes when the code does. Ordered so the least
+#: recently used entry is evicted first once :data:`OPENAPI_CACHE_MAX_ENTRIES`
+#: is reached.
+_CACHE: OrderedDict[tuple[str, str, str | None], _CachedDocument] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 
 
@@ -448,13 +457,17 @@ class CachedOpenApiJsonView(SpectacularJSONAPIView):
             get_language() or "",
             request.GET.get("version"),
         )
-        document = _CACHE.get(key)
-        if document is None:
-            with _CACHE_LOCK:
-                document = _CACHE.get(key)
-                if document is None:
-                    document = self._render_document(request)
-                    _CACHE[key] = document
+        with _CACHE_LOCK:
+            document = _CACHE.get(key)
+            if document is None:
+                document = self._render_document(request)
+                _CACHE[key] = document
+                # H-134: ``?version=`` is caller-controlled, so the cache must
+                # stay bounded; drop the least recently used documents first.
+                while len(_CACHE) > OPENAPI_CACHE_MAX_ENTRIES:
+                    _CACHE.popitem(last=False)
+            else:
+                _CACHE.move_to_end(key)
         return _conditional_response(request, document)
 
     def _render_document(self, request: Request) -> _CachedDocument:

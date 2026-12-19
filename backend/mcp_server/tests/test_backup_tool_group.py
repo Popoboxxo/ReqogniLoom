@@ -36,6 +36,7 @@ from auth_tenancy.errors import AuthenticationFailed
 from mcp_server.protocol_handler import ERROR_CODE_MAP, ProtocolHandler
 from mcp_server.tool_registry import ToolRegistry
 from mcp_server.tools.backup import BackupToolGroup
+from mcp_server.tools.base import McpAuditWriteError
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -110,6 +111,11 @@ def _mock_restore_result(*, backup_id: UUID = None) -> MagicMock:
 # ---------------------------------------------------------------------------
 
 
+# ``django_db``: admin.backup_create now runs its service call and its MCP
+# audit entry inside one TransactionContextManager (fail-closed governance,
+# #2518 H-191), so every test that reaches ``create_backup`` opens a real
+# atomic block.
+@pytest.mark.django_db
 class TestBackupToolGroup:
     """Unit tests for BackupToolGroup DR tools."""
 
@@ -225,6 +231,30 @@ class TestBackupToolGroup:
         )
         assert result.success is False
         assert result.error_code == "NOT_FOUND"
+
+    @patch("mcp_server.tools.backup.write_mcp_audit")
+    def test_backup_create_audit_failure_fails_closed(self, mock_audit):
+        """#2518 H-191: an audit-write fault must never answer ok.
+
+        The row and its audit entry share one transaction, and
+        ``fail_closed=True`` turns the fault into ``McpAuditWriteError`` so
+        the handler reports an error instead of an unaudited admin write.
+        """
+        mock_audit.side_effect = McpAuditWriteError("audit backend down")
+        group, backup, _ = self._group()
+        backup.create_backup.return_value = _mock_backup()
+
+        result = group.execute_tool(
+            tool_name="admin.backup_create",
+            params={},
+            auth_context=ADMIN_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is False
+        assert result.error_code == "INTERNAL_ERROR"
+        backup.create_backup.assert_called_once()
+        assert mock_audit.call_args.kwargs["fail_closed"] is True
 
     # ------------------------------------------------------------------
     # admin.backup_list
@@ -355,6 +385,28 @@ class TestBackupToolGroup:
         assert audit_kwargs["tool_name"] == "admin.restore"
         assert audit_kwargs["operation"] == "admin.restore"
         assert audit_kwargs["entity_type"] == "BackupRestore"
+
+    @patch("mcp_server.tools.backup.write_mcp_audit")
+    def test_restore_dry_run_writes_no_audit_entry(self, mock_audit):
+        """#2518 H-192: a dry run returns a plan and must not be audited."""
+        group, _, restore = self._group()
+        restore.restore.return_value = _mock_restore_result()
+
+        result = group.execute_tool(
+            tool_name="admin.restore",
+            params={
+                "backup_id": str(BACKUP_UUID),
+                "confirmation_text": "RESTORE",
+                "dry_run": True,
+            },
+            auth_context=ADMIN_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        restore.restore.assert_called_once()
+        assert restore.restore.call_args.kwargs["dry_run"] is True
+        mock_audit.assert_not_called()
 
     def test_restore_captcha_mismatch_returns_validation_error(self):
         """Captcha mismatch is a clean VALIDATION_ERROR — service must NOT be called."""

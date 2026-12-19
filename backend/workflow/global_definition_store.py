@@ -158,6 +158,8 @@ class GlobalWorkflowDefinitionStore:
         obj: GlobalWorkflowDefinition,
         states: list[str],
         transitions: list[dict],
+        *,
+        renamed_state: tuple[str, str] | None = None,
     ) -> int:
         """Persist the edited graph and propagate to non-customized derived rows.
 
@@ -185,6 +187,18 @@ class GlobalWorkflowDefinitionStore:
         every re-read goes through the ORM (see the fault-injection tests).
         """
         state_meta = dict((obj.workflow_json or {}).get("state_meta") or {})
+        # H-79: state_meta is keyed by state name, so it has to follow the
+        # graph it describes. A rename moves the entry to the new key (the
+        # freeze_on_enter flag, auto_approve_target, ... otherwise silently
+        # re-attaches to a later re-created state under the old name), and an
+        # entry whose state is no longer declared is dropped (delete_state).
+        if renamed_state is not None:
+            old_name, new_name = renamed_state
+            if old_name in state_meta:
+                state_meta[new_name] = state_meta.pop(old_name)
+        state_meta = {
+            name: meta for name, meta in state_meta.items() if name in states
+        }
         # AC-24: the global default is a definition write too — validate the
         # marker invariant before the row (and its inherited rows) change.
         validate_change_impact_markers(obj.item_type, transitions)
@@ -329,7 +343,9 @@ class GlobalWorkflowDefinitionStore:
                 t["from_state"] = clean
             if t["to_state"] == old_name:
                 t["to_state"] = clean
-        count = self._persist(obj, states, transitions)
+        count = self._persist(
+            obj, states, transitions, renamed_state=(old_name, clean)
+        )
         return obj, count
 
     def delete_state(

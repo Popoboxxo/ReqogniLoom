@@ -420,6 +420,7 @@ class AdminRestoreService:
                 "restored_tables": restored_tables,
                 "rows_per_table": rows_per_table,
                 "loaddata": not dry_run,
+                "safety_backup_id": None,
             }
 
             if dry_run:
@@ -461,6 +462,23 @@ class AdminRestoreService:
                     plan=plan,
                 )
 
+            # 9b. Pre-restore safety net (H-180 / #2518): the overlay below
+            #     patches every row it finds in the fixture back to its
+            #     snapshot values, so changes made after the backup was taken
+            #     are silently lost. Capture the CURRENT state as a regular,
+            #     restorable backup first. Runs under the armed target RLS so
+            #     a cross-tenant restore snapshots the tenant whose rows it is
+            #     about to overwrite. Deliberately fail-closed: a restore
+            #     without a recovery point is exactly what this guards
+            #     against.
+            safety_backup_id = self._create_pre_restore_safety_backup(
+                ctx, effective_tenant
+            )
+            plan["safety_backup_id"] = str(safety_backup_id)
+            warnings.append(
+                f"Pre-restore safety backup created: {safety_backup_id}."
+            )
+
             # 10. Real restore: audit 'start' + loaddata + audit 'complete' in
             #     ONE transaction. A failure rolls back the audit rows too.
             try:
@@ -484,6 +502,7 @@ class AdminRestoreService:
                                 else None
                             ),
                             "checksum_verified": checksum_verified,
+                            "safety_backup_id": str(safety_backup_id),
                         },
                     )
 
@@ -556,6 +575,39 @@ class AdminRestoreService:
                     clear_request_tenant()
 
     # -- Helpers ----------------------------------------------------------
+
+    @staticmethod
+    def _create_pre_restore_safety_backup(
+        ctx: AuthContext, tenant_id: UUID
+    ) -> UUID:
+        """Create a restorable backup of the current state before the overlay.
+
+        H-180 (#2518): ``loaddata`` upserts fixture rows by primary key, so a
+        successful restore overwrites newer changes with no way back. This
+        captures the pre-restore state through the regular
+        :class:`~admin_ops.services.backup_service.BackupService` (same
+        checksum/format contract, restorable through this very service) and
+        returns its id for the plan, the warnings and the start audit row.
+
+        ``ctx`` is re-targeted to ``tenant_id`` because the caller may restore
+        into another tenant; the dump must see the rows about to be
+        overwritten. Local import avoids a services-package import cycle.
+        """
+        from dataclasses import replace
+
+        from admin_ops.services.backup_service import BackupService
+
+        target_ctx = replace(ctx, tenant_id=tenant_id)
+        row = BackupService().create_backup(
+            target_ctx,
+            metadata={
+                "reason": (
+                    "Automatic pre-restore safety backup "
+                    "(H-180, non-destructive overlay)"
+                )
+            },
+        )
+        return row.id
 
     @staticmethod
     def _record_failure(

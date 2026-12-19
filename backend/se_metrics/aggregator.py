@@ -377,7 +377,12 @@ def _fetch_risks(workspace_id: str, tenant_id: UUID) -> list[Any]:
             )
 
             svc = RiskService()
-            return svc.list_risks(workspace_id=UUID(str(workspace_id)), ctx=ctx)
+            # H-139: list_risks() returns a *lazy* QuerySet. Returning it as-is
+            # deferred evaluation to RiskClassifier on the caller's thread --
+            # after ``tenant_scoped`` had already restored the outer context --
+            # so the tenant filter/RLS GUC active at SQL time was no longer
+            # this worker's tenant. Materialise inside the scope instead.
+            return list(svc.list_risks(workspace_id=UUID(str(workspace_id)), ctx=ctx))
 
         except Exception:
             logger.warning(
@@ -609,10 +614,21 @@ class MetricsAggregator:
                 elif future is future_risks:
                     risk_artifacts = future.result()
 
+        # #1267: verification coverage is derived from the Requirement rows on
+        # the calling thread (see _fetch_verification_coverage). It runs
+        # before the volatility calculation because its ``total`` -- the
+        # workspace's active Requirement population -- is also the
+        # denominator of avg_changes_per_req (H-140): audit entries alone
+        # only know the changed subset and would inflate the average.
+        verification_coverage: VerificationCoverageResult = (
+            _fetch_verification_coverage(workspace_id, tenant_id)
+        )
+
         # Delegate to Calculator components (IF-SM-INT-002..005)
         volatility: VolatilityResult = self._volatility_calc.calculate(
             audit_entries=audit_entries,
             timeframe=effective_timeframe,
+            workspace_requirement_count=verification_coverage.total,
         )
         _resolve_requirement_titles(volatility.top10_volatile, tenant_id)
 
@@ -626,12 +642,6 @@ class MetricsAggregator:
 
         risks: RiskResult = self._risk_classifier.classify(
             risk_artifacts=risk_artifacts,
-        )
-
-        # #1267: verification coverage is derived from the Requirement rows on
-        # the calling thread (see _fetch_verification_coverage).
-        verification_coverage: VerificationCoverageResult = (
-            _fetch_verification_coverage(workspace_id, tenant_id)
         )
 
         # Assemble partial result for threshold evaluation

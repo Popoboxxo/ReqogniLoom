@@ -1381,3 +1381,30 @@ class TestReqifImportGuardAndErrorPins:
         with pytest.raises(_SoftError) as exc_info:
             Service._resolve_link_type(relation, {})
         assert exc_info.value.code == CAUSE_UNKNOWN_TYPE
+
+
+class TestReqifRelationIdentityDoesNotHideChangesH229:
+    """H-229: the external relation identity must not short-circuit a changed edge."""
+
+    def test_changed_relation_under_the_same_identity_is_refreshed(
+        self, source_workspace, target_workspace
+    ):
+        tenant = source_workspace["tenant"]
+        link_id = source_workspace["satisfies_link"].id
+        reqif_text = _export(source_workspace["workspace"].id, tenant.id)
+
+        # Free the external identity, then import: the edge is stored under it.
+        TraceLink.objects.filter(id=link_id).delete()
+        _import(reqif_text, target_workspace.id, tenant.id)
+        imported = TraceLink.objects.get(id=link_id)
+        assert imported.link_type == "derives-from"
+
+        # Same identity, different content: the relation was re-typed.
+        imported.link_type = "verifies"
+        imported.save(update_fields=["link_type"])
+
+        _import(reqif_text, target_workspace.id, tenant.id)
+
+        imported.refresh_from_db()
+        assert imported.link_type == "derives-from"
+        assert TraceLink.objects.filter(source__workspace=target_workspace).count() == 2

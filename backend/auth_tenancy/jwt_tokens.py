@@ -81,6 +81,10 @@ def decode_jwt(
             or missing ``exp``/not-yet-valid ``nbf``), ``invalid_signature``
             (bad signature / iss / aud) or ``token_expired``.
     """
+    if not isinstance(token, str):
+        # A non-string credential (None, bytes, JSON number ...) must not
+        # escape as AttributeError from ``token.split`` either.
+        raise AuthenticationFailed("invalid_token")
     parts = token.split(".")
     if len(parts) != 3:
         raise AuthenticationFailed("invalid_token")
@@ -90,14 +94,25 @@ def decode_jwt(
         header = json.loads(_b64url_decode(header_b64))
         claims = json.loads(_b64url_decode(payload_b64))
         provided_sig = _b64url_decode(signature_b64)
-    except (ValueError, json.JSONDecodeError) as exc:
+    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        # binascii.Error and JSONDecodeError are ValueErrors; a non-ASCII
+        # segment fails as UnicodeEncodeError (a ValueError too). Everything
+        # malformed must surface as AuthenticationFailed, never as the
+        # original exception (which the boundary would answer with a 500).
         raise AuthenticationFailed("invalid_token") from exc
+
+    # JSON allows any top-level value; only an object can carry JWT claims.
+    # Without this guard a token whose header/payload decodes to e.g. a list,
+    # a string or null reached ``.get`` and raised AttributeError.
+    if not isinstance(header, dict) or not isinstance(claims, dict):
+        raise AuthenticationFailed("invalid_token")
+
+    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
 
     if header.get("alg") != "HS256":
         # Only HS256 supported here; reject anything else (incl. "none").
         raise AuthenticationFailed("invalid_token")
 
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
     expected_sig = hmac.new(
         secret.encode("utf-8"), signing_input, hashlib.sha256
     ).digest()
@@ -111,12 +126,23 @@ def decode_jwt(
         # defeating token rotation/revocation entirely. Treat it the same
         # as any other structurally invalid token (REQ-L3-AT001-001).
         raise AuthenticationFailed("invalid_token")
-    if int(exp) < int(time.time()):
+    try:
+        exp_ts = int(exp)
+    except (TypeError, ValueError) as exc:
+        # A non-numeric ``exp`` (string, list, object, ...) is a malformed
+        # token, not a server error.
+        raise AuthenticationFailed("invalid_token") from exc
+    if exp_ts < int(time.time()):
         raise AuthenticationFailed("token_expired")
 
     nbf = claims.get("nbf")
-    if nbf is not None and int(nbf) > int(time.time()):
-        raise AuthenticationFailed("invalid_token")
+    if nbf is not None:
+        try:
+            nbf_ts = int(nbf)
+        except (TypeError, ValueError) as exc:
+            raise AuthenticationFailed("invalid_token") from exc
+        if nbf_ts > int(time.time()):
+            raise AuthenticationFailed("invalid_token")
 
     if issuer is not None and claims.get("iss") != issuer:
         raise AuthenticationFailed("invalid_signature")

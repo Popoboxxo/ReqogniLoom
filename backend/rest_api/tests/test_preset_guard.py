@@ -18,12 +18,15 @@ import uuid
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.http import Http404
 
 from rest_api.preset_guard import (
     FieldFilter,
     PresetDecision,
     PresetError,
+    PresetGateMixin,
     PresetGuard,
+    PresetUnavailable,
 )
 
 
@@ -134,3 +137,105 @@ class TestPresetGuardGetFieldFilter:
             guard = PresetGuard()
             with pytest.raises(PresetError):
                 guard.get_field_filter(uuid.uuid4())
+
+
+class _GatedView(PresetGateMixin):
+    """Minimal mixin consumer: no viewset machinery needed for the gate."""
+
+    preset_endpoint_key = "baselines"
+
+
+def _gate_request(*, workspace_id: uuid.UUID | None = None):
+    """A plain request with an auth context that only knows the tenant."""
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from rest_framework.test import APIRequestFactory
+
+    path = "/api/v1/baselines/"
+    if workspace_id is not None:
+        path = f"{path}?workspace_id={workspace_id}"
+    request = APIRequestFactory().get(path)
+    request.auth_context = AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("admin",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+    )
+    return request
+
+
+class TestPresetGateMixin:
+    """H-60/H-61: outage -> 503, unresolvable workspace -> 404, fail closed."""
+
+    def test_engine_outage_answers_503_not_404(self) -> None:
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch(
+            "rest_api.preset_guard.is_feature_enabled",
+            side_effect=RuntimeError("down"),
+        ):
+            with pytest.raises(PresetUnavailable) as excinfo:
+                view._guard_preset()
+
+        assert excinfo.value.status_code == 503
+
+    def test_unknown_workspace_answers_404_not_503(self) -> None:
+        """An unknown workspace id is a 404, never a claimed engine outage.
+
+        ``presets.gate`` resolves the workspace through an unscoped lookup, so
+        an unknown id surfaces as ``Workspace.DoesNotExist``. That is "not
+        found here", not "the engine is down" (H-60's boundary).
+        """
+        from persistence.models import Workspace
+
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch(
+            "rest_api.preset_guard.is_feature_enabled",
+            side_effect=Workspace.DoesNotExist(
+                "Workspace matching query does not exist."
+            ),
+        ):
+            with pytest.raises(Http404):
+                view._guard_preset()
+
+    def test_foreign_workspace_answers_404_not_503(self) -> None:
+        """A cross-tenant workspace is the same opaque 404, never a 503.
+
+        The SA-15 tenant guard raises ``CrossTenantWorkspaceError``; mapping it
+        to 503 would both leak that the id exists somewhere and misreport it as
+        an outage.
+        """
+        from presets.exceptions import CrossTenantWorkspaceError
+
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch(
+            "rest_api.preset_guard.is_feature_enabled",
+            side_effect=CrossTenantWorkspaceError(
+                "Workspace does not belong to the active tenant."
+            ),
+        ):
+            with pytest.raises(Http404):
+                view._guard_preset()
+
+    def test_missing_workspace_fails_closed_and_never_uses_the_tenant(self) -> None:
+        """No workspace in the request -> deny; the tenant id is not a workspace."""
+        view = _GatedView()
+        view.request = _gate_request()
+
+        with patch("rest_api.preset_guard.is_feature_enabled") as mock_fn:
+            with pytest.raises(Http404):
+                view._guard_preset()
+
+        mock_fn.assert_not_called()
+
+    def test_disabled_feature_still_answers_404(self) -> None:
+        view = _GatedView()
+        view.request = _gate_request(workspace_id=uuid.uuid4())
+
+        with patch("rest_api.preset_guard.is_feature_enabled", return_value=False):
+            with pytest.raises(Http404):
+                view._guard_preset()

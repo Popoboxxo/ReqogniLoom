@@ -15,8 +15,9 @@ import uuid
 
 import pytest
 
-from persistence.models import TraceLink
+from persistence.models import Requirement, TraceLink
 from traceability.exceptions import (
+    ContradictoryHierarchyLinkError,
     CrossTenantLinkError,
     CycleDetectedError,
     InvalidLinkTypeError,
@@ -277,6 +278,108 @@ class TestCycleDetection:
 
 
 # ---------------------------------------------------------------------------
+# H-233: update() is a graph mutation, not a bare field write
+# ---------------------------------------------------------------------------
+
+class TestUpdateGraphValidation:
+    """H-233: retyping a link runs the same graph checks as create()."""
+
+    @staticmethod
+    def _make_requirement(tenant, workspace, title):
+        """Requirement whose Artifact carries the canonical ``Requirement`` tag.
+
+        ``conftest.make_requirement`` stamps the lowercase ``requirement``
+        type, which the level derivation's seed filter does not match, so the
+        recompute would silently no-op.
+        """
+        artifact = make_artifact(tenant, workspace, "Requirement")
+        req = Requirement.objects.create(
+            tenant=tenant, artifact=artifact, title=title
+        )
+        return artifact, req
+
+    def test_update_link_type_rejects_cycle(self, manager, tenant_a, workspace_a):
+        """Retyping A -> B must not close B -> A in the new type's graph."""
+        with active_tenant(tenant_a):
+            art_a = make_artifact(tenant_a, workspace_a, "requirement")
+            art_b = make_artifact(tenant_a, workspace_a, "requirement")
+            manager.create(art_b.id, art_a.id, "references")
+            link = manager.create(art_a.id, art_b.id, "allocated-to")
+
+            with pytest.raises(CycleDetectedError) as excinfo:
+                manager.update(link.id, link_type="references")
+
+            assert excinfo.value.cycle_path is not None
+            link.refresh_from_db()
+            assert link.link_type == "allocated-to"
+
+    def test_update_away_from_hierarchy_recomputes_level(
+        self, manager, tenant_a, workspace_a
+    ):
+        """A decomposes edge retyped to references stops making the child L2."""
+        with active_tenant(tenant_a):
+            parent_art, _ = self._make_requirement(tenant_a, workspace_a, "Parent")
+            child_art, child_req = self._make_requirement(tenant_a, workspace_a, "Child")
+            link = manager.create(parent_art.id, child_art.id, "decomposes")
+
+            child_req.refresh_from_db()
+            assert child_req.level == 2
+
+            manager.update(link.id, link_type="references")
+
+            child_req.refresh_from_db()
+            assert child_req.level == 1
+
+    def test_update_into_hierarchy_recomputes_level(
+        self, manager, tenant_a, workspace_a
+    ):
+        """A references edge retyped to decomposes derives the child's level."""
+        with active_tenant(tenant_a):
+            parent_art, _ = self._make_requirement(tenant_a, workspace_a, "Parent")
+            child_art, child_req = self._make_requirement(tenant_a, workspace_a, "Child")
+            link = manager.create(parent_art.id, child_art.id, "references")
+
+            child_req.refresh_from_db()
+            assert child_req.level is None  # non-hierarchy writes derive nothing
+
+            manager.update(link.id, link_type="decomposes")
+
+            child_req.refresh_from_db()
+            assert child_req.level == 2
+
+    def test_update_to_hierarchy_rejects_union_contradiction(
+        self, manager, tenant_a, workspace_a
+    ):
+        """A derives-from edge B-parent-of-A plus a new A-parent-of-B is rejected."""
+        with active_tenant(tenant_a):
+            art_a, _ = self._make_requirement(tenant_a, workspace_a, "A")
+            art_b, _ = self._make_requirement(tenant_a, workspace_a, "B")
+            # derives-from A -> B normalises to (parent=B, child=A)
+            manager.create(art_a.id, art_b.id, "derives-from")
+            link = manager.create(art_a.id, art_b.id, "references")
+
+            with pytest.raises(ContradictoryHierarchyLinkError):
+                manager.update(link.id, link_type="decomposes")
+
+    def test_retyping_between_hierarchy_spellings_is_not_self_contradictory(
+        self, manager, tenant_a, workspace_a
+    ):
+        """The edge under update is excluded from the union check.
+
+        The same pair re-spelled derives-from -> decomposes flips the hierarchy
+        direction; counting the old spelling as still-present would reject it.
+        """
+        with active_tenant(tenant_a):
+            art_a, _ = self._make_requirement(tenant_a, workspace_a, "A")
+            art_b, _ = self._make_requirement(tenant_a, workspace_a, "B")
+            link = manager.create(art_a.id, art_b.id, "derives-from")
+
+            updated = manager.update(link.id, link_type="decomposes")
+
+        assert updated.link_type == "decomposes"
+
+
+# ---------------------------------------------------------------------------
 # REQ-L2-TE-003: Atomic batch operations
 # ---------------------------------------------------------------------------
 
@@ -333,6 +436,32 @@ class TestBatchOperations:
             # cycle_path must be set for batch errors (REQ-L2-TE-003)
             assert exc_info.value.cycle_path is not None
             assert TraceLink.objects.count() == 0
+
+    def test_batch_create_cycle_check_is_scoped_per_link_type(
+        self, manager, tenant_a, workspace_a
+    ):
+        """H-234: `A decomposes B` + `B derives-from A` is one hierarchy fact.
+
+        Merged into a single graph the two edges read as B -> A -> B; per link
+        type they are two independent DAGs (and the normalised union is the
+        single edge A-parent-of-B), exactly what create() already accepts.
+        """
+        with active_tenant(tenant_a):
+            art_a = make_artifact(tenant_a, workspace_a, "requirement")
+            art_b = make_artifact(tenant_a, workspace_a, "requirement")
+            manager.create(art_a.id, art_b.id, "decomposes")
+
+            created = manager.batch_create(
+                [
+                    {
+                        "source_id": art_b.id,
+                        "target_id": art_a.id,
+                        "link_type": "derives-from",
+                    }
+                ]
+            )
+
+        assert len(created) == 1
 
     def test_batch_delete_atomic(self, manager, tenant_a, workspace_a):
         """Batch delete removes all listed links atomically."""

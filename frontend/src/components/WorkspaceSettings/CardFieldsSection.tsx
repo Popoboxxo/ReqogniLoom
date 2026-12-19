@@ -34,6 +34,7 @@ import {
 } from "../AllocationGraph/cardFields";
 import styles from "./CardFieldsSection.module.css";
 import { useReportDirty } from "../../hooks/use-report-dirty";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
 export interface CardFieldsSectionProps {
   workspaceId: string;
@@ -54,6 +55,11 @@ export function CardFieldsSection({
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The rejected load is kept raw and translated at render time: `t` changes
+  // identity per render in tests, and putting it in the effect deps would
+  // re-run the load forever.
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [saved, setSaved] = useState(false);
 
   const isPlaceholder = isPlaceholderWorkspaceId(useOptionalWorkspace()?.activeWorkspace?.id);
@@ -61,24 +67,37 @@ export function CardFieldsSection({
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
+    setLoadError(null);
     // WorkspaceSettings can be deep-linked on first load: the id prop is then
     // the truthy DEFAULT_WORKSPACE placeholder. Identity also covers the auth
     // restore window, where isLoadingWorkspace is already false.
     if (isPlaceholder) {
+      // Nothing to read yet, but the section must still settle: leaving
+      // isLoading true showed the spinner forever (H-19).
+      setIsLoading(false);
       return () => {
         cancelled = true;
       };
     }
-    void cardFieldsApi.load(workspaceId).then((loaded) => {
-      if (cancelled) return;
-      setConfig(loaded);
-      setBaseline(JSON.stringify(loaded));
-      setIsLoading(false);
-    });
+    void cardFieldsApi
+      .load(workspaceId)
+      .then((loaded) => {
+        if (cancelled) return;
+        setConfig(loaded);
+        setBaseline(JSON.stringify(loaded));
+      })
+      .catch((err: unknown) => {
+        // A rejected load must be visible and retryable, not an unhandled
+        // rejection behind a permanent spinner (H-19).
+        if (!cancelled) setLoadError(err);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, isPlaceholder]);
+  }, [workspaceId, isPlaceholder, reloadToken]);
 
   const current = config[kind];
 
@@ -128,6 +147,9 @@ export function CardFieldsSection({
   };
 
   const handleSave = async (): Promise<void> => {
+    // The placeholder id is not a real workspace: writing would target a
+    // nonexistent preference scope.
+    if (isPlaceholder) return;
     setError(null);
     setSaved(false);
     try {
@@ -145,6 +167,7 @@ export function CardFieldsSection({
   };
 
   const handleReset = async (): Promise<void> => {
+    if (isPlaceholder) return;
     const defaults = defaultCardFieldConfigMap();
     setConfig(defaults);
     setError(null);
@@ -193,6 +216,20 @@ export function CardFieldsSection({
         <p className={styles.status} data-testid="card-fields-loading">
           {t("settings.cardFields.loading")}
         </p>
+      ) : loadError !== null ? (
+        <div className={styles.error} role="alert" data-testid="card-fields-load-error">
+          {toUserErrorMessage(loadError, t)}
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className="btn-secondary"
+              data-testid="card-fields-retry"
+              onClick={() => setReloadToken((token) => token + 1)}
+            >
+              {t("actions.retry")}
+            </button>
+          </div>
+        </div>
       ) : (
         <>
           <label className={styles.rowsRow}>
@@ -316,7 +353,7 @@ export function CardFieldsSection({
               type="button"
               className="btn-primary"
               data-testid="card-fields-save"
-              disabled={isSaving}
+              disabled={isSaving || isPlaceholder}
               onClick={() => void handleSave()}
             >
               {t("settings.cardFields.save")}
@@ -325,7 +362,7 @@ export function CardFieldsSection({
               type="button"
               className="btn-secondary"
               data-testid="card-fields-reset"
-              disabled={isSaving}
+              disabled={isSaving || isPlaceholder}
               onClick={() => void handleReset()}
             >
               {t("settings.cardFields.reset")}

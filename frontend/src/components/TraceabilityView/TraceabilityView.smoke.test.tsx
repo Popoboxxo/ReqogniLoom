@@ -862,6 +862,42 @@ describe("TraceabilityView — bounded rendering (#2104)", () => {
 });
 
 // ---------------------------------------------------------------------------
+// H-169 — a failed enrichment batch must settle the view instead of leaving
+// it in `isEnriching` forever (and must not become an unhandled rejection).
+// ---------------------------------------------------------------------------
+
+describe("TraceabilityView — failed enrichment (H-169)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupDefaultMocks();
+    mockLinks(makeLinks(2));
+  });
+
+  it("settles out of 'enriching' and keeps the painted rows when enrichment rejects", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(requirementsModule.requirementsApi.listAll).mockRejectedValue({
+      error: { message: "enrichment exploded" },
+    });
+
+    render(<TraceabilityView />);
+
+    // Rows were painted before enrichment ran …
+    await waitFor(() => {
+      expect(screen.getAllByTestId("tracelink-item").length).toBe(2);
+    });
+    // … and the list settles: `aria-busy` is cleared once enrichment failed.
+    // Before the fix the rejection was unhandled and this stayed "true".
+    await waitFor(() => {
+      expect(screen.getByTestId("traceability-list")).not.toHaveAttribute("aria-busy", "true");
+    });
+    // The usable link list is kept instead of being replaced by an error page.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Issue #2342 — request reduction on /traceability.
 //
 // The view used to enrich its rows by walking the complete entity lists of

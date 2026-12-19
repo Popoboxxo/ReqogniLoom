@@ -188,6 +188,72 @@ class TestCreateRBACGate:
 
 
 # ---------------------------------------------------------------------------
+# #2518 H-184/H-185: write gates on update(), delete() and the derive dispatch
+# ---------------------------------------------------------------------------
+
+
+class TestWriteRBACGate:
+    """#2518: update()/delete()/derive_requirements_async() run the RBAC gate.
+
+    create() always had the gate (REQ-022); the other write-capable entry
+    points trusted the REST layer alone, so a direct service caller (MCP,
+    script, Celery task) bypassed the RBAC matrix entirely.
+    """
+
+    def test_update_raises_for_viewer_role(self):
+        svc = StakeholderNeedService(preset_policy_service=None)
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        ctx.active_roles = ("viewer",)
+
+        with pytest.raises(PermissionDeniedError):
+            svc.update(ctx=ctx, need_id=NEED_ID, title="Should not be written")
+
+    def test_delete_raises_for_viewer_role(self):
+        svc = StakeholderNeedService(preset_policy_service=None)
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        ctx.active_roles = ("viewer",)
+
+        with pytest.raises(PermissionDeniedError):
+            svc.delete(ctx=ctx, need_id=NEED_ID)
+
+    def test_derive_raises_for_viewer_role(self):
+        svc = StakeholderNeedService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        ctx.active_roles = ("viewer",)
+
+        with pytest.raises(PermissionDeniedError):
+            svc.derive_requirements_async(ctx, NEED_ID)
+
+    def test_derive_arms_tenant_context_before_dispatch(self):
+        """H-185: the tenant-scoped read and the dispatched task need the tenant."""
+        from persistence.tenancy import TenantContext
+
+        svc = StakeholderNeedService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        seen_tenants = []
+
+        def _fake_get(**_kwargs):
+            seen_tenants.append(TenantContext.get_tenant())
+            return MagicMock()
+
+        with (
+            patch(
+                "application.stakeholder_need_service.StakeholderNeed.objects.get",
+                side_effect=_fake_get,
+            ),
+            patch(
+                "llm_adapter.services.derive_requirements",
+                return_value={"task_id": "task-1"},
+            ) as mock_derive,
+        ):
+            result = svc.derive_requirements_async(ctx, NEED_ID)
+
+        assert seen_tenants == [TENANT_ID]
+        mock_derive.assert_called_once_with(str(NEED_ID))
+        assert result == {"task_id": "task-1"}
+
+
+# ---------------------------------------------------------------------------
 # Update (change_reason IS checked when required)
 # ---------------------------------------------------------------------------
 

@@ -30,8 +30,10 @@ import logging
 import uuid
 from dataclasses import dataclass
 
+from django.db import transaction
+
 from auth_tenancy.models import ROLE_ADMIN, TenantRole, UserRole
-from persistence.middleware import clear_request_tenant, set_request_tenant
+from persistence.middleware import tenant_scoped
 from persistence.models import Tenant, User, Workspace
 from presets.models import WorkspacePresetConfig
 
@@ -108,8 +110,16 @@ def provision_admin(
     tenant = _ensure_tenant()
     # Workspace and UserRole are tenant-scoped; activate the tenant so the
     # default (tenant-isolating) manager resolves to the right scope.
-    set_request_tenant(tenant.id)
-    try:
+    # ``tenant_scoped`` restores the caller's previous context on exit (H-187):
+    # a request thread or test that already had a tenant armed must not lose it
+    # just because it called provisioning.
+    #
+    # The whole write sequence is one transaction: if the password guard below
+    # raises, the freshly persisted superuser is rolled back with it (H-188).
+    # A superuser committed without a usable password would be unrepairable —
+    # the next run sees an existing user and the create-only policy never
+    # writes its password again.
+    with tenant_scoped(tenant.id), transaction.atomic():
         user, user_created = _ensure_admin_user(tenant, username, email)
 
         password_set = False
@@ -135,8 +145,6 @@ def provision_admin(
         workspace = _ensure_workspace(tenant)
         role = _ensure_admin_role(tenant, user, workspace)
         tenant_role = _ensure_tenant_admin_role(tenant, user)
-    finally:
-        clear_request_tenant()
 
     return ProvisionResult(
         tenant=tenant,
@@ -208,9 +216,10 @@ def _ensure_admin_user(
             tenant=tenant,
         )
         # Persist with the model's default empty password (== "no usable
-        # password"); provision_admin sets the real one immediately afterwards,
-        # so no usable account ever exists without a deliberately assigned
-        # password.
+        # password"); provision_admin sets the real one in the same
+        # transaction and rolls this row back when no password is provided
+        # (H-188), so no usable account is ever committed without a
+        # deliberately assigned password.
         user.save()
         return user, True
 

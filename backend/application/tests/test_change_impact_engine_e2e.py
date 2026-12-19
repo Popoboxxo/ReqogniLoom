@@ -12,7 +12,11 @@ from application.models import ChangeImpactFinding
 from application.trace_link_service import TraceLinkService
 from persistence.tests.factories import make_requirement
 
-from ._change_impact_engine_helpers import add_affected_item, engine_env
+from ._change_impact_engine_helpers import (
+    add_affected_item,
+    engine_env,
+    make_artifact,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -90,3 +94,33 @@ def test_foreign_tenant_change_request_is_not_found() -> None:
     with engine_env() as env:
         with pytest.raises(NotFoundError):
             env.engine.analyze(uuid4(), env.ctx)
+
+
+def test_reuse_keeps_the_async_placeholder_as_a_terminal_row() -> None:
+    """H-241: reuse only trusts a finished run and never deletes the caller's row.
+
+    The placeholder the transport returned must stay readable: dropping it
+    would make the caller's run id a 404. It is finished as superseded
+    instead, while the completed run carries the verdict.
+    """
+    from application.change_impact_dispatch import create_pending_run
+    from application.models import ChangeImpactRun
+
+    with engine_env() as env:
+        root = make_artifact(env, "root")
+        add_affected_item(env, root)
+
+        first = env.engine.analyze(env.cr.id, env.ctx)
+        assert first.status == ChangeImpactRun.Status.COMPLETED
+
+        placeholder = create_pending_run(env.cr, env.ctx, trigger="manual")
+
+        reused = env.engine.analyze(
+            env.cr.id, env.ctx, resume_run_id=placeholder.id
+        )
+
+        assert reused.id == first.id
+        placeholder.refresh_from_db()
+        assert placeholder.status == ChangeImpactRun.Status.FAILED
+        assert placeholder.error == f"superseded_by:{first.id}"
+        assert placeholder.finished_at is not None

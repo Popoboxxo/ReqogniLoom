@@ -39,7 +39,8 @@ function finding(ruleId: string, message: string, index: number): AuditFinding {
       automatic: false,
       reason: "Manual correction.",
       finding_artifact_ids: [],
-      action_kind: "manual",
+      action_kind: null,
+      params: {},
     },
   };
 }
@@ -69,6 +70,20 @@ function report(findings: AuditFinding[]): AuditReport {
     offset: 0,
     next_offset: null,
     findings,
+  };
+}
+
+/** A truncated window: `nextOffset` is the cursor the backend returned. */
+function pagedReport(
+  findings: AuditFinding[],
+  offset: number,
+  nextOffset: number | null
+): AuditReport {
+  return {
+    ...report(findings),
+    offset,
+    truncated: true,
+    next_offset: nextOffset,
   };
 }
 
@@ -113,5 +128,53 @@ describe("useAuditRun", () => {
 
     expect(result.current.findings[0]?.message).toBe("FRESH");
     expect(result.current.findings).toHaveLength(1);
+  });
+
+  it("discards a load-more window that belongs to a superseded run", async () => {
+    let resolveMore: (value: AuditReport) => void = () => {};
+    const moreWindow = new Promise<AuditReport>((resolve) => {
+      resolveMore = resolve;
+    });
+
+    vi.mocked(auditApi.run)
+      .mockResolvedValueOnce(pagedReport([finding("TRACE-P9", "FIRST", 0)], 0, 100))
+      .mockImplementationOnce(() => moreWindow)
+      .mockResolvedValueOnce(report([finding("TRACE-P8", "NEW", 0)]));
+
+    const { result, rerender } = renderHook(
+      (props: { scope: "project" | "global" }) =>
+        useAuditRun({
+          workspaceId: "ws-1",
+          scope: props.scope,
+          scopeArtifactId: "",
+          artifactTypeFilter: "all",
+          t,
+        }),
+      { initialProps: { scope: "project" as "project" | "global" } }
+    );
+
+    await waitFor(() => expect(result.current.nextOffset).toBe(100));
+
+    let more: Promise<void> | undefined;
+    act(() => {
+      more = result.current.loadMore();
+    });
+
+    // Scope switch while the next window is still in flight: this starts a new
+    // generation and resets the findings to the new run.
+    rerender({ scope: "global" });
+    await waitFor(() => expect(result.current.findings[0]?.message).toBe("NEW"));
+
+    // The superseded window lands afterwards: its findings, cursor, counts and
+    // stall error must all be discarded.
+    await act(async () => {
+      resolveMore(pagedReport([finding("TRACE-P1", "STALE", 100)], 100, null));
+      await more;
+    });
+
+    expect(result.current.findings.map((entry) => entry.message)).toEqual(["NEW"]);
+    expect(result.current.loadedWindows).toBe(1);
+    expect(result.current.loadError).toBeNull();
+    expect(result.current.isLoadingMore).toBe(false);
   });
 });

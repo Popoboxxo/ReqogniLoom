@@ -116,6 +116,31 @@ class TestCredentialVerification:
 
 
 # ---------------------------------------------------------------------------
+# H-262: tenant-scoped credential lookup
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_password_gate_is_tenant_scoped():
+    """A credential of a user in tenant A is not accepted for tenant B (H-262)."""
+    from persistence.models import Tenant, User
+
+    from workflow.signature_gate import _verify_password
+
+    tenant_a = Tenant.objects.create(name="sig-scope-a", slug="sig-scope-a")
+    tenant_b = Tenant.objects.create(name="sig-scope-b", slug="sig-scope-b")
+    user = User.objects.create_user(
+        username="sig-gate-user",
+        email="sig-gate@example.invalid",
+        password="correct-horse",
+        tenant=tenant_a,
+    )
+
+    assert _verify_password("correct-horse", user.id, tenant_a.id) is True
+    assert _verify_password("correct-horse", user.id, tenant_b.id) is False
+
+
+# ---------------------------------------------------------------------------
 # REQ-L3-WE004-003: Isolation from workflow models
 # ---------------------------------------------------------------------------
 

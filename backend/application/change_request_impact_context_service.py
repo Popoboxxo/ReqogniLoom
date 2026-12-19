@@ -989,8 +989,11 @@ class ChangeRequestImpactContextService(ServiceBase):
         """Return ``test_evidence`` from the linked TestCases + latest run.
 
         ``aggregation`` is the documented ``"latest_completed_run"``: the status
-        reported is the most recent run that actually finished. When no run has
-        finished, ``last_run_status`` is ``None`` — never a fabricated value.
+        reported is the most recent run that actually finished **and executed at
+        least one of the linked TestCases**. A workspace-wide run that never
+        touched this change request's tests is not evidence for it (H-153), so
+        it is ignored rather than reported in creation order. When no such run
+        exists, ``last_run_status`` is ``None`` — never a fabricated value.
         """
         linked = {
             str(tc.get("test_case_id") or tc.get("id"))
@@ -1002,17 +1005,21 @@ class ChangeRequestImpactContextService(ServiceBase):
         try:
             from application.test_run_service import TestRunService
 
-            runs = TestRunService().list_test_runs(cr.workspace_id, ctx)
-            completed = next(
-                (
-                    run
-                    for run in runs
-                    if run.finished_at is not None
-                    and run.status in {"passed", "failed", "partial", "closed"}
-                ),
-                None,
-            )
-            last_status = completed.status if completed is not None else None
+            if linked:
+                completed = (
+                    TestRunService()
+                    .list_test_runs(cr.workspace_id, ctx)
+                    .filter(
+                        finished_at__isnull=False,
+                        status__in={"passed", "failed", "partial", "closed"},
+                        results__test_case_id__in=linked,
+                    )
+                    .distinct()
+                    .first()
+                )
+                last_status = (
+                    completed.status if completed is not None else None
+                )
         except Exception:  # noqa: BLE001 — evidence must not fail the read
             # The linked TestCases come from the coverage pass above, not from
             # the test-run table, so they stay countable; only the aggregate

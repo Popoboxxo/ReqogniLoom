@@ -235,14 +235,14 @@ def _build_requirement_document(data: dict[str, Any]) -> bytes:
     story: list = []
 
     # Title page
-    story.append(Paragraph(data["workspace_name"], title_style))
+    story.append(Paragraph(_escape_xml(data["workspace_name"]), title_style))
     story.append(Spacer(1, 6 * mm))
     story.append(Paragraph("Requirement Document", styles["Heading1"]))
     story.append(Spacer(1, 4 * mm))
     story.append(
         Paragraph(
-            f"Workspace: {data['workspace_id']}  |  "
-            f"Terminology: {data['terminology_profile']}  |  "
+            f"Workspace: {_escape_xml(data['workspace_id'])}  |  "
+            f"Terminology: {_escape_xml(data['terminology_profile'])}  |  "
             f"Requirements: {len(data['requirements'])}",
             meta_style,
         )
@@ -258,7 +258,9 @@ def _build_requirement_document(data: dict[str, Any]) -> bytes:
         categories.setdefault(cat, []).append(req)
 
     for cat_name in sorted(categories.keys()):
-        story.append(Paragraph(f"Category: {cat_name}", heading_style))
+        story.append(
+            Paragraph(f"Category: {_escape_xml(cat_name)}", heading_style)
+        )
         story.append(Spacer(1, 3 * mm))
 
         for req in categories[cat_name]:
@@ -282,7 +284,7 @@ def _build_requirement_document(data: dict[str, Any]) -> bytes:
             ) or state_reader.initial_state("Requirement")
             story.append(
                 Paragraph(
-                    f"Status: {resolved_status}  |  Version: {req.version}",
+                    f"Status: {_escape_xml(resolved_status)}  |  Version: {req.version}",
                     meta_style,
                 )
             )
@@ -298,7 +300,7 @@ def _build_requirement_document(data: dict[str, Any]) -> bytes:
             story.append(
                 Paragraph(
                     f"<b>{_escape_xml(elem.title)}</b> "
-                    f"<font color='grey'>({elem.element_type}) "
+                    f"<font color='grey'>({_escape_xml(elem.element_type)}) "
                     f"[{_short_id(elem.id)}]</font>",
                     body_style,
                 )
@@ -354,7 +356,7 @@ def _build_traceability_matrix(data: dict[str, Any]) -> bytes:
     story: list = []
 
     # Title
-    story.append(Paragraph(data["workspace_name"], title_style))
+    story.append(Paragraph(_escape_xml(data["workspace_name"]), title_style))
     story.append(Spacer(1, 4 * mm))
     story.append(Paragraph("Traceability Matrix", styles["Heading1"]))
     story.append(Spacer(1, 3 * mm))

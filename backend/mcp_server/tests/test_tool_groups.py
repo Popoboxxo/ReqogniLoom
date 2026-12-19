@@ -27,6 +27,7 @@ import pytest
 from application.base import (
     NotFoundError,
     PermissionDeniedError,
+    ValidationError,
 )
 from auth_tenancy.context import AuthContext, AuthMethod
 from mcp_server.tools.architecture import ArchitectureToolGroup
@@ -227,6 +228,39 @@ class TestRequirementsToolGroup:
         call_kwargs = mock_audit.call_args.kwargs
         assert call_kwargs["tool_name"] == "requirement.create"
         assert call_kwargs["operation"] == "create"
+
+    @pytest.mark.django_db
+    @patch("mcp_server.tools.requirements.apply_system_fields")
+    @patch("mcp_server.tools.requirements.write_mcp_audit")
+    def test_requirement_create_audits_even_when_system_fields_fail(
+        self, mock_audit, mock_apply
+    ):
+        """H-220: the create is audited before the follow-up attribute write.
+
+        ``apply_system_fields`` runs after the requirement is persisted; when it
+        fails the handler answers an error, but the successful creation must
+        still leave its MCP audit entry (no partial write without a trail).
+        """
+        group, svc = self._group()
+        mock_req = _mock_requirement()
+        svc.create_requirement.return_value = mock_req
+        mock_apply.side_effect = ValidationError("priority: invalid")
+
+        result = group.execute_tool(
+            tool_name="requirement.create",
+            params={
+                "title": "New Req",
+                "workspace_id": str(WORKSPACE_UUID),
+                "priority": "high",
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is False
+        assert result.error_code == "VALIDATION_ERROR"
+        mock_audit.assert_called_once()
+        assert mock_audit.call_args.kwargs["entity_id"] == mock_req.id
 
     @pytest.mark.django_db
     @patch("mcp_server.tools.requirements.write_mcp_audit")
@@ -530,6 +564,34 @@ class TestRequirementsToolGroup:
         assert result.success is True
         assert svc.derive_requirement.call_args.kwargs["description"] == "Explicit description"
 
+    @patch("mcp_server.tools.requirements.write_mcp_audit")
+    def test_requirement_derive_empty_children_returns_error(self, mock_audit):
+        """H-219: an empty service result is a structured error, not an IndexError."""
+        group, svc = self._group()
+        derive_result = MagicMock()
+        derive_result.children = []
+        derive_result.parent_id = UUID("00000000-0000-0000-0000-000000000020")
+        derive_result.trace_link_ids = []
+        svc.derive_requirement.return_value = derive_result
+
+        result = group.execute_tool(
+            tool_name="requirement.derive",
+            params={
+                "parent_requirement_id": "00000000-0000-0000-0000-000000000020",
+                "architecture_element_id": "00000000-0000-0000-0000-000000000030",
+                "title": "Child",
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is False
+        assert result.error_code == "INTERNAL_ERROR"
+        # The specific diagnosis, not the dispatcher's generic masking text.
+        assert "no child requirement" in result.message
+        # Nothing was persisted, so there is nothing to audit.
+        mock_audit.assert_not_called()
+
 
 # ---------------------------------------------------------------------------
 # ArchitectureToolGroup tests
@@ -665,10 +727,38 @@ class TestArchitectureToolGroup:
             arch_el_id=el.id,
             ctx=EDITOR_CTX,
             expected_version=1,
-            title=None,
-            description=None,
-            element_type=None,
             parent_id=UUID(parent_id),
+        )
+
+    @pytest.mark.django_db
+    @patch("mcp_server.tools.architecture.write_mcp_audit")
+    def test_architecture_update_does_not_forward_absent_core_fields(self, mock_audit):
+        """#2518 (H-218): an omitted core field is not sent as None.
+
+        ``data.get`` used to forward ``title``/``description``/``element_type``
+        as ``None`` even when the caller never sent them, making an omission
+        indistinguishable from an explicit null for the service.
+        """
+        group, svc, _ = self._group()
+        el = _mock_arch_element()
+        svc.get_architecture_element.return_value = el
+        svc.update_architecture_element.return_value = el
+
+        result = group.execute_tool(
+            tool_name="architecture.update",
+            params={
+                "id": str(el.id),
+                "data": {"expected_version": 1, "description": "only this"},
+            },
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+        assert result.success is True
+        svc.update_architecture_element.assert_called_once_with(
+            arch_el_id=el.id,
+            ctx=EDITOR_CTX,
+            expected_version=1,
+            description="only this",
         )
 
     @patch("mcp_server.tools.architecture.write_mcp_audit")

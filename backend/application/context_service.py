@@ -22,7 +22,8 @@ from uuid import UUID
 
 from django.core.cache import cache
 
-from application.base import NotFoundError, ValidationError
+from application.base import NotFoundError, PermissionDeniedError, ServiceBase, ValidationError
+from application.permissions import assert_read_permission
 from auth_tenancy.context import AuthContext
 
 logger = logging.getLogger(__name__)
@@ -78,12 +79,27 @@ class UnsupportedScopeError(ValidationError):
     """Raised when a caller requests scope='tenant' (Folge-Issue D, not v1)."""
 
 
-def _resolve_artifact_and_workspace(artifact_id: UUID):
-    from persistence.models import Artifact
+def _resolve_artifact_and_workspace(artifact_id: UUID, ctx: AuthContext):
+    """Load *artifact_id* inside the caller's tenant and authorize the read.
 
-    artifact = Artifact.objects.filter(id=artifact_id).first()
+    H-42: this used to be a bare ``Artifact.objects.filter(id=...)`` with no
+    tenant scope and no authorization, so the read path trusted whatever
+    tenant context happened to be on the thread and never checked the caller's
+    roles. The tenant context is now derived from the caller's ``AuthContext``
+    (never from ambient state), the lookup is explicitly tenant-scoped, and the
+    read is gated by the RBAC matrix plus the item-level ``none`` rule.
+    """
+    from persistence.models import Artifact
+    from persistence.tenancy import TenantContext
+
+    assert_read_permission(ctx, what="reading artifact context")
+    TenantContext.set_tenant(ctx.tenant_id)
+    artifact = Artifact.objects.filter(id=artifact_id, tenant_id=ctx.tenant_id).first()
     if artifact is None:
         raise NotFoundError(f"Artifact {artifact_id} not found")
+    ServiceBase._assert_item_read_permission(
+        ctx, artifact.id, workspace_id=artifact.workspace_id
+    )
     return artifact
 
 
@@ -137,7 +153,7 @@ def get_context(
 
     from traceability.service import impact_analysis
 
-    artifact = _resolve_artifact_and_workspace(artifact_id)
+    artifact = _resolve_artifact_and_workspace(artifact_id, ctx)
     workspace_id = artifact.workspace_id
     include_set = set(include) if include else set(_DEFAULT_INCLUDE)
     unknown = include_set - _VALID_INCLUDE
@@ -237,7 +253,7 @@ def get_related(
 
     # Existence guard only: the returned artifact is not needed here, the
     # resolver raises NotFoundError for unknown ids.
-    _resolve_artifact_and_workspace(artifact_id)
+    _resolve_artifact_and_workspace(artifact_id, ctx)
     safe_limit = max(1, min(int(limit or 10), 50))
 
     edges = _soft_edges_for_artifact(
@@ -449,10 +465,23 @@ def update_settings(
     """
     from django.db import transaction
 
+    from auth_tenancy.models import ROLE_ADMIN
     from context_graph.models import WorkspaceContextSettings
     from persistence.models import Workspace
+    from persistence.tenancy import TenantContext
 
-    workspace = Workspace.objects.filter(id=workspace_id).first()
+    # H-43: the workspace id used to be trusted as-is. The service is the single
+    # entry point (REST and MCP), so the admin gate the REST view performs must
+    # live here too, and the lookup must run in the caller's tenant context
+    # instead of whatever tenant happened to be active on the thread.
+    if not ctx.has_role(ROLE_ADMIN):
+        raise PermissionDeniedError(
+            "Admin role required to change context graph settings"
+        )
+    TenantContext.set_tenant(ctx.tenant_id)
+    workspace = Workspace.objects.filter(
+        id=workspace_id, tenant_id=ctx.tenant_id
+    ).first()
     if workspace is None:
         raise NotFoundError(f"Workspace {workspace_id} not found")
 
@@ -496,10 +525,19 @@ def trigger_manual_rebuild(workspace_id: UUID, ctx: AuthContext) -> None:
     ``last_error`` state without waiting for the next mutation)."""
     from django.db import transaction
 
+    from auth_tenancy.models import ROLE_ADMIN
     from context_graph.models import WorkspaceContextSettings
     from context_graph.tasks import rebuild_workspace_graph_task
+    from persistence.tenancy import TenantContext
 
-    if not WorkspaceContextSettings.objects.filter(workspace_id=workspace_id).exists():
+    # H-43: same gate as update_settings — admin only, and the settings lookup
+    # is scoped to the caller's tenant (never an ambient one).
+    if not ctx.has_role(ROLE_ADMIN):
+        raise PermissionDeniedError("Admin role required to rebuild the context graph")
+    TenantContext.set_tenant(ctx.tenant_id)
+    if not WorkspaceContextSettings.objects.filter(
+        workspace_id=workspace_id, tenant_id=ctx.tenant_id
+    ).exists():
         raise NotFoundError(
             f"No context graph settings for workspace {workspace_id} — enable it first."
         )

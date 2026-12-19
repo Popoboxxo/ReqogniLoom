@@ -1719,6 +1719,7 @@
         "local": "Local",
         "unknown": "Unknown source",
         "inherited": "Inherited from: {{label}}",
+        "overrideDiffers": "differs",
         "showInherited": "Show inherited value"
       },
       "slot": {
@@ -1811,6 +1812,7 @@
       "lastAdminError": "Cannot complete this action: {{scope}} {{identifier}} would have no active admin left.",
       "tenantAdminOnly": "You must be a tenant-admin to view or edit User Management.",
       "noUsers": "No users found.",
+      "createMissingFields": "Still needed: {{fields}}",
       "createFailed": "Failed to create the user."
     }
   },
@@ -3680,6 +3682,9 @@
       "resultHeading": "Created artifacts",
       "createdBadge": "Created via interview",
       "earlierConversation": "Earlier conversation (summarised)"
+    },
+    "artifact": {
+      "formalizeError": "Could not formalize the interview."
     }
   },
   "workspaceSettings": {

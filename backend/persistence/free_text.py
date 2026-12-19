@@ -74,6 +74,7 @@ __all__ = [
     "DANGEROUS_URI_MESSAGE",
     "HTML_MARKUP_MESSAGE",
     "MAX_SCAN_DEPTH",
+    "NESTING_DEPTH_MESSAGE",
     "find_free_text_violation",
 ]
 
@@ -109,6 +110,15 @@ _OBFUSCATION_CHARS_RE = re.compile(
 #: this codebase are flat lists of strings; the bound exists only so a
 #: hand-crafted deeply nested body cannot turn the guard into a CPU sink.
 MAX_SCAN_DEPTH = 6
+
+#: Message returned when a container nests deeper than :data:`MAX_SCAN_DEPTH`.
+#: The bound fails *closed*: content beyond it is never inspected, so it is
+#: refused instead of being accepted unscanned (#2518 H-121).
+NESTING_DEPTH_MESSAGE = (
+    "contains disallowed content: the value nests deeper than the "
+    f"{MAX_SCAN_DEPTH}-level scan limit. Flatten the structure or split it "
+    "into several fields."
+)
 
 
 def _normalize_for_scheme_check(value: str) -> str:
@@ -156,12 +166,14 @@ def find_free_text_violation(value: Any, _depth: int = 0) -> str | None:
 
     Returns ``None`` for acceptable values and for scalar non-string input
     (type errors are the caller's job, not this guard's).
+
+    The recursion bound is **fail-closed** (#2518 H-121): a non-empty
+    container at :data:`MAX_SCAN_DEPTH` is rejected, because its content was
+    never inspected and silently accepting it would let a deeply nested
+    payload bypass both rules.
     """
     if isinstance(value, str):
         return _find_scalar_violation(value)
-
-    if _depth >= MAX_SCAN_DEPTH:
-        return None
 
     if isinstance(value, Mapping):
         # ``chain`` over keys and values: both halves are attacker-controlled.
@@ -170,6 +182,12 @@ def find_free_text_violation(value: Any, _depth: int = 0) -> str | None:
         candidates = value
     else:
         return None
+
+    if _depth >= MAX_SCAN_DEPTH:
+        # Fail closed: the depth cap exists to bound CPU, not to grant a
+        # bypass. Everything below this container is unscanned, so only an
+        # empty container (which cannot hide anything) is accepted.
+        return NESTING_DEPTH_MESSAGE if value else None
 
     for item in candidates:
         violation = find_free_text_violation(item, _depth + 1)

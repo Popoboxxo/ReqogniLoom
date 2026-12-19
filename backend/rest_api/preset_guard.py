@@ -18,13 +18,18 @@ Design:
   - All preset decisions are delegated to PresetConfigEngine via is_feature_enabled.
   - No hard-coded feature flag lists in this module (REQ-L3-RA004-003 AC).
   - FieldFilter is generated only after a positive PresetDecision (REQ-L3-RA004-002 AC).
-  - PresetConfigEngine unavailable -> PresetError -> HTTP 503.
+  - Workspace unknown/foreign -> PresetWorkspaceUnresolvable -> HTTP 404.
+  - PresetConfigEngine unavailable for a resolvable workspace -> PresetError -> HTTP 503.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
+
+from django.core.exceptions import ObjectDoesNotExist
+from rest_framework import status
+from rest_framework.exceptions import APIException
 
 from presets.exceptions import CrossTenantWorkspaceError
 from presets.services import get_preset, is_feature_enabled
@@ -74,6 +79,36 @@ class PresetError(Exception):
     -2026-08-27 AP-6 M-1). Do not conflate the two when writing ``except``
     clauses; a bare ``except PresetError`` here does NOT catch the domain
     exceptions raised by ``presets.gate`` / ``presets.services``.
+    """
+
+
+class PresetUnavailable(APIException):
+    """HTTP 503 when the PresetConfigEngine cannot answer (H-60 / #2518).
+
+    An engine outage is a server-side failure, not a missing route: answering
+    ``404`` told the caller the endpoint does not exist and hid the outage from
+    every client and monitor.
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "Preset configuration is unavailable."
+    default_code = "SERVICE_UNAVAILABLE"
+
+
+class PresetWorkspaceUnresolvable(PresetError):
+    """The workspace named by the caller cannot be resolved or accessed.
+
+    Raised when the preset engine reports that the workspace does not exist
+    (``ObjectDoesNotExist``) or belongs to another tenant
+    (``CrossTenantWorkspaceError``, SA-15). This is a *not found* condition,
+    not an engine outage: callers must answer the same opaque ``404`` the rest
+    of the API uses for unknown/foreign workspaces. Answering ``503`` here
+    claimed a server failure that did not happen; answering a distinct body
+    would turn the gate into a cross-tenant existence oracle.
+
+    Subclasses :class:`PresetError` so existing ``except PresetError`` callers
+    keep catching it, but gate callers must handle it *before* the generic
+    branch (see ``PresetGateMixin._guard_preset``).
     """
 
 
@@ -129,10 +164,22 @@ class PresetGuard:
             PresetDecision with visible=True/False.
 
         Raises:
-            PresetError: PresetConfigEngine unavailable.
+            PresetWorkspaceUnresolvable: The workspace does not exist or is not
+                accessible from the active tenant (answer 404).
+            PresetError: PresetConfigEngine unavailable for a resolvable
+                workspace (answer 503).
         """
         try:
             enabled = is_feature_enabled(endpoint_key, workspace_id)
+        except (CrossTenantWorkspaceError, ObjectDoesNotExist) as exc:
+            # The engine answered "no such workspace here": unknown id
+            # (ObjectDoesNotExist from the workspace lookup) or another
+            # tenant's workspace (SA-15 guard). That is a 404 condition, not an
+            # outage. The message carries no workspace id on purpose.
+            raise PresetWorkspaceUnresolvable(
+                "PresetConfigEngine cannot resolve the target workspace "
+                f"({type(exc).__name__})."
+            ) from exc
         except Exception as exc:
             raise PresetError(
                 f"PresetConfigEngine unavailable for key={endpoint_key!r}: {exc}"
@@ -209,13 +256,21 @@ class PresetGateMixin:
     preset_endpoint_key: str = ""  # Override in subclass
 
     def _guard_preset(self, workspace_id_override: str | None = None) -> None:
-        """Check preset endpoint gate; raises Http404 or PermissionDenied.
+        """Check the preset endpoint gate; raises Http404 or PresetUnavailable.
+
+        The workspace is resolved server-side (override from the object, else
+        the request's URL/body/query through the shared auth helper). When no
+        workspace can be determined the request is denied (404) rather than
+        let through. A workspace that cannot be resolved or accessed (unknown
+        id, foreign tenant) is the same opaque 404 as an unknown route, and an
+        engine outage for a *resolvable* workspace answers 503 instead of
+        pretending the route does not exist.
 
         Args:
             workspace_id_override: Workspace id resolved by the caller (e.g.
-                a nested-route ``workspace_pk`` URL kwarg, issue #49). Takes
-                precedence over the request body/query-params/tenant-id
-                fallbacks below.
+                from the object being touched, or a nested-route
+                ``workspace_pk`` URL kwarg, issue #49). Takes precedence over
+                request resolution.
         """
         from django.http import Http404
 
@@ -223,32 +278,32 @@ class PresetGateMixin:
             return  # No key configured — endpoint always visible
 
         guard = PresetGuard()
-        auth_ctx = getattr(self.request, "auth_context", None)
-        # For write endpoints the workspace_id lives in the request body;
-        # for list/retrieve endpoints it is in query_params.
-        body_workspace_id = None
-        if self.request.method in ("POST", "PUT", "PATCH"):
-            body_workspace_id = self.request.data.get("workspace_id") if hasattr(self.request, "data") else None
-        workspace_id = (
-            workspace_id_override
-            or body_workspace_id
-            or self.request.query_params.get("workspace_id")
-            or (
-                str(auth_ctx.tenant_id)
-                if auth_ctx is not None
-                else None
-            )
-        )
+        workspace_id = workspace_id_override
         if workspace_id is None:
-            return  # Cannot determine workspace — allow and let service validate
+            # H-61: resolve the workspace exactly like the auth layer did
+            # (URL -> body on unsafe methods -> query), via the one shared
+            # helper. The caller's tenant id is NOT a workspace id and must
+            # never be substituted for one.
+            from auth_tenancy.workspace_scope import resolve_request_workspace_id
+
+            workspace_id = resolve_request_workspace_id(self.request)
+        if workspace_id is None:
+            # H-61: fail closed. A gate that cannot name its workspace has
+            # nothing to check, and allowing the request would skip the gate
+            # entirely.
+            raise Http404()
 
         try:
             decision = guard.check_endpoint(self.preset_endpoint_key, workspace_id)
-        except PresetError:
-            from rest_framework import status
-            from rest_framework.response import Response
-            # Service unavailable
-            raise Http404()
+        except PresetWorkspaceUnresolvable as exc:
+            # H-60 boundary: an unresolvable workspace is not an engine
+            # outage. Answer the shared opaque 404 (same envelope as an
+            # unrouted path) so unknown, foreign and preset-hidden stay
+            # indistinguishable and no caller is told the server failed.
+            raise Http404() from exc
+        except PresetError as exc:
+            # H-60: the engine being unavailable is a 503, never a 404.
+            raise PresetUnavailable() from exc
 
         if not decision.visible:
             raise Http404()
@@ -260,4 +315,6 @@ __all__ = [
     "PresetError",
     "PresetGateMixin",
     "PresetGuard",
+    "PresetUnavailable",
+    "PresetWorkspaceUnresolvable",
 ]

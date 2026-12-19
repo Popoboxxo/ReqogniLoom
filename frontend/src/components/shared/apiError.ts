@@ -42,8 +42,14 @@ export type ApiErrorBody =
 
 /** Read the machine code out of either envelope shape; `null` if absent. */
 export function errorCode(err: unknown): string | null {
-  const candidate = err as { error?: unknown } | null | undefined;
+  const candidate = err as { error?: unknown; code?: unknown } | null | undefined;
   if (!candidate || typeof candidate !== "object") return null;
+  // #2518/H-149: ApiRequestError carries the code at the TOP level too (it
+  // mirrors the envelope under `error`, but `getApiErrorMeta` and the MCP
+  // adapters read `err.code`). Check the flat field before giving up.
+  if (typeof candidate.code === "string" && candidate.code.length > 0) {
+    return candidate.code;
+  }
   const nested = candidate.error as { code?: unknown } | undefined;
   if (nested && typeof nested === "object" && typeof nested.code === "string") {
     return nested.code;

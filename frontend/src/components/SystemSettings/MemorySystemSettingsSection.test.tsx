@@ -1,12 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { MemorySystemSettingsSection } from "./MemorySystemSettingsSection";
 import { systemMemorySettingsApi } from "../../api/system-memory-settings";
 // Real i18n singleton, as in MemoryManagementSection.test.tsx — this test
 // asserts against rendered copy, so `t()` must actually resolve keys against
 // the locale bundles rather than echoing the key back.
-import "../../i18n/index";
+import { i18n } from "../../i18n/index";
 
 vi.mock("../../api/system-memory-settings", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/system-memory-settings")>();
@@ -58,6 +58,11 @@ describe("MemorySystemSettingsSection", () => {
     vi.mocked(systemMemorySettingsApi.get).mockResolvedValue({ ...SETTINGS });
     vi.mocked(systemMemorySettingsApi.update).mockResolvedValue({ ...SETTINGS });
     vi.mocked(systemMemorySettingsApi.reset).mockResolvedValue({ ...SETTINGS });
+  });
+
+  afterEach(async () => {
+    // The H-209 tests switch the shared singleton; leave it as they found it.
+    await i18n.changeLanguage("en");
   });
 
   it("loads and renders the effective values", async () => {
@@ -512,5 +517,51 @@ describe("MemorySystemSettingsSection", () => {
     expect(screen.getByTestId("honcho-session-ttl-override-badge")).toBeInTheDocument();
     // peer/workspace/app are no longer rendered (never persisted, M11).
     expect(screen.queryByTestId("honcho-peer-name-override-badge")).toBeNull();
+  });
+
+  // --- H-209: a reload must not discard unsaved edits --------------------
+
+  it("keeps unsaved edits when a language switch re-runs the load (H-209)", async () => {
+    const user = userEvent.setup();
+    render(<MemorySystemSettingsSection />);
+
+    await screen.findByTestId("memory-system-settings-section");
+    const input = screen.getByTestId("memory-settings-embedding-model-name");
+    await user.type(input, "my-model");
+    expect(input).toHaveValue("my-model");
+
+    // A language switch changes `t`, a dependency of `reload`, so the load
+    // runs again. It must refresh the loaded settings only, never clear the
+    // staged form.
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+
+    await waitFor(() => expect(systemMemorySettingsApi.get).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("memory-settings-embedding-model-name")).toHaveValue("my-model");
+  });
+
+  it("keeps the load error and the staged edits across a failed language reload (H-209)", async () => {
+    const user = userEvent.setup();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<MemorySystemSettingsSection />);
+
+    await screen.findByTestId("memory-system-settings-section");
+    await user.type(screen.getByTestId("memory-settings-embedding-model-name"), "my-model");
+
+    vi.mocked(systemMemorySettingsApi.get).mockRejectedValueOnce(new Error("network down"));
+    await act(async () => {
+      await i18n.changeLanguage("de");
+    });
+
+    // The reload's failure is still surfaced (the error is not swallowed by
+    // preserving the form).
+    expect(await screen.findByTestId("memory-system-settings-error")).toBeInTheDocument();
+
+    // Retrying loads the settings again without discarding what the user typed.
+    await user.click(screen.getByTestId("memory-system-settings-retry"));
+    expect(await screen.findByTestId("memory-system-settings-section")).toBeInTheDocument();
+    expect(screen.getByTestId("memory-settings-embedding-model-name")).toHaveValue("my-model");
+    consoleError.mockRestore();
   });
 });

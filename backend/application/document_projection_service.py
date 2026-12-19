@@ -108,7 +108,16 @@ class DocumentProjectionService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_read_permission(ctx)
         document = self._load_document(document_id, ctx)
+        return self._render(document, ctx)
 
+    def _render(
+        self,
+        document: Document,
+        ctx: AuthContext,
+        *,
+        glossary: Mapping[str, str] | None = None,
+    ) -> ProjectedDocument:
+        """Render one already-loaded document (shared by project and status)."""
         anchors = list(
             InlineAnchor.objects.filter(
                 source_artifact=document.artifact_id, field="body"
@@ -120,9 +129,15 @@ class DocumentProjectionService(ServiceBase):
             anchor.target_label = f"{target.artifact_type} {str(target.id)[:8]}"
 
         edges = []
-        for link in TraceLink.objects.filter(source_id=document.artifact_id).select_related(
-            "target"
-        )[:500]:
+        # The [:500] cap must slice a stable order: without order_by which
+        # links survive depends on the database's row order, so two runs over
+        # the same logical content could render different references
+        # (determinism contract, concept §7.3).
+        for link in (
+            TraceLink.objects.filter(source_id=document.artifact_id)
+            .select_related("target")
+            .order_by("link_type", "target_id", "id")[:500]
+        ):
             edges.append(
                 {
                     "link_type": link.link_type,
@@ -132,10 +147,8 @@ class DocumentProjectionService(ServiceBase):
                 }
             )
 
-        glossary = {
-            term.term: term.definition
-            for term in GlossaryTerm.objects.filter(workspace_id=document.workspace_id)
-        }
+        if glossary is None:
+            glossary = self._workspace_glossary(document.workspace_id)
 
         state = (
             current_states("Document", [document.id], tenant_id=ctx.tenant_id).get(
@@ -162,6 +175,13 @@ class DocumentProjectionService(ServiceBase):
             warnings=projected.warnings,
         )
 
+    @staticmethod
+    def _workspace_glossary(workspace_id: UUID) -> dict[str, str]:
+        return {
+            term.term: term.definition
+            for term in GlossaryTerm.objects.filter(workspace_id=workspace_id)
+        }
+
     def status(
         self,
         workspace_id: UUID,
@@ -178,6 +198,7 @@ class DocumentProjectionService(ServiceBase):
 
         rows: list[ProjectionStatusRow] = []
         documents = Document.objects.filter(workspace_id=workspace_id).order_by("id")
+        glossary: dict[str, str] | None = None
         for document in documents:
             path = projection_path(document)
             repo_hash = files.get(path)
@@ -192,6 +213,18 @@ class DocumentProjectionService(ServiceBase):
             else:
                 repo_hash = _assert_sha256(repo_hash, field=f"files[{path}]")
                 loom_changed = document.version != (document.projected_version or 0)
+                if not loom_changed:
+                    # The stored hash is only a snapshot of the last confirmed
+                    # render: linked artifacts (inline anchors, trace links,
+                    # glossary terms, workflow state) change the projection
+                    # without touching the document's own version. Re-render
+                    # before declaring a file in sync.
+                    if glossary is None:
+                        glossary = self._workspace_glossary(workspace_id)
+                    current_hash = self._render(
+                        document, ctx, glossary=glossary
+                    ).sha256
+                    loom_changed = current_hash != projected_hash
                 file_changed = repo_hash != projected_hash
                 if not loom_changed and not file_changed:
                     state = "in_sync"

@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { interviewsApi } from "./interviews";
+import { interviewsApi, interviewSessionId } from "./interviews";
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
@@ -194,5 +194,47 @@ describe("interviewsApi provenance (plan Task 14)", () => {
 
     expect(mockGet).toHaveBeenCalledWith("/interviews/by-artifact/a-1/");
     expect(result.session_id).toBeNull();
+  });
+});
+
+/**
+ * H-120: `state`/`answer`/`chat` are `get_state()` payloads whose session id
+ * key is `session_id`, while `start` returns `id`. The wrapper resolves both
+ * into `id` so a consumer can never forward `undefined` as a session id.
+ */
+describe("InterviewState session id normalisation (H-120)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("resolves a session_id-keyed getState payload into id", async () => {
+    mockGet.mockResolvedValue({ ...STATE_FIXTURE, id: undefined, session_id: SESSION });
+
+    const result = await interviewsApi.getState(SESSION);
+
+    expect(result.id).toBe(SESSION);
+  });
+
+  it("resolves the chat reply's state into id", async () => {
+    mockPost.mockResolvedValue({
+      reply: "ok",
+      state: { ...STATE_FIXTURE, id: undefined, session_id: SESSION },
+    });
+
+    const result = await interviewsApi.chat(SESSION, "hi");
+
+    expect(result.state.id).toBe(SESSION);
+  });
+
+  it("rejects a state payload that carries neither id key", async () => {
+    mockGet.mockResolvedValue({ ...STATE_FIXTURE, id: undefined });
+
+    await expect(interviewsApi.getState(SESSION)).rejects.toThrow(/session_id/);
+  });
+
+  it("interviewSessionId prefers id and falls back to session_id", () => {
+    expect(interviewSessionId({ id: "a", session_id: "b" })).toBe("a");
+    expect(interviewSessionId({ id: undefined, session_id: "b" })).toBe("b");
+    expect(interviewSessionId({})).toBeUndefined();
   });
 });

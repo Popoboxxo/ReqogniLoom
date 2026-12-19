@@ -32,10 +32,11 @@ Two counters, mirroring the split :mod:`rest_api.throttling` settled on for
   40 characters drawn from ``secrets.choice`` (``generate_api_key_plaintext``),
   so guessing one is infeasible at any rate a throttle could permit. Its job is
   to bound the *cost* of a flood. It is kept loose on purpose because DRF's
-  ``NUM_PROXIES`` is unset project-wide: behind a reverse proxy that does not
-  forward ``X-Forwarded-For``, every caller collapses into a single bucket, and
-  a tight per-IP limit would then be a self-inflicted outage rather than a
-  defence.
+  ``NUM_PROXIES`` is unset project-wide and the bucket identity deliberately
+  ignores the client-supplied ``X-Forwarded-For`` (see
+  :meth:`McpIpRateThrottle.get_ident`): behind a reverse proxy every caller
+  collapses into a single bucket, and a tight per-IP limit would then be a
+  self-inflicted outage rather than a defence.
 
 **Ordering contract (RES-02, findings 221 + N6).** The two counters are charged
 in a strict, credential-aware order, and the transport views must respect it:
@@ -171,6 +172,26 @@ class McpIpRateThrottle(DynamicRateThrottle):
     """
 
     scope = "mcp_ip"
+
+    def get_ident(self, request: HttpRequest) -> str:
+        """Unforgeable bucket identity: the transport peer, hashed (H-252).
+
+        DRF's stock ``SimpleRateThrottle.get_ident`` folds the **client-supplied**
+        ``X-Forwarded-For`` into the key whenever ``NUM_PROXIES`` is unset (this
+        project's default), so a caller could rotate that header per request and
+        mint a fresh bucket each time: the documented per-IP backstop would not
+        exist, while the key space grew with attacker input.
+
+        This delegates to :func:`auth_tenancy.admin_lockout.resolve_client_ip` —
+        the same anti-spoofing resolver the admin lockout and the memory webhook
+        throttle use, which keys on ``REMOTE_ADDR`` and only consults
+        ``X-Forwarded-For`` when the operator has explicitly declared a proxy
+        depth. The result is a normalised IP literal, SHA-256-truncated so the
+        cache key length is constant and cannot be steered by a header.
+        """
+        from auth_tenancy.admin_lockout import resolve_client_ip
+
+        return hashlib.sha256(resolve_client_ip(request).encode("utf-8")).hexdigest()[:32]
 
     def get_cache_key(self, request: HttpRequest, view: Any = None) -> str | None:
         return self.cache_format % {

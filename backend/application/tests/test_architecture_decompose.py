@@ -413,6 +413,68 @@ class TestCommitDraft:
                 ArchitectureDecomposeService().commit_draft(viewer, draft)
 
 
+    def test_commit_rejects_a_draft_expanded_beyond_the_breadth_cap(
+        self, tenant, workspace, ctx
+    ):
+        """H-151: the echoed draft is client state; caps are re-enforced on commit."""
+        from application.architecture_decompose_service import (
+            DraftNode,
+            DraftRequirement,
+        )
+
+        with _active(tenant):
+            switch_preset(str(workspace.id), "extended")
+            root, _ = _seed_anchored_element(tenant, workspace)
+            svc = ArchitectureDecomposeService()
+            draft = svc.generate_draft(ctx, root.id, max_breadth=1, max_depth=1)
+            # The workspace default is 5 children per parent; 6 exceeds it.
+            draft.nodes = [
+                DraftNode(
+                    temp_id=f"n{i}",
+                    parent_temp_id=None,
+                    title=f"Child {i}",
+                    description="",
+                    element_type="component",
+                    requirement=DraftRequirement(title=f"Requirement {i}"),
+                )
+                for i in range(1, 7)
+            ]
+            before = ArchitectureElement.objects.count()
+            with pytest.raises(ValidationError):
+                svc.commit_draft(ctx, draft)
+            assert ArchitectureElement.objects.count() == before
+
+    def test_commit_rejects_a_draft_deeper_than_the_depth_cap(
+        self, tenant, workspace, ctx
+    ):
+        """H-151: depth is re-checked too (workspace default max_depth is 3)."""
+        from application.architecture_decompose_service import (
+            DraftNode,
+            DraftRequirement,
+        )
+
+        with _active(tenant):
+            switch_preset(str(workspace.id), "extended")
+            root, _ = _seed_anchored_element(tenant, workspace)
+            svc = ArchitectureDecomposeService()
+            draft = svc.generate_draft(ctx, root.id, max_breadth=1, max_depth=1)
+            draft.nodes = [
+                DraftNode(
+                    temp_id=f"n{i}",
+                    parent_temp_id=None if i == 1 else f"n{i - 1}",
+                    title=f"Level {i}",
+                    description="",
+                    element_type="component",
+                    requirement=DraftRequirement(title=f"Requirement {i}"),
+                )
+                for i in range(1, 5)  # 4 levels > default max_depth of 3
+            ]
+            before = ArchitectureElement.objects.count()
+            with pytest.raises(ValidationError):
+                svc.commit_draft(ctx, draft)
+            assert ArchitectureElement.objects.count() == before
+
+
 # ---------------------------------------------------------------------------
 # Rollback guarantees (acceptance criterion #1, part b)
 # ---------------------------------------------------------------------------

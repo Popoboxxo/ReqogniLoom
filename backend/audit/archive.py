@@ -31,14 +31,17 @@ Configuration (Django settings / environment variables):
 """
 from __future__ import annotations
 
+import contextlib
 import gzip
-import io
 import json
 import logging
+import os
+import shutil
+import tempfile
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, BinaryIO
 
 from django.conf import settings
 
@@ -120,12 +123,14 @@ class ColdStorageAdapter:
     def __init__(self, backend_uri: str) -> None:
         self._backend_uri = backend_uri
 
-    def upload(self, filename: str, data: bytes) -> str:
+    def upload(self, filename: str, data: BinaryIO) -> str:
         """Upload compressed data to Cold Storage.
 
         Args:
             filename: Target filename (e.g. 'audit_2024_01.json.gz').
-            data: Gzip-compressed bytes to upload.
+            data: Readable binary stream of gzip-compressed bytes. The
+                payload is consumed incrementally, so a multi-year archive
+                is never materialised in memory as one blob (H-01/H-106).
 
         Returns:
             Location string confirming the upload (e.g. full S3 URI).
@@ -145,8 +150,12 @@ class ColdStorageAdapter:
                 "Expected 's3://' or 'file://' prefix."
             )
 
-    def _upload_s3(self, uri: str, filename: str, data: bytes) -> str:
-        """Upload to S3-compatible storage via boto3."""
+    def _upload_s3(self, uri: str, filename: str, data: BinaryIO) -> str:
+        """Upload to S3-compatible storage via boto3.
+
+        ``Body`` accepts a readable binary stream, so boto3 streams the
+        archive instead of requiring the caller to hold it in memory.
+        """
         try:
             import boto3  # type: ignore[import]
         except ImportError as exc:
@@ -168,20 +177,37 @@ class ColdStorageAdapter:
         logger.info("ColdStorageAdapter: uploaded %s to %s", filename, location)
         return location
 
-    def _upload_file(self, uri: str, filename: str, data: bytes) -> str:
-        """Write to local filesystem (dev/test backend)."""
-        import os
+    def _upload_file(self, uri: str, filename: str, data: BinaryIO) -> str:
+        """Write to local filesystem (dev/test backend), atomically.
 
+        The stream is copied into a sibling temporary file which is fsynced
+        and only then renamed onto the target path. A crash mid-copy leaves
+        the target absent (or its previous complete content) instead of a
+        truncated archive that the caller would confirm as a successful
+        export (H-03).
+        """
         base_path = uri[len("file://"):]
         os.makedirs(base_path, exist_ok=True)
         target = os.path.join(base_path, filename)
+        tmp_path: str | None = None
         try:
-            with open(target, "wb") as fh:
-                fh.write(data)
+            fd, tmp_path = tempfile.mkstemp(
+                dir=base_path, prefix=f".{filename}.", suffix=".tmp"
+            )
+            with os.fdopen(fd, "wb") as fh:
+                shutil.copyfileobj(data, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, target)
+            tmp_path = None
         except OSError as exc:
             raise self.ColdStorageWriteError(
                 f"Filesystem write failed for {target}: {exc}"
             ) from exc
+        finally:
+            if tmp_path is not None:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp_path)
 
         location = f"file://{target}"
         logger.info("ColdStorageAdapter: wrote %s to %s", filename, location)
@@ -204,6 +230,11 @@ class ExportOrchestrator:
         "actor", "actor_type", "op", "entity_type", "entity_id",
         "timestamp", "entity_version", "tenant_id", "source",
     ]
+
+    #: In-memory budget of the archive spool. Anything beyond this rolls
+    #: over to a temporary file on disk, so a multi-year export is bounded
+    #: in RAM regardless of its total size (H-01/H-106).
+    _SPOOL_MAX_MEMORY = 8 * 1024 * 1024
 
     def __init__(self, adapter: ColdStorageAdapter) -> None:
         self._adapter = adapter
@@ -228,7 +259,7 @@ class ExportOrchestrator:
         job_log = ArchiveJobLog(partition=filename)
 
         try:
-            compressed, count = self._build_archive(cutoff_timestamp)
+            stream, count = self._build_archive(cutoff_timestamp)
         except Exception as exc:  # noqa: BLE001 — failure outcome captured + logged
             job_log.outcome = "failure"
             job_log.error_details = str(exc)
@@ -238,13 +269,14 @@ class ExportOrchestrator:
             return job_log
 
         if count == 0:
+            stream.close()
             job_log.outcome = "skipped"
             job_log.entry_count = 0
             logger.info("ExportOrchestrator: no entries to archive for %s", filename)
             return job_log
 
         try:
-            location = self._adapter.upload(filename, compressed)
+            location = self._adapter.upload(filename, stream)
         except ColdStorageAdapter.ColdStorageWriteError as exc:
             job_log.outcome = "failure"
             job_log.error_details = str(exc)
@@ -252,6 +284,8 @@ class ExportOrchestrator:
                 "ExportOrchestrator: Cold Storage upload failed for %s: %s", filename, exc
             )
             return job_log
+        finally:
+            stream.close()
 
         job_log.entry_count = count
         job_log.cold_storage_location = location
@@ -261,25 +295,39 @@ class ExportOrchestrator:
         )
         return job_log
 
-    def _build_archive(self, cutoff: datetime) -> tuple[bytes, int]:
+    def _build_archive(self, cutoff: datetime) -> tuple[BinaryIO, int]:
         """Stream entries and compress into gzip JSON-Lines.
 
-        REQ-L3-AL003-003: each line has all 9 mandatory fields. No secrets.
+        REQ-L3-AL003-003: each line has all 9 mandatory fields plus the
+        entry identity and structured details. No secrets.
+
+        The compressed output is written to a ``SpooledTemporaryFile``:
+        the first ``_SPOOL_MAX_MEMORY`` bytes stay in RAM, anything beyond
+        rolls over to disk. The archive as a whole is therefore never
+        buffered in memory (H-01/H-106).
 
         Returns:
-            Tuple of (compressed_bytes, entry_count).
+            Tuple of (readable binary stream positioned at 0, entry_count).
+            The caller owns the stream and must close it.
         """
-        buf = io.BytesIO()
+        buf = tempfile.SpooledTemporaryFile(
+            max_size=self._SPOOL_MAX_MEMORY, mode="w+b"
+        )
         count = 0
 
-        with gzip.GzipFile(fileobj=buf, mode="wb") as gz:
-            for entry in AuditLogQuery.get_entries_before(cutoff):
-                record = self._serialize_entry(entry)
-                line = json.dumps(record, default=str) + "\n"
-                gz.write(line.encode("utf-8"))
-                count += 1
+        try:
+            with gzip.GzipFile(fileobj=buf, mode="wb") as gz:
+                for entry in AuditLogQuery.get_entries_before(cutoff):
+                    record = self._serialize_entry(entry)
+                    line = json.dumps(record, default=str) + "\n"
+                    gz.write(line.encode("utf-8"))
+                    count += 1
+            buf.seek(0)
+        except BaseException:
+            buf.close()
+            raise
 
-        return buf.getvalue(), count
+        return buf, count
 
     @staticmethod
     def _serialize_entry(entry: AuditEntry) -> dict[str, Any]:
@@ -287,8 +335,14 @@ class ExportOrchestrator:
 
         REQ-L3-AL003-003: all 9 mandatory fields present. api_key_hash is
         the already-hashed value (never raw key).
+
+        ``id`` (the entry's own identity) and ``details`` (the structured
+        operation payload) are carried as well, so an archived line stays
+        a complete record of the entry after the source rows are purged
+        (H-02).
         """
         return {
+            "id": str(entry.id),
             "actor": entry.actor,
             "actor_type": entry.actor_type,
             "op": entry.op,
@@ -303,6 +357,7 @@ class ExportOrchestrator:
             # The raw key is never stored in AuditEntry (REQ-L2-AL-002).
             "api_key_hash": entry.api_key_hash,
             "change_reason": entry.change_reason,
+            "details": entry.details,
         }
 
 

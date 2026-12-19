@@ -138,6 +138,64 @@ class TestVolatilityCalculator:
         assert result.total_changes == 3
         assert result.total_requirements == 1
 
+    def test_average_uses_workspace_requirement_population(self):
+        """H-140 / REQ-L3-SM003-001 AC: 100 requirements, 50 changes → avg 0.5.
+
+        Audit entries only mention the 10 *changed* requirements, so without
+        the workspace population the average would be 50/10 = 5.0.
+        """
+        req_ids = [str(uuid.uuid4()) for _ in range(10)]
+        entries = []
+        for req_id in req_ids:
+            for _ in range(5):
+                entries.append(
+                    FakeAuditEntry(entity_type="Requirement", op="update", entity_id=req_id)
+                )
+
+        result = self.calc.calculate(
+            audit_entries=entries,
+            timeframe="P30D",
+            workspace_requirement_count=100,
+        )
+
+        assert result.total_changes == 50
+        assert result.total_requirements == 100
+        assert result.avg_changes_per_req == pytest.approx(0.5, abs=0.001)
+
+    def test_workspace_count_never_shrinks_below_changed_requirements(self):
+        """H-140: a stale/smaller population must not push the average above
+        one change per changed requirement (e.g. deleted requirements)."""
+        req_ids = [str(uuid.uuid4()) for _ in range(3)]
+        entries = [
+            FakeAuditEntry(entity_type="Requirement", op="update", entity_id=req_id)
+            for req_id in req_ids
+        ]
+
+        result = self.calc.calculate(
+            audit_entries=entries,
+            timeframe="P30D",
+            workspace_requirement_count=1,
+        )
+
+        assert result.total_requirements == 3
+        assert result.avg_changes_per_req == pytest.approx(1.0)
+
+    def test_zero_workspace_count_falls_back_without_division_error(self):
+        """H-140: an empty/unavailable population with changes still divides."""
+        req_id = str(uuid.uuid4())
+        entries = [
+            FakeAuditEntry(entity_type="Requirement", op="update", entity_id=req_id)
+        ]
+
+        result = self.calc.calculate(
+            audit_entries=entries,
+            timeframe="P30D",
+            workspace_requirement_count=0,
+        )
+
+        assert result.total_requirements == 1
+        assert result.avg_changes_per_req == pytest.approx(1.0)
+
 
 # ---------------------------------------------------------------------------
 # COMP-SM-004 CoverageCalculator tests

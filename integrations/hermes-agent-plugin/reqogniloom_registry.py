@@ -56,6 +56,7 @@ import json
 import logging
 import os
 import re
+import socket
 import threading
 import time
 import urllib.parse
@@ -298,6 +299,47 @@ FORBIDDEN_HOST_NAMES = frozenset(
 )
 
 
+def _forbidden_address_reason(address: "ipaddress.IPv4Address | ipaddress.IPv6Address") -> str:
+    """Why this address must not receive a key, or ``""``.
+
+    An IPv4-mapped IPv6 address (``::ffff:169.254.169.254``) is checked as the
+    IPv4 address it really is: ``is_link_local`` on the IPv6 object only covers
+    ``fe80::/10`` and would let the metadata address through.
+    """
+    candidates = [address]
+    mapped = getattr(address, "ipv4_mapped", None)
+    if mapped is not None:
+        candidates.append(mapped)
+    for candidate in candidates:
+        if candidate.is_link_local:
+            return f"link-local address {candidate} (cloud metadata range)"
+        if candidate.is_unspecified:
+            return f"unspecified address {candidate}"
+    return ""
+
+
+def _resolved_addresses(host: str) -> List["ipaddress.IPv4Address | ipaddress.IPv6Address"]:
+    """Every address ``host`` currently resolves to ([] when it does not resolve).
+
+    A name is only as trustworthy as what it points at: ``metadata.<x>.example``
+    is not in :data:`FORBIDDEN_HOST_NAMES` but can resolve straight to a cloud
+    metadata address. A name that does not resolve is kept allowed on purpose —
+    LAN installs use names the writing host may not resolve yet, and the check
+    runs again at request time.
+    """
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except (OSError, UnicodeError, ValueError):
+        return []
+    addresses = []
+    for info in infos:
+        try:
+            addresses.append(ipaddress.ip_address(info[4][0]))
+        except (ValueError, IndexError):
+            continue
+    return addresses
+
+
 def forbidden_host_reason(url: str) -> str:
     """Why this URL must not be contacted with a key, or ``""``.
 
@@ -309,7 +351,8 @@ def forbidden_host_reason(url: str) -> str:
         parsed = urllib.parse.urlsplit(url)
     except ValueError:
         return "unparseable URL"
-    host = (parsed.hostname or "").strip().lower()
+    # A trailing dot is the same name to the resolver ("metadata.google.internal.")
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
     if not host:
         return "no host in the URL"
     if host in FORBIDDEN_HOST_NAMES:
@@ -317,12 +360,12 @@ def forbidden_host_reason(url: str) -> str:
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
+        for resolved in _resolved_addresses(host):
+            reason = _forbidden_address_reason(resolved)
+            if reason:
+                return f"{host} resolves to a {reason}"
         return ""
-    if address.is_link_local:
-        return f"link-local address {host} (cloud metadata range)"
-    if address.is_unspecified:
-        return f"unspecified address {host}"
-    return ""
+    return _forbidden_address_reason(address)
 
 
 def _trim(value: Any) -> Optional[str]:

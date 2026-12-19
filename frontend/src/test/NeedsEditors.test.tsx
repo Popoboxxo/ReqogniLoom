@@ -353,7 +353,7 @@ describe("NeedsEditors — include_deleted reveals outdated needs (D6)", () => {
     await user.click(screen.getByTestId("need-list-include-deleted"));
 
     await waitFor(() => {
-      expect(stakeholderNeedApi.listAll).toHaveBeenCalledWith("ws-001", true);
+      expect(stakeholderNeedApi.listAll).toHaveBeenCalledWith("ws-001", true, expect.any(Function));
     });
     await waitFor(() => {
       expect(screen.getByTestId("need-list-tree-node-need-outdated-1")).toBeInTheDocument();

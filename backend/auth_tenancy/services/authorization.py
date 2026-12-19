@@ -585,8 +585,11 @@ class AuthorizationService:
         - Normal path: caller must hold ``admin`` in ``actor_roles``.
         - First-admin bootstrap: a caller with no admin role anywhere may
           self-assign ``admin`` in a workspace that currently has zero active
-          admin holders (SEC-05 deadlock — otherwise a brand-new tenant could
-          never produce its first admin).
+          admin holders **and zero active role assignments of any kind**
+          (SEC-05 deadlock — otherwise a brand-new tenant could never produce
+          its first admin). The second condition (H-83) stops the exception
+          from doubling as a takeover path into an admin-less workspace other
+          users already work in.
         - Tenant-admin elevation: a caller holding only a tenant-wide
           ``TenantRole(admin)`` (no workspace-level role) may assign roles in
           any workspace of their own tenant (multi-user management design
@@ -631,14 +634,22 @@ class AuthorizationService:
         if normalized not in _RBAC_MATRIX:
             raise ValueError(f"Unknown role: {role!r}")
 
+        # H-83: the bootstrap is a deadlock-breaker for a workspace nobody has
+        # claimed yet, not a shortcut into one that already has members. It
+        # used to fire whenever the workspace merely lacked an *admin*, so any
+        # tenant user could self-assign admin in an admin-less workspace that
+        # others were already working in (a takeover, e.g. by promoting
+        # themselves over an editor). Requiring zero active role assignments
+        # keeps the SEC-05 brand-new-workspace case working while making the
+        # exception inapplicable once anyone holds a role there.
+        has_active_roles = UserRole.objects.filter(
+            workspace_id=workspace_id,
+            suspended_at__isnull=True,
+        ).exists()
         is_first_admin_bootstrap = (
             normalized == ROLE_ADMIN
             and target_user_id == assigned_by_user_id
-            and not UserRole.objects.filter(
-                workspace_id=workspace_id,
-                role=ROLE_ADMIN,
-                suspended_at__isnull=True,
-            ).exists()
+            and not has_active_roles
         )
         if (
             not is_first_admin_bootstrap

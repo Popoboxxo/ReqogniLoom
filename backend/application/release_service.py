@@ -109,7 +109,7 @@ class ReleaseService(ServiceBase):
 
         # Workflow states are keyed by the Requirement row id, not by the
         # backing Artifact id.
-        requirement_ids = self._requirement_ids(requirement_artifacts)
+        requirement_ids = self._requirement_ids(requirement_artifacts, workspace.id)
         states = (
             current_states(
                 _REQUIREMENT_TYPE,
@@ -201,7 +201,7 @@ class ReleaseService(ServiceBase):
                     f"is only allowed from {sorted(element_sources)}."
                 )
 
-        requirement_ids = self._requirement_ids(requirement_artifacts)
+        requirement_ids = self._requirement_ids(requirement_artifacts, workspace.id)
         requirement_states = (
             current_states(
                 _REQUIREMENT_TYPE, list(requirement_ids.values()), tenant_id=ctx.tenant_id
@@ -558,11 +558,23 @@ class ReleaseService(ServiceBase):
         return {row for row in rows}
 
     @staticmethod
-    def _requirement_ids(artifact_ids: set[UUID]) -> dict[UUID, UUID]:
+    def _requirement_ids(
+        artifact_ids: set[UUID], workspace_id: UUID
+    ) -> dict[UUID, UUID]:
+        """Map backing Artifact ids to Requirement row ids, workspace-scoped.
+
+        H-182 (#2518): ``Requirement.unscoped`` bypasses the tenant manager, so
+        without an explicit workspace filter a stale/foreign allocation id
+        could resolve to a Requirement of another workspace (and its workflow
+        state would then feed this workspace's release decision). The
+        workspace filter is the same explicit scope ``_source_lookup`` uses in
+        ``traceability_suggest_service``.
+        """
         if not artifact_ids:
             return {}
         rows = Requirement.unscoped.filter(
-            artifact_id__in=artifact_ids
+            artifact__workspace_id=workspace_id,
+            artifact_id__in=artifact_ids,
         ).values_list("artifact_id", "id")
         return {artifact_id: req_id for artifact_id, req_id in rows}
 

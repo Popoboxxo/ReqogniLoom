@@ -113,4 +113,24 @@ describe("useNeedData (REQ-049)", () => {
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.error?.message).toBe("permission denied for this workspace");
   });
+
+  it("#2514 paints the first page while the remaining pages are still in flight", async () => {
+    let resolveWalk!: (rows: any[]) => void;
+    vi.mocked(needsModule.stakeholderNeedApi.listAll).mockImplementation(
+      async (_workspaceId, _includeDeleted, onPage) => {
+        onPage?.([MOCK_NEED] as any);
+        return new Promise<any[]>((resolve) => {
+          resolveWalk = resolve;
+        });
+      }
+    );
+
+    const { result } = renderHook(() => useNeedData(), { wrapper: createWrapper() });
+
+    // Page 1 is painted and the loading hint is gone before the walk ends.
+    await waitFor(() => expect(result.current.needs).toHaveLength(1));
+    expect(result.current.isLoading).toBe(false);
+
+    resolveWalk([MOCK_NEED]);
+  });
 });

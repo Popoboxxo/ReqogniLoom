@@ -42,6 +42,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from django.db import transaction
 from django.db.models import Q
 
 from application.base import (
@@ -54,10 +55,7 @@ from application.base import (
 from application.embedding_dispatch import enqueue_rows_after_commit
 from auth_tenancy.context import AuthContext
 from persistence.transactions import atomic_transaction
-from traceability.audit.hierarchy import (
-    HIERARCHY_LINK_TYPES,
-    recompute_requirement_levels,
-)
+from traceability.audit.hierarchy import recompute_requirement_levels
 
 # VALID_LINK_TYPES/MANUAL_LINK_TYPES are re-exported for backwards
 # compatibility only (application.services re-exports them again, and the MCP
@@ -983,6 +981,7 @@ class TraceLinkService(ServiceBase):
                 link goes through the normal delete path, not this one.
         """
         from persistence.models import TraceLink
+        from traceability.trace_link_manager import TraceLinkManager
 
         self._set_tenant_context(ctx)
         if ctx.actor_type == "agent":
@@ -1007,21 +1006,17 @@ class TraceLinkService(ServiceBase):
             entity_id=link.id,
             details={"proposal": "discarded"},
         )
-        # ADR-005: `Requirement.level` is derived from the hierarchy, so every
-        # hierarchy write has to recompute it. This method deletes the row
-        # directly instead of going through `TraceLinkManager.delete()` (it
-        # already holds the instance and has its own permission checks), which
-        # means it is a hierarchy write path too — without the recompute a
-        # discarded `decomposes` / `derives-from` proposal would leave the
-        # surviving sub-tree one level too deep. That is exactly the "level may
-        # silently become wrong" defect ADR-005 removes, reintroduced through
-        # the back door.
-        hierarchy_seeds: list[UUID] = []
-        if link.link_type in HIERARCHY_LINK_TYPES:
-            hierarchy_seeds.extend((link.source_id, link.target_id))
-        link.delete()
-        if hierarchy_seeds:
-            recompute_requirement_levels(hierarchy_seeds)
+        # Route the delete through the same manager path every other delete
+        # uses (H-248): ``TraceLinkManager.delete`` takes the tenant graph
+        # advisory lock and, for hierarchy link types, recomputes the derived
+        # ``Requirement.level`` (ADR-005). Deleting the row directly bypassed
+        # both, so a discarded ``decomposes`` / ``derives-from`` proposal left
+        # the surviving sub-tree one level too deep and mutated the graph
+        # outside the lock every other graph mutation takes.
+        try:
+            TraceLinkManager().delete(link_id)
+        except TraceLink.DoesNotExist as exc:
+            raise NotFoundError(f"TraceLink {link_id} not found") from exc
 
     def _emit_trace_link_event(
         self,
@@ -1233,24 +1228,21 @@ class TraceLinkService(ServiceBase):
         from traceability.services import batch_delete_trace_links, query
         from traceability.types import Direction
 
-        # Gather all link IDs where this entity is source or target
+        # Gather all link IDs where this entity is source or target. The query
+        # returns an empty list for an entity without links; it does not raise
+        # for that (H-249). A real failure (e.g. QueryTimeoutError) must abort
+        # the cascade instead of being logged as "no links" and reported as a
+        # successful 0-deleted run.
         link_ids: list[UUID] = []
         for direction in ("upstream", "downstream"):
-            try:
-                results = query(
-                    artifact_id=entity_id,
-                    direction=direction,
-                    transitive=False,
-                )
-                for item in results:
-                    if hasattr(item, "link_id"):
-                        link_ids.append(item.link_id)
-            except Exception:  # noqa: BLE001 — empty result is common; logged at debug
-                logger.debug(
-                    "TraceLinkService: no links found for entity %s direction=%s",
-                    entity_id,
-                    direction,
-                )
+            results = query(
+                artifact_id=entity_id,
+                direction=direction,
+                transitive=False,
+            )
+            for item in results:
+                if hasattr(item, "link_id"):
+                    link_ids.append(item.link_id)
 
         if not link_ids:
             return 0
@@ -1353,8 +1345,11 @@ class TraceLinkService(ServiceBase):
         self._set_tenant_context(ctx)
 
         # Snapshot endpoints before delete (Issue #377 Task 2) — gone once
-        # TraceLinkManager().delete() removes the row. Best-effort, same as
-        # above: must never block the actual deletion.
+        # TraceLinkManager().delete() removes the row. Kept best-effort for the
+        # event/allocation follow-ups below, but a failure is captured, not
+        # dropped: the Rule-0 guard needs to know it could not read the
+        # proposal state (H-247).
+        snapshot_error: Exception | None = None
         try:
             row = (
                 TraceLink.objects.filter(id=link_id)
@@ -1367,22 +1362,34 @@ class TraceLinkService(ServiceBase):
                 )
                 .first()
             )
-        except Exception:  # noqa: BLE001 — best-effort, see comment above
+        except Exception as exc:  # captured for the guard below, not swallowed
+            logger.exception(
+                "TraceLinkService: endpoint snapshot failed for link=%s", link_id
+            )
             row = None
+            snapshot_error = exc
 
         # Rule 0 (security review M1): ``discard_proposed_link`` refuses an
         # agent, but this generic delete reaches the very same row and used to
         # let the proposing agent erase its own proposal — the human review
         # disappears either way, so the same rule has to hold on both paths.
         # Deliberately NOT best-effort: a security guard that silently skips on
-        # a lookup failure is not a guard.
-        if ctx.actor_type == "agent" and row is not None and (
-            row["proposed_by_id"] is not None or row["proposed_at"] is not None
-        ):
-            raise AgentSelfConfirmError(
-                "An AI agent may not delete a proposed trace link. A human "
-                "principal must confirm or discard it."
-            )
+        # a lookup failure is not a guard. Without the snapshot the proposal
+        # state is unknown, so an agent is refused (fail closed, H-247) rather
+        # than allowed to delete what might be a proposal.
+        if ctx.actor_type == "agent":
+            if snapshot_error is not None:
+                raise AgentSelfConfirmError(
+                    "An AI agent may not delete a trace link whose proposal "
+                    "state could not be verified."
+                ) from snapshot_error
+            if row is not None and (
+                row["proposed_by_id"] is not None or row["proposed_at"] is not None
+            ):
+                raise AgentSelfConfirmError(
+                    "An AI agent may not delete a proposed trace link. A human "
+                    "principal must confirm or discard it."
+                )
 
         # I-3: the anchor register is part of the link's visible state, so a
         # deletion always names the number of text places it will remove.
@@ -2094,15 +2101,27 @@ class TraceLinkService(ServiceBase):
         if not dependent_ids:
             return 0
 
-        flagged, newly_flagged_ids = self._flag_suspect_artifacts(
-            dependent_ids, (Requirement, ArchitectureElement, TestCase)
-        )
+        # H-251: the suspect flags, their provenance stamps and the
+        # notifications are one propagation. Without a transaction boundary a
+        # failure after the flags were written left them set with no stamp (and
+        # possibly no notification) — half-propagated state. The notification
+        # keeps its "never breaks the caller" contract inside its own
+        # savepoint: a swallowed DB error rolls back only the notification
+        # rows, never the surrounding write transaction.
+        flagged = 0
+        newly_flagged_ids: set[UUID] = set()
+        stamped_link_ids: list[UUID] = []
+        with transaction.atomic():
+            flagged, newly_flagged_ids = self._flag_suspect_artifacts(
+                dependent_ids, (Requirement, ArchitectureElement, TestCase)
+            )
 
-        stamped_link_ids = self._stamp_suspect_provenance(
-            fired, newly_flagged_ids, audit_entry_id
-        )
+            stamped_link_ids = self._stamp_suspect_provenance(
+                fired, newly_flagged_ids, audit_entry_id
+            )
 
-        self._notify_suspect_flagged(newly_flagged_ids, ctx)
+            with transaction.atomic():
+                self._notify_suspect_flagged(newly_flagged_ids, ctx)
 
         logger.info(
             "Suspect propagation from %s: %d artifact(s) flagged; "
@@ -2184,10 +2203,17 @@ class TraceLinkService(ServiceBase):
         flagged = 0
         newly_flagged_ids: set[UUID] = set()
         for model in models:
-            candidate_ids = set(
-                model.objects.filter(
-                    artifact_id__in=dependent_ids, suspect=False
-                ).values_list("artifact_id", flat=True)
+            # H-250: a bare re-read + UPDATE is racy. Between the two another
+            # transaction may flag the same rows first, and ORing the candidate
+            # set into ``newly_flagged_ids`` then reported ids this call never
+            # transitioned (wrong provenance stamps, false notifications).
+            # ``select_for_update`` runs in the caller's transaction and makes
+            # the read-decide-write window exclusive, so the rows returned here
+            # are exactly the ones this call flips.
+            candidate_ids = list(
+                model.objects.select_for_update()
+                .filter(artifact_id__in=dependent_ids, suspect=False)
+                .values_list("artifact_id", flat=True)
             )
             if not candidate_ids:
                 continue
@@ -2196,7 +2222,9 @@ class TraceLinkService(ServiceBase):
             ).update(suspect=True)
             if written:
                 flagged += written
-                newly_flagged_ids |= candidate_ids
+                # The locked rows cannot have been changed by anyone else, so
+                # every candidate was transitioned by this call.
+                newly_flagged_ids.update(candidate_ids)
 
         return flagged, newly_flagged_ids
 

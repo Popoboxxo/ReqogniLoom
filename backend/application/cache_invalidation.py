@@ -31,6 +31,7 @@ import logging
 from uuid import UUID
 
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 
 logger = logging.getLogger(__name__)
@@ -275,14 +276,17 @@ def _resolve_artifact_id(instance) -> str | None:
     return None
 
 
-def _on_change(sender, instance, **kwargs) -> None:
-    """post_save / post_delete handler: invalidate the affected caches."""
-    workspace_id = _resolve_workspace_id(instance)
+def _invalidate_resolved(workspace_id: str | None, artifact_id: str | None) -> None:
+    """Drop the caches of one mutation whose ids were resolved on the signal.
+
+    Runs on transaction commit (or immediately outside one) via
+    :func:`_on_change`, so a rolled-back write never invalidates and no
+    concurrent reader can repopulate a cache with pre-commit data.
+    """
     if workspace_id is not None:
         invalidate_workspace_caches(workspace_id)
 
     # LLM derivation cache is keyed per source artifact (REQ-105).
-    artifact_id = _resolve_artifact_id(instance)
     if artifact_id is not None:
         try:
             from application.ai_derivation_service import invalidate_derivation_cache
@@ -293,6 +297,36 @@ def _on_change(sender, instance, **kwargs) -> None:
                 "cache_invalidation: derivation invalidate skip",
                 exc_info=True,
             )
+
+
+def _on_change(sender, instance, **kwargs) -> None:
+    """post_save / post_delete handler: invalidate the affected caches.
+
+    The invalidation is deferred to the current transaction's commit
+    (``transaction.on_commit``, audit H-92): running it inside the write
+    transaction invalidates on a write that may still roll back and lets a
+    concurrent reader repopulate the cache with pre-commit data. Outside an
+    atomic block Django executes the callback immediately, so the handler's
+    observable behaviour is unchanged there.
+    """
+    # Resolve now, on the signal: a deleted instance must not be touched after
+    # the surrounding transaction has moved on.
+    workspace_id = _resolve_workspace_id(instance)
+    artifact_id = _resolve_artifact_id(instance)
+    if workspace_id is None and artifact_id is None:
+        return
+    def invalidate() -> None:
+        _invalidate_resolved(workspace_id, artifact_id)
+
+    # ``in_atomic_block`` is a plain attribute; ``on_commit`` itself would probe
+    # the connection's autocommit state and therefore requires an open database
+    # connection even when nothing is deferred. Outside an atomic block the
+    # invalidation is immediate anyway, so the branch is behaviour-identical
+    # and keeps the handler callable from pure unit tests without a database.
+    if transaction.get_connection().in_atomic_block:
+        transaction.on_commit(invalidate)
+    else:
+        invalidate()
 
 
 # ---------------------------------------------------------------------------

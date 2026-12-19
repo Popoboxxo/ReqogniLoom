@@ -190,6 +190,39 @@ class TestListBackups:
         assert len(response.data["backups"]) == 1
 
     @patch("admin_ops.rest.BackupService")
+    def test_list_filter_finds_matches_beyond_first_fetch_window(self, mock_cls):
+        """H-179 (#2518): filtering must not be limited to a fixed fetch window.
+
+        The view used to fetch ``max(limit + offset, 100)`` rows once and filter
+        in process, so a match living beyond that window was reported as an
+        empty page. The fix walks the service pages until the request is
+        satisfied.
+        """
+        from admin_ops.rest import BackupListCreateView
+
+        noise = [_mock_backup(status_val=BackupStatus.FAILED) for _ in range(500)]
+        match = _mock_backup(
+            id_val=UUID("00000000-0000-0000-0000-000000000777"),
+            status_val=BackupStatus.COMPLETED,
+        )
+        mock_svc = mock_cls.return_value
+        mock_svc.list_backups.side_effect = [noise, [match]]
+
+        view = BackupListCreateView()
+        view._service = mock_svc
+        request = _make_request(
+            "GET",
+            "/api/v1/admin/backups/?status=completed",
+            auth=_admin_ctx(),
+        )
+        response = view.get(request)
+
+        assert response.status_code == status.HTTP_200_OK
+        assert [b["id"] for b in response.data["backups"]] == [str(match.id)]
+        # The second source page was requested with the advanced offset.
+        assert mock_svc.list_backups.call_args_list[1].kwargs["offset"] == 500
+
+    @patch("admin_ops.rest.BackupService")
     def test_list_with_invalid_status_returns_400(self, mock_cls):
         from admin_ops.rest import BackupListCreateView
 

@@ -320,6 +320,23 @@ class TestGlobalLevel:
         assert effective.status_code == 200, effective.content
         assert effective.json()["scope"] == "global"
 
+    def test_a_permission_denied_read_is_a_403(
+        self, admin_client: APIClient, monkeypatch
+    ) -> None:
+        """H-100: the GET path maps PermissionDeniedError to 403, like PATCH."""
+        from application.tree_display_config_service import TreeDisplayConfigService
+        from persistence.errors import PermissionDeniedError
+
+        def _deny(*_args, **_kwargs):
+            raise PermissionDeniedError("read is not allowed")
+
+        monkeypatch.setattr(TreeDisplayConfigService, "get_scope", _deny)
+
+        response = admin_client.get(SYSTEM_PATH)
+
+        assert response.status_code == 403, response.content
+        assert response.json()["error"]["code"] == "PERMISSION_DENIED"
+
 
 # ---------------------------------------------------------------------------
 # Capability tier (R6): a workspace default is a governance act

@@ -9,6 +9,8 @@ Uses the same JWT + APIClient pattern as test_auth_login.py.
 """
 from __future__ import annotations
 
+import uuid
+
 import pytest
 from django.test import override_settings
 from rest_framework.test import APIClient
@@ -198,6 +200,56 @@ def test_patch_rejects_non_bool_values(pref_user):
         format="json",
     )
     assert resp.status_code == 400
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_get_preferences_404_for_unknown_workspace(pref_user):
+    """[H-62] A well-formed UUID that names no workspace is a 404, not a row."""
+    client = APIClient()
+    token = _login(client)
+    _auth(client, token)
+
+    unknown = uuid.uuid4()
+    resp = client.get(f"/api/v1/users/me/preferences/?workspace_id={unknown}")
+
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "NOT_FOUND"
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_patch_preferences_404_for_foreign_workspace_and_writes_nothing(pref_user):
+    """[H-62] A workspace of another tenant is unresolvable and never stored."""
+    from auth_tenancy.models import UserWorkspacePreference
+
+    other_tenant = Tenant.objects.create(
+        name="Other T", slug="other-t", is_active=True
+    )
+    set_request_tenant(other_tenant.id)
+    try:
+        foreign_workspace = Workspace.objects.create(
+            tenant=other_tenant, name="Foreign WS"
+        )
+    finally:
+        set_request_tenant(pref_user.tenant_id)
+
+    client = APIClient()
+    token = _login(client)
+    _auth(client, token)
+
+    resp = client.patch(
+        "/api/v1/users/me/preferences/",
+        {
+            "workspace_id": str(foreign_workspace.id),
+            "optional_artifact_visibility": {"adr": False},
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 404
+    assert resp.json()["error"]["code"] == "NOT_FOUND"
+    assert UserWorkspacePreference.objects.count() == 0
 
 
 @override_settings(**_JWT_OVERRIDES)

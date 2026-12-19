@@ -424,6 +424,30 @@ def test_state_roundtrip_and_defaults(authed_client, workspace):
     assert reread.json()["sort"] == [{"field": "title", "dir": "desc"}]
 
 
+def test_state_put_rejects_a_non_object_body_without_wiping_the_state(
+    authed_client, workspace
+):
+    query_string = f"workspace_id={workspace.id}&item_type=Requirement"
+    seeded = authed_client.put(
+        STATE,
+        {"columns": [{"field": "title", "order": 0}]},
+        format="json",
+        QUERY_STRING=query_string,
+    )
+    assert seeded.status_code == 200, seeded.content
+
+    rejected = authed_client.put(
+        STATE, [{"field": "title"}], format="json", QUERY_STRING=query_string
+    )
+    assert rejected.status_code == 400
+    assert rejected.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    reread = authed_client.get(
+        STATE, {"workspace_id": str(workspace.id), "item_type": "Requirement"}
+    )
+    assert reread.json()["columns"] == [{"field": "title", "order": 0}]
+
+
 def test_state_requires_item_type(authed_client, workspace):
     response = authed_client.get(STATE, {"workspace_id": str(workspace.id)})
 

@@ -128,6 +128,44 @@ def test_create_without_name_returns_400() -> None:
     assert resp.json()["error"]["message"] == "name is required"
 
 
+def test_create_with_malformed_test_case_ids_is_400_not_500() -> None:
+    """#2518 H-257: a bad id in ``test_case_ids`` is a client error.
+
+    ``UUID()`` used to raise inside the broad ``except Exception`` and was
+    mapped onto HTTP 500.
+    """
+    _, user, workspace = _scenario()
+    resp = _client(user).post(
+        _BASE,
+        {
+            "workspace_id": str(workspace.id),
+            "name": "TR run",
+            "test_case_ids": ["not-a-uuid"],
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_create_with_non_list_test_case_ids_is_400() -> None:
+    """#2518 H-257: a non-list value is refused before it is iterated as one."""
+    _, user, workspace = _scenario()
+    resp = _client(user).post(
+        _BASE,
+        {
+            "workspace_id": str(workspace.id),
+            "name": "TR run",
+            "test_case_ids": "not-a-list",
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 400, resp.content
+    assert resp.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
 def test_create_with_markup_in_name_is_rejected() -> None:
     """``name`` is a SanitizedCharField — markup never reaches the storage layer."""
     _, user, workspace = _scenario()

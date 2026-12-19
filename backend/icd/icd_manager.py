@@ -506,52 +506,65 @@ class IcdManager:
 
             # IF-ICD-INT-002: create realizes TraceLink. The engine stores
             # Artifact IDs, so resolve the ArchitectureElement IDs first.
-            TenantContext.set_tenant(str(tenant.id))
-            source_artifact = self._resolve_arch_artifact_id(
-                payload.source_element_id
+            # #2518 (H-166): the tenant context is thread-local, so whatever
+            # was active before is restored in the finally block below instead
+            # of the create's tenant leaking into the next request on this
+            # thread.
+            previous_tenant = (
+                TenantContext.get_tenant() if TenantContext.is_set() else None
             )
-            target_artifact = self._resolve_arch_artifact_id(
-                payload.target_element_id
-            )
+            TenantContext.set_tenant(tenant.id)
             try:
-                self._connector.link_to_architecture(
-                    icd_id=icd.id,
-                    source_element_id=source_artifact,
-                    target_element_id=target_artifact,
-                    created_by_id=payload.created_by_id,
+                source_artifact = self._resolve_arch_artifact_id(
+                    payload.source_element_id
                 )
-            except IntegrityError as exc:
-                # Concurrent create won the unique-edge race after the
-                # pre-check above. A duplicate is a client conflict, not a
-                # server fault (#1661).
-                if "uq_tracelink_edge" in str(exc):
-                    raise IcdConflictError(
-                        "An ICD for this source/target element pair already "
-                        "exists in this workspace"
+                target_artifact = self._resolve_arch_artifact_id(
+                    payload.target_element_id
+                )
+                try:
+                    self._connector.link_to_architecture(
+                        icd_id=icd.id,
+                        source_element_id=source_artifact,
+                        target_element_id=target_artifact,
+                        created_by_id=payload.created_by_id,
+                    )
+                except IntegrityError as exc:
+                    # Concurrent create won the unique-edge race after the
+                    # pre-check above. A duplicate is a client conflict, not a
+                    # server fault (#1661).
+                    if "uq_tracelink_edge" in str(exc):
+                        raise IcdConflictError(
+                            "An ICD for this source/target element pair already "
+                            "exists in this workspace"
+                        ) from exc
+                    raise
+                except CycleDetectedError as exc:
+                    # #1986: the contract link is 'decomposes' (parent -> child), so
+                    # an element and its own ancestor are not a valid pair. The
+                    # engine raises a plain Exception (CycleDetectedError), which
+                    # the transport would otherwise mask as INTERNAL_ERROR. Turn
+                    # it into the domain validation error the MCP/REST layers
+                    # already map; inside the atomic block the partial row rolls
+                    # back.
+                    raise ValidationError(
+                        "Invalid ICD source/target pair: the 'decomposes' contract "
+                        "link would introduce a cycle because the target is an "
+                        "ancestor of the source. Choose two architecture elements "
+                        "that are not in an ancestor/descendant relationship."
                     ) from exc
-                raise
-            except CycleDetectedError as exc:
-                # #1986: the contract link is 'decomposes' (parent -> child), so
-                # an element and its own ancestor are not a valid pair. The
-                # engine raises a plain Exception (CycleDetectedError), which
-                # the transport would otherwise mask as INTERNAL_ERROR. Turn
-                # it into the domain validation error the MCP/REST layers
-                # already map; inside the atomic block the partial row rolls
-                # back.
-                raise ValidationError(
-                    "Invalid ICD source/target pair: the 'decomposes' contract "
-                    "link would introduce a cycle because the target is an "
-                    "ancestor of the source. Choose two architecture elements "
-                    "that are not in an ancestor/descendant relationship."
-                ) from exc
 
-            # Plan A, T-A2-4: index hook, in this write's transaction (SA-02).
-            publish_entity_event(
-                DomainEventOutbox.EventType.ICD_CREATED,
-                entity_id=icd.id,
-                workspace_id=icd.workspace_id,
-                payload={"name": icd.name},
-            )
+                # Plan A, T-A2-4: index hook, in this write's transaction (SA-02).
+                publish_entity_event(
+                    DomainEventOutbox.EventType.ICD_CREATED,
+                    entity_id=icd.id,
+                    workspace_id=icd.workspace_id,
+                    payload={"name": icd.name},
+                )
+            finally:
+                if previous_tenant is None:
+                    TenantContext.clear_tenant()
+                else:
+                    TenantContext.set_tenant(previous_tenant)
 
         return IcdResult(icd=icd, current_version=version)
 
@@ -735,7 +748,44 @@ class IcdManager:
         old_postconditions = list(icd.postconditions or [])
         old_invariants = list(icd.invariants or [])
 
-        syntax_check = self._validator.validate_syntax(new_payload)
+        # #2518 (H-06): new_payload is a patch, not necessarily a full
+        # contract - merge it onto the current state first (same None-keeps-
+        # current semantics as update_icd), so a caller may propose a single
+        # field change without tripping the required-field syntax check.
+        merged_payload = {
+            "direction": (
+                new_payload.get("direction")
+                if new_payload.get("direction") is not None
+                else icd.direction
+            ),
+            "interface_type": (
+                new_payload.get("interface_type")
+                if new_payload.get("interface_type") is not None
+                else icd.interface_type
+            ),
+            "semantic_description": (
+                new_payload.get("semantic_description")
+                if new_payload.get("semantic_description") is not None
+                else icd.semantic_description
+            ),
+            "preconditions": (
+                new_payload["preconditions"]
+                if new_payload.get("preconditions") is not None
+                else old_preconditions
+            ),
+            "postconditions": (
+                new_payload["postconditions"]
+                if new_payload.get("postconditions") is not None
+                else old_postconditions
+            ),
+            "invariants": (
+                new_payload["invariants"]
+                if new_payload.get("invariants") is not None
+                else old_invariants
+            ),
+        }
+
+        syntax_check = self._validator.validate_syntax(merged_payload)
         if not syntax_check.is_valid_syntax:
             return syntax_check
 
@@ -743,13 +793,9 @@ class IcdManager:
             old_preconditions=old_preconditions,
             old_postconditions=old_postconditions,
             old_invariants=old_invariants,
-            new_preconditions=list(
-                new_payload.get("preconditions", old_preconditions)
-            ),
-            new_postconditions=list(
-                new_payload.get("postconditions", old_postconditions)
-            ),
-            new_invariants=list(new_payload.get("invariants", old_invariants)),
+            new_preconditions=merged_payload["preconditions"],
+            new_postconditions=merged_payload["postconditions"],
+            new_invariants=merged_payload["invariants"],
         )
 
     # ------------------------------------------------------------------

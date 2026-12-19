@@ -20,11 +20,11 @@ from mcp_server.protocol_handler import ToolResult
 from mcp_server.tool_registry import ToolRegistry
 
 
-def _ctx(scope: str = "write") -> AuthContext:
+def _ctx(scope: str = "write", roles: tuple[str, ...] = ("admin",)) -> AuthContext:
     return AuthContext(
         user_id=uuid.uuid4(),
         tenant_id=uuid.uuid4(),
-        active_roles=("admin",),
+        active_roles=roles,
         auth_method=AuthMethod.API_KEY,
         api_key_id=uuid.uuid4(),
         actor_type="agent",
@@ -134,6 +134,68 @@ def test_check_rbac_without_tool_name_stays_write_only() -> None:
     """Existing callers/tests call it without a name; behaviour is unchanged."""
     assert ToolRegistry()._check_rbac(_ctx("author")) is None
     assert ToolRegistry()._check_rbac(_ctx("read")) is not None
+
+
+def test_check_rbac_denies_editor_on_governance_tool() -> None:
+    """H-254: an ADMIN-tier key must not upgrade the caller's RBAC role.
+
+    The scope gate already demands the admin tier for ``user.create``; the role
+    matrix must decide the same operation, otherwise an editor passes a check
+    only an admin role may pass.
+    """
+    message = ToolRegistry()._check_rbac(
+        _ctx("admin", roles=("editor",)), "user.create"
+    )
+    assert message is not None
+    assert "Admin role required" in message
+
+
+def test_check_rbac_allows_admin_on_governance_tool() -> None:
+    assert ToolRegistry()._check_rbac(_ctx("admin"), "user.create") is None
+
+
+def test_check_rbac_keeps_editor_on_content_tool() -> None:
+    """The narrower operation must not leak into ordinary content writes."""
+    assert (
+        ToolRegistry()._check_rbac(_ctx("admin", roles=("editor",)), "requirement.create")
+        is None
+    )
+
+
+def test_check_rbac_keeps_editor_on_governance_tool_with_an_editor_role_gate() -> None:
+    """H-254 must not lift the ROLE gate above the tool's published contract.
+
+    ``workspace.create``/``workspace.clone`` are ADMIN-tier for the API key
+    (governance namespace) but their documented role gate is Editor+ -- the
+    service's ``_assert_write_permission``, exactly like
+    ``POST /api/v1/workspaces/`` and ``POST /api/v1/workspaces/{pk}/clone/``.
+    The key tier and the role matrix are separate decisions: the editor passes
+    the role gate while the key still has to carry the ADMIN tier.
+    """
+    registry = ToolRegistry()
+    for tool_name in ("workspace.create", "workspace.clone"):
+        assert (
+            registry._required_scope_operation(tool_name)
+            is Operation.WORKSPACE_CONFIG
+        )
+        assert registry._required_role_operation(tool_name) is Operation.WRITE
+        assert (
+            registry._check_rbac(_ctx("admin", roles=("editor",)), tool_name) is None
+        )
+
+
+def test_check_rbac_keeps_admin_on_a_governance_tool_that_documents_it() -> None:
+    """The counterpart of the exception above: ``link_type.create`` stays admin.
+
+    Its description says "admin only" and ``LinkTypeFacade.create_global``
+    calls ``_require_admin``, so an ADMIN-tier key owned by an Editor must not
+    pass -- the H-254 claim.
+    """
+    message = ToolRegistry()._check_rbac(
+        _ctx("admin", roles=("editor",)), "link_type.create"
+    )
+    assert message is not None
+    assert "Admin role required" in message
 
 
 # ---------------------------------------------------------------------------

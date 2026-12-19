@@ -14,13 +14,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.utils import timezone
 
 from application.baseline_rollback_service import BaselineRollbackService
 from application.change_request_service import ChangeRequestService
+from application.models import ChangeRequest
 from application.requirement_service import RequirementService
+from audit.models import AuditEntry
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import ROLE_ADMIN, ROLE_EDITOR, UserRole
 from auth_tenancy.services.authentication import AuthenticationService
@@ -206,6 +209,39 @@ class TestRollbackToolRoundtrip:
             assert requirement.title == "Original"
         finally:
             TenantContext.clear_tenant()
+
+    def test_rollback_request_commits_before_the_follow_up_read(self) -> None:
+        """#2518 (H-133): a failed affected-item read must not report the
+        committed change request as an error, and the audit entry is written.
+
+        The CR create and the follow-up read used to share one try block: a
+        read failure returned an error for an already-committed CR (inviting a
+        retry that opens a second one) and skipped ``write_mcp_audit``.
+        """
+        tenant, _, workspace, ctx = _make_env("rollback-mcp-readfail")
+        _, baseline_id = _changed_baseline(tenant, workspace, ctx)
+        group = BaselineToolGroup()
+
+        TenantContext.set_tenant(tenant.id)
+        try:
+            with patch.object(
+                ChangeRequestService,
+                "list_affected_items",
+                side_effect=RuntimeError("read exploded"),
+            ):
+                requested = group._handle_rollback_request(
+                    params={"id": str(baseline_id), "change_reason": "restore"},
+                    auth_context=ctx,
+                    api_key="reqlo_x",
+                )
+        finally:
+            TenantContext.clear_tenant()
+
+        assert requested.success is True, requested.error_code
+        assert requested.data["affected_items"] is None
+        cr_id = requested.data["change_request_id"]
+        assert ChangeRequest.unscoped.filter(id=cr_id).exists()
+        assert AuditEntry.unscoped.filter(entity_id=cr_id).exists()
 
     def test_preview_on_unknown_baseline_is_not_found(self) -> None:
         tenant, _, _, ctx = _make_env("rollback-mcp-404")

@@ -404,6 +404,43 @@ def test_restore_failure_writes_fail_audit(
     assert len(start_rows) == 0
 
 
+@pytest.mark.django_db
+def test_restore_creates_a_pre_restore_safety_backup(
+    restore_svc,
+    admin_ctx,
+    admin_user,
+    tenant_a,
+    tmp_backups_dir,
+    fake_loaddata,
+    completed_backup,
+):
+    """H-180 (#2518): the overlay must leave a recovery point behind.
+
+    ``loaddata`` overwrites rows with their snapshot values, so changes made
+    after the backup are lost. The restore therefore creates a regular,
+    restorable backup of the current state first and records it in the plan.
+    """
+    from admin_ops.models import BackupMetadata
+
+    with active_tenant(tenant_a):
+        before = BackupMetadata.objects.count()
+        result = restore_svc.restore(
+            admin_ctx,
+            backup_id=completed_backup.id,
+            confirmation_text=RESTORE_CAPTCHA,
+        )
+
+        safety_id = result.plan["safety_backup_id"]
+        assert safety_id is not None
+        assert BackupMetadata.objects.count() == before + 1
+        safety_row = BackupMetadata.objects.get(pk=safety_id)
+        assert safety_row.status == BackupStatus.COMPLETED
+        assert safety_row.checksum_sha256
+        assert any(
+            "Pre-restore safety backup" in warning for warning in result.warnings
+        )
+
+
 @pytest.mark.django_db(transaction=True)
 def test_restore_is_a_non_destructive_overlay_with_honest_counts(
     restore_svc, admin_ctx, admin_user, tenant_a, tmp_backups_dir

@@ -40,7 +40,11 @@ from auth_tenancy.models import (
     ItemPermission,
 )
 
-from .permission_cache import DEFAULT_TTL_SECONDS, PermissionCache
+from .permission_cache import (
+    DEFAULT_TTL_SECONDS,
+    PermissionCache,
+    current_generation,
+)
 
 # -----------------------------------------------------------------------------
 # PermissionDecision — return value of ``check_permission``.
@@ -318,6 +322,13 @@ class ItemPermissionService:
             TenantContextNotSetError: If no tenant context is active and the
                 cache is empty (lazy — only on the first miss that hits the DB).
         """
+        # H-12: stamp the decision with the generation observed BEFORE the
+        # lookup/DB read. Reading it at write time instead would let a
+        # concurrent grant/revoke bump be recorded onto an entry computed
+        # from pre-bump data, keeping a stale allow alive for another full
+        # generation.
+        decision_generation = current_generation()
+
         # 1. Cache lookup.
         cached = self._cache.get(
             user_id=user_id,
@@ -351,12 +362,14 @@ class ItemPermissionService:
             else:
                 decision = _DENY_DEFAULT
 
-        # 3. Cache for 60s (TTL configured at construction).
+        # 3. Cache for 60s (TTL configured at construction), under the
+        #    generation captured before the decision was computed (H-12).
         self._cache.set(
             user_id=user_id,
             workspace_id=workspace_id,
             artifact_id=artifact_id,
             decision=decision,
+            generation=decision_generation,
         )
         return decision
 
@@ -400,6 +413,9 @@ class ItemPermissionService:
 
         decisions: dict[UUID, PermissionDecision] = {}
         unresolved: list[UUID] = []
+        # H-12: same rule as check_permission — the generation is captured
+        # before any lookup/DB read and stamped onto every entry written.
+        decision_generation = current_generation()
 
         # 1. Serve per-key cache hits; collect misses for the single query.
         for artifact_id in unique_ids:
@@ -449,6 +465,7 @@ class ItemPermissionService:
                     workspace_id=workspace_id,
                     artifact_id=artifact_id,
                     decision=decision,
+                    generation=decision_generation,
                 )
 
         return decisions

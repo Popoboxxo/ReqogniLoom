@@ -20,6 +20,7 @@ vi.mock("react-i18next", () => {
     "settings.promptTemplates.source.local": "Local",
     "settings.promptTemplates.source.unknown": "Unknown source",
     "settings.promptTemplates.source.inherited": "Inherited from: {{label}}",
+    "settings.promptTemplates.source.overrideDiffers": "differs",
     "settings.promptTemplates.source.showInherited": "Show inherited value",
   };
   const t = (key: string, values?: Record<string, unknown>): string => {
@@ -210,6 +211,27 @@ describe("PromptSourceBadge inherited (#2506)", () => {
     );
 
     expect(screen.queryByTestId("prompt-slot-inherited")).toBeNull();
+  });
+
+  it("marks an override that differs from the inherited body (#2517)", () => {
+    const { rerender } = render(
+      <PromptSourceBadge
+        slotName="slot"
+        source={{ source_kind: "workspace" }}
+        inherited={{ label: "Global default", content: "global body", differs: true }}
+      />
+    );
+
+    expect(screen.getByTestId("prompt-slot-inherited-differs")).toHaveTextContent("differs");
+
+    rerender(
+      <PromptSourceBadge
+        slotName="slot"
+        source={{ source_kind: "workspace" }}
+        inherited={{ label: "Global default", content: "global body", differs: false }}
+      />
+    );
+    expect(screen.queryByTestId("prompt-slot-inherited-differs")).toBeNull();
   });
 
   it("renders the inherited line even when provenance is absent", () => {

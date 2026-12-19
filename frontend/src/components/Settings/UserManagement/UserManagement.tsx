@@ -232,6 +232,16 @@ export function UserManagement(): JSX.Element {
   const canSubmitCreate =
     createUsername.trim().length > 0 && createEmail.trim().length > 0 && createPassword.length > 0;
 
+  // #2516: the submit is disabled until all three fields are filled, but the
+  // dialog never said which one was missing (and checkValidity() said True
+  // because the inputs carried no `required`). Name the missing fields and
+  // wire the message to the button.
+  const missingCreateFields = [
+    createUsername.trim().length === 0 ? t("settings.userManagement.username") : null,
+    createEmail.trim().length === 0 ? t("settings.userManagement.email") : null,
+    createPassword.length === 0 ? t("settings.userManagement.password") : null,
+  ].filter((label): label is string => label !== null);
+
   if (!isTenantAdmin) {
     return (
       <div className={styles.gatePage} data-testid="user-management">
@@ -399,6 +409,9 @@ export function UserManagement(): JSX.Element {
                 data-testid="user-management-create-submit"
                 className="btn-primary"
                 disabled={isCreating || !canSubmitCreate}
+                aria-describedby={
+                  !canSubmitCreate ? "user-management-create-missing-hint" : undefined
+                }
               >
                 {isCreating ? t("actions.creating") : t("actions.create", "Erstellen")}
               </button>
@@ -424,6 +437,8 @@ export function UserManagement(): JSX.Element {
                 onChange={(e) => setCreateUsername(e.target.value)}
                 className={styles.input}
                 disabled={isCreating}
+                required
+                aria-required="true"
               />
             </div>
             <div>
@@ -438,6 +453,8 @@ export function UserManagement(): JSX.Element {
                 onChange={(e) => setCreateEmail(e.target.value)}
                 className={styles.input}
                 disabled={isCreating}
+                required
+                aria-required="true"
               />
             </div>
             <div>
@@ -452,8 +469,23 @@ export function UserManagement(): JSX.Element {
                 onChange={(e) => setCreatePassword(e.target.value)}
                 className={styles.input}
                 disabled={isCreating}
+                required
+                aria-required="true"
               />
             </div>
+            {!canSubmitCreate && (
+              <p
+                id="user-management-create-missing-hint"
+                data-testid="user-management-create-missing-hint"
+                className={styles.formHint}
+                role="status"
+              >
+                {t("settings.userManagement.createMissingFields", {
+                  fields: missingCreateFields.join(", "),
+                  defaultValue: "Still needed: {{fields}}",
+                })}
+              </p>
+            )}
             {createError && (
               <p
                 role="alert"

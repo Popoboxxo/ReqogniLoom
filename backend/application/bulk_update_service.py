@@ -397,13 +397,18 @@ class BulkUpdateService(ServiceBase):
             ValidationError: The entry list is empty, longer than
                 :data:`MAX_ENTRIES`, or not made of :class:`BulkEntry` values
                 (400 at REST).
-            PermissionDeniedError: The caller holds no write role at all (403).
+            PermissionDeniedError: The caller holds no write role in the target
+                workspace (403; the API key may also be fenced elsewhere).
         """
         self._set_tenant_context(ctx)
-        # Coarse gate first: a caller who may not write anywhere gets a 403
-        # instead of a batch-wide entry report. Per-artifact item-level rules are
-        # enforced by the typed services (and surface as a per-entry error).
-        self._assert_write_permission(ctx)
+        # The batch names ONE workspace, so authorise against the caller's
+        # roles in it — ctx.active_roles is the tenant-wide union and an editor
+        # of a sibling workspace must not write here (audit finding H-112).
+        # Per-artifact item-level rules stay with the typed services (and
+        # surface as a per-entry error).
+        scoped_ctx = self._assert_workspace_write_rights(
+            ctx, workspace_id, action="bulk update"
+        )
 
         checked = self._validate_entries(entries)
 
@@ -416,7 +421,9 @@ class BulkUpdateService(ServiceBase):
         resolved: list[tuple[int, BulkEntry, str, UUID]] = []
         for index, entry in enumerate(checked):
             try:
-                item_type, row_id = self._resolve_target(index, entry, workspace_id, ctx)
+                item_type, row_id = self._resolve_target(
+                    index, entry, workspace_id, scoped_ctx
+                )
             except _EntryRejected as rejected:
                 errors.append(
                     _error_payload(
@@ -445,7 +452,7 @@ class BulkUpdateService(ServiceBase):
                 item = UPDATE_DISPATCH[item_type](
                     service,
                     row_id,
-                    ctx,
+                    scoped_ctx,
                     expected_version=entry.expected_version,
                     **entry.fields,
                 )
@@ -634,7 +641,9 @@ class BulkUpdateService(ServiceBase):
                 ),
             )
 
-        scoped_ctx = self._assert_transition_rights(ctx, workspace_id)
+        scoped_ctx = self._assert_workspace_write_rights(
+            ctx, workspace_id, action="bulk transition"
+        )
 
         transitioned: list[Mapping[str, Any]] = []
         failed: list[Mapping[str, Any]] = []
@@ -740,15 +749,19 @@ class BulkUpdateService(ServiceBase):
                 )
         return workspace_id
 
-    def _assert_transition_rights(
-        self, ctx: AuthContext, workspace_id: UUID
+    def _assert_workspace_write_rights(
+        self, ctx: AuthContext, workspace_id: UUID, *, action: str
     ) -> AuthContext:
         """Authorise the caller in *workspace_id* and scope *ctx* to it.
 
         Returns a context whose ``active_roles`` are the roles held **in that
         workspace** and whose ``workspace_id`` names it. That single change is
-        what makes the facade's own gates (preset transition roles, signature
-        gate) evaluate the right authority: they read ``ctx.active_roles``.
+        what makes the downstream gates (the workflow facade's preset
+        transition roles, signature gate and the typed services' own
+        permission checks) evaluate the right authority: they read
+        ``ctx.active_roles``. Shared by :meth:`apply` and
+        :meth:`bulk_transition` so both batch shapes authorise identically
+        (audit findings H-112).
 
         Raises:
             PermissionDeniedError: The key is fenced away from the workspace, or
@@ -771,7 +784,7 @@ class BulkUpdateService(ServiceBase):
         )
         if not authz.decide_access(roles, Operation.WRITE).allow:
             raise PermissionDeniedError(
-                "Permission denied: bulk transition requires a write role in "
+                f"Permission denied: {action} requires a write role in "
                 f"workspace {workspace_id}, user has {roles}"
             )
         return dataclasses.replace(

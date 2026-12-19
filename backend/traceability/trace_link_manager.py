@@ -124,6 +124,23 @@ def _build_adjacency_from_edges(
     return adj
 
 
+def _build_adjacency_by_link_type(
+    edges: Iterable[tuple[str, uuid.UUID, uuid.UUID]],
+) -> dict[str, dict[uuid.UUID, list[uuid.UUID]]]:
+    """Group ``(link_type, source_id, target_id)`` rows into per-type graphs.
+
+    H-234: the link types are semantically distinct directed graphs (see the
+    scoping note in :meth:`TraceLinkManager.create`), so a cycle check must
+    never merge them. One query can feed every per-type Tarjan run.
+    """
+    by_type: dict[str, dict[uuid.UUID, list[uuid.UUID]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for link_type, source_id, target_id in edges:
+        by_type[link_type][source_id].append(target_id)
+    return by_type
+
+
 def _dfs_has_cycle_to(
     start: uuid.UUID,
     goal: uuid.UUID,
@@ -502,6 +519,7 @@ class TraceLinkManager:
         source_id: uuid.UUID,
         target_id: uuid.UUID,
         link_type: str,
+        exclude_link_id: uuid.UUID | None = None,
     ) -> None:
         """Reject a hierarchy write that would close a cycle in the union graph.
 
@@ -520,6 +538,11 @@ class TraceLinkManager:
         the same O(N) shape the per-type check above already pays on every
         write, and the alternative (a fully targeted pair lookup only) would
         not see a longer cycle at all.
+
+        *exclude_link_id* is set by :meth:`update`: the edge being retyped is
+        about to disappear from the union in its old spelling, so counting it
+        would reject a legitimate ``derives-from`` -> ``decomposes`` retype of
+        the very same pair as a self-contradiction.
         """
         normalised = normalise_hierarchy_edge(link_type, source_id, target_id)
         if normalised is None:  # pragma: no cover — caller guards on membership
@@ -531,6 +554,8 @@ class TraceLinkManager:
         rows = TraceLink.objects.filter(
             link_type__in=HIERARCHY_LINK_TYPES
         ).values_list("source_id", "target_id", "link_type")
+        if exclude_link_id is not None:
+            rows = rows.exclude(pk=exclude_link_id)
         for existing_source, existing_target, existing_type in rows:
             existing = normalise_hierarchy_edge(
                 existing_type, existing_source, existing_target
@@ -578,6 +603,17 @@ class TraceLinkManager:
 
         REQ-L2-TE-010: modified_by / modified_at are captured.
 
+        H-233: changing a link's type moves the edge into a different directed
+        graph, so the same graph checks :meth:`create` runs are applied for the
+        NEW type: eager cycle detection (does the target already reach the
+        source among that type's edges?) and, for hierarchy types, the
+        normalised-union contradiction check (#1021). The edge under update is
+        excluded from both checks because its old-type edge disappears with
+        this write. A change into or out of a hierarchy type also re-derives
+        ``Requirement.level`` for both endpoints (ADR-005) — a ``decomposes``
+        edge that becomes ``references`` stops being a parent relation, so the
+        child's level must drop back.
+
         L1-002: changing a link's type changes which directed graph the edge
         belongs to, so this is a graph mutation. The advisory lock is taken
         before the row is read; ``@transaction.atomic`` is required for the
@@ -588,12 +624,41 @@ class TraceLinkManager:
         tenant_id = TenantContext.get_tenant()
         acquire_tenant_advisory_lock(tenant_id, namespace=TRACE_GRAPH_NAMESPACE)
         link = TraceLink.objects.get(pk=link_id)
-        if link_type is not None:
+        old_link_type = link.link_type
+        type_changed = link_type is not None and link_type != old_link_type
+        if type_changed:
             _validate_link_type(link_type)
+            source_id, target_id = link.source_id, link.target_id
+            edges = (
+                TraceLink.objects.filter(link_type=link_type)
+                .exclude(pk=link.id)
+                .values_list("source_id", "target_id")
+            )
+            adj = _build_adjacency_from_edges(edges)
+            cycle_path = _dfs_find_path(target_id, source_id, adj)
+            if cycle_path is not None:
+                raise CycleDetectedError(
+                    link_type,
+                    _format_cycle_path([source_id, *cycle_path[:-1]]),
+                )
+            if link_type in HIERARCHY_LINK_TYPES:
+                self._reject_hierarchy_contradiction(
+                    source_id=source_id,
+                    target_id=target_id,
+                    link_type=link_type,
+                    exclude_link_id=link.id,
+                )
             link.link_type = link_type
+        elif link_type is not None:
+            _validate_link_type(link_type)
         if modified_by_id is not None:
             link.modified_by_id = modified_by_id
         link.save(update_fields=["link_type", "modified_by", "modified_at", "version"])
+        if type_changed and (
+            old_link_type in HIERARCHY_LINK_TYPES
+            or link.link_type in HIERARCHY_LINK_TYPES
+        ):
+            recompute_requirement_levels([source_id, target_id])
         return link
 
     # IF-TE-EXT-IN-003: delete
@@ -698,18 +763,30 @@ class TraceLinkManager:
             if link_type in HIERARCHY_LINK_TYPES:
                 hierarchy_seeds.extend((source_id, target_id))
 
-        # Tarjan SCC on the full tenant graph at transaction end (REQ-L2-TE-003).
+        # Tarjan SCC per link type at transaction end (REQ-L2-TE-003).
+        # H-234: create() scopes its cycle check to ONE link type because the
+        # relation types are semantically distinct directed graphs (see the
+        # #1021 note in create()); a Tarjan run over the mixed graph here
+        # reintroduced exactly the cross-type false positives that scoping
+        # removes (e.g. the textbook `A decomposes B` + `B derives-from A`
+        # pair reads as B -> A -> B when the types are merged, though it is
+        # one consistent hierarchy fact). Only the types written by this
+        # batch are re-checked: a NEW cycle must contain a NEW edge, so a
+        # type untouched by the batch cannot have gained one.
         # #629: values_list(), not list(TraceLink.objects.all()) -- cycle
-        # detection only reads the two FK id columns, so materializing full
+        # detection only reads the FK id columns, so materializing full
         # TraceLink rows (with their wide pgvector embedding) here was the
         # same OOM shape as #571, on every batch_create() call.
-        edges = TraceLink.objects.all().values_list("source_id", "target_id")
-        adj = _build_adjacency_from_edges(edges)
-        cycle = _tarjan_find_cycle(adj)
-        if cycle:
-            path = _format_cycle_path(cycle)
-            # Raising here triggers the @atomic rollback
-            raise CycleDetectedError(link_type="batch", cycle_path=path)
+        batch_types = {link.link_type for link in created}
+        edges = TraceLink.objects.filter(link_type__in=batch_types).values_list(
+            "link_type", "source_id", "target_id"
+        )
+        for cycle_type, adj in _build_adjacency_by_link_type(edges).items():
+            cycle = _tarjan_find_cycle(adj)
+            if cycle:
+                path = _format_cycle_path(cycle)
+                # Raising here triggers the @atomic rollback
+                raise CycleDetectedError(link_type=cycle_type, cycle_path=path)
 
         if hierarchy_seeds:
             recompute_requirement_levels(hierarchy_seeds)

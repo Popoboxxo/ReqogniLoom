@@ -47,6 +47,13 @@ describe("errorCode", () => {
     expect(errorCode({})).toBeNull();
     expect(errorCode({ error: { message: "no code" } })).toBeNull();
   });
+
+  it("reads the top-level code of a thrown ApiRequestError (#2518/H-149)", () => {
+    // ApiRequestError carries `code` flat on the error (and mirrors it under
+    // `error`); the flat field used to be ignored.
+    expect(errorCode({ code: "PERMISSION_DENIED", message: "no" })).toBe("PERMISSION_DENIED");
+    expect(errorCode({ code: "TOP", error: { code: "NESTED", message: "x" } })).toBe("TOP");
+  });
 });
 
 describe("extractMessage", () => {

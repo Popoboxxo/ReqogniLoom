@@ -202,6 +202,40 @@ def test_on_change_noop_when_workspace_unresolvable():
     mock_inv.assert_not_called()
 
 
+def test_on_change_defers_invalidation_to_on_commit():
+    """The handler must not invalidate inside the write transaction (H-92)."""
+    instance = SimpleNamespace(workspace_id=WS_ID)
+    with patch.object(ci, "invalidate_workspace_caches") as mock_inv, patch.object(
+        ci.transaction, "on_commit"
+    ) as mock_on_commit, patch.object(
+        ci.transaction, "get_connection"
+    ) as mock_get_connection:
+        mock_get_connection.return_value.in_atomic_block = True
+        ci._on_change(sender=object, instance=instance)
+
+        mock_inv.assert_not_called()
+        mock_on_commit.assert_called_once()
+        mock_on_commit.call_args[0][0]()
+
+    mock_inv.assert_called_once_with(WS_ID)
+
+
+@pytest.mark.django_db
+def test_invalidation_runs_only_after_the_transaction_commits(
+    django_capture_on_commit_callbacks,
+):
+    from django.db import transaction
+
+    instance = SimpleNamespace(workspace_id=WS_ID)
+    with patch.object(ci, "invalidate_workspace_caches") as mock_inv:
+        with django_capture_on_commit_callbacks(execute=True):
+            with transaction.atomic():
+                ci._on_change(sender=object, instance=instance)
+                # Still inside the transaction: not invalidated yet.
+                mock_inv.assert_not_called()
+    mock_inv.assert_called_once_with(WS_ID)
+
+
 # ---------------------------------------------------------------------------
 # register_signals — real connection, idempotent
 # ---------------------------------------------------------------------------

@@ -32,11 +32,18 @@ export function useNeedData(selectedId?: string, includeDeleted = false): NeedDa
   const workspaceId = activeWorkspace?.id;
   const queryClient = useQueryClient();
 
+  const listKey = [...needKeys.list(workspaceId ?? ""), includeDeleted];
+
   const listQuery = useQuery({
-    queryKey: [...needKeys.list(workspaceId ?? ""), includeDeleted],
+    queryKey: listKey,
     // Issue C: listByWorkspace() only returned page 1 (PAGE_SIZE=25) —
     // listAll() follows pagination until exhaustion.
-    queryFn: async () => stakeholderNeedApi.listAll(workspaceId as string, includeDeleted),
+    // #2514: paint every arriving page into the cache so the list route shows
+    // content after page 1 instead of blocking on the whole walk.
+    queryFn: async () =>
+      stakeholderNeedApi.listAll(workspaceId as string, includeDeleted, (rows) =>
+        queryClient.setQueryData(listKey, [...rows])
+      ),
     // Issue B: activeWorkspace starts as the DEFAULT_WORKSPACE placeholder
     // (truthy fake UUID), so !!workspaceId alone fires this query before the
     // real workspace has loaded, hitting /workspaces/<fake-id>/needs/ (401).

@@ -12,7 +12,7 @@ Two passes run per type and are merged (issue #345):
   1. full-text: PostgreSQL tsvector / tsquery, relevance-ranked via ts_rank
   2. lexical:   case-insensitive substring match on title, uid and IDs
 
-Pass 2 exists because ``plainto_tsquery`` lexemizes its input, so literal
+Pass 2 exists because a tsquery stems/lexemizes its input, so literal
 identifiers ("QA-AI", "00436a35") were previously unfindable. Lexical hits
 always rank above full-text hits. Both passes enforce workspace and tenant
 isolation. Supports type filtering, pagination, and safe query parsing.
@@ -30,10 +30,11 @@ that fused list with ``relevance_score == 1.0``, so typing a readable ID ranks
 that artifact first whenever RRF fusion is the algorithm in play. The pin is
 carried by the internal ``SearchHit.pinned`` marker and resolved by the global
 sort key — the score alone cannot express it, because RRF's own normalization
-lets an unpinned hit's internal fusion score reach 1.0 as well. T-A3-3
-additionally checks every
-TraceLink/Icd hit for item-level READ and masks a TraceLink target across
-workspace boundaries (``_apply_row_visibility``).
+lets an unpinned hit's internal fusion score reach 1.0 as well. T-A3-3 checks
+every TraceLink/Icd hit for item-level READ and masks a TraceLink target across
+workspace boundaries (``_apply_row_visibility``); since issue #2518 (H-246) the
+item-level rule layer is applied to every other type too, so no type bypasses
+it.
 
 Every ``SearchHit.relevance_score`` is normalized to the closed interval
 ``[0.0, 1.0]`` at the point of score creation (issue #827) and, since issue
@@ -297,13 +298,15 @@ class _TableSpec:
     ``title_col``/``description_col``/``workspace_col`` are trusted SQL
     fragments defined in this module only — never built from user input.
 
-    ``permission_scoped`` marks the two T-A3-3 types whose hits are additionally
-    filtered after the SQL passes for an item-level READ check through
-    :class:`~application.effective_permission_service.EffectivePermissionService`
-    (see :func:`_apply_row_visibility`). The soft-delete drop is NOT part of that
-    per-type step: :func:`_filter_outdated_hits` is the single lifecycle filter
-    for every type (P6 / D13). The other types keep their pre-T-A3-3 behaviour
-    (workspace/tenant scoping only).
+    ``permission_scoped`` marks the two T-A3-3 types whose hits go through a
+    specialised item-level READ filter after the SQL passes
+    (:func:`_filter_tracelink_hits` / :func:`_filter_icd_hits`, dispatched by
+    :func:`_apply_row_visibility`) because they resolve their backing Artifacts
+    differently from a plain entity row. Since issue #2518 (H-246) every other
+    type is item-level gated too (:func:`_filter_artifact_hits`), so this flag
+    no longer means "the only types that are checked". The soft-delete drop is
+    NOT part of that per-type step: :func:`_filter_outdated_hits` is the single
+    lifecycle filter for every type (P6 / D13).
     """
 
     table: str
@@ -605,13 +608,23 @@ class SearchResult:
 
 
 class QueryParser:
-    """Translate user input to a safe PostgreSQL tsquery string.
+    """Translate user input to a safe PostgreSQL tsquery expression.
 
     REQ-L3-SEARCH-002: operators, prefix search, phrase matching.
     SQL-injection safe via parameterized execution.
 
+    The returned string is a *complete* tsquery expression, not just the
+    user's words: adjacent operands are joined with an explicit ``&`` and
+    every lexeme is reduced to its word runs, so it can be handed to
+    PostgreSQL's ``to_tsquery`` verbatim. That is the point of the class
+    (issue #2518 H-244): the expression used to be passed to
+    ``plainto_tsquery``, which discards all operator syntax and re-parses
+    the input as plain text, so the documented operators/prefix/phrase
+    support never reached the database.
+
     Examples:
         "req"         → "req"          (simple token)
+        "req ui"      → "req & ui"     (implicit AND)
         "req*"        → "req:*"        (prefix)
         "req AND ui"  → "req & ui"
         "req OR ui"   → "req | ui"
@@ -619,11 +632,16 @@ class QueryParser:
         '"req ui"'    → "req <-> ui"   (phrase)
     """
 
-    _PHRASE_RE = re.compile(r'"([^"]+)"')
+    #: One pass over the raw input: a quoted phrase, a logical operator or a
+    #: bare word. Operators are recognised only in upper case, as before.
+    _TOKEN_RE = re.compile(r'"([^"]*)"|(\bAND\b|\bOR\b|\bNOT\b)|([^\s"]+)')
+    #: Word runs inside a token. Everything else is a separator, mirroring
+    #: how the tsvector parser splits text into lexemes.
+    _WORD_RE = re.compile(r"\w+", re.UNICODE)
 
     @classmethod
     def parse(cls, raw: str) -> str:
-        """Return a tsquery-compatible string from *raw* user input.
+        """Return a validated tsquery expression from *raw* user input.
 
         Raises:
             ValidationError: Query is blank or contains only special chars.
@@ -631,37 +649,55 @@ class QueryParser:
         if not raw or not raw.strip():
             raise ValidationError("Search query must not be empty.")
 
-        # Handle phrase matches first
-        def _phrase_replace(m: re.Match) -> str:
-            tokens = m.group(1).split()
-            return " <-> ".join(cls._quote_token(t) for t in tokens if t)
+        parts: list[str] = []
+        # True while the next operand may follow without an explicit operator
+        # (start of the query, or right after ``&``/``|``/``!``).
+        expect_operand = True
+        for phrase, operator, word in cls._TOKEN_RE.findall(raw):
+            if operator:
+                if operator == "NOT":
+                    if not expect_operand:
+                        parts.append("&")
+                    parts.append("!")
+                    expect_operand = True
+                elif expect_operand:
+                    # Leading/dangling binary operator: no left operand yet.
+                    continue
+                else:
+                    parts.append("&" if operator == "AND" else "|")
+                    expect_operand = True
+                continue
 
-        q = cls._PHRASE_RE.sub(_phrase_replace, raw)
+            if phrase:
+                lexemes = cls._WORD_RE.findall(phrase)
+                expression = " <-> ".join(lexemes)
+            else:
+                expression = cls._word_expression(word)
+            if not expression:
+                continue
+            if not expect_operand:
+                parts.append("&")
+            parts.append(expression)
+            expect_operand = False
 
-        # Logical operators
-        q = re.sub(r"\bAND\b", "&", q)
-        q = re.sub(r"\bOR\b", "|", q)
-        q = re.sub(r"\bNOT\b", "!", q)
-
-        # Prefix search: "token*" → "token:*"
-        def _prefix_replace(m: re.Match) -> str:
-            token = m.group(1)
-            return f"{token}:*"
-
-        q = re.sub(r"(\w+)\*", _prefix_replace, q)
-
-        # Remaining bare words (not operators)
-        # Wrap remaining plain words as single-quoted tsquery tokens
-        # (psycopg2 parameterization handles actual escaping)
-        q = q.strip()
-        if not q:
+        # A trailing operator has no right operand; keep the operand prefix
+        # rather than handing to_tsquery an expression it would reject.
+        while parts and parts[-1] in {"&", "|", "!"}:
+            parts.pop()
+        if not parts:
             raise ValidationError("Search query parsed to empty tsquery.")
+        return " ".join(parts)
 
-        return q
-
-    @staticmethod
-    def _quote_token(token: str) -> str:
-        return token.strip("'\"")
+    @classmethod
+    def _word_expression(cls, word: str) -> str:
+        """AND-join the word runs of *word*; a trailing ``*`` makes the last
+        run a prefix match (``"req*"`` → ``"req:*"``)."""
+        lexemes = cls._WORD_RE.findall(word)
+        if not lexemes:
+            return ""
+        if word.endswith("*"):
+            lexemes[-1] += ":*"
+        return " & ".join(lexemes)
 
 
 # ---------- SQL passes ----------
@@ -1503,26 +1539,180 @@ def _filter_tracelink_hits(
 
 
 def _apply_row_visibility(
-    entity_type: str, hits: list[SearchHit], ctx: AuthContext | None
+    entity_type: str,
+    hits: list[SearchHit],
+    ctx: AuthContext | None,
+    tenant_id: Any = None,
 ) -> list[SearchHit]:
-    """Apply the T-A3-3 per-hit rules to a permission-scoped type's hits.
+    """Apply the per-hit item-level READ rules to a type's hits.
 
-    Only ``Icd`` and ``TraceLink`` opt in via ``_TableSpec.permission_scoped``;
-    every other type is returned unchanged (its workspace/tenant SQL scoping is
-    unchanged from before T-A3-3). ``ctx`` is forwarded from
-    :meth:`SearchService.search`; when it is missing the scoped types fail
-    closed (no caller identity means no provable READ).
+    Every type is gated (issue #2518 H-246): before, only the two
+    ``_TableSpec.permission_scoped`` types were, so a user denied an artifact
+    through an item-level rule still saw it in a full-text/lexical hit of any
+    other type. ``TraceLink`` and ``Icd`` keep their specialised paths (they
+    resolve their backing artifacts differently); every remaining type is
+    handled by :func:`_filter_artifact_hits`.
+
+    ``ctx`` is forwarded from :meth:`SearchService.search`; when it is
+    missing there is no caller identity to prove a READ with, so every hit is
+    dropped (fail closed).
     """
     if not hits:
         return hits
     spec = _TABLE_SPECS.get(entity_type)
-    if spec is None or not spec.permission_scoped:
+    if spec is None:
         return hits
     if entity_type == "TraceLink":
         return _filter_tracelink_hits(hits, ctx)
     if entity_type == "Icd":
         return _filter_icd_hits(hits, ctx)
-    return hits
+    if ctx is None:
+        logger.warning(
+            "SearchService: no caller context for entity_type=%s; "
+            "dropping %d hit(s) (fail-closed)",
+            entity_type,
+            len(hits),
+        )
+        return []
+    return _filter_artifact_hits(entity_type, spec, hits, ctx, tenant_id)
+
+
+def _backing_artifact_ids(
+    spec: _TableSpec, hit_ids: list[str], tenant_id: Any
+) -> dict[str, UUID | None]:
+    """Map hit entity id -> backing Artifact id for one type, in ONE query.
+
+    Mirrors :meth:`traceability.vcrm_report_generator.VCRMReportGenerator.
+    _fetch_requirement_artifact_ids`: the ids are deduplicated, bound to
+    ``ANY(%s)`` as real ``UUID`` objects (PostgreSQL cannot compare a
+    ``uuid`` column against a ``text[]``) and the tenant filter is explicit in
+    addition to RLS. Rows whose nullable Artifact FK is ``NULL`` map to
+    ``None`` (the caller decides what that means); a type without an artifact
+    column maps to ``{}``.
+    """
+    from django.db import connection
+
+    if spec.artifact_id_col is None or not hit_ids:
+        return {}
+    unique_ids = list(dict.fromkeys(str(hit_id) for hit_id in hit_ids))
+    parsed = [u for u in (_as_uuid(i) for i in unique_ids) if u is not None]
+    if not parsed:
+        return {}
+    sql = (
+        f"SELECT e.id, {spec.artifact_id_col} FROM {spec.table} e "
+        f"{spec.join_sql} WHERE e.id = ANY(%s) AND e.tenant_id = %s"
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [parsed, str(tenant_id)])
+        return {str(row[0]): row[1] for row in cursor.fetchall()}
+
+
+def _filter_artifact_hits(
+    entity_type: str,
+    spec: _TableSpec,
+    hits: list[SearchHit],
+    ctx: AuthContext,
+    tenant_id: Any,
+) -> list[SearchHit]:
+    """Drop hits the item-level rule layer explicitly denies (H-246).
+
+    ``_apply_row_visibility`` used to run the item-level rules only for Icd and
+    TraceLink. This applies them to every other type too: one lookup resolves
+    the backing Artifact of all hits (:func:`_backing_artifact_ids`), then
+    :class:`~auth_tenancy.services.item_permission.ItemPermissionService`
+    decides per artifact -- batched per workspace (PERF-006), exactly like the
+    Icd path. Only an **explicit** rule that does not grant READ hides a hit
+    (``has_explicit_rule and not is_allowed``): the closed-world default of the
+    item layer is "no opinion", and the workspace RBAC that already scoped the
+    hits stays the other layer's job (issue #2518 H-245 covers the tenant-wide
+    default). A ``none`` rule -- artifact-scoped or workspace-wide -- always
+    hides.
+
+    Two edge cases are deliberate:
+
+    * a hit with **no row** behind it is kept -- nothing exists that a
+      permission rule could protect (production hits always come from a row,
+      see the passes above);
+    * a row whose Artifact FK is ``NULL`` is checked against the workspace-wide
+      rule only (``artifact_id=None``), because there is no item to scope it
+      to.
+
+    A failing lookup or an unresolvable decision drops the affected hits: no
+    provable READ means no hit.
+    """
+    try:
+        artifact_by_id = _backing_artifact_ids(
+            spec, [hit.id for hit in hits], tenant_id
+        )
+    except Exception:  # noqa: BLE001 — fail closed, see docstring
+        logger.exception(
+            "SearchService: backing-artifact lookup failed entity_type=%s; "
+            "dropping %d hit(s) (fail-closed)",
+            entity_type,
+            len(hits),
+        )
+        return []
+
+    from auth_tenancy.services.item_permission import ItemPermissionService
+
+    item_permissions = ItemPermissionService()
+    decisions: dict[tuple[str, str | None], Any] = {}
+    try:
+        by_workspace: dict[UUID, list[UUID]] = {}
+        for hit in hits:
+            if hit.id not in artifact_by_id:
+                continue
+            ws_uuid = _as_uuid(hit.workspace_id)
+            if ws_uuid is None:
+                continue
+            artifact_uuid = _as_uuid(artifact_by_id[hit.id])
+            if artifact_uuid is None:
+                # NULL Artifact FK: only the workspace-wide rule can apply.
+                key = (str(ws_uuid), None)
+                if key not in decisions:
+                    decisions[key] = item_permissions.check_permission(
+                        user_id=ctx.user_id,
+                        workspace_id=ws_uuid,
+                        artifact_id=None,
+                    )
+            else:
+                by_workspace.setdefault(ws_uuid, []).append(artifact_uuid)
+        for ws_uuid, artifact_ids in by_workspace.items():
+            for artifact_id, decision in (
+                item_permissions.check_permissions_batch(
+                    user_id=ctx.user_id,
+                    workspace_id=ws_uuid,
+                    artifact_ids=artifact_ids,
+                ).items()
+            ):
+                decisions[(str(ws_uuid), str(artifact_id))] = decision
+    except Exception:  # noqa: BLE001 — fail closed, see docstring
+        logger.exception(
+            "SearchService: item-level visibility lookup failed entity_type=%s; "
+            "dropping %d hit(s) (fail-closed)",
+            entity_type,
+            len(hits),
+        )
+        return []
+
+    kept: list[SearchHit] = []
+    for hit in hits:
+        if hit.id not in artifact_by_id:
+            kept.append(hit)
+            continue
+        ws_uuid = _as_uuid(hit.workspace_id)
+        if ws_uuid is None:
+            continue  # fail closed: no workspace to prove READ against
+        artifact_uuid = _as_uuid(artifact_by_id[hit.id])
+        decision = decisions.get(
+            (str(ws_uuid), str(artifact_uuid) if artifact_uuid else None)
+        )
+        if decision is None:
+            continue  # fail closed: nothing was resolved for this hit
+        if decision.has_explicit_rule and not decision.is_allowed:
+            continue
+        kept.append(hit)
+    return kept
 
 
 #: Chunk size for the ``id__in`` lookups below. PostgreSQL's bind-parameter
@@ -1813,7 +2003,7 @@ def _run_fulltext_query(
         tsv += f" || ' ' || COALESCE({spec.extra_fulltext_col}, '')"
     tsv += ")"
 
-    where_parts = ["e.tenant_id = %s", f"{tsv} @@ plainto_tsquery('german', %s)"]
+    where_parts = ["e.tenant_id = %s", f"{tsv} @@ to_tsquery('german', %s)"]
     params: list[Any] = [str(tenant_id), tsquery_str]
     if workspace_id is not None:
         where_parts.append(f"{spec.workspace_col} = %s")
@@ -1854,7 +2044,7 @@ def _run_fulltext_query(
             {spec.workspace_col},
             COALESCE({spec.title_col}, '') AS title,
             {spec.description_col} AS description,
-            ts_rank({tsv}, plainto_tsquery('german', %s)) AS relevance_score,
+            ts_rank({tsv}, to_tsquery('german', %s)) AS relevance_score,
             {_custom_fields_select(spec)} AS custom_fields
         FROM {spec.table} e
         {spec.join_sql}
@@ -1886,7 +2076,7 @@ def _run_lexical_query(
     """Case-insensitive substring pass over title, uid and IDs (#345).
 
     The full-text pass alone cannot find ``"QA-AI"`` or a raw ID fragment
-    such as ``"00436a35"``: ``plainto_tsquery`` lexemizes the input, so an
+    such as ``"00436a35"``: the tsquery parser stems and lexemizes the input, so an
     identifier that is not a German word (or only a *part* of a token) never
     matches. This pass answers "does what I typed literally occur in the
     name/ID of the artifact", which is what users expect from a search box.
@@ -2132,15 +2322,18 @@ class SearchService(ServiceBase):
             query: User-supplied search string.
             ctx: AuthContext (tenant + workspace isolation).
             workspace_id: Optional workspace UUID filter. Ignored when
-                ``scope="tenant"``.
+                ``scope="tenant"``. When omitted, the search is narrowed to
+                every workspace ``ctx.user_id`` holds an active role in (the
+                same RBAC source as ``scope="tenant"``), never the whole
+                tenant (issue #2518 H-245).
             type_filter: Optional list of entity types to search.
             page: Page number (1-based, default 1).
             limit: Page size (default 20, max 100).
-            scope: ``"workspace"`` (default, unchanged behaviour: filters to
-                ``workspace_id`` if given, else the whole tenant with no RBAC
-                narrowing) or ``"tenant"`` (new: searches every workspace
-                ``ctx.user_id`` has an active role in, via
-                ``AuthorizationService.accessible_workspace_ids()`` --  an
+            scope: ``"workspace"`` (default: filters to ``workspace_id`` when
+                one is given; without one it behaves like ``"tenant"`` and
+                searches every workspace ``ctx.user_id`` has an active role
+                in) or ``"tenant"`` (searches every accessible workspace via
+                ``AuthorizationService.accessible_workspace_ids()`` -- an
                 explicit ``workspace_id`` is ignored in this mode, since
                 ``scope="tenant"`` means "all my workspaces", not one).
             mode: ``"hybrid"`` (default, unchanged behaviour), ``"keyword"``
@@ -2295,9 +2488,16 @@ class SearchService(ServiceBase):
                 # contract for that steady state.
                 mark_request_degraded(port, embedding_degradation)
 
-        if scope == "tenant":
+        if scope == "tenant" or workspace_id is None:
             # scope="tenant" means "every workspace I'm allowed to see", so an
             # explicit workspace_id (if one was also passed) is ignored.
+            #
+            # Issue #2518 H-245: a missing workspace_id used to fall through
+            # to the tenant-wide SQL with NO workspace RBAC at all, so the
+            # default call could surface artifacts of workspaces the caller
+            # has no standing in. It now takes the same RBAC-narrowed path:
+            # "no workspace named" means "all my workspaces", never "the
+            # whole tenant".
             from auth_tenancy.services.authorization import AuthorizationService
 
             accessible_ids = AuthorizationService().accessible_workspace_ids(
@@ -2451,8 +2651,8 @@ class SearchService(ServiceBase):
         pin — an unpinned hit at rank 0 in all three lists reaches it too (see
         :attr:`SearchHit.pinned` and ``search()``'s sort key).
 
-        ``ctx`` only feeds the T-A3-3 per-hit visibility of the
-        ``permission_scoped`` types (:func:`_apply_row_visibility`).
+        ``ctx`` feeds the per-hit item-level READ visibility every type goes
+        through (:func:`_apply_row_visibility`, issue #2518 H-246).
 
         IF-AS-EXT-OUT-007: raw SQL via django.db.connection backs the
         fulltext/lexical passes. Only the three tables that carry the
@@ -2495,13 +2695,21 @@ class SearchService(ServiceBase):
         if mode == "vector":
             # Semantic only: a type without an embedding column (or a query
             # with no vector) simply contributes nothing.
-            return _apply_row_visibility(entity_type, semantic_hits, ctx)
+            return _apply_row_visibility(
+                entity_type,
+                semantic_hits,
+                ctx,
+                tenant_id,
+            )
 
         fulltext_hits = _run_fulltext_query(entity_type, spec, tsquery_str, tenant_id, workspace_id)
         lexical_hits = _run_lexical_query(entity_type, spec, raw_query, tenant_id, workspace_id)
         if mode == "keyword":
             return _apply_row_visibility(
-                entity_type, _merge_hits(fulltext_hits, lexical_hits), ctx
+                entity_type,
+                _merge_hits(fulltext_hits, lexical_hits),
+                ctx,
+                tenant_id,
             )
 
         fused: list[SearchHit]
@@ -2525,7 +2733,7 @@ class SearchService(ServiceBase):
                 fused = _rrf_fuse(lexical_hits, fulltext_hits, semantic_hits)
         else:
             fused = _merge_hits(fulltext_hits, lexical_hits)
-        return _apply_row_visibility(entity_type, fused, ctx)
+        return _apply_row_visibility(entity_type, fused, ctx, tenant_id)
 
     @staticmethod
     def _port_entity_hits(
@@ -2586,13 +2794,12 @@ class SearchService(ServiceBase):
         #     path (Requirement/TraceLink/Icd): ``query_similar`` returns only
         #     ids + cosine distances, so those rows must be reloaded to build
         #     the DTO -- a necessary, separate step, not duplicate work here.
-        #   * SECURITY ASYMMETRY in the lexical/full-text legs: they apply no
-        #     item-level ``none`` filter for Requirement/ArchitectureElement/
-        #     TestCase/StakeholderNeed (``_apply_row_visibility`` only covers
-        #     Icd/TraceLink). That is a known gap of the DEFAULT pgvector path
-        #     (A3-3), not a cost saving -- a user denied an item through an
-        #     item-level rule can still see it in a lexical/full-text hit today.
-        #     Named explicitly so this follow-up is not read as "no action".
+        #   * Item-level visibility of the lexical/full-text legs: fixed in
+        #     issue #2518 (H-246). _apply_row_visibility used to gate only
+        #     Icd/TraceLink, so a user denied an artifact through an item-level
+        #     rule still saw it in a lexical/full-text hit of any other type.
+        #     Every type is now gated (one backing-artifact lookup per type,
+        #     then the batched permission resolution).
         try:
             typed_hits: list[TypedVectorHit] = port.query_entities(
                 tenant_id=tenant_id,

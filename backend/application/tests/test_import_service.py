@@ -17,6 +17,7 @@ import pytest
 from application.base import ValidationError
 from application.import_service import (
     _MAX_ROWS,
+    CONFLICT_UPDATE,
     ImportResult,
     ImportRowError,
     ImportService,
@@ -24,7 +25,7 @@ from application.import_service import (
 from application.test_service import TestService
 from attribute_definitions.global_definition_store import GlobalAttributeDefinitionStore
 from persistence.middleware import clear_request_tenant, set_request_tenant
-from persistence.models import Requirement, Tenant, Workspace
+from persistence.models import Artifact, Requirement, Tenant, Workspace
 from workflow.models import WorkflowEngineDefinition, WorkflowItemState
 
 pytestmark = pytest.mark.django_db
@@ -82,6 +83,17 @@ class TestParseCsv:
         assert len(rows) == 0
         assert header_fields == ["title", "description"]
 
+    def test_short_row_pads_missing_cells_with_empty_string(self):
+        """H-228: csv.DictReader yields None for uncovered cells; the parser
+        normalises them to "" so every consumer keeps its str contract."""
+        rows, errors, _header_fields = ImportService._parse_csv(
+            "title,description,category\nReq One\n"
+        )
+        assert errors == []
+        assert rows == [
+            (2, {"title": "Req One", "description": "", "category": ""})
+        ]
+
 
 # ---------- _validate_row ----------
 
@@ -103,6 +115,18 @@ class TestValidateRow:
         row = {"title": "x" * 501}
         errors = ImportService._validate_row(3, row, "Requirement")
         assert any(e.field == "title" and "500 characters" in e.message for e in errors)
+
+    def test_none_cells_from_short_row_do_not_crash(self):
+        """H-228: a short CSV row carries None cells; validation must not
+        raise AttributeError/TypeError on them."""
+        row = {"title": "Valid Title", "description": None, "category": None}
+        errors = ImportService._validate_row(2, row, "Requirement")
+        assert errors == []
+
+    def test_none_required_title_is_reported_missing(self):
+        """H-228: a None cell of a required column is 'missing', not a crash."""
+        errors = ImportService._validate_row(2, {"title": None}, "Requirement")
+        assert [e.field for e in errors] == ["title"]
 
 
 # ---------- import_csv — validation path ----------
@@ -630,3 +654,89 @@ class TestImportCsvAttributeDefinitionEnforcement:
 
         assert result.success is True
         assert result.imported_count == 2
+
+
+# ---------- Update bucket: case-insensitive identity (H-227) ----------
+
+
+class TestUpdateBucketCaseInsensitiveKey:
+    """H-227: a natural key differing only in case must still be updated.
+
+    ``_split_by_conflict_policy`` matches the stored row case-folded, so the
+    row lands in the update bucket; the updater then re-resolved the target
+    with an exact-match query, missed it and silently dropped the row --
+    neither updated nor created.
+    """
+
+    def _make_workspace(self):
+        tenant = Tenant.objects.create(
+            name="Import-CASE-T",
+            slug=f"import-case-t-{uuid.uuid4().hex[:8]}",
+            is_active=True,
+        )
+        set_request_tenant(tenant.id)
+        try:
+            workspace = Workspace.objects.create(
+                tenant=tenant, name="Import CASE WS", preset={"name": "standard"}
+            )
+        finally:
+            clear_request_tenant()
+        return tenant, workspace
+
+    def _ctx(self, tenant_id):
+        ctx = MagicMock()
+        ctx.tenant_id = tenant_id
+        ctx.user_id = uuid.uuid4()
+        ctx.active_roles = ("editor",)
+        return ctx
+
+    def test_case_mismatched_uid_is_updated_not_lost(self):
+        tenant, workspace = self._make_workspace()
+        set_request_tenant(tenant.id)
+        try:
+            artifact = Artifact.objects.create(
+                tenant=tenant, workspace=workspace, artifact_type="Requirement"
+            )
+            seeded = Requirement.objects.create(
+                tenant=tenant,
+                artifact=artifact,
+                title="Seeded",
+                description="old body",
+                category="functional",
+                type="SyReq",
+                level=1,
+                uid="REQ-CASE-1",
+                version=1,
+            )
+        finally:
+            clear_request_tenant()
+
+        # The exact-case row first resolves the stored entity under its
+        # case-folded map key; the variant row then matches that same key and
+        # is routed into the update bucket.
+        csv_text = (
+            "uid,title,description,version\n"
+            "REQ-CASE-1,First Update,first body,2\n"
+            "req-case-1,Second Update,second body,3\n"
+        )
+
+        set_request_tenant(tenant.id)
+        try:
+            result = ImportService().import_csv(
+                csv_text,
+                "Requirement",
+                workspace.id,
+                self._ctx(tenant.id),
+                conflict_policy=CONFLICT_UPDATE,
+            )
+            # ``uid`` is an ordinary content column of the update path, so the
+            # second row rewrites its spelling -- address the row by pk.
+            stored = Requirement.objects.get(pk=seeded.pk)
+        finally:
+            clear_request_tenant()
+
+        assert result.success, result.errors
+        # Both rows reach the updater; before the fix the second was dropped.
+        assert result.updated_count == 2
+        assert stored.title == "Second Update"
+        assert stored.description == "second body"

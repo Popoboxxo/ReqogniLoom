@@ -66,6 +66,18 @@ class ReqogniLoomUserAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
 
     Tenant-scoped on the ``tenant`` FK: an operator only manages the users of
     its own tenant.
+
+    Privilege gating (#2518 H-33): tenant scoping alone still let a tenant
+    staff user set ``is_staff``/``is_superuser`` (a platform-wide escalation)
+    or move a user into another tenant. Those three fields are therefore
+    editable only by a superuser; everyone else sees them read-only, and new
+    users land in the operator's own tenant without privilege flags.
+
+    Note: the admin as a whole is already superuser-only (``User.has_perm``
+    returns ``is_superuser``), so the gating is the defence-in-depth invariant
+    the audit asked for, not a second reachable boundary. Distinguishing a
+    "platform" superuser from a tenant-scoped one would need a new model flag
+    (product decision).
     """
 
     list_display = (
@@ -79,6 +91,10 @@ class ReqogniLoomUserAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
     list_filter = ("is_active", "is_staff", "is_superuser", "tenant")
     search_fields = ("username", "email")
     ordering = ("username",)
+
+    #: Fields only a superuser may change: the two privilege flags and the
+    #: tenant boundary itself.
+    _SUPERUSER_ONLY_FIELDS = ("is_staff", "is_superuser", "tenant")
 
     fieldsets = (
         (None, {"fields": ("username", "email", "password")}),
@@ -109,10 +125,29 @@ class ReqogniLoomUserAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
         ),
     )
 
+    def get_readonly_fields(self, request, obj=None):
+        """Hide the privilege/tenant fields from non-superusers (#2518 H-33)."""
+        readonly = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            readonly.extend(
+                field
+                for field in self._SUPERUSER_ONLY_FIELDS
+                if field not in readonly
+            )
+        return readonly
+
     def save_model(self, request, obj, form, change):
         """Hash the password via set_password when it changes in admin."""
         if "password" in form.changed_data and form.cleaned_data.get("password"):
             obj.set_password(form.cleaned_data["password"])
+        if not request.user.is_superuser and not change:
+            # ``tenant`` is read-only for non-superusers, so the add form
+            # supplies nothing and the row would be saved tenantless. Pin the
+            # operator's own tenant and keep the privilege flags off (also
+            # covers a crafted POST, which readonly fields alone would not).
+            obj.tenant_id = request.user.tenant_id
+            obj.is_staff = False
+            obj.is_superuser = False
         super().save_model(request, obj, form, change)
 
 

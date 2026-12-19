@@ -11,6 +11,7 @@ import de from "../../i18n/locales/de.json";
 
 import {
   CARD_FIELDS_PREFERENCE_KEY,
+  cardFieldsApi,
   defaultCardFieldConfigMap,
   serializeCardFieldConfigMap,
   type CardFieldConfigMap,
@@ -186,5 +187,32 @@ describe("CardFieldsSection", () => {
 
     await act(async () => {});
     expect(preferenceValuesApi.effective).not.toHaveBeenCalled();
+    // H-19: the skip path must settle instead of leaving the spinner on
+    // forever, and editing must stay blocked while the workspace is unresolved.
+    expect(screen.queryByTestId("card-fields-loading")).toBeNull();
+    expect(screen.getByTestId("card-fields-save")).toBeDisabled();
+  });
+
+  it("surfaces a failed load with a retry instead of an endless spinner (H-19)", async () => {
+    const loadSpy = vi
+      .spyOn(cardFieldsApi, "load")
+      .mockRejectedValueOnce(new Error("preference store down"));
+
+    renderSection();
+
+    expect(await screen.findByTestId("card-fields-load-error")).toHaveTextContent(
+      "preference store down"
+    );
+    expect(screen.queryByTestId("card-fields-loading")).toBeNull();
+    // The editor must not offer Save on top of a configuration that never loaded.
+    expect(screen.queryByTestId("card-fields-save")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("card-fields-retry"));
+
+    // The retry runs the real load again (the spy only rejected once) and the
+    // editor comes back with the stored configuration.
+    expect(await screen.findByTestId("card-fields-rows")).toHaveValue(2);
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId("card-fields-load-error")).toBeNull();
   });
 });

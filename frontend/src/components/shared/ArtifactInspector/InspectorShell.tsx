@@ -427,7 +427,13 @@ function InspectorShellBody({
           confirms provenance, so it belongs on every kind here (M8 moved it
           with the shell instead of dropping it with the old file). */}
       <div className={styles.headerBadge}>
-        <InterviewProvenanceBadge artifactId={artifactPk ?? String(entityId)} />
+        {/* H-89: `artifactPk` is the backing Artifact UUID the provenance
+            endpoint expects. The old fallback passed the domain ENTITY id
+            instead, which is a different UUID space - the request could only
+            ever 404 (or, worse, claim provenance of an unrelated artifact
+            that happens to carry that id). Render nothing without an
+            Artifact id. */}
+        {artifactPk ? <InterviewProvenanceBadge artifactId={artifactPk} /> : null}
       </div>
       <button
         type="button"

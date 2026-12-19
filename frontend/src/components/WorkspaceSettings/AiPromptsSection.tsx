@@ -347,11 +347,16 @@ export function AiPromptsSection({
         // inherited from (tenant-global row if one exists, else factory) and
         // hand it (with the body) to the source badge.
         const inheritedKind = slot.global_content !== null ? "global" : "factory";
+        const inheritedBody = slot.global_content ?? slot.factory_default;
         const inherited =
           scope === "workspace" && origin === "workspace"
             ? {
                 label: originLabel(inheritedKind),
-                content: slot.global_content ?? slot.factory_default,
+                content: inheritedBody,
+                // #2517: an override that equals the inherited body is not a
+                // change; only a real difference gets the marker.
+                differs:
+                  slot.workspace_content !== null && slot.workspace_content !== inheritedBody,
               }
             : null;
         // Nothing to clear when the shown value is already inherited.

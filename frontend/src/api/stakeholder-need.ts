@@ -1,4 +1,4 @@
-import { apiClient, getAllPages } from "./client";
+import { apiClient, getAllPagesWithProgress } from "./client";
 import type {
   ArtifactDiffResult,
   ArtifactVersion,
@@ -68,11 +68,25 @@ export const stakeholderNeedApi = {
   /**
    * Fetch all Stakeholder Needs for a workspace, following pagination links
    * until exhaustion (issue C — listByWorkspace() only returned page 1).
+   *
+   * #2514: the optional `onPage` callback fires after every arriving page so a
+   * caller can paint the first page instead of blocking until the whole walk
+   * finishes (the list route used to stay on its loading hint for seconds on a
+   * populated workspace).
    */
-  listAll: async (workspaceId: string, includeDeleted = false): Promise<StakeholderNeed[]> => {
-    return getAllPages<StakeholderNeed>(`/workspaces/${workspaceId}/needs/`, {
-      ...(includeDeleted ? { include_deleted: "true" } : {}),
-    });
+  listAll: async (
+    workspaceId: string,
+    includeDeleted = false,
+    onPage?: (rows: readonly StakeholderNeed[]) => void
+  ): Promise<StakeholderNeed[]> => {
+    const { results } = await getAllPagesWithProgress<StakeholderNeed>(
+      `/workspaces/${workspaceId}/needs/`,
+      {
+        ...(includeDeleted ? { include_deleted: "true" } : {}),
+      },
+      onPage
+    );
+    return results;
   },
 
   get: async (id: string): Promise<StakeholderNeed> => {
@@ -102,7 +116,11 @@ export const stakeholderNeedApi = {
   },
 
   delete: async (id: string, change_reason?: string): Promise<void> => {
-    return apiClient.delete(`/needs/${id}/`, { data: { change_reason } });
+    // #2518/H-130: apiClient.delete's second argument IS the request body, not
+    // an axios-style config object. The old `{ data: { change_reason } }`
+    // wrapper sent the reason nested under "data", so the backend never saw it
+    // and the preset policy rejected the delete.
+    return apiClient.delete(`/needs/${id}/`, { change_reason: change_reason ?? "" });
   },
 
   /** Async fire-and-forget Celery dispatch. Result not persisted/read by UI. */

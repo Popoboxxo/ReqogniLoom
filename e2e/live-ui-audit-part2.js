@@ -720,8 +720,10 @@ async function main() {
   await attempt(adminReport, 'workspace-reactivate-delete', async () => {
     await goto('/system-settings');
     const section = page.locator('[data-testid="workspace-admin-section" i], section:has-text("Workspace")').first();
-    const reactivateBtn = page.locator('button:visible', { hasText: /reaktivieren/i }).first();
-    const deleteBtn = page.locator('button:visible', { hasText: /löschen/i }).first();
+    // Scope the destructive buttons to the workspace admin section: a
+    // page-wide "Löschen" match could hit an unrelated delete action.
+    const reactivateBtn = section.locator('button:visible', { hasText: /reaktivieren/i }).first();
+    const deleteBtn = section.locator('button:visible', { hasText: /löschen/i }).first();
     const results = {};
     if (await reactivateBtn.count()) {
       await reactivateBtn.click({ timeout: 2000 }).catch(() => {});

@@ -79,6 +79,7 @@ export function DiagramGraphEditorPage(): JSX.Element {
     diagramName,
     isLoading,
     error,
+    contentError,
     save,
     flush,
     isSaving,
@@ -99,6 +100,9 @@ export function DiagramGraphEditorPage(): JSX.Element {
   // live only in `draft` until Save. Re-seeding on every `payload` change
   // would silently discard in-progress edits whenever TanStack Query
   // refetches in the background.
+  //
+  // H-145: `payload` is `null` when the stored content failed to parse (see
+  // useGraphPayload), so corrupt content never seeds a draft here.
   if (payload && loadedForId !== diagramId) {
     setDraft({ nodes: payloadToFlowNodes(payload), edges: payloadToFlowEdges(payload) });
     setLoadedForId(diagramId);
@@ -324,15 +328,30 @@ export function DiagramGraphEditorPage(): JSX.Element {
     // re-running "never autosaves a draft that belongs to a different
     // diagram" — it still passed), kept because it states the invariant at
     // the call site rather than relying on effect ordering inside the hook.
-    enabled: !!diagramId && !isLoading && !error && loadedForId === diagramId,
+    //
+    // H-145: `contentError` disables autosave as well. The stored payload
+    // failed to parse, so no draft was ever seeded from it and the only
+    // payload the hook could build is the empty (or previous diagram's)
+    // graph — which must never be written back over the original content.
+    enabled: !!diagramId && !isLoading && !error && !contentError && loadedForId === diagramId,
     resetKey: diagramId,
   });
 
+  // H-145: a stored payload that failed to parse is a load error as far as
+  // the canvas is concerned (same overlay as a failed query), and it must
+  // also block both save paths.
+  const displayError = error ?? (contentError ? new Error(contentError) : null);
+
   const handleSave = useCallback(async (): Promise<void> => {
+    // Nothing loaded for this diagram yet (or its stored content failed to
+    // parse): the draft still belongs to another diagram or does not exist,
+    // so saving would write the wrong graph. The button is disabled for the
+    // same reasons; this is the belt to that brace.
+    if (!draft || loadedForId !== diagramId) return;
     // `saveNow` never rejects; it resolves false when the request failed, and
     // the reason is surfaced through `saveError` below.
     if (await saveNow()) toast.show(t("diagramGraph.toast.saved"));
-  }, [saveNow, toast, t]);
+  }, [draft, loadedForId, diagramId, saveNow, toast, t]);
 
   const saveStatusLabel =
     saveStatus === "saving"
@@ -453,7 +472,10 @@ export function DiagramGraphEditorPage(): JSX.Element {
           type="button"
           className={`btn-primary ${styles.iconButton} ${styles.iconButtonPrimary}`}
           onClick={() => void handleSave()}
-          disabled={isSaving || isLoading}
+          // H-145: no save while the stored payload is unparseable (nothing
+          // loaded belongs to this diagram) or while the draft still belongs
+          // to the previously routed diagram.
+          disabled={isSaving || isLoading || !!displayError || loadedForId !== diagramId}
           data-testid="graph-editor-save"
         >
           {isSaving ? t("diagramGraph.header.saving") : t("diagramGraph.header.save")}
@@ -466,7 +488,7 @@ export function DiagramGraphEditorPage(): JSX.Element {
             nodes={nodes}
             edges={edges}
             isLoading={isLoading}
-            error={error}
+            error={displayError}
             selection={selection}
             onSelect={setSelection}
             editMode={editMode}
@@ -479,9 +501,21 @@ export function DiagramGraphEditorPage(): JSX.Element {
           />
         ) : (
           <div className={styles.codeView} data-testid="graph-code-view">
-            <pre className={styles.codeViewPre} data-testid="graph-code-view-content">
-              {JSON.stringify(currentPayload ?? EMPTY_NODE_GRAPH_PAYLOAD, null, 2)}
-            </pre>
+            {/* H-145: the empty envelope is what a corrupt payload must never
+                be shown as; the code view reports the parse error instead. */}
+            {contentError ? (
+              <pre
+                className={styles.codeViewPre}
+                data-testid="graph-code-view-content-error"
+                role="alert"
+              >
+                {contentError}
+              </pre>
+            ) : (
+              <pre className={styles.codeViewPre} data-testid="graph-code-view-content">
+                {JSON.stringify(currentPayload ?? EMPTY_NODE_GRAPH_PAYLOAD, null, 2)}
+              </pre>
+            )}
           </div>
         )}
 

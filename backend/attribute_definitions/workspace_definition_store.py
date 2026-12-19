@@ -153,6 +153,30 @@ class WorkspaceAttributeDefinitionStore:
 
     # ---------- Write ----------
 
+    @staticmethod
+    def _get_locked(
+        pk: Any, item_type: str, workspace_id: UUID | str
+    ) -> WorkspaceAttributeDefinition:
+        """Re-read *pk* under a row lock for a read-validate-write cycle.
+
+        H-143 (#2518): ``update()``/``reset()`` decide on the row's content
+        (validation, sections carry-over, no-op reset check) and then replace
+        it, so the decision and the write must be serialized per row. The
+        initial ``get()`` is only a fast-path existence check whose payload may
+        already be stale. Must be called inside ``transaction.atomic()``.
+        """
+        obj = (
+            WorkspaceAttributeDefinition.unscoped.select_for_update()
+            .filter(pk=pk)
+            .first()
+        )
+        if obj is None:
+            raise AttributeDefinitionNotFound(
+                f"No attribute definition resolved for '{item_type}' in "
+                f"workspace {workspace_id}"
+            )
+        return obj
+
     def update(
         self,
         tenant_id: UUID | str,
@@ -184,41 +208,47 @@ class WorkspaceAttributeDefinitionStore:
         if section_flow is not None:
             raw_payload["section_flow"] = section_flow
         payload = validate_definition_json(raw_payload)
-        # Ledger item (e): normalize the stored row before it is indexed as a
-        # dict of required keys — see global_definition_store.update() for the
-        # KeyError→500 this replaces with a 400.
-        old = stored_attributes(obj.definition_json)
-        validate_meta_only_change(old, payload["attributes"])
+        with transaction.atomic():
+            # H-143 (#2518): lock the row before validating against it. The
+            # get() above is only a fast-path existence check; validating and
+            # carrying sections over from its stale payload silently discarded
+            # a concurrent writer's change (lost update).
+            obj = self._get_locked(obj.pk, item_type, workspace_id)
+            # Ledger item (e): normalize the stored row before it is indexed as
+            # a dict of required keys — see global_definition_store.update() for
+            # the KeyError→500 this replaces with a 400.
+            old = stored_attributes(obj.definition_json)
+            validate_meta_only_change(old, payload["attributes"])
 
-        # Task 7/8 + WS4: carry the existing 'sections'/'section_flow' lists
-        # over when the caller didn't send one — see
-        # GlobalAttributeDefinitionStore.update()'s identical comment for why
-        # (definition_json is replaced wholesale).
-        if (
-            "sections" not in payload
-            and isinstance(obj.definition_json, dict)
-            and "sections" in obj.definition_json
-        ):
-            payload["sections"] = obj.definition_json["sections"]
-        if (
-            "section_flow" not in payload
-            and isinstance(obj.definition_json, dict)
-            and "section_flow" in obj.definition_json
-        ):
-            payload["section_flow"] = obj.definition_json["section_flow"]
+            # Task 7/8 + WS4: carry the existing 'sections'/'section_flow' lists
+            # over when the caller didn't send one — see
+            # GlobalAttributeDefinitionStore.update()'s identical comment for why
+            # (definition_json is replaced wholesale).
+            if (
+                "sections" not in payload
+                and isinstance(obj.definition_json, dict)
+                and "sections" in obj.definition_json
+            ):
+                payload["sections"] = obj.definition_json["sections"]
+            if (
+                "section_flow" not in payload
+                and isinstance(obj.definition_json, dict)
+                and "section_flow" in obj.definition_json
+            ):
+                payload["section_flow"] = obj.definition_json["section_flow"]
 
-        obj.definition_json = payload
-        obj.is_customized = True
-        # Ledger binding (j): F() expression, not a read-modify-write — see
-        # global_definition_store.update() for the concurrent-writer race this
-        # avoids. refresh_from_db is load-bearing: the caller (the REST PUT
-        # response, via AttributeDefinitionService._workspace_payload) reads
-        # obj.version right after this call.
-        obj.version = F("version") + 1
-        obj.save(
-            update_fields=["definition_json", "is_customized", "version", "modified_at"]
-        )
-        obj.refresh_from_db(fields=["version"])
+            obj.definition_json = payload
+            obj.is_customized = True
+            # Ledger binding (j): F() expression, not a read-modify-write — see
+            # global_definition_store.update() for the concurrent-writer race this
+            # avoids. refresh_from_db is load-bearing: the caller (the REST PUT
+            # response, via AttributeDefinitionService._workspace_payload) reads
+            # obj.version right after this call.
+            obj.version = F("version") + 1
+            obj.save(
+                update_fields=["definition_json", "is_customized", "version", "modified_at"]
+            )
+            obj.refresh_from_db(fields=["version"])
         return obj
 
     def reset(
@@ -261,26 +291,38 @@ AttributeDefinitionConflictError` instead of returning 200 plus a version bump
                 f"{workspace_id} has no global source to reset to"
             )
         self._global_store.ensure_sections(source)
-        if not obj.is_customized and obj.definition_json == source.definition_json:
-            raise AttributeDefinitionConflictError(
-                [
+        with transaction.atomic():
+            # H-143 (#2518): the guard below and the write it protects must see
+            # the same row. Deciding on the stale get() payload either discarded
+            # a concurrent customization or raised the no-op conflict for a row
+            # that had just been customized.
+            obj = self._get_locked(obj.pk, item_type, workspace_id)
+            source = obj.source_global
+            if source is None:
+                raise AttributeDefinitionNotFound(
                     f"Attribute definition for '{item_type}' in workspace "
-                    f"{workspace_id} is not customized and already matches the "
-                    f"global default for preset '{source.preset}'; there is "
-                    "nothing to reset. Delete the attribute from the global "
-                    "default (it applies to every workspace of that preset) "
-                    "instead of resetting this workspace."
-                ]
+                    f"{workspace_id} has no global source to reset to"
+                )
+            if not obj.is_customized and obj.definition_json == source.definition_json:
+                raise AttributeDefinitionConflictError(
+                    [
+                        f"Attribute definition for '{item_type}' in workspace "
+                        f"{workspace_id} is not customized and already matches the "
+                        f"global default for preset '{source.preset}'; there is "
+                        "nothing to reset. Delete the attribute from the global "
+                        "default (it applies to every workspace of that preset) "
+                        "instead of resetting this workspace."
+                    ]
+                )
+            obj.definition_json = copy.deepcopy(source.definition_json)
+            obj.is_customized = False
+            # Ledger binding (j): see update() above for why this is F(), not
+            # read-modify-write, and why refresh_from_db follows it.
+            obj.version = F("version") + 1
+            obj.save(
+                update_fields=["definition_json", "is_customized", "version", "modified_at"]
             )
-        obj.definition_json = copy.deepcopy(source.definition_json)
-        obj.is_customized = False
-        # Ledger binding (j): see update() above for why this is F(), not
-        # read-modify-write, and why refresh_from_db follows it.
-        obj.version = F("version") + 1
-        obj.save(
-            update_fields=["definition_json", "is_customized", "version", "modified_at"]
-        )
-        obj.refresh_from_db(fields=["version"])
+            obj.refresh_from_db(fields=["version"])
         return obj
 
     # ---------- Preset downgrade probe ----------

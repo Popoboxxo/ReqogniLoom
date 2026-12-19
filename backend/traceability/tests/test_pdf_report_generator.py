@@ -9,6 +9,8 @@ write-once) column for a Requirement never wired into a WorkflowItemState.
 """
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from persistence.tenancy import TenantContext
@@ -95,3 +97,53 @@ def test_req_status_map_falls_back_to_the_column_for_an_untracked_requirement():
     # falls back to the "draft" preset initial state when the map has no
     # entry (documented, reviewed data-loss tradeoff, see the Task 12 report
     # Finding 2), verified directly here since the map itself is the seam.
+
+
+def test_user_controlled_text_is_escaped_in_paragraph_markup(monkeypatch):
+    """#2518 H-231: category/workspace names never reach Paragraph markup raw.
+
+    reportlab's ``Paragraph`` parses an XML-like markup, so an unescaped
+    ``<`` in a user-controlled value either swallows the rest of the text,
+    injects tags or crashes the export. The story is captured instead of
+    rendered so the assertion sees the exact markup handed to reportlab.
+    """
+    from reportlab.platypus import Paragraph, SimpleDocTemplate
+
+    from traceability.pdf_report_generator import _build_requirement_document
+
+    captured: list = []
+    monkeypatch.setattr(
+        SimpleDocTemplate,
+        "build",
+        lambda self, story, *args, **kwargs: captured.extend(story),
+    )
+
+    class _Req:
+        id = uuid.uuid4()
+        category = "<script>cat</script>"
+        title = "Title"
+        description = "Description"
+        version = 1
+
+    data = {
+        "workspace_name": "<b>WS</b>",
+        "workspace_id": str(uuid.uuid4()),
+        "terminology_profile": "<i>term</i>",
+        "requirements": [_Req()],
+        "req_status_map": {},
+        "architecture_elements": [],
+        "testcases": [],
+        "tracelinks": [],
+        "req_to_tests": {},
+    }
+
+    _build_requirement_document(data)
+
+    joined = "\n".join(
+        flowable.text
+        for flowable in captured
+        if isinstance(flowable, Paragraph)
+    )
+    assert "<b>WS</b>" not in joined
+    assert "&lt;b&gt;WS&lt;/b&gt;" in joined
+    assert "Category: &lt;script&gt;cat&lt;/script&gt;" in joined

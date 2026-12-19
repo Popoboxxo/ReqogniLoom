@@ -74,6 +74,7 @@ class VolatilityCalculator:
         self,
         audit_entries: list[Any],
         timeframe: str,
+        workspace_requirement_count: int | None = None,
     ) -> VolatilityResult:
         """Compute volatility metrics from AuditLog entries.
 
@@ -84,6 +85,15 @@ class VolatilityCalculator:
                            and time-filtered by the caller via IF-L1-044).
             timeframe: ISO-8601 period string (informational, filtering is caller's
                        responsibility via AuditQueryFilters.timestamp_from/to).
+            workspace_requirement_count: Size of the workspace's Requirement
+                           population, supplied by COMP-SM-002. Audit entries
+                           only mention *changed* requirements, so without it
+                           the average would be per changed requirement
+                           (e.g. 50 changes on 10 requirements -> 5.0) instead
+                           of per requirement (100 requirements -> 0.5), as
+                           REQ-L3-SM003-001's acceptance criterion requires
+                           (H-140). ``None`` keeps the legacy changed-only
+                           behaviour for direct callers without a workspace.
 
         Returns:
             VolatilityResult with total_changes, avg_changes_per_req, top10_volatile.
@@ -100,7 +110,17 @@ class VolatilityCalculator:
                     req_changes[entity_id] += 1
 
         total_changes = sum(req_changes.values())
-        total_requirements = len(req_changes)
+        changed_requirements = len(req_changes)
+
+        # H-140: the documented acceptance criterion averages over the
+        # workspace's Requirement population (100 requirements, 50 changes ->
+        # avg 0.5), not over the changed subset. A changed requirement can
+        # have been deleted since its audit entry was written, so the
+        # denominator never shrinks below the set actually counted.
+        if workspace_requirement_count is None:
+            total_requirements = changed_requirements
+        else:
+            total_requirements = max(workspace_requirement_count, changed_requirements)
 
         if total_requirements == 0:
             avg = 0.0

@@ -756,11 +756,57 @@ class TestVCRMPDFExport:
 
         assert entry_count(audit_pdf) == entry_count(default_pdf) + 1
 
+    def test_pdf_cells_escape_user_controlled_values(self, monkeypatch):
+        """#2518 H-196: result/method values never reach Paragraph markup raw.
+
+        ``test_result`` and ``verification_method`` are user/DB-controlled;
+        the story is captured instead of rendered so the assertion sees the
+        exact markup handed to reportlab.
+        """
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+
+        from traceability.types import VCRMMatrix, VCRMRow
+        from traceability.vcrm_report_generator import _render_vcrm_pdf
+
+        captured: list = []
+        monkeypatch.setattr(
+            SimpleDocTemplate,
+            "build",
+            lambda self, story, *args, **kwargs: captured.extend(story),
+        )
+        matrix = VCRMMatrix(
+            rows=[
+                VCRMRow(
+                    requirement_id="req-1",
+                    component_id="comp-1",
+                    test_case_id="tc-1",
+                    test_result="<i>result</i>",
+                    verification_method="<b>method&more</b>",
+                )
+            ]
+        )
+
+        _render_vcrm_pdf(matrix, uuid.UUID(int=1))
+
+        texts: list[str] = []
+        for flowable in captured:
+            if isinstance(flowable, Paragraph):
+                texts.append(flowable.text)
+            elif isinstance(flowable, Table):
+                # Matrix cells live inside the Table, not in the story.
+                for row in flowable._cellvalues:
+                    for cell in row:
+                        if isinstance(cell, Paragraph):
+                            texts.append(cell.text)
+        joined = "\n".join(texts)
+        assert "&lt;i&gt;result&lt;/i&gt;" in joined
+        assert "&lt;b&gt;method&amp;more&lt;/b&gt;" in joined
+        assert "<i>result</i>" not in joined
+
 
 # ---------------------------------------------------------------------------
 # PERF-002: batched allocation lookups (N+1 elimination)
 # ---------------------------------------------------------------------------
-
 
 def _vcrm_row_key(row) -> tuple[str, str, str, str, str]:
     """Comparable tuple for a VCRMRow (independent of row ordering)."""

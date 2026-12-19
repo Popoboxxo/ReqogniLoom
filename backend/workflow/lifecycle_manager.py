@@ -226,13 +226,19 @@ class StateLifecycleManager:
         from django.db import IntegrityError
 
         try:
-            return WorkflowItemState.objects.create(
-                item_id=item_id,
-                item_type=item_type,
-                workspace_id=workspace_id,
-                definition=definition_record,
-                current_state=initial_state,
-            )
+            # H-78: the insert runs in its own savepoint. Without it the
+            # IntegrityError of the losing side of an insert race marks the
+            # OUTER transaction rollback-only, so the recovery read below
+            # raised TransactionManagementError instead of returning the
+            # winner's row. The savepoint rolls back only the failed insert.
+            with transaction.atomic():
+                return WorkflowItemState.objects.create(
+                    item_id=item_id,
+                    item_type=item_type,
+                    workspace_id=workspace_id,
+                    definition=definition_record,
+                    current_state=initial_state,
+                )
         except IntegrityError:
             # A concurrent request created the row first — return that one.
             row = self.get_item_state(item_id, item_type, workspace_id)

@@ -34,6 +34,8 @@ from persistence.models import (
     User,
     Workspace,
 )
+from presets.exceptions import CrossTenantWorkspaceError
+from presets.models import WorkspacePresetConfig
 from workflow.models import WorkflowEngineDefinition
 from workflow.services import get_available_transitions
 
@@ -694,3 +696,119 @@ class TestWorkspaceNameHardening:
 
         workspace.refresh_from_db()
         assert workspace.name == "Untouched Workspace"
+
+
+# ---------------------------------------------------------------------------
+# H-163 (#2518): clone_workspace enforces the same name contract as
+# create_workspace
+# ---------------------------------------------------------------------------
+
+
+class TestCloneWorkspaceNameValidation:
+    """H-163: ``clone_workspace`` writes ``target_name`` straight to the ORM,
+    so it must run the same ``_validate_and_cap`` gate as ``create_workspace``
+    (markup rejected, DB column cap enforced) instead of only trimming it."""
+
+    def test_clone_rejects_oversized_target_name(self):
+        """An oversized name must raise ValidationError, not crash the DB."""
+        tenant, user = _create_tenant_and_user()
+        source = _create_workspace(tenant, name="Source WS")
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant.id, user_id=user.id)
+
+        oversized = "\U0001F525" * 2000  # matches the #56 repro (2000 emoji)
+        with pytest.raises(ValidationError):
+            WorkspaceService().clone_workspace(ctx, source.id, oversized)
+
+        # Rejected before the shell was created: the source is the only row.
+        assert Workspace.unscoped.filter(tenant=tenant).count() == 1
+
+    def test_clone_rejects_script_tags_in_target_name(self):
+        """A <script> payload is rejected, never persisted verbatim (#57)."""
+        tenant, user = _create_tenant_and_user()
+        source = _create_workspace(tenant, name="Source WS Markup")
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant.id, user_id=user.id)
+
+        with pytest.raises(ValidationError):
+            WorkspaceService().clone_workspace(
+                ctx, source.id, "<script>alert(1)</script>"
+            )
+
+        assert not Workspace.unscoped.filter(
+            tenant=tenant, name__contains="alert(1)"
+        ).exists()
+
+
+# ---------------------------------------------------------------------------
+# H-162 (#2518): switch_preset_tier scopes + authorizes before mutating
+# ---------------------------------------------------------------------------
+
+
+class TestSwitchPresetTierAuthorization:
+    """H-162: the preset gate resolves workspaces through unscoped managers,
+    so tenant scoping and the admin gate must run *before* it is called."""
+
+    def _config(self, tenant, workspace, tier="standard"):
+        return WorkspacePresetConfig.unscoped.create(
+            tenant=tenant,
+            workspace=workspace,
+            active_tier=tier,
+            terminology_profile="se_mode",
+        )
+
+    def test_switch_preset_requires_admin_role(self):
+        """An editor must not change the workspace's rigor tier."""
+        tenant, user = _create_tenant_and_user()
+        workspace = _create_workspace(tenant)
+        self._config(tenant, workspace)
+        ctx = _make_ctx(roles=("editor",), tenant_id=tenant.id, user_id=user.id)
+
+        with pytest.raises(PermissionDeniedError):
+            WorkspaceService().switch_preset_tier(ctx, workspace.id, "minimal")
+
+        config = WorkspacePresetConfig.unscoped.get(workspace=workspace)
+        assert config.active_tier == "standard"
+        workspace.refresh_from_db()
+        assert workspace.preset["tier"] == "standard"
+
+    def test_foreign_tenant_workspace_is_not_mutated(self):
+        """Cross-tenant ids are refused *before* the preset gate writes."""
+        tenant_a, user_a = _create_tenant_and_user()
+        tenant_b, _ = _create_tenant_and_user()
+        foreign = _create_workspace(tenant_b, name="Foreign WS")
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant_a.id, user_id=user_a.id)
+
+        with pytest.raises(CrossTenantWorkspaceError):
+            WorkspaceService().switch_preset_tier(ctx, foreign.id, "minimal")
+
+        # The pre-fix order created a WorkspacePresetConfig on the foreign
+        # workspace before the tenant check could refuse the call.
+        assert not WorkspacePresetConfig.unscoped.filter(workspace=foreign).exists()
+
+    def test_unknown_workspace_raises_not_found_without_side_effect(self):
+        tenant, user = _create_tenant_and_user()
+        unknown_id = uuid.uuid4()
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant.id, user_id=user.id)
+
+        with pytest.raises(NotFoundError):
+            WorkspaceService().switch_preset_tier(ctx, unknown_id, "minimal")
+
+        assert not WorkspacePresetConfig.unscoped.filter(
+            workspace_id=unknown_id
+        ).exists()
+
+    def test_admin_switch_updates_config_and_preset_blob(self):
+        """Positive counterpart: the allowed path still switches both stores."""
+        tenant, user = _create_tenant_and_user()
+        workspace = _create_workspace(tenant)
+        self._config(tenant, workspace)
+        ctx = _make_ctx(roles=("admin",), tenant_id=tenant.id, user_id=user.id)
+
+        result = WorkspaceService().switch_preset_tier(
+            ctx, workspace.id, "extended"
+        )
+
+        assert WorkspacePresetConfig.unscoped.get(
+            workspace=workspace
+        ).active_tier == "extended"
+        assert result.preset["tier"] == "extended"
+        assert result.preset["name"] == "extended"

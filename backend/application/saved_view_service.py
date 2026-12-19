@@ -651,7 +651,7 @@ class SavedViewService(_TableViewBase):
         if workspace_id is not None and str(row.workspace_id) != str(workspace_id):
             # Fence, mirroring the MCP tool: a view of another workspace is not
             # applied by accident, and the caller learns nothing about it.
-            raise NotFoundError("SavedView", view_id)
+            raise NotFoundError(f"Saved view {view_id} not found")
         dto = _dto(row)
 
         service = TableQueryService()

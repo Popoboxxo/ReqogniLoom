@@ -65,6 +65,32 @@ class TestQueryParser:
         # Should produce phrase-match syntax
         assert "<->" in result
 
+    def test_adjacent_operands_get_an_explicit_and(self):
+        """H-244: ``to_tsquery`` rejects implicit AND, so the parser must
+        spell it out (``plainto_tsquery`` used to silently supply it)."""
+        assert QueryParser.parse("req ui") == "req & ui"
+
+    def test_operator_expression_is_complete(self):
+        assert QueryParser.parse("req AND ui") == "req & ui"
+        assert QueryParser.parse("req OR ui") == "req | ui"
+        assert QueryParser.parse("NOT deleted") == "! deleted"
+
+    def test_punctuation_is_split_like_the_tsvector_parser(self):
+        """Only word runs survive, so no user character can leak tsquery
+        syntax (parentheses, colons, quotes) into the expression."""
+        assert QueryParser.parse("foo(bar)") == "foo & bar"
+        assert QueryParser.parse("foo:bar") == "foo & bar"
+
+    def test_prefix_applies_to_the_last_word_run(self):
+        assert QueryParser.parse("foo-bar*") == "foo & bar:*"
+
+    def test_trailing_operator_is_dropped(self):
+        assert QueryParser.parse("req AND") == "req"
+
+    def test_special_chars_only_raises(self):
+        with pytest.raises(ValidationError, match="empty tsquery"):
+            QueryParser.parse("!!!")
+
     def test_empty_query_raises(self):
         with pytest.raises(ValidationError, match="empty"):
             QueryParser.parse("")
@@ -473,7 +499,7 @@ class TestSearchServiceExecution:
                 return_value=[],
             ),
         ):
-            result = svc.search(query="auth", ctx=ctx)
+            result = svc.search(query="auth", ctx=ctx, workspace_id=uuid.uuid4())
 
         assert isinstance(result, SearchResult)
         assert result.page == 1
@@ -491,7 +517,9 @@ class TestSearchServiceExecution:
                 return_value=[],
             ) as mock_search,
         ):
-            svc.search(query="auth", ctx=ctx, type_filter=["Requirement"])
+            svc.search(
+                query="auth", ctx=ctx, workspace_id=uuid.uuid4(), type_filter=["Requirement"]
+            )
 
         called_types = [c.kwargs["entity_type"] for c in mock_search.call_args_list]
         assert called_types == ["Requirement"]
@@ -507,7 +535,7 @@ class TestSearchServiceExecution:
                 return_value=[],
             ) as mock_search,
         ):
-            svc.search(query="auth", ctx=ctx)
+            svc.search(query="auth", ctx=ctx, workspace_id=uuid.uuid4())
 
         called_types = {c.kwargs["entity_type"] for c in mock_search.call_args_list}
         assert called_types == set(SEARCHABLE_ARTIFACT_TYPES)
@@ -543,7 +571,9 @@ class TestSearchServiceExecution:
                 return_value=fake_hits,
             ),
         ):
-            result = svc.search(query="req", ctx=ctx, page=2, limit=3)
+            result = svc.search(
+                query="req", ctx=ctx, workspace_id=uuid.uuid4(), page=2, limit=3
+            )
 
         assert result.total_count == 10 * len(SEARCHABLE_ARTIFACT_TYPES)
         assert result.page == 2
@@ -563,7 +593,9 @@ class TestSearchServiceExecution:
                 return_value=[],
             ) as mock_search,
         ):
-            svc.search(query="auth", ctx=ctx, type_filter=["Requirement"])
+            svc.search(
+                query="auth", ctx=ctx, workspace_id=uuid.uuid4(), type_filter=["Requirement"]
+            )
 
         assert mock_search.call_args.kwargs["tenant_id"] == tenant_uuid
 
@@ -580,7 +612,9 @@ class TestSearchServiceExecution:
                 return_value=[],
             ) as mock_search,
         ):
-            svc.search(query="QA-AI", ctx=ctx, type_filter=["Requirement"])
+            svc.search(
+                query="QA-AI", ctx=ctx, workspace_id=uuid.uuid4(), type_filter=["Requirement"]
+            )
 
         assert mock_search.call_args.kwargs["raw_query"] == "QA-AI"
 
@@ -601,7 +635,7 @@ class TestSearchServiceExecution:
                 side_effect=_side_effect,
             ),
         ):
-            result = svc.search(query="auth", ctx=ctx)
+            result = svc.search(query="auth", ctx=ctx, workspace_id=uuid.uuid4())
 
         assert isinstance(result, SearchResult)
         assert result.total_count == 0
@@ -648,7 +682,9 @@ class TestTypeFilterCoverage:
                 return_value=[],
             ) as mock_search,
         ):
-            svc.search(query="foo", ctx=ctx, type_filter=[entity_type])
+            svc.search(
+                query="foo", ctx=ctx, workspace_id=uuid.uuid4(), type_filter=[entity_type]
+            )
 
         assert entity_type in SEARCHABLE_ARTIFACT_TYPES
         assert mock_search.call_args.kwargs["entity_type"] == entity_type
@@ -741,7 +777,7 @@ class TestLexicalFallback:
         assert 0.0 <= hit.relevance_score <= 1.0
 
     def test_partial_word_in_title_is_found(self):
-        """``plainto_tsquery`` matches whole lexemes, so a fragment inside a
+        """The tsquery parser matches whole lexemes, so a fragment inside a
         word ("onitoring") is invisible to the full-text pass."""
         from persistence.tenancy import TenantContext
 
@@ -950,7 +986,9 @@ class TestLexicalFallback:
         TenantContext.clear_tenant()
         _, workspace_b, ctx_b = _seed_workspace("search-lex-tenant-b")
         try:
-            result = SearchService().search(query="QA-AI", ctx=ctx_b)
+            result = SearchService().search(
+                query="QA-AI", ctx=ctx_b, workspace_id=workspace_b.id
+            )
         finally:
             TenantContext.clear_tenant()
 
@@ -1023,6 +1061,132 @@ class TestLexicalFallback:
             TenantContext.clear_tenant()
 
         assert result.total_count == 0
+
+
+# ---------- parsed tsquery operators reach PostgreSQL (#2518 H-244) ----------
+
+
+@pytest.mark.django_db(transaction=True)
+class TestParsedOperatorsReachPostgres:
+    """The parsed expression must be *executed as a tsquery*.
+
+    Before H-244 the SQL fed it to ``plainto_tsquery``, which re-parses the
+    string as plain text and discards ``&``/``|``/``!``/``<->``/``:*`` -- so the
+    documented QueryParser syntax never had any effect on the result.
+    """
+
+    def _search(self, workspace, ctx, query):
+        return SearchService().search(
+            query=query,
+            ctx=ctx,
+            workspace_id=workspace.id,
+            type_filter=["Requirement"],
+            mode="keyword",
+        )
+
+    def test_and_operator_narrows_fulltext_hits(self):
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-op-and")
+        both = _seed_requirement(
+            tenant,
+            workspace,
+            title="Kabelbaum Steuergerät",
+            description="",
+            uid="REQ-OP-1",
+        )
+        only_first = _seed_requirement(
+            tenant,
+            workspace,
+            title="Kabelbaum Bremslicht",
+            description="",
+            uid="REQ-OP-2",
+        )
+        try:
+            result = self._search(workspace, ctx, "kabelbaum AND steuergerät")
+        finally:
+            TenantContext.clear_tenant()
+
+        ids = {hit.id for hit in result.results}
+        assert str(both.id) in ids
+        assert str(only_first.id) not in ids
+
+    def test_or_operator_widens_fulltext_hits(self):
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-op-or")
+        first = _seed_requirement(
+            tenant, workspace, title="Kabelbaum", description="", uid="REQ-OP-3"
+        )
+        second = _seed_requirement(
+            tenant, workspace, title="Bremslicht", description="", uid="REQ-OP-4"
+        )
+        unrelated = _seed_requirement(
+            tenant, workspace, title="Steuergerät", description="", uid="REQ-OP-5"
+        )
+        try:
+            result = self._search(workspace, ctx, "kabelbaum OR bremslicht")
+        finally:
+            TenantContext.clear_tenant()
+
+        ids = {hit.id for hit in result.results}
+        assert {str(first.id), str(second.id)} <= ids
+        assert str(unrelated.id) not in ids
+
+    def test_not_operator_excludes_matches(self):
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-op-not")
+        wanted = _seed_requirement(
+            tenant, workspace, title="Kabelbaum", description="", uid="REQ-OP-6"
+        )
+        excluded = _seed_requirement(
+            tenant, workspace, title="Kabelbaum Steuergerät", description="", uid="REQ-OP-7"
+        )
+        try:
+            result = self._search(workspace, ctx, "kabelbaum NOT steuergerät")
+        finally:
+            TenantContext.clear_tenant()
+
+        ids = {hit.id for hit in result.results}
+        assert str(wanted.id) in ids
+        assert str(excluded.id) not in ids
+
+    def test_prefix_operator_matches_word_prefix(self):
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-op-prefix")
+        prefixed = _seed_requirement(
+            tenant, workspace, title="Hypervisor Konfiguration", description="", uid="REQ-OP-8"
+        )
+        try:
+            result = self._search(workspace, ctx, "hyper*")
+        finally:
+            TenantContext.clear_tenant()
+
+        assert str(prefixed.id) in {hit.id for hit in result.results}
+
+    def test_fulltext_sql_uses_to_tsquery(self):
+        """Pin the SQL function itself: ``plainto_tsquery`` would discard the
+        operators again even though QueryParser emits them."""
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-op-sql")
+        _seed_requirement(
+            tenant, workspace, title="Kabelbaum", description="", uid="REQ-OP-9"
+        )
+        try:
+            with CaptureQueriesContext(connection) as captured:
+                self._search(workspace, ctx, "kabelbaum AND steuergerät")
+        finally:
+            TenantContext.clear_tenant()
+
+        sql = " ".join(entry["sql"] for entry in captured.captured_queries)
+        assert "plainto_tsquery" not in sql
+        assert "to_tsquery" in sql
 
 
 # ---------- custom_fields from the backing Artifact (#934 WS1 follow-up) ----------
@@ -1125,6 +1289,82 @@ class TestSearchCustomFieldsBackingArtifact:
         assert result.results[0].custom_fields == {}
 
 
+# ---------- item-level permission for every type (#2518 H-246) ----------
+
+
+@pytest.mark.django_db(transaction=True)
+class TestItemLevelPermissionForEveryType:
+    """``_apply_row_visibility`` used to gate only Icd/TraceLink.
+
+    For every other type the full-text/lexical legs bypassed the item-level
+    rule layer, so a user denied an artifact with a ``none`` rule still saw it
+    in a hit.
+    """
+
+    def test_requirement_with_none_rule_is_not_returned(self):
+        from auth_tenancy.models import ItemPermission
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-item-perm")
+        hidden = _seed_requirement(
+            tenant, workspace, title="QA-AI Hidden", description="", uid="REQ-PERM-1"
+        )
+        visible = _seed_requirement(
+            tenant, workspace, title="QA-AI Visible", description="", uid="REQ-PERM-2"
+        )
+        ItemPermission.objects.create(
+            tenant=tenant,
+            user_id=ctx.user_id,
+            workspace=workspace,
+            artifact_id=hidden.artifact_id,
+            permission_level="none",
+        )
+        try:
+            result = SearchService().search(
+                query="QA-AI",
+                ctx=ctx,
+                workspace_id=workspace.id,
+                type_filter=["Requirement"],
+                mode="keyword",
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+        ids = {hit.id for hit in result.results}
+        assert str(hidden.id) not in ids
+        assert str(visible.id) in ids
+
+    def test_workspace_wide_none_rule_hides_every_hit(self):
+        """A workspace-wide ``none`` rule applies through the artifact-level
+        lookup instead of only to Icd/TraceLink."""
+        from auth_tenancy.models import ItemPermission
+        from persistence.tenancy import TenantContext
+
+        tenant, workspace, ctx = _seed_workspace("search-item-ws-rule")
+        _seed_requirement(
+            tenant, workspace, title="QA-AI Workspace rule", description="", uid="REQ-PERM-3"
+        )
+        ItemPermission.objects.create(
+            tenant=tenant,
+            user_id=ctx.user_id,
+            workspace=workspace,
+            artifact_id=None,
+            permission_level="none",
+        )
+        try:
+            result = SearchService().search(
+                query="QA-AI",
+                ctx=ctx,
+                workspace_id=workspace.id,
+                type_filter=["Requirement"],
+                mode="keyword",
+            )
+        finally:
+            TenantContext.clear_tenant()
+
+        assert result.total_count == 0
+
+
 # ---------- Relevance threshold (issue #1170) ----------
 
 
@@ -1173,7 +1413,11 @@ class TestMinScoreFilter:
             ),
         ):
             return svc.search(
-                query="req", ctx=ctx, type_filter=["TestCase"], **kwargs
+                query="req",
+                ctx=ctx,
+                workspace_id=uuid.uuid4(),
+                type_filter=["TestCase"],
+                **kwargs,
             )
 
     def test_min_score_drops_hits_below_threshold(self):
@@ -1264,6 +1508,7 @@ class TestModeUsed:
             result = svc.search(
                 query="req",
                 ctx=ctx,
+                workspace_id=uuid.uuid4(),
                 type_filter=types or ["TestCase"],
                 **kwargs,
             )

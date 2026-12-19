@@ -763,7 +763,7 @@ describe("AdrEditors — include_deleted reveals outdated ADRs (D6)", () => {
     await user.click(screen.getByTestId("adr-list-include-deleted"));
 
     await waitFor(() => {
-      expect(adrsApi.listAll).toHaveBeenCalledWith("ws-001", true);
+      expect(adrsApi.listAll).toHaveBeenCalledWith("ws-001", true, expect.any(Function));
     });
     await waitFor(() => {
       expect(screen.getByTestId("adr-row-adr-outdated-1")).toBeInTheDocument();

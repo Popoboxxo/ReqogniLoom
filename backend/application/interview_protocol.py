@@ -146,6 +146,13 @@ class ProtocolField:
     name: str
     type: str = "text"
     choices: list[str] | None = None
+    #: H-156: whether ``_current_phase_and_missing`` blocks on this field.
+    #: Elicitation *preferences* (``_SE_ELICIT_PREFERENCES``) are declared in
+    #: the protocol so the interview asks for them, but must not gate
+    #: formalize() -- that is the whole difference between "the artifact is
+    #: invalid without it" and "the interview should ask". Defaults to True
+    #: so every existing protocol keeps its exact behaviour.
+    required: bool = True
 
 
 @dataclass
@@ -207,7 +214,17 @@ def parse_protocol_yaml(content: str) -> ProtocolConfig:
                 raise ProtocolValidationError(
                     f"Field {raw_field['name']!r} has type 'enum' but no 'choices'."
                 )
-            fields.append(ProtocolField(name=raw_field["name"], type=field_type, choices=choices))
+            fields.append(
+                ProtocolField(
+                    name=raw_field["name"],
+                    type=field_type,
+                    choices=choices,
+                    # H-156: a protocol may declare a field as elicited but
+                    # not required (``required: false``); it stays answerable
+                    # but no longer gates the phase's completion.
+                    required=raw_field.get("required", True),
+                )
+            )
         phases.append(
             ProtocolPhase(
                 name=raw_phase["name"],
@@ -268,8 +285,10 @@ _SE_ELICIT_PREFERENCES: dict[str, str] = {
     "Requirement": (
         "      - name: acceptance_criteria\n"
         "        type: textarea\n"
+        "        required: false\n"
         "      - name: verification_method\n"
         "        type: enum\n"
+        "        required: false\n"
         "        choices: [Test, Review, Analysis, Inspection, Demonstration]\n"
     ),
 }

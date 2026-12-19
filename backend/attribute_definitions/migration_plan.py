@@ -428,8 +428,63 @@ def condition_atoms(expression: str) -> set[str]:
     return {
         token
         for token in _CONDITION_TOKEN_RE.findall(str(expression))
-        if token not in _CONDITION_KEYWORDS and token == token.lower()
+        if token not in _CONDITION_KEYWORDS
+        and token not in {"(", ")"}
+        and token == token.lower()
     }
+
+
+def _condition_syntax_ok(tokens: list[str]) -> bool:
+    """Return True when *tokens* form exactly one complete expression.
+
+    Grammar (the one :func:`evaluate_condition` implements)::
+
+        expr   := term ('or' term)*
+        term   := factor ('and' factor)*
+        factor := 'not' factor | '(' expr ')' | atom
+
+    A vocabulary check alone is not enough: ``"a b"``, ``"a and"``, ``"not"``
+    or ``"(a"`` contain only known tokens, yet the evaluator would silently
+    ignore the trailing tokens (or fall back on a malformed parse). Validating
+    the grammar here keeps the runtime guard from silently accepting them.
+    """
+
+    def parse_or(pos: int) -> int | None:
+        pos = parse_and(pos)
+        if pos is None:
+            return None
+        while pos < len(tokens) and tokens[pos] == "or":
+            pos = parse_and(pos + 1)
+            if pos is None:
+                return None
+        return pos
+
+    def parse_and(pos: int) -> int | None:
+        pos = parse_factor(pos)
+        if pos is None:
+            return None
+        while pos < len(tokens) and tokens[pos] == "and":
+            pos = parse_factor(pos + 1)
+            if pos is None:
+                return None
+        return pos
+
+    def parse_factor(pos: int) -> int | None:
+        if pos >= len(tokens):
+            return None
+        token = tokens[pos]
+        if token == "not":
+            return parse_factor(pos + 1)
+        if token == "(":
+            pos = parse_or(pos + 1)
+            if pos is None or pos >= len(tokens) or tokens[pos] != ")":
+                return None
+            return pos + 1
+        if token == ")" or token in _CONDITION_KEYWORDS:
+            return None
+        return pos + 1
+
+    return parse_or(0) == len(tokens)
 
 
 def validate_condition(raw: Any, label: str, errors: list[str]) -> str | None:
@@ -447,9 +502,10 @@ def validate_condition(raw: Any, label: str, errors: list[str]) -> str | None:
             f"{sorted(CONDITION_ATOMS)}"
         )
         return None
+    tokens = _CONDITION_TOKEN_RE.findall(expression)
     # Reject tokens the atom scan could not classify (e.g. '&&', '='): every
     # token must be an atom or one of and/or/not/parens.
-    for token in _CONDITION_TOKEN_RE.findall(expression):
+    for token in tokens:
         if token in "()":
             continue
         if token in _CONDITION_KEYWORDS:
@@ -457,6 +513,15 @@ def validate_condition(raw: Any, label: str, errors: list[str]) -> str | None:
         if token not in CONDITION_ATOMS:
             errors.append(f"{label}: unsupported token {token!r} in 'only_if'")
             return None
+    # H-224 (#2518): the vocabulary above says nothing about the grammar, so a
+    # dangling operator or an unclosed parenthesis used to pass validation and
+    # the evaluator then silently ignored the rest of the expression.
+    if not _condition_syntax_ok(tokens):
+        errors.append(
+            f"{label}: malformed 'only_if' expression {expression!r}; expected "
+            "atoms combined with and/or/not and balanced parentheses"
+        )
+        return None
     return expression
 
 
@@ -520,9 +585,14 @@ def evaluate_condition(expression: str, facts: dict[str, bool]) -> bool:
 
     if not tokens:
         return True
+    if not _condition_syntax_ok(tokens):
+        # H-224 (#2518): a malformed expression must fail closed, never be
+        # evaluated as its first parseable prefix. validate_condition rejects
+        # these at plan-validation time; this is the runtime guard.
+        return False
     try:
         result, _ = parse_or(0)
-    except IndexError:  # malformed expression — fail closed
+    except IndexError:  # defensive: syntax was checked above
         return False
     return result
 

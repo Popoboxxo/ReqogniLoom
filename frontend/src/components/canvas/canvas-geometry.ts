@@ -129,6 +129,23 @@ export function extractStrokeData(canvas: FabricCanvas): CanvasStrokeData {
 }
 
 /**
+ * Custom Fabric object properties that must survive every serialization.
+ *
+ * `data` carries the per-object metadata the editor relies on (element ids,
+ * connector anchors, label targets). Fabric drops it from `toJSON()` unless it
+ * is named explicitly, so persistence and undo/redo both pass this list.
+ */
+export const CANVAS_SNAPSHOT_PROPERTIES: string[] = ["data"];
+
+/**
+ * Serialize the canvas exactly as the undo history stores it, with the custom
+ * `data` metadata included (H-122/H-171).
+ */
+export function serializeCanvas(canvas: FabricCanvas): string {
+  return JSON.stringify(canvas.toJSON(CANVAS_SNAPSHOT_PROPERTIES));
+}
+
+/**
  * Load stroke data onto a Fabric.js canvas (IF-L1-060).
  *
  * For pen strokes, converts point arrays to SVG path strings. Full Fabric

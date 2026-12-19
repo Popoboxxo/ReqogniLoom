@@ -32,6 +32,24 @@ function fmtTime(iso: string): string {
 }
 
 /**
+ * H-202: `<input type="date">` yields a bare "YYYY-MM-DD". `new Date(value)`
+ * parses that as UTC midnight (per spec), which is the wrong instant for any
+ * non-UTC user, and an `until` bound at midnight excludes the chosen day
+ * entirely. Build the bounds from LOCAL date parts instead: `since` is the
+ * local start of that day, `until` its local end. Returns null for a value
+ * that carries no complete date (the input is normally "" or valid).
+ */
+function localDayBound(value: string, edge: "start" | "end"): string | null {
+  const [year, month, day] = value.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const date =
+    edge === "start"
+      ? new Date(year, month - 1, day, 0, 0, 0, 0)
+      : new Date(year, month - 1, day, 23, 59, 59, 999);
+  return date.toISOString();
+}
+
+/**
  * #1092: the legacy/new decision marker. Was a bare "✓"/"✗" text glyph; now a
  * monochrome lucide icon. The cell that renders it carries the accessible
  * name ("allowed" / "denied"), so the icon itself stays decorative.
@@ -64,8 +82,11 @@ export function MismatchReviewTable(): JSX.Element {
       };
       if (capability) query.capability = capability;
       if (subjectType) query.subject_type = subjectType;
-      if (since) query.since = new Date(since).toISOString();
-      if (until) query.until = new Date(until).toISOString();
+      // H-202: local day bounds, not the UTC midnight `new Date(value)` parses.
+      const sinceBound = since ? localDayBound(since, "start") : null;
+      if (sinceBound) query.since = sinceBound;
+      const untilBound = until ? localDayBound(until, "end") : null;
+      if (untilBound) query.until = untilBound;
       try {
         const resp = await permissionDefaultsApi.listMismatches(query);
         setItems(resp.results);

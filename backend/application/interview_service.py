@@ -311,11 +311,52 @@ class InterviewService(
         -- an unresolved field name is silently skipped rather than stored,
         since the prompt explicitly instructs the model to only extract
         fields from the "still needed" list.
+
+        H-155: a model-extracted value is untrusted input and may violate
+        the field's declared type (an out-of-range enum, a non-numeric
+        number, ...). Before this guard, the per-field ``answer()`` calls
+        ran one transaction at a time with no error handling, so the first
+        invalid value aborted the whole chat turn -- after earlier fields
+        had already been committed, leaving the batch half-applied and the
+        assistant reply (already generated and paid for) discarded.
+
+        Two stages now:
+        1. validate every candidate against its protocol field first, so an
+           invalid extraction is dropped (with a warning) before any write;
+        2. apply the survivors one by one, still catching ``ValidationError``
+           per field -- a write-time refusal (e.g. a concurrent status
+           change) must not lose the fields already stored or the reply.
+        The turn always survives; only the offending field is skipped.
         """
         protocol = get_protocol(ctx, session.artifact_type, session.workspace_id)
+        applicable: list[tuple[str, Any]] = []
         for field_name, value in extracted.items():
-            if self._find_protocol_field(protocol, field_name) is not None:
+            protocol_field = self._find_protocol_field(protocol, field_name)
+            if protocol_field is None:
+                continue
+            try:
+                self._validate_field_value_type(protocol_field, value)
+            except ValidationError:
+                logger.warning(
+                    "Interview chat: dropping extracted field %r with an invalid "
+                    "value (session=%s)",
+                    field_name,
+                    session.id,
+                    exc_info=True,
+                )
+                continue
+            applicable.append((field_name, value))
+        for field_name, value in applicable:
+            try:
                 self.answer(ctx, session.id, field_name, value)
+            except ValidationError:
+                logger.warning(
+                    "Interview chat: could not record extracted field %r "
+                    "(session=%s)",
+                    field_name,
+                    session.id,
+                    exc_info=True,
+                )
 
     def generate_chat_turn(self, ctx, session_id: UUID, user_message: str) -> dict[str, Any]:
         """Server-generated conversational turn -- Web Widget spec §5.

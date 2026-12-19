@@ -44,6 +44,7 @@ function LabelDisplay(): JSX.Element {
     <div>
       <span data-testid="req-label">{terminologyLabel("requirement")}</span>
       <span data-testid="reqs-label">{terminologyLabel("requirements")}</span>
+      <span data-testid="unknown-label">{terminologyLabel("not_a_label")}</span>
     </div>
   );
 }
@@ -119,6 +120,30 @@ describe("WorkspaceContext / Terminology Profile (REQ-L2-RF-008)", () => {
 
     expect(screen.getByTestId("req-label").textContent).toBe("Story");
     expect(screen.getByTestId("reqs-label").textContent).toBe("Stories");
+  });
+
+  // H-31: the profile arrives from the API as an unvalidated string. Indexing
+  // TERMINOLOGY_LABELS with an unknown value yielded `undefined`, and the
+  // following key lookup threw, crashing every consumer of terminologyLabel.
+  it("unknown backend profile falls back to the default profile instead of throwing", () => {
+    render(
+      <AuthProvider>
+        <ThemeProvider>
+          <WorkspaceProvider>
+            <ControlledWorkspace
+              preset="standard"
+              profile={"galactic_mode" as unknown as Workspace["terminology_profile"]}
+            />
+          </WorkspaceProvider>
+        </ThemeProvider>
+      </AuthProvider>
+    );
+
+    // Default profile is se_mode.
+    expect(screen.getByTestId("req-label").textContent).toBe("Requirement");
+    expect(screen.getByTestId("reqs-label").textContent).toBe("Requirements");
+    // The existing key fallback is preserved for labels the profile lacks.
+    expect(screen.getByTestId("unknown-label").textContent).toBe("not_a_label");
   });
 });
 

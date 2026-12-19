@@ -113,6 +113,9 @@ export function useMemoryBrowse({ workspaceId, t }: UseMemoryBrowseOptions): Use
     (targetPage: number): void => {
       if (!workspaceId) return;
       if (activeTab === "artifact" && !artifactId) {
+        // H-67 (#2518): invalidate any in-flight request before clearing the
+        // list, otherwise its answer repaints rows we just dropped.
+        ++requestIdRef.current;
         setEntries([]);
         setTotal(0);
         setIsDegraded(false);

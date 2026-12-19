@@ -78,7 +78,7 @@ function usePreferenceWriteQueue(write: (value: boolean) => Promise<void>): Pref
 
 export function ConnectionView(): JSX.Element {
   const { t } = useTranslation();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const {
     workspaceId,
     view,
@@ -97,6 +97,7 @@ export function ConnectionView(): JSX.Element {
     setFilters,
     resetFilters,
     setPage,
+    applyParams,
   } = useAllocationView();
   const { allocate, allocateBulk, deallocate } = useAllocationMutations();
   const hasRole = useHasRole();
@@ -306,7 +307,10 @@ export function ConnectionView(): JSX.Element {
   };
 
   const handleApplyView = (saved: SavedConnectionView): void => {
-    setSearchParams(new URLSearchParams(saved.params), { replace: true });
+    // H-197: apply through the hook's write authority instead of a raw
+    // `setSearchParams`, so the newest URL intent is tracked and a write in the
+    // same commit window (e.g. a renderer switch) builds on the applied view.
+    applyParams(saved.params);
   };
 
   const handleDeleteView = (id: string): void => {

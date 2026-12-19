@@ -1643,21 +1643,26 @@ def _parse_validation_response(text: str) -> dict:
         text: The raw completion text returned by the provider.
 
     Returns:
-        A dict with (at least) ``score`` and ``suggestions`` keys.
+        A dict with (at least) ``score`` and ``suggestions`` keys. Non-object
+        JSON (a bare list, string or ``null``) degrades exactly like malformed
+        JSON (#2518 H-266) instead of being returned as a non-dict.
     """
     try:
-        return decode_json_value(text, mode="strict")
+        parsed = decode_json_value(text, mode="strict")
     except JsonOutputError:
-        logger.warning(
-            "Provider returned invalid JSON for validate_artifact: %s", text
-        )
-        return {
-            "score": 0.0,
-            "suggestions": [
-                "LLM provider returned a non-JSON response; validation "
-                "could not be scored automatically."
-            ],
-        }
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    logger.warning(
+        "Provider returned invalid JSON for validate_artifact: %s", text
+    )
+    return {
+        "score": 0.0,
+        "suggestions": [
+            "LLM provider returned a non-JSON response; validation "
+            "could not be scored automatically."
+        ],
+    }
 
 
 def _parse_consistency_response(text: str) -> dict:
@@ -1679,11 +1684,15 @@ def _parse_consistency_response(text: str) -> dict:
 
     Returns:
         A dict with (at least) ``score``, ``suggestions`` and ``issues`` keys.
+        Non-object JSON degrades exactly like malformed JSON (#2518 H-266).
     """
     try:
-        return decode_json_value(text, mode="strict_braces")
+        parsed = decode_json_value(text, mode="strict_braces")
     except JsonOutputError:
-        logger.warning("Provider returned invalid JSON for check_consistency: %s", text)
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    logger.warning("Provider returned invalid JSON for check_consistency: %s", text)
     return {
         "score": 0.0,
         "suggestions": [

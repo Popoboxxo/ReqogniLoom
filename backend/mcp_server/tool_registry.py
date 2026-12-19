@@ -57,6 +57,7 @@ from mcp_server.tool_policy import (
     GROUP_SPECS as GROUP_SPECS,
     TOOLSET_NAMES as TOOLSET_NAMES,
     _ALWAYS_VISIBLE_TOOLS as _ALWAYS_VISIBLE_TOOLS,
+    _EDITOR_ROLE_GOVERNANCE_TOOLS as _EDITOR_ROLE_GOVERNANCE_TOOLS,
     _GOVERNANCE_TOOL_NAMES as _GOVERNANCE_TOOL_NAMES,
     _GOVERNANCE_TOOL_NAMESPACES as _GOVERNANCE_TOOL_NAMESPACES,
     _GroupSpec as _GroupSpec,
@@ -1614,6 +1615,32 @@ class ToolRegistry:
             return Operation.WORKSPACE_CONFIG
         return Operation.WRITE
 
+    def _required_role_operation(self, tool_name: str | None) -> Operation:
+        """Return the operation the ROLE matrix must evaluate for *tool_name*.
+
+        The companion of :meth:`_required_scope_operation`, which answers the
+        API-key capability question. They are usually the same, but not for
+        the tools in
+        :data:`mcp_server.tool_policy._EDITOR_ROLE_GOVERNANCE_TOOLS`:
+        ``workspace.create``/``workspace.clone`` are ADMIN-tier for the key
+        (their namespace is governance) while their published role gate is
+        Editor+ (the service's ``_assert_write_permission``, mirroring
+        ``POST /api/v1/workspaces/``). H-254 made the role decision follow the
+        capability tier instead of hardcoding WRITE; that must not raise the
+        role gate above what the tool documents.
+
+        Args:
+            tool_name: The dispatched tool, or ``None`` for the standalone
+                ``_check_rbac`` call (unchanged plain WRITE).
+        """
+        if tool_name in _EDITOR_ROLE_GOVERNANCE_TOOLS:
+            return Operation.WRITE
+        return (
+            self._required_scope_operation(tool_name)
+            if tool_name
+            else Operation.WRITE
+        )
+
     def _is_bootstrap_candidate(
         self, tool_name: str, params: dict[str, Any], ctx: AuthContext
     ) -> bool:
@@ -1765,20 +1792,36 @@ class ToolRegistry:
         # rule as rest_api.auth_enforcer.RbacPermission. Kept here as well as
         # at the caller (which checks it before the RBAC exemptions, see B2)
         # so this method stays safe to call on its own.
-        scope_error = scope_denial_reason(
-            ctx.scope,
+        #
+        # H-254: the role matrix must decide the tool's operation instead of a
+        # hardcoded WRITE. Hardcoding it let a caller whose key carried the
+        # ADMIN tier through the scope gate but whose RBAC role was only editor
+        # pass a governance tool (WORKSPACE_CONFIG needs admin) -- the tier the
+        # scope gate had just enforced was silently dropped one line later.
+        # The two decisions stay separate: the key scope always uses the
+        # capability tier, the role matrix uses the tool's documented role gate
+        # (``_required_role_operation``), which for a few governance tools is
+        # deliberately the ordinary WRITE operation.
+        scope_operation = (
             self._required_scope_operation(tool_name)
             if tool_name
-            else Operation.WRITE,
+            else Operation.WRITE
         )
+        scope_error = scope_denial_reason(ctx.scope, scope_operation)
         if scope_error:
             return scope_error
 
-        decision = self._authz_service.decide_access(ctx.active_roles, Operation.WRITE)
+        role_operation = self._required_role_operation(tool_name)
+        decision = self._authz_service.decide_access(ctx.active_roles, role_operation)
         if not decision.allow:
+            required = (
+                "Admin role required."
+                if role_operation is Operation.WORKSPACE_CONFIG
+                else "Editor or Admin role required."
+            )
             return (
                 f"Role '{ctx.active_roles}' does not permit write operations. "
-                "Editor or Admin role required."
+                f"{required}"
             )
         return None
 

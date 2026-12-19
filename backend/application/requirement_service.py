@@ -1419,6 +1419,12 @@ class RequirementService(ServiceBase):
 
         requirement = self._load_requirement_for_update(requirement_id, ctx, None)
 
+        # #2518 H-242: the item-level rule set narrows the coarse RBAC gate on
+        # every write path, not only update/delete.
+        self._assert_item_write_permission(
+            ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
+        )
+
         if level is None:
             requirement.level_source = RequirementLevelSource.DERIVED
             requirement.save(update_fields=["level_source", "modified_at"])
@@ -1500,6 +1506,10 @@ class RequirementService(ServiceBase):
                 not a boolean.
         """
         requirement = self._load_requirement_for_update(requirement_id, ctx, None)
+        # #2518 H-242: item-level write gate (see set_manual_level).
+        self._assert_item_write_permission(
+            ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
+        )
         items = list(requirement.acceptance_criteria_items or [])
         if index < 0 or index >= len(items):
             raise NotFoundError(
@@ -1570,6 +1580,10 @@ class RequirementService(ServiceBase):
         except FieldValidationError as exc:
             raise ValidationError(str(exc)) from exc
         requirement = self._load_requirement_for_update(requirement_id, ctx, None)
+        # #2518 H-242: item-level write gate (see set_manual_level).
+        self._assert_item_write_permission(
+            ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
+        )
         requirement.acceptance_criteria_items = normalized
         # #2012: synchronous, deterministic mirror in the same transaction —
         # an MCP ``..._set`` now produces read-back text the release gate can

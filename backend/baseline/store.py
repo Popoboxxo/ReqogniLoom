@@ -104,11 +104,11 @@ class BaselineStore:
                 description=metadata.description or "",
                 created_by_ref=metadata.created_by,
                 tenant_id=tenant_id,
-                # Override auto_now_add so callers can set a deterministic ts
-                # (useful for tests and idempotent replays).
+                # BaselineSnapshot.created_at accepts an explicit value (H-190,
+                # #2518) so callers can set a deterministic ts (useful for tests
+                # and idempotent replays); omitting it defaults to "now".
                 created_at=created_at,
             )
-            # Bypass auto_now_add for created_at by using save with update_fields=None
             snapshot.save()
 
             # Bulk-insert all delta entries in one SQL statement (performance)

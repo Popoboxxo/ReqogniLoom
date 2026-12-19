@@ -19,6 +19,10 @@ import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../api/interviews", () => ({
   interviewsApi: { chat: vi.fn(), propose: vi.fn(), formalize: vi.fn() },
+  // Pure accessor, mirrored from the real module (covered by
+  // src/api/interviews.test.ts) so the pane can resolve id/session_id here.
+  interviewSessionId: (state: { id?: string; session_id?: string }): string | undefined =>
+    state.id ?? state.session_id,
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),

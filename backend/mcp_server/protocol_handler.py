@@ -720,15 +720,20 @@ class ProtocolHandler:
         """
         frame = adapter.read_request()
 
-        # Parse error path (pre-validation)
-        if frame is None or frame.get("_parse_error"):
+        # Parse error path (pre-validation). ``_parse_error`` is a marker the
+        # adapters set on a dict; a non-dict frame (a JSON array, string,
+        # number or boolean from a syntactically valid body) must not be
+        # probed with ``.get`` -- that is an invalid *request* frame, not a
+        # parse error, and the validator below rejects it as INVALID_REQUEST
+        # (JSON-RPC 2.0 §5, H-117 / #2518).
+        if frame is None or (isinstance(frame, dict) and frame.get("_parse_error")):
             response = ErrorFormatter.format_jsonrpc_error(
                 None, "PARSE_ERROR"
             )
             adapter.write_response(response)
             return response
 
-        request_id = frame.get("id")
+        request_id = frame.get("id") if isinstance(frame, dict) else None
 
         # JSON-RPC structure validation (ADR-L3-MC001-02)
         validation_error = JsonRpcValidator.validate(frame)

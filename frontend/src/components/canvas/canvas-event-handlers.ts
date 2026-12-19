@@ -7,8 +7,9 @@
  *          REQ-050 (Container/Presenter decomposition — handler extraction)
  *
  * Extracted verbatim from `CanvasEditor`'s former `initCanvas`. This module owns
- * the eleven Fabric event registrations — `path:created`, `object:modified`,
- * `mouse:down`, `mouse:move`, `mouse:up`, `mouse:dblclick`, `text:changed`,
+ * the thirteen Fabric event registrations — `before:path:created`,
+ * `path:created`, `before:transform`, `object:modified`, `mouse:down`,
+ * `mouse:move`, `mouse:up`, `mouse:dblclick`, `text:changed`,
  * `editing:exited`, `object:moving`, `object:scaling`, `mouse:wheel` — plus the
  * interaction helpers only they use (grid snapping, connector construction,
  * attachment sync, drop-target highlighting).
@@ -28,7 +29,13 @@
 import type { MutableRefObject } from "react";
 
 import type { CanvasTool } from "../../types";
-import { boundingRect, getEdgePoint, makeObjectId, zoomViewportAt } from "./canvas-geometry";
+import {
+  boundingRect,
+  getEdgePoint,
+  makeObjectId,
+  serializeCanvas,
+  zoomViewportAt,
+} from "./canvas-geometry";
 import { clampZoom } from "./canvas-zoom";
 import type { LineStyle } from "./use-canvas-tool-settings";
 
@@ -120,8 +127,12 @@ export interface CanvasHandlerContext {
   t: Translate;
   live: CanvasLiveRefs;
   style: CanvasStyleConfig;
-  /** Snapshot the canvas onto the undo stack. */
-  pushUndo: () => void;
+  /**
+   * Snapshot the canvas onto the undo stack (H-170: call it BEFORE mutating,
+   * so one Undo reverts exactly that change). A pre-captured snapshot taken at
+   * the start of an interaction is stored as-is.
+   */
+  pushUndo: (snapshot?: string) => void;
   /** Mark the document dirty (auto-save trigger). */
   markDirty: () => void;
   /** Publish a new zoom factor into editor state. */
@@ -133,7 +144,7 @@ export interface CanvasHandlerContext {
 }
 
 /**
- * Register the eleven Fabric event handlers on `ctx.canvas`.
+ * Register the thirteen Fabric event handlers on `ctx.canvas`.
  *
  * @returns an idempotent unbind; calling it removes each registered handler
  *          exactly once and further calls are no-ops.
@@ -249,9 +260,11 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
       data: { type: "arrowHead", connectorId: lineId },
     });
 
+    // H-170: snapshot BEFORE the connector exists, otherwise Undo restores the
+    // state that already contains it.
+    pushUndo();
     cv.add(line);
     cv.add(head);
-    pushUndo();
     markDirty();
     cv.renderAll();
   }
@@ -341,13 +354,26 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
   // Registration
   // -------------------------------------------------------------------
 
-  on("path:created", () => {
-    pushUndo();
-    markDirty();
-  });
+  // H-170: `path:created` fires AFTER Fabric added the finished path, so a
+  // snapshot there already contains it. `before:path:created` fires right
+  // before the add (PencilBrush/CircleBrush/SprayBrush) and is the correct
+  // pre-mutation point.
+  on("before:path:created", () => pushUndo());
+  on("path:created", () => markDirty());
 
+  // H-170: `object:modified` only fires when a transform actually changed
+  // something, but it fires too late for a snapshot. Capture the canvas on
+  // `before:transform` (start of the gesture) and push it on completion, so a
+  // plain selection click never pollutes the undo history.
+  let pendingTransformSnapshot: string | null = null;
+  on("before:transform", () => {
+    pendingTransformSnapshot = serializeCanvas(canvas);
+  });
   on("object:modified", () => {
-    pushUndo();
+    if (pendingTransformSnapshot !== null) {
+      pushUndo(pendingTransformSnapshot);
+      pendingTransformSnapshot = null;
+    }
     markDirty();
   });
 
@@ -390,12 +416,16 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
         tool === "rect"
           ? new fabric.Rect({ ...common, width: 0, height: 0, rx: 8, ry: 8 })
           : new fabric.Ellipse({ ...common, rx: 0, ry: 0 });
+      // H-170: snapshot before the shape is added; `mouse:up` only finalizes it.
+      pushUndo();
       canvas.add(obj);
       live.drawing.current = { obj, originX: pointer.x, originY: pointer.y };
       return;
     }
 
     if (tool === "text") {
+      // H-170: snapshot before the textbox exists.
+      pushUndo();
       const textbox = new fabric.Textbox(t("canvas.defaultText"), {
         left: pointer.x,
         top: pointer.y,
@@ -411,7 +441,6 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
       canvas.setActiveObject(textbox);
       textbox.enterEditing?.();
       textbox.selectAll?.();
-      pushUndo();
       markDirty();
       canvas.renderAll();
       return;
@@ -532,7 +561,7 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     drawing.obj.set({ selectable: true, evented: true });
     drawing.obj.setCoords();
     canvas.setActiveObject?.(drawing.obj);
-    pushUndo();
+    // H-170: the pre-add snapshot was pushed on mouse:down.
     markDirty();
     canvas.renderAll();
     // Hand back to select so the fresh node can be positioned immediately.
@@ -549,6 +578,8 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
     if (!target || !data) return;
 
     if (data.type === "text" && typeof target.enterEditing === "function") {
+      // H-170: snapshot before editing can change the text.
+      pushUndo();
       (target.enterEditing as () => void)();
       canvas.renderAll();
       return;
@@ -561,6 +592,8 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
       });
       const br = boundingRect(target);
       let label = existing;
+      // H-170: snapshot before the label is created or edited.
+      pushUndo();
       if (!label) {
         label = new fabric.Textbox(t("canvas.defaultLabel"), {
           left: br.left + br.width / 2,
@@ -590,7 +623,8 @@ export function registerCanvasHandlers(ctx: CanvasHandlerContext): () => void {
 
   on("text:changed", () => markDirty());
   on("editing:exited", () => {
-    pushUndo();
+    // H-170: the pre-edit snapshot is taken when editing starts (text tool /
+    // mouse:dblclick); pushing here would store the already-edited state.
     markDirty();
   });
 

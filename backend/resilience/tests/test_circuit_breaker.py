@@ -15,7 +15,10 @@ import pytest
 from django.utils import timezone
 
 from resilience import audit_logger
-from resilience.circuit_breaker import CircuitBreaker
+from resilience.circuit_breaker import (
+    HALF_OPEN_PROBE_TIMEOUT_SECONDS,
+    CircuitBreaker,
+)
 from resilience.models import CircuitBreakerState
 from resilience.policies import Policy
 
@@ -95,6 +98,34 @@ def test_half_open_failure_reopens(active_tenant) -> None:
     breaker.report_failure()  # -> open again
     row = CircuitBreakerState.objects.get(target_subsystem="llm")
     assert row.state == CircuitBreakerState.STATE_OPEN
+
+
+def test_lost_half_open_probe_is_replaced_after_timeout(active_tenant) -> None:
+    """#2518 H-119: a probe that never reports back must not lock the target.
+
+    While Half-Open exactly one probe is allowed. If that probe is lost (worker
+    crashed, result never reported), the breaker would stay Half-Open forever
+    and reject every call. After the probe window expired a fresh probe is
+    admitted instead.
+    """
+    breaker = _breaker(threshold=1, recovery=0.0)
+    breaker.report_failure()  # open
+    assert breaker.can_execute() is True  # probe allowed -> Half-Open
+
+    row = CircuitBreakerState.objects.get(target_subsystem="llm")
+    assert row.state == CircuitBreakerState.STATE_HALF_OPEN
+    assert breaker.can_execute() is False  # single probe while it is in flight
+
+    # The probe was lost: its window expires without any report.
+    row.opened_at = timezone.now() - timedelta(
+        seconds=HALF_OPEN_PROBE_TIMEOUT_SECONDS + 1
+    )
+    row.save(update_fields=["opened_at"])
+
+    assert breaker.can_execute() is True  # a fresh probe replaces the lost one
+    row.refresh_from_db()
+    assert row.state == CircuitBreakerState.STATE_HALF_OPEN
+    assert row.opened_at > timezone.now() - timedelta(seconds=5)
 
 
 # ---------------------------------------------------------------------------

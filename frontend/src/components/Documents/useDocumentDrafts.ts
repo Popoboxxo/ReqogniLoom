@@ -261,7 +261,20 @@ export function useDocumentDrafts(
         fresh = false;
       }
 
+      // The reload settles asynchronously and the user may keep typing while
+      // it runs: an edit made in the meantime is newer than the server state
+      // this request fetched. It carries `dirty` instead of `reloading`, so
+      // the guard below leaves it alone -- dropping or re-flagging it would
+      // silently discard the newer value.
+      const stillReloading = (): DocumentDraft | undefined => {
+        const current = draftsRef.current[field];
+        return current?.status === "reloading" && sameValue(current.value, draft.value)
+          ? current
+          : undefined;
+      };
+
       if (fresh) {
+        if (!stillReloading()) return;
         const next = { ...draftsRef.current };
         delete next[field];
         commit(next);
@@ -270,7 +283,7 @@ export function useDocumentDrafts(
 
       // The refetch did not deliver fresh server state: restore the conflict
       // so the user cannot mistake the stale reading for the reload result.
-      const stillThere = draftsRef.current[field];
+      const stillThere = stillReloading();
       if (!stillThere) return;
       commit({
         ...draftsRef.current,
@@ -304,21 +317,36 @@ export function useDocumentDrafts(
           draft.value,
           versionRef.current
         );
-        // Keep the saved value with `clean` status: the input must show what
-        // the server now stores, not the stale reading prop, while
-        // `isDirty`/`dirtyCount` ignore it.
-        commit({
-          ...draftsRef.current,
-          [field]: { field, value: draft.value, status: "clean" },
-        });
+        // The request settles asynchronously and the user may have edited
+        // the field again while it was in flight. Only settle the draft when
+        // it is still the attempt this request carried (same value, still
+        // `saving`) -- a newer edit keeps its value and status instead of
+        // being overwritten by the older one. The version is committed either
+        // way: the write did advance the server revision, and the next save
+        // of the newer edit must echo it to avoid a guaranteed 412.
+        const current = draftsRef.current[field];
+        if (current?.status === "saving" && sameValue(current.value, draft.value)) {
+          // Keep the saved value with `clean` status: the input must show what
+          // the server now stores, not the stale reading prop, while
+          // `isDirty`/`dirtyCount` ignore it.
+          commit({
+            ...draftsRef.current,
+            [field]: { field, value: draft.value, status: "clean" },
+          });
+        }
         commitVersion(updated.version);
         onSaved?.(updated);
       } catch (error) {
         const { status, message } = classifyFieldError(error, field);
-        commit({
-          ...draftsRef.current,
-          [field]: { ...draft, status, error: message },
-        });
+        // Same guard as the success path: the server message describes the
+        // value that was sent, not what the input holds now.
+        const current = draftsRef.current[field];
+        if (current?.status === "saving" && sameValue(current.value, draft.value)) {
+          commit({
+            ...draftsRef.current,
+            [field]: { ...draft, status, error: message },
+          });
+        }
       } finally {
         setSaving(false);
       }

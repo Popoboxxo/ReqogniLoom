@@ -26,6 +26,7 @@ from rest_api.diagram_views import DiagramViewSet
 
 DIAGRAM_ID = uuid.uuid4()
 ARTIFACT_ID = uuid.uuid4()
+TENANT_ID = uuid.uuid4()
 
 
 def _make_auth_context() -> MagicMock:
@@ -33,7 +34,7 @@ def _make_auth_context() -> MagicMock:
 
     return AuthContext(
         user_id=uuid.uuid4(),
-        tenant_id=uuid.uuid4(),
+        tenant_id=TENANT_ID,
         active_roles=("admin",),
         auth_method=AuthMethod.BEARER_TOKEN,
     )
@@ -43,6 +44,8 @@ def _make_diagram_result(artifact_id=ARTIFACT_ID, version=None) -> MagicMock:
     """A ``DiagramResult``-shaped stub (``.diagram``/``.version``/``.renderable``)."""
     result = MagicMock()
     result.diagram.artifact_id = artifact_id
+    result.diagram.tenant_id = TENANT_ID
+    result.diagram.workspace_id = None
     result.version = version
     return result
 
@@ -246,3 +249,79 @@ class TestDiagramViewSetDiff:
                 response = view.diff(req, pk=str(DIAGRAM_ID))
 
         assert response.status_code == 400
+
+
+class TestDiagramPkRoutesAreTenantAndWorkspaceFenced:
+    """H-63/H-64: versions/diff must not serve a diagram from another tenant
+    or from a workspace the caller has no standing in."""
+
+    def test_versions_returns_404_for_a_diagram_of_another_tenant(self) -> None:
+        factory = APIRequestFactory()
+        req = factory.get(f"/api/v1/diagrams/{DIAGRAM_ID}/versions/")
+        req.auth_context = _make_auth_context()
+
+        diagram_result = _make_diagram_result()
+        diagram_result.diagram.tenant_id = uuid.uuid4()
+
+        view = DiagramViewSet()
+        view.kwargs = {}
+
+        with patch(
+            "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch(
+                "rest_api.diagram_views.get_diagram", return_value=diagram_result
+            ):
+                response = view.versions(req, pk=str(DIAGRAM_ID))
+
+        assert response.status_code == 404
+
+    def test_versions_returns_404_for_a_workspace_the_caller_cannot_read(
+        self,
+    ) -> None:
+        factory = APIRequestFactory()
+        req = factory.get(f"/api/v1/diagrams/{DIAGRAM_ID}/versions/")
+        req.auth_context = _make_auth_context()
+
+        diagram_result = _make_diagram_result()
+        diagram_result.diagram.workspace_id = uuid.uuid4()
+
+        view = DiagramViewSet()
+        view.kwargs = {}
+
+        with patch(
+            "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch(
+                "rest_api.diagram_views.get_diagram", return_value=diagram_result
+            ):
+                with patch(
+                    "auth_tenancy.services.authorization.AuthorizationService"
+                ) as authz_cls:
+                    authz_cls.return_value.active_roles_for.return_value = ()
+                    authz_cls.return_value.decide_access.return_value.allow = False
+                    response = view.versions(req, pk=str(DIAGRAM_ID))
+
+        assert response.status_code == 404
+
+    def test_diff_returns_404_for_a_diagram_of_another_tenant(self) -> None:
+        factory = APIRequestFactory()
+        req = factory.get(f"/api/v1/diagrams/{DIAGRAM_ID}/diff/")
+        req.auth_context = _make_auth_context()
+        req.query_params = {}
+
+        diagram_result = _make_diagram_result()
+        diagram_result.diagram.tenant_id = uuid.uuid4()
+
+        view = DiagramViewSet()
+        view.kwargs = {}
+
+        with patch(
+            "rest_api.diagram_views.get_auth_context", return_value=req.auth_context
+        ):
+            with patch(
+                "rest_api.diagram_views.get_diagram", return_value=diagram_result
+            ):
+                response = view.diff(req, pk=str(DIAGRAM_ID))
+
+        assert response.status_code == 404

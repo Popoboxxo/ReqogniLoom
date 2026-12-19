@@ -40,6 +40,24 @@ class TestSearchServiceTenantScope:
             result = SearchService().search("Scoped", ctx, workspace_id=ws.id)
             assert len(result.results) == 1
 
+    def test_default_scope_without_workspace_id_narrows_to_accessible(self):
+        """#2518 H-245: an omitted ``workspace_id`` must not mean "the whole
+        tenant" -- it means "all my workspaces" (same RBAC source as the
+        explicit ``scope="tenant"`` path)."""
+        with active_tenant() as tenant:
+            user = make_user(tenant)
+            ws_a = make_workspace(tenant)
+            ws_b = make_workspace(tenant)  # no access
+            make_requirement(ws_a, title="Findable requirement A")
+            make_requirement(ws_b, title="Findable requirement B")
+
+            ctx = editor_ctx(tenant, ws_a, user=user)
+            result = SearchService().search("Findable", ctx)
+
+            titles = {hit.title for hit in result.results}
+            assert "Findable requirement A" in titles
+            assert "Findable requirement B" not in titles
+
     def test_one_workspace_failure_does_not_drop_sibling_workspace_hits(self, monkeypatch):
         """A query failure for one accessible workspace must only drop that
         workspace's own contribution, not the results of the OTHER accessible

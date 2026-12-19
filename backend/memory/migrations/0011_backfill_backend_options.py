@@ -80,7 +80,7 @@ def forwards(apps, schema_editor):
 
 
 def backwards(apps, schema_editor):
-    from persistence.encryption import encrypt_secret
+    from persistence.encryption import decrypt_secret, encrypt_secret
 
     SystemMemorySettings = apps.get_model("memory", "SystemMemorySettings")
     row = SystemMemorySettings.objects.first()
@@ -95,10 +95,13 @@ def backwards(apps, schema_editor):
             if value is not None:
                 updates[source] = value
 
-    try:
-        secrets = json.loads(row.backend_secrets_encrypted or "{}")
-    except (TypeError, ValueError):
-        secrets = {}
+    secrets = {}
+    if row.backend_secrets_encrypted:
+        # Strict, exactly like forwards (QR-S13): the blob is ciphertext, so
+        # it has to be decrypted before it can be parsed -- reading it as
+        # JSON silently dropped every configured API key. An undecryptable
+        # blob aborts the rollback instead of losing the keys.
+        secrets = json.loads(decrypt_secret(row.backend_secrets_encrypted))
     for source, (backend, field) in _SECRET_FIELDS.items():
         value = (secrets.get(backend) or {}).get(field)
         if value:

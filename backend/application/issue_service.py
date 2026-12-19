@@ -271,8 +271,13 @@ class IssueService(ServiceBase):
                 workspace_id=workspace_id,
                 ctx=ctx,
             )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug("IssueService: workflow init skipped for issue=%s", issue.id)
+        except Exception:  # noqa: BLE001
+            # H-127: deliberately swallowed, but never silently. The Issue
+            # content and its backing Artifact are already persisted; a missing
+            # or misconfigured workflow definition must not abort creation
+            # (pinned by test_workflow_failure_is_swallowed). Logged at ERROR
+            # with the traceback so the failure stays visible.
+            logger.exception("IssueService: workflow init failed for issue=%s", issue.id)
 
         self._audit(
             ctx=ctx, operation="create", entity_type="Issue", entity_id=issue.id
@@ -562,18 +567,20 @@ class IssueService(ServiceBase):
             Filtered list of Issue ORM instances.
         """
         self._set_tenant_context(ctx)
+        qs = Issue.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
+        # H-129 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies -- same filter and same position (right after the base
+        # filter, before the status narrowing) as list_issues.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         # Phase 4 (D-3): *status* is caller-supplied and may be "outdated",
         # which now lives on Artifact.lifecycle_status rather than being a
         # workflow state -- item_ids_with_status routes it accordingly.
         from workflow.services import item_ids_with_status
 
-        return list(
-            Issue.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                id__in=item_ids_with_status("Issue", status, tenant_id=ctx.tenant_id),
-            ).order_by("created_at")
+        qs = qs.filter(
+            id__in=item_ids_with_status("Issue", status, tenant_id=ctx.tenant_id)
         )
+        return list(qs.order_by("created_at"))
 
     def list_issues_by_severity(
         self, workspace_id: UUID, severity: str, ctx: AuthContext
@@ -594,13 +601,15 @@ class IssueService(ServiceBase):
                 f"Invalid severity '{severity}'; "
                 f"must be one of {sorted(IssueValidator.VALID_SEVERITIES)}"
             )
-        return list(
-            Issue.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                severity=severity,
-            ).order_by("created_at")
+        qs = Issue.objects.filter(
+            workspace_id=workspace_id,
+            tenant_id=ctx.tenant_id,
+            severity=severity,
         )
+        # H-129 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies, same as list_issues.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
+        return list(qs.order_by("created_at"))
 
     def list_issues_by_assignee(
         self, workspace_id: UUID, assignee_id: UUID, ctx: AuthContext
@@ -616,13 +625,15 @@ class IssueService(ServiceBase):
             Filtered list of Issue ORM instances.
         """
         self._set_tenant_context(ctx)
-        return list(
-            Issue.objects.filter(
-                workspace_id=workspace_id,
-                tenant_id=ctx.tenant_id,
-                assignee_id=assignee_id,
-            ).order_by("created_at")
+        qs = Issue.objects.filter(
+            workspace_id=workspace_id,
+            tenant_id=ctx.tenant_id,
+            assignee_id=assignee_id,
         )
+        # H-129 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies, same as list_issues.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
+        return list(qs.order_by("created_at"))
 
     def list_issues_multi_filter(
         self,
@@ -646,6 +657,9 @@ class IssueService(ServiceBase):
         qs = Issue.objects.filter(
             workspace_id=workspace_id, tenant_id=ctx.tenant_id
         )
+        # H-129 / SEC-01: hide artifacts an explicit item-level ``none`` rule
+        # denies, same as list_issues.
+        qs = self._apply_item_read_filter(qs, ctx, workspace_id)
         if statuses:
             # Datenmodell-Konsolidierung Phase 1: Issue.status is no longer
             # written by the workflow engine — resolve through the status
@@ -696,6 +710,13 @@ class IssueService(ServiceBase):
         issue = Issue.objects.filter(id=issue_id, tenant_id=ctx.tenant_id).first()
         if issue is None:
             raise NotFoundError(f"Issue {issue_id} not found")
+
+        # #1716 / H-128: item-level rule check (read -> 403, none -> 404). An
+        # assignee change is a write path, so it must not bypass the same gate
+        # update_issue/delete_issue already apply.
+        self._assert_item_write_permission(
+            ctx, issue.artifact_id, workspace_id=issue.workspace_id
+        )
 
         old_assignee = issue.assignee_id
         issue.assignee_id = assignee_id

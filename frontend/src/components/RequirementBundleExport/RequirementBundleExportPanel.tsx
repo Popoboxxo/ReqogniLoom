@@ -13,7 +13,7 @@
  * `arch-bundle-export-*` mirroring `arch-decompose-*`.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 
@@ -56,6 +56,20 @@ export function RequirementBundleExportPanel({
   const [compressedResult, setCompressedResult] = useState<CompressedResult | null>(null);
   const [taskId, setTaskId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // A different element is a different export: the dialog is reused across
+  // element selections (same instance, new prop), so the previous element's
+  // result -- or an async task still being polled -- must be dropped
+  // explicitly instead of staying visible under the new element.
+  const previousElementId = useRef(elementId);
+  useEffect(() => {
+    if (previousElementId.current === elementId) return;
+    previousElementId.current = elementId;
+    setRawResult(null);
+    setCompressedResult(null);
+    setTaskId(null);
+    setError(null);
+  }, [elementId]);
 
   const {
     status: pollStatus,

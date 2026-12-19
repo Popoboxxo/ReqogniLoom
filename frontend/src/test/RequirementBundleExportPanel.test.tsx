@@ -82,6 +82,35 @@ describe("RequirementBundleExportPanel", () => {
     expect(screen.getByTestId("arch-bundle-export-result")).toHaveTextContent("Req A");
   });
 
+  it("drops the previous element's result when the element changes", async () => {
+    // #2518 H-23: the panel instance survives an element switch, so a stale
+    // result of the previous element used to stay visible under the new one.
+    exportRaw.mockResolvedValue({
+      format: "json",
+      items: [
+        {
+          requirement_id: "r1",
+          found_under_element_id: "a1",
+          depth: 0,
+          fields: { title: "Req A" },
+        },
+      ],
+      truncated_at_depth: false,
+    });
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <RequirementBundleExportPanel elementId="elem-1" elementTitle="Payment Subsystem" />
+    );
+
+    await user.click(screen.getByTestId("arch-bundle-export-submit"));
+    expect(await screen.findByTestId("arch-bundle-export-result")).toHaveTextContent("Req A");
+
+    rerender(<RequirementBundleExportPanel elementId="elem-2" elementTitle="Other Subsystem" />);
+
+    expect(screen.queryByTestId("arch-bundle-export-result")).toBeNull();
+    expect(screen.queryByText(/Req A/)).toBeNull();
+  });
+
   it("renders compressed sync text via markdown", async () => {
     exportCompressed.mockResolvedValue({
       text: "**compressed**",

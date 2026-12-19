@@ -50,7 +50,7 @@ from uuid import UUID
 
 from django.db import models
 
-from application.base import NotFoundError
+from application.base import NotFoundError, ServiceBase
 from auth_tenancy.context import AuthContext
 
 logger = logging.getLogger(__name__)
@@ -176,6 +176,7 @@ def render_artifact_markdown(artifact_id: UUID | str, ctx: AuthContext) -> str:
             caller's tenant, or has no backing domain row.
     """
     from persistence.middleware import set_request_tenant
+    from persistence.models import Artifact
     from traceability.service import resolve_artifacts
 
     set_request_tenant(ctx.tenant_id)
@@ -184,6 +185,16 @@ def render_artifact_markdown(artifact_id: UUID | str, ctx: AuthContext) -> str:
         raise NotFoundError(f"Artifact {artifact_id} not found")
 
     entry = resolved[0]
+    # SEC-01 (H-152): an explicit item-level ``none`` rule must hide an artifact
+    # from *every* read path. The tenant-scoped resolve above enforces isolation
+    # but knows nothing about per-item rules, so the render path would otherwise
+    # hand out the full Markdown of an artifact an admin explicitly denied.
+    backing = Artifact.objects.filter(id=entry.artifact_id).first()
+    if backing is None:
+        raise NotFoundError(f"Artifact {artifact_id} not found")
+    ServiceBase._assert_item_read_permission(
+        ctx, backing.id, workspace_id=backing.workspace_id
+    )
     entity_type = str(entry.entity_type)
     model = _model_for(entity_type)
     if model is None:

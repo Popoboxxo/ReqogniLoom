@@ -97,9 +97,10 @@ def bump_generation() -> None:
 class CacheEntry:
     """A single cache entry: the decision, its expiry and its generation.
 
-    ``generation`` is the shared counter value observed when the entry was
-    written. A mismatch against the current counter means some worker has
-    changed permissions since, so the entry must not be served (SA-28).
+    ``generation`` is the shared counter value observed when the decision was
+    computed (H-12), not when the entry was written. A mismatch against the
+    current counter means some worker has changed permissions since, so the
+    entry must not be served (SA-28).
     """
 
     decision: PermissionDecision
@@ -164,14 +165,26 @@ class PermissionCache:
         workspace_id: UUID,
         artifact_id: UUID | None,
         decision: PermissionDecision,
+        generation: int | None = None,
     ) -> None:
-        """Store ``decision`` under the given key, with the configured TTL."""
+        """Store ``decision`` under the given key, with the configured TTL.
+
+        ``generation`` must be the counter value observed BEFORE ``decision``
+        was computed (H-12), not the one at write time: an invalidation that
+        lands between the DB read and this call would otherwise be stamped
+        onto an entry that already reflects stale permissions, and the stale
+        allow would survive another full generation. Callers that compute a
+        decision should capture :func:`current_generation` first and pass it
+        here; ``None`` falls back to the current value for direct/test use.
+        """
         _ThreadLocalCacheStore.ensure()
         key = (user_id, workspace_id, artifact_id)
         self._local.store[key] = CacheEntry(
             decision=decision,
             expires_at=time.monotonic() + self._ttl_seconds,
-            generation=current_generation(),
+            generation=(
+                current_generation() if generation is None else generation
+            ),
         )
 
     def invalidate(

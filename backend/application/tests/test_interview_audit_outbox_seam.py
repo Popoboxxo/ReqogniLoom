@@ -34,8 +34,15 @@ from application.interview_service import InterviewService
 from application.models import DomainEventOutbox
 from audit.models import AuditEntry
 from auth_tenancy.context import AuthContext, AuthMethod
-from persistence.models import InterviewSession, Tenant, User, Workspace
+from persistence.models import (
+    InterviewSession,
+    InterviewSessionArtifact,
+    Tenant,
+    User,
+    Workspace,
+)
 from persistence.tenancy import TenantContext
+from workflow.models import WorkflowItemState
 from workflow.services import create_default_workflow
 
 pytestmark = pytest.mark.django_db
@@ -168,21 +175,23 @@ class TestSingleFormalizeSeam:
         assert "created" not in payload
 
     def test_surviving_workflow_transition_failure_is_flagged_not_swallowed(
-        self, ctx, workspace, monkeypatch
+        self, ctx, workspace
     ):
         """The broad ``except Exception`` stays, but is no longer invisible.
 
-        Simulates the exact case it exists for: a session with no engine state
-        to transition. The call must still succeed (that fallback is a
-        documented, reviewed contract), yet the audit entry must not claim a
-        clean engine transition.
+        Simulates the exact case it exists for: a legacy session with no
+        engine state to transition (H-93: a *real* transition failure is
+        re-raised and rolls the artifact back -- see
+        ``test_real_transition_failure_rolls_back_the_artifact`` below).
+        The call must still succeed (that fallback is a documented,
+        reviewed contract), yet the audit entry must not claim a clean
+        engine transition.
         """
-        def _boom(*args, **kwargs):
-            raise RuntimeError("no WorkflowItemState for this session")
-
-        monkeypatch.setattr("workflow.services.transition", _boom)
-
         session = _complete_single_session(ctx, workspace)
+        # Drop the engine row so this really is the legacy no-state case
+        # instead of a failing transition the new code re-raises.
+        WorkflowItemState.objects.filter(item_id=session.id).delete()
+
         result = InterviewService().formalize(ctx, session.id)
 
         assert result["status"] == "completed", result
@@ -193,6 +202,32 @@ class TestSingleFormalizeSeam:
             "from a real one in the audit trail"
         )
         assert len(_outbox_rows(session.id, DomainEventOutbox.EventType.INTERVIEW_FORMALIZED)) == 1
+
+        # H-93 second half: because the engine row is gone the session still
+        # reads as `in_progress`, so a naive retry would create the artifact
+        # a second time. The retry guard must refuse instead.
+        with pytest.raises(ValidationError):
+            InterviewService().formalize(ctx, session.id)
+        assert InterviewSessionArtifact.objects.filter(session=session).count() == 1
+
+    def test_real_transition_failure_rolls_back_the_artifact(
+        self, ctx, workspace, monkeypatch
+    ):
+        """H-93: when the engine *does* have a state row, a failed transition
+        must not be swallowed -- the artifact has to roll back with it, or a
+        retry duplicates it while the engine still says `in_progress`."""
+        def _boom(*args, **kwargs):
+            raise RuntimeError("transition exploded")
+
+        monkeypatch.setattr("workflow.services.transition", _boom)
+
+        session = _complete_single_session(ctx, workspace)
+        with pytest.raises(RuntimeError):
+            InterviewService().formalize(ctx, session.id)
+
+        assert InterviewSessionArtifact.objects.filter(session=session).count() == 0
+        assert _audit_rows(session.id) == []
+        assert _outbox_rows(session.id, DomainEventOutbox.EventType.INTERVIEW_FORMALIZED) == []
 
     def test_failed_formalize_writes_neither_audit_nor_outbox(self, ctx, workspace):
         """A refused completion must leave no success trace in either seam."""

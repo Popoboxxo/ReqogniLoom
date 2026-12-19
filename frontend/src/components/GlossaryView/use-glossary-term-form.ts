@@ -78,6 +78,19 @@ export function useGlossaryTermForm({
 
       setFormError(null);
       setFormFieldErrors({});
+
+      // #2516: the form is `noValidate`, so an empty required field used to
+      // leave the submit active with nothing happening until the server
+      // answered. Validate the two required fields locally first and explain
+      // AT the field (FormField renders role="alert" + aria-invalid).
+      const missing: Record<string, string[]> = {};
+      if (!formData.term.trim()) missing.term = [t("glossary.termRequired")];
+      if (!formData.definition.trim()) missing.definition = [t("glossary.definitionRequired")];
+      if (Object.keys(missing).length > 0) {
+        setFormFieldErrors(missing);
+        return;
+      }
+
       try {
         const payload = {
           workspace_id: workspaceId,

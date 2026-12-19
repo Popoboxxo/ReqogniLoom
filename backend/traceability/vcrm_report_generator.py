@@ -428,12 +428,15 @@ def _render_vcrm_pdf(matrix: VCRMMatrix, workspace_id: uuid.UUID) -> bytes:
         tc_id_short = str(row.test_case_id)[:8] if row.test_case_id else "(none)"
         method_short = row.verification_method or "(none)"
 
+        # #2518 H-196: every value above is user/DB-controlled and is
+        # interpolated into reportlab's XML-like Paragraph markup -- escape it
+        # or a title like "<b>x" breaks (or injects into) the rendered report.
         table_data.append([
-            Paragraph(req_id_short, cell_style),
-            Paragraph(comp_id_short, cell_style),
-            Paragraph(tc_id_short, cell_style),
-            Paragraph(row.test_result, cell_style),
-            Paragraph(method_short, cell_style),
+            Paragraph(_escape_xml(req_id_short), cell_style),
+            Paragraph(_escape_xml(comp_id_short), cell_style),
+            Paragraph(_escape_xml(tc_id_short), cell_style),
+            Paragraph(_escape_xml(row.test_result), cell_style),
+            Paragraph(_escape_xml(method_short), cell_style),
         ])
 
     # Calculate column widths
@@ -458,6 +461,21 @@ def _render_vcrm_pdf(matrix: VCRMMatrix, workspace_id: uuid.UUID) -> bytes:
     story.append(table)
     doc.build(story)
     return buf.getvalue()
+
+
+def _escape_xml(text: str) -> str:
+    """Escape XML special characters for reportlab Paragraph markup.
+
+    #2518 H-196: user-controlled values must never be interpolated raw into
+    reportlab's XML-like markup -- an unescaped ``<`` either drops the rest of
+    the value, injects tags, or crashes the export.
+    """
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
 
 
 __all__ = ["VCRMReportGenerator"]

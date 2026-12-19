@@ -12,6 +12,14 @@ vi.mock("./client", () => ({
   },
   getList: (...args: unknown[]) => mockGetList(...args),
   getAllPages: (...args: unknown[]) => mockGetAllPages(...args),
+  // #2514: the list wrappers walk with progress reporting now. The mock keeps
+  // delegating to the same spy so every parameter assertion below stays valid,
+  // and returns the walker's {count, results} envelope.
+  getAllPagesWithProgress: (...args: unknown[]) =>
+    mockGetAllPages(...args).then((results: unknown[]) => ({
+      count: results.length,
+      results,
+    })),
   extractErrorMessage: (err: unknown) => String(err),
 }));
 

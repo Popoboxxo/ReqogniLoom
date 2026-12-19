@@ -27,7 +27,13 @@ mutate UserRole / ItemPermission rows, so user-visible editing capability is
 preserved (REQ-182, narrowed: regression protection = editing capability, NOT
 survival of the legacy enforcement path).
 
-Reverse deletes all rows created here; no pre-existing data is affected.
+Reverse is a deliberate no-op (H-45, issue #2518): a rollback must never delete
+``PermissionDefinition`` rows this migration did not create -- the backfill keeps
+no provenance marker, so the rows it wrote are indistinguishable from rows that
+already existed or were created later. Leaving the backfilled defaults behind is
+harmless: they are exactly the matrix the application would otherwise fall back
+to. The migration is therefore forward-only; its schema objects stay owned by
+``0005_global_default_model``.
 """
 from __future__ import annotations
 
@@ -127,15 +133,19 @@ def backfill_permission_defaults(apps, schema_editor):
 
 
 def remove_permission_defaults(apps, schema_editor):
-    GlobalPermissionDefinition = apps.get_model(
-        "auth_tenancy", "GlobalPermissionDefinition"
-    )
-    WorkspacePermissionDefinition = apps.get_model(
-        "auth_tenancy", "WorkspacePermissionDefinition"
-    )
+    """Reverse path: deliberately does nothing (H-45, issue #2518).
 
-    WorkspacePermissionDefinition.objects.all().delete()
-    GlobalPermissionDefinition.objects.all().delete()
+    ``backfill_permission_defaults`` uses ``get_or_create`` and records no
+    provenance marker, so on rollback there is no way to tell the rows it wrote
+    from rows that already existed (or were created after it ran). Deleting
+    ``GlobalPermissionDefinition`` / ``WorkspacePermissionDefinition`` rows here
+    would therefore destroy data this migration never created. Keeping the
+    backfilled defaults is harmless -- they carry the same role->capability
+    matrix the application falls back to -- so the reverse is a no-op by
+    design. The schema objects themselves are owned by
+    ``0005_global_default_model`` and are dropped only by its own reverse.
+    """
+    return None
 
 
 class Migration(migrations.Migration):

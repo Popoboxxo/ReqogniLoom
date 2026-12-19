@@ -41,15 +41,18 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
   const [error, setError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
   const [rebuildQueued, setRebuildQueued] = useState(false);
+  // Bumped by the retry button: re-runs the load effect for the same workspace.
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     setIsLoading(true);
+    setError(null);
     contextGraphSettingsApi
       .get(workspaceId)
       .then(setSettings)
       .catch((err) => setError(toUserErrorMessage(err, t)))
       .finally(() => setIsLoading(false));
-  }, [workspaceId]);
+  }, [workspaceId, reloadToken]);
 
   const handleToggle = async (nextEnabled: boolean): Promise<void> => {
     setIsSaving(true);
@@ -85,13 +88,36 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
     }
   };
 
-  if (isLoading || settings === null) {
+  if (isLoading) {
     return (
       <section className={styles.section} data-testid="context-graph-settings-section">
         <h3 className={styles.heading}>
           {t("settings.contextGraph.title", "Semantic Context Graph")}
         </h3>
         <p>{t("loading", "Loading...")}</p>
+      </section>
+    );
+  }
+
+  // A failed load leaves `settings` null. Folding that into the loading branch
+  // above hid the error behind an endless spinner (H-20); show it with a retry.
+  if (settings === null) {
+    return (
+      <section className={styles.section} data-testid="context-graph-settings-section">
+        <h3 className={styles.heading}>
+          {t("settings.contextGraph.title", "Semantic Context Graph")}
+        </h3>
+        <p role="alert" className={styles.error} data-testid="context-graph-settings-error">
+          {error ?? t("errors.generic")}
+        </p>
+        <button
+          type="button"
+          className={`btn-secondary ${styles.rebuildButton}`}
+          data-testid="context-graph-settings-retry"
+          onClick={() => setReloadToken((token) => token + 1)}
+        >
+          {t("actions.retry", "Retry")}
+        </button>
       </section>
     );
   }

@@ -520,7 +520,8 @@ class ArchitectureDecomposeService(ServiceBase):
             DecompositionNotAvailableError: Workspace is minimal-rigor.
             PermissionDeniedError: Caller lacks write permission.
             NotFoundError: The root element or anchor requirement is gone.
-            ValidationError: The draft is structurally invalid.
+            ValidationError: The draft is structurally invalid or exceeds the
+                workspace's blast-radius caps (re-enforced on commit, H-151).
             DecompositionAuditError: The committed graph fails ARCH-003/TRACE-P4/P5
                 (the transaction is rolled back — no orphans remain).
         """
@@ -552,6 +553,22 @@ class ArchitectureDecomposeService(ServiceBase):
             raise ValidationError(
                 "Anchor requirement and root element are in different workspaces."
             )
+
+        # H-151: the draft is client state -- it went out through the REST/MCP
+        # boundary and comes back verbatim, so it can have been edited or
+        # synthesised between generate and commit. Re-enforce the blast-radius
+        # caps here, against the workspace-resolved values (plus the absolute
+        # ceiling), before anything is persisted.
+        from application.prompt_resolver import resolve_config_values
+
+        caps = resolve_config_values(ctx, workspace_id)
+        self._assert_draft_within_caps(
+            draft,
+            max_breadth=min(
+                max(1, int(caps["max_breadth"])), _ABSOLUTE_MAX_BREADTH
+            ),
+            max_depth=min(max(1, int(caps["max_depth"])), _ABSOLUTE_MAX_DEPTH),
+        )
 
         result = CommitResult(root_element_id=str(root_element.id))
         # temp_id -> (architecture_element_id, requirement_id) for parent lookup.
@@ -627,6 +644,56 @@ class ArchitectureDecomposeService(ServiceBase):
             result.verified_rules = sorted(_N1_VERIFICATION_RULES)
 
         return result
+
+    @staticmethod
+    def _assert_draft_within_caps(
+        draft: DecompositionDraft, *, max_breadth: int, max_depth: int
+    ) -> None:
+        """Re-enforce the blast-radius caps on an echoed-back draft (H-151).
+
+        :meth:`generate_draft` clamps the provider tree while flattening, but
+        the draft is not server-persisted: the client sends it back and could
+        have expanded, re-parented or duplicated nodes. This mirrors
+        :meth:`_flatten_tree`'s semantics on the flat node list -- at most
+        ``max_breadth`` children per parent, at most ``max_depth`` levels,
+        parents before children, unique ``temp_id``s -- and raises
+        :class:`ValidationError` before the commit transaction opens.
+
+        Raises:
+            ValidationError: The draft exceeds a cap or is structurally
+                inconsistent (unknown/duplicate parents, cycles).
+        """
+        depth_by_temp_id: dict[str, int] = {}
+        children_per_parent: dict[str | None, int] = {}
+        for node in draft.nodes:
+            if node.temp_id in depth_by_temp_id:
+                raise ValidationError(
+                    f"Draft node '{node.temp_id}' appears more than once."
+                )
+            if node.parent_temp_id is None:
+                depth = 1
+            else:
+                parent_depth = depth_by_temp_id.get(node.parent_temp_id)
+                if parent_depth is None:
+                    raise ValidationError(
+                        f"Draft node '{node.temp_id}' references unknown or "
+                        f"out-of-order parent '{node.parent_temp_id}'."
+                    )
+                depth = parent_depth + 1
+            if depth > max_depth:
+                raise ValidationError(
+                    f"Draft exceeds the maximum decomposition depth of "
+                    f"{max_depth} level(s)."
+                )
+            depth_by_temp_id[node.temp_id] = depth
+            children_per_parent[node.parent_temp_id] = (
+                children_per_parent.get(node.parent_temp_id, 0) + 1
+            )
+            if children_per_parent[node.parent_temp_id] > max_breadth:
+                raise ValidationError(
+                    f"Draft exceeds the maximum decomposition breadth of "
+                    f"{max_breadth} child element(s) per level."
+                )
 
     # ------------------------------------------------------------------
     # Internal — linking

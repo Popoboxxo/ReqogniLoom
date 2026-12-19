@@ -190,6 +190,41 @@ def test_disabling_does_not_delete_existing_context_edges(cg_settings_tenant):
 
 
 @override_settings(**_JWT_OVERRIDES)
+def test_omitting_generators_keeps_the_configured_list(cg_settings_tenant):
+    """H-85: PUT without ``enabled_generators`` must not reset the stored list."""
+    from context_graph.models import WorkspaceContextSettings
+
+    tenant, workspace = cg_settings_tenant
+    client = APIClient()
+    _auth(client, _login(client, "cgadmin"))
+
+    with patch("context_graph.tasks.rebuild_workspace_graph_task.delay"):
+        configured = client.put(
+            f"/api/v1/workspaces/{workspace.id}/context-graph-settings/",
+            {"enabled": True, "enabled_generators": []},
+            format="json",
+        )
+        assert configured.status_code == 200, configured.content
+        assert configured.json()["enabled_generators"] == []
+
+        omitted = client.put(
+            f"/api/v1/workspaces/{workspace.id}/context-graph-settings/",
+            {"enabled": True},
+            format="json",
+        )
+
+    assert omitted.status_code == 200, omitted.content
+    assert omitted.json()["enabled_generators"] == []
+
+    set_request_tenant(tenant.id)
+    try:
+        row = WorkspaceContextSettings.objects.get(workspace_id=workspace.id)
+        assert row.enabled_generators == []
+    finally:
+        clear_request_tenant()
+
+
+@override_settings(**_JWT_OVERRIDES)
 def test_unknown_generator_is_rejected(cg_settings_tenant):
     _tenant, workspace = cg_settings_tenant
     client = APIClient()

@@ -148,3 +148,53 @@ def test_info_stays_a_warning_because_the_vocabulary_has_two_levels(
 
     assert findings[0].severity == Severity.WARNING
     assert "configured severity=info" in findings[0].message
+
+
+def test_allocations_of_another_workspace_are_not_reported(
+    tenant: Tenant, workspace: Workspace
+) -> None:
+    """The query is workspace-scoped, not just tenant-scoped (H-103)."""
+    other = Workspace.objects.create(tenant=tenant, name="Other-WS")
+    requirement = _artifact(tenant, other)
+    for _ in range(2):
+        element = Artifact.objects.create(
+            tenant=tenant, workspace=other, artifact_type="ArchitectureElement"
+        )
+        _allocation(tenant, other, requirement, element, primary=False)
+
+    findings = AllocationMultiplicityRule().check(_context(tenant, workspace))
+
+    assert findings == []
+
+
+def test_engine_keeps_the_configured_blocker(
+    monkeypatch, tenant: Tenant, workspace: Workspace
+) -> None:
+    """The tier stamp must not downgrade a per-finding BLOCKER (H-104)."""
+    import traceability.audit.rule_engine as rule_engine
+
+    _set_severity(tenant, workspace, "blocker")
+    requirement = _artifact(tenant, workspace)
+    for _ in range(2):
+        element = Artifact.objects.create(
+            tenant=tenant, workspace=workspace, artifact_type="ArchitectureElement"
+        )
+        _allocation(tenant, workspace, requirement, element, primary=False)
+
+    monkeypatch.setattr(
+        rule_engine,
+        "get_registered_rules",
+        lambda: [AllocationMultiplicityRule()],
+    )
+    monkeypatch.setattr(
+        rule_engine, "active_rule_ids_for_tier", lambda tier: frozenset({"ALLOC-P1"})
+    )
+
+    result = rule_engine.RuleEngine().run(
+        tier="standard",
+        workspace_id=str(workspace.id),
+        tenant_id=str(tenant.id),
+    )
+
+    assert len(result.findings) == 1
+    assert result.findings[0].severity == Severity.BLOCKER

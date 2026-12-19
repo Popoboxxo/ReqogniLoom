@@ -244,7 +244,9 @@ def _replay(op: str, *, write: bool) -> dict[str, Any]:
         return f"fixed:{item_type}:{target['kind']}"
 
     def fake_persist(ctx, run_arg, row, changes, snap_ids, **kwargs):
-        call_log.append(["persist", row.id, sorted(changes)])
+        # Composite (is_custom, name) keys are recorded in their JSON form so
+        # the signature round-trips through the golden fixture unchanged.
+        call_log.append(["persist", row.id, [list(key) for key in sorted(changes)]])
 
     def fake_save(ctx, item_type, target, attributes):
         call_log.append(

@@ -52,18 +52,26 @@ export function useRequirementsList(
   level?: number,
   extra?: RequirementsListQueryOptions
 ) {
+  const queryClient = useQueryClient();
+  const queryKey = [
+    ...requirementKeys.list(workspaceId ?? ""),
+    { includeDeleted, allocated, level, ...extra },
+  ];
   return useQuery({
-    queryKey: [
-      ...requirementKeys.list(workspaceId ?? ""),
-      { includeDeleted, allocated, level, ...extra },
-    ],
+    queryKey,
+    // #2514: paint every arriving page into the cache, so the list route shows
+    // content after page 1 instead of blocking on the whole pagination walk.
     queryFn: () =>
-      requirementsApi.listAll(workspaceId as UUID, {
-        includeDeleted,
-        allocated,
-        level,
-        ...extra,
-      }),
+      requirementsApi.listAll(
+        workspaceId as UUID,
+        {
+          includeDeleted,
+          allocated,
+          level,
+          ...extra,
+        },
+        (rows) => queryClient.setQueryData(queryKey, [...rows])
+      ),
     enabled: !!workspaceId,
   });
 }

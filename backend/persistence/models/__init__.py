@@ -83,7 +83,11 @@ class UserManager(models.Manager):
     def _create_user(self, username: str, email: str, password: str | None = None, **extra_fields):
         """Create and save a user with the given username, email and password."""
         user = self.model(username=username, email=email, **extra_fields)
-        user.set_password(password or "")
+        # Issue #2518 H-268: pass the value through unchanged. ``set_password``
+        # stores an *unusable* password for None/"" instead of a usable hash of
+        # the empty string (the old ``password or ""`` coercion made "no
+        # password" a credential anyone could log in with).
+        user.set_password(password)
         user.save(using=self._db)
         return user
 
@@ -635,15 +639,32 @@ class User(AuditableModel):
 
     # -- Django auth interface (needed for AUTH_USER_MODEL compatibility) ------
 
-    def set_password(self, raw_password: str) -> None:
+    def set_password(self, raw_password: str | None) -> None:
         """Hash and store ``raw_password`` on this instance (not saved to DB).
 
         Delegates to Django's configured password hashers (PBKDF2 by default).
         The caller is responsible for persisting the change via ``save()``.
+
+        An empty or ``None`` value stores an *unusable* password rather than a
+        usable hash of the empty string (issue #2518 H-268): the docstring's
+        contract "an empty password means no usable password" is enforced here,
+        not just in :meth:`check_password`.
         """
         from django.contrib.auth.hashers import make_password
 
-        self.password = make_password(raw_password)
+        self.password = make_password(raw_password or None)
+
+    def set_unusable_password(self) -> None:
+        """Store a password that can never match (Django auth interface)."""
+        from django.contrib.auth.hashers import make_password
+
+        self.password = make_password(None)
+
+    def has_usable_password(self) -> bool:
+        """Return whether a usable password is stored (Django auth interface)."""
+        from django.contrib.auth.hashers import is_password_usable
+
+        return is_password_usable(self.password)
 
     def check_password(self, raw_password: str) -> bool:
         """Return whether ``raw_password`` matches the stored password hash.
@@ -2193,16 +2214,25 @@ class ArchitectureElement(ArtifactWorkspaceMirrorMixin, TenantScopedModel):
             cursor.execute(
                 """
                 WITH RECURSIVE ancestors AS (
-                    SELECT id AS start_id, id, parent_id, 0 AS depth
+                    SELECT id AS start_id, id, parent_id, 0 AS depth,
+                           ARRAY[id] AS path
                     FROM pl_architecture_element
                     WHERE id = ANY(%s) AND tenant_id = %s
 
                     UNION ALL
 
-                    SELECT a.start_id, ae.id, ae.parent_id, a.depth + 1
+                    SELECT a.start_id, ae.id, ae.parent_id, a.depth + 1,
+                           a.path || ae.id
                     FROM pl_architecture_element ae
                     JOIN ancestors a ON ae.id = a.parent_id
                     WHERE ae.tenant_id = %s
+                      -- Issue #2518 H-270: a cyclic parent chain (A -> B -> A,
+                      -- possible through re-parenting updates since the FK
+                      -- only checks existence) made this recursion run forever.
+                      -- The path array terminates the walk when an ancestor is
+                      -- reached twice; the depth cap is a second, blunt guard.
+                      AND NOT ae.id = ANY(a.path)
+                      AND a.depth < 1000
                 )
                 SELECT start_id, MAX(depth) FROM ancestors GROUP BY start_id
                 """,
@@ -3393,7 +3423,12 @@ class ReviewPolicy(TenantScopedModel):
         db_table = "pl_review_policy"
         constraints = [
             models.UniqueConstraint(
-                fields=["tenant", "workspace_id"], name="uq_review_policy_scope"
+                fields=["tenant", "workspace_id"],
+                name="uq_review_policy_scope",
+                # H-269 (#2518): PostgreSQL treats NULLs as distinct by
+                # default, so the tenant-global row (workspace_id IS NULL)
+                # could exist more than once per tenant.
+                nulls_distinct=False,
             ),
         ]
 

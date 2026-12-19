@@ -7,7 +7,7 @@
  * Wraps /api/v1/requirements/ endpoints.
  */
 
-import { apiClient, getAllPagesWithCount } from "./client";
+import { apiClient, getAllPagesWithCount, getAllPagesWithProgress } from "./client";
 import type {
   Requirement,
   PaginatedResponse,
@@ -131,11 +131,18 @@ export interface RequirementListOptions {
  * bound a pathological loop.
  */
 async function fetchAllRequirementPages(
-  params: Record<string, string>
+  params: Record<string, string>,
+  onPage?: (rows: readonly Requirement[]) => void
 ): Promise<{ count: number; results: Requirement[] }> {
   // R2A-005: the pagination walk (page-size default, de-duplication, 100-page
   // cap + warning, absolute-`next` normalisation) now lives in the central
   // client helper. Both `list()` (needs `count`) and `listAll()` go through here.
+  //
+  // #2514: with `onPage` the caller receives every arriving page, so a list
+  // route can paint page 1 while the rest of the walk is still in flight.
+  if (onPage) {
+    return getAllPagesWithProgress<Requirement>("/requirements/", params, onPage);
+  }
   return getAllPagesWithCount<Requirement>("/requirements/", params);
 }
 
@@ -236,8 +243,15 @@ export const requirementsApi = {
   /**
    * Fetch all requirements for a workspace, following pagination links until
    * exhaustion. Use this when the full list is needed (e.g. dropdowns).
+   *
+   * #2514: `onPage` reports every arriving page so the list route can paint
+   * page 1 immediately instead of waiting for the whole walk.
    */
-  async listAll(workspaceId: UUID, options?: RequirementListOptions): Promise<Requirement[]> {
+  async listAll(
+    workspaceId: UUID,
+    options?: RequirementListOptions,
+    onPage?: (rows: readonly Requirement[]) => void
+  ): Promise<Requirement[]> {
     const params: Record<string, string> = { workspace_id: workspaceId };
     if (options?.status) params.status = options.status;
     if (options?.workflowState) params.workflow_state = options.workflowState;
@@ -252,7 +266,7 @@ export const requirementsApi = {
       params.allocated = options.allocated ? "true" : "false";
     }
     if (options?.level !== undefined) params.level = String(options.level);
-    const { results } = await fetchAllRequirementPages(params);
+    const { results } = await fetchAllRequirementPages(params, onPage);
     return results;
   },
 

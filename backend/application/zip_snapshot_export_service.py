@@ -146,6 +146,10 @@ class ZipSnapshotExportService(ServiceBase):
                     "preview before the real export is queued"
                 )
 
+        # The preview reads tenant-scoped models, so the caller's tenant context
+        # must already be armed before it runs (H-97) -- not only on the real
+        # export path below.
+        self._set_tenant_context(ctx)
         if dry_run:
             preview = self._preview(ctx, source)
             self._audit_bidirectional(
@@ -169,7 +173,6 @@ class ZipSnapshotExportService(ServiceBase):
                 "preview": preview,
             }
 
-        self._set_tenant_context(ctx)
         ttl = export_ttl_seconds()
         now = timezone.now()
         expires_at = now + timedelta(seconds=ttl) if ttl > 0 else None

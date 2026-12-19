@@ -488,7 +488,11 @@ class UserTableViewStateView(APIView):
         item_type = request.query_params.get("item_type")
         if not item_type:
             return _bad_request("'item_type' is required.", lang)
-        body = request.data if isinstance(request.data, dict) else {}
+        # H-66: a non-object body used to be coerced to {} and silently wiped
+        # the stored state. Reject it instead of guessing.
+        if not isinstance(request.data, dict):
+            return _bad_request("Request body must be a JSON object.", lang)
+        body = request.data
         unsupported = sorted(set(body) - {"columns", "filters", "sort"})
         if unsupported:
             return _bad_request(

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -69,6 +69,8 @@ import {
 } from "../components/shared/ArtifactForm";
 import type { AttributeSpec, LayoutToken, SectionSpec } from "../api/attribute-definitions";
 import type { ActionState } from "../components/shared/ArtifactForm/action-state";
+import type { ArtifactFormValues } from "../components/shared/ArtifactForm/artifact-form-types";
+import { useArtifactFormState } from "../components/shared/ArtifactForm/useArtifactFormState";
 
 function spec(over: Partial<AttributeSpec>): AttributeSpec {
   return {
@@ -1956,5 +1958,100 @@ describe("ArtifactForm validation timing (#2109)", () => {
     await user.type(title, "Ein Titel");
     expect(screen.queryByTestId("artifact-field-title-error")).toBeNull();
     expect(title).not.toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+/**
+ * H-69: a save used to reconcile against the `values` snapshot the request was
+ * built from (`response ?? values`), so anything edited while the request was
+ * in flight was overwritten by the echo and marked clean. The hook now merges
+ * into the CURRENT values and re-anchors the dirty baseline to what the server
+ * actually confirmed.
+ */
+describe("useArtifactFormState save reconciliation (H-69)", () => {
+  beforeEach(() => {
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockReset();
+    vi.mocked(usersApi.list).mockReset();
+    vi.mocked(usersApi.list).mockResolvedValue([]);
+  });
+
+  it("keeps a field edited while the save was in flight and leaves it dirty", async () => {
+    mockDefinition([spec({ name: "title" })]);
+    let resolveSave!: (value: ArtifactFormValues) => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<ArtifactFormValues>((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+    const onDirtyChange = vi.fn();
+    const { result } = renderHook(() =>
+      useArtifactFormState({
+        itemType: "Risk",
+        artifactId: "r-1",
+        initialValues: { title: "T" },
+        onSave,
+        onDirtyChange,
+      })
+    );
+    await waitFor(() => expect(result.current.definition).not.toBeNull());
+
+    act(() => result.current.update(spec({ name: "title" }), "TX"));
+    let savePromise!: Promise<void>;
+    act(() => {
+      savePromise = result.current.handleSave();
+    });
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    // The user keeps typing while the request is in flight.
+    act(() => result.current.update(spec({ name: "title" }), "TXY"));
+
+    await act(async () => {
+      resolveSave({ title: "TX" });
+      await savePromise;
+    });
+
+    // The in-flight edit was never part of the payload: the server echo must
+    // not overwrite it ...
+    expect(result.current.values.title).toBe("TXY");
+    // ... and it must stay reported as unsaved.
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+  });
+
+  it("keeps an in-flight edit when the save returns no values", async () => {
+    mockDefinition([spec({ name: "title" })]);
+    let resolveSave!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+    const onDirtyChange = vi.fn();
+    const { result } = renderHook(() =>
+      useArtifactFormState({
+        itemType: "Risk",
+        artifactId: "r-1",
+        initialValues: { title: "T" },
+        onSave,
+        onDirtyChange,
+      })
+    );
+    await waitFor(() => expect(result.current.definition).not.toBeNull());
+
+    act(() => result.current.update(spec({ name: "title" }), "TX"));
+    let savePromise!: Promise<void>;
+    act(() => {
+      savePromise = result.current.handleSave();
+    });
+    act(() => result.current.update(spec({ name: "title" }), "TXY"));
+
+    await act(async () => {
+      resolveSave();
+      await savePromise;
+    });
+
+    expect(result.current.values.title).toBe("TXY");
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
   });
 });

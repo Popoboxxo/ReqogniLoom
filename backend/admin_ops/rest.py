@@ -342,24 +342,36 @@ class BackupListCreateView(AuthContextMixin, APIView):
         limit: int,
         offset: int,
     ):
-        """List with optional in-process post-filters.
+        """List with optional filters, paginating after the filter.
 
         The service exposes :meth:`list_backups` with no ``status`` /
-        ``backup_type`` filter argument. The expected row counts are
-        small in practice (admin overview), so we filter in-process to
-        keep the service signature stable. Offset / limit are also
-        applied in-process for symmetry — the result page is bounded
-        by the service's own ``_LIST_LIMIT_CAP``.
+        ``backup_type`` filter argument, so the filter has to run in process.
+        H-179 (#2518): paging the *unfiltered* stream with a fixed fetch window
+        and slicing afterwards silently dropped matches that lived beyond that
+        window (an empty page although matching rows existed). We therefore
+        walk the service's pages (its own ``_LIST_LIMIT_CAP`` bounds each
+        request) until we have ``offset + limit`` matches or the stream is
+        exhausted, and only then slice.
         """
-        # Fetch one window from the service. We always pull a window big
-        # enough to satisfy ``limit`` after in-process filtering.
-        fetch_limit = max(limit + offset, 100)
-        rows = self._service.list_backups(ctx, limit=fetch_limit)
-        if status_filter is not None:
-            rows = [r for r in rows if r.status == status_filter]
-        if backup_type is not None:
-            rows = [r for r in rows if r.backup_type == backup_type]
-        return rows[offset : offset + limit]
+        page_size = 500
+        matched = []
+        fetched = 0
+        while True:
+            page = self._service.list_backups(
+                ctx, limit=page_size, offset=fetched
+            )
+            for row in page:
+                if status_filter is not None and row.status != status_filter:
+                    continue
+                if backup_type is not None and row.backup_type != backup_type:
+                    continue
+                matched.append(row)
+            fetched += len(page)
+            # Stop when the source is exhausted (a short page) or the requested
+            # page of matches is fully determined.
+            if len(page) < page_size or len(matched) >= offset + limit:
+                break
+        return matched[offset : offset + limit]
 
     # -- POST: create -------------------------------------------------------
 

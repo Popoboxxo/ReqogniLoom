@@ -949,7 +949,9 @@ describe("TestCaseEditors — include_deleted reveals outdated test cases (D6)",
     await user.click(screen.getByTestId("tc-list-include-deleted"));
 
     await waitFor(() => {
-      expect(testcasesApi.listAll).toHaveBeenCalledWith("ws-001", true);
+      // #2514: the list walk reports every arriving page through the third
+      // argument, so the assertion pins the first two and allows the callback.
+      expect(testcasesApi.listAll).toHaveBeenCalledWith("ws-001", true, expect.any(Function));
     });
     await waitFor(() => {
       expect(screen.getByTestId("tc-row-tc-outdated-1")).toBeInTheDocument();

@@ -366,6 +366,32 @@ class TestInterviewToolGroup:
         assert result.success is False
         assert result.error_code == "NOT_FOUND"
 
+    def test_get_state_for_a_multi_session_uses_the_session_state_bypass(self):
+        """H-98: a multi session has ``artifact_type=None``, so the
+        protocol-driven get_state() has no phase/field answer for it. The
+        handler must serve it through the same session-state bypass that
+        interview.start already uses instead of calling get_state()."""
+        group, svc = self._group()
+        session = _mock_session(artifact_type=None)
+        session.session_kind = "multi"
+        session.collected_fields = {}
+        session.grounding_snapshot = {}
+        session.transcript = []
+        svc.get.return_value = session
+
+        result = group.execute_tool(
+            tool_name="interview.get_state",
+            params={"session_id": str(session.id)},
+            auth_context=EDITOR_CTX,
+            api_key=VALID_API_KEY,
+        )
+
+        assert result.success is True
+        assert result.data["session_kind"] == "multi"
+        assert "missing_fields" not in result.data
+        svc.get.assert_called_once_with(EDITOR_CTX, session.id)
+        svc.get_state.assert_not_called()
+
     # ------------------------------------------------------------------
     # interview.list
     # ------------------------------------------------------------------

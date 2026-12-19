@@ -113,6 +113,10 @@ class FilterService(ServiceBase):
                 source position. The REST layer maps it to a structured 400.
         """
         self._set_tenant_context(ctx)
+        # H-08 (#2518): this is a read path like capabilities()/validate() and
+        # must apply the same positive RBAC gate instead of relying on the
+        # calling view's permission class alone.
+        assert_read_permission(ctx, what="compiling a filter")
         item_type = clean_item_type(item_type)
         attributes = TableQueryService().attributes(ctx, workspace_id, item_type)
         caps = build_capabilities(item_type, attributes)

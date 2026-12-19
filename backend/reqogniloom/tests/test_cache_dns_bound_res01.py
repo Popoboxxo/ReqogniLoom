@@ -489,3 +489,58 @@ def test_mcp_throttle_fails_open_within_budget_on_rediss_dns_hang(monkeypatch):
         f"MCP throttle took {elapsed:.2f}s with rediss DNS hanging "
         f"(budget {_TEST_BUDGET}s); must fail open well inside 8s"
     )
+
+
+# ---------------------------------------------------------------------------
+# Address family (#2518 H-111) — socket_type is not blindly a DNS family
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("socket_type", "expected_family"),
+    [
+        # redis-py's default: AF_UNSPEC, i.e. resolve IPv4 and IPv6.
+        pytest.param(0, socket.AF_UNSPEC, id="default"),
+        # redis-py overloads socket_type as the family, so force-IPv4 stays.
+        pytest.param(socket.AF_INET, socket.AF_INET, id="force-ipv4"),
+        # The audit case: SOCK_STREAM is 1 == AF_UNIX on Linux, so forwarding
+        # it as the family made getaddrinfo fail for every cache lookup.
+        pytest.param(socket.SOCK_STREAM, socket.AF_UNSPEC, id="sock-stream"),
+    ],
+)
+@pytest.mark.parametrize(
+    "connection_class",
+    [
+        pytest.param(bounded_dns.BoundedDnsConnection, id="redis"),
+        pytest.param(bounded_dns.BoundedSslDnsConnection, id="rediss"),
+    ],
+)
+def test_connect_resolves_with_an_address_family_not_socket_type(
+    monkeypatch, connection_class, socket_type, expected_family
+):
+    """The bounded lookup must never receive a ``SOCK_*`` value as *family*.
+
+    ``Connection.socket_type`` is named like a socket type but redis-py uses it
+    as the getaddrinfo address family (0 by default). Only real TCP families
+    are forwarded; anything else falls back to ``AF_UNSPEC`` instead of
+    breaking resolution.
+    """
+    captured: dict = {}
+
+    def fake_resolve(host, port, **kwargs):
+        captured.update(kwargs, host=host, port=port)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(bounded_dns, "resolve_host_bounded", fake_resolve)
+    monkeypatch.setattr(redis.Connection, "_connect", lambda self: object())
+    monkeypatch.setattr(
+        redis.SSLConnection, "_wrap_socket_with_ssl", lambda self, sock: sock
+    )
+
+    conn = connection_class(
+        host="cache-family.invalid", port=6379, socket_type=socket_type
+    )
+    conn._connect()
+
+    assert captured["family"] == expected_family
+    assert captured["socktype"] == socket.SOCK_STREAM

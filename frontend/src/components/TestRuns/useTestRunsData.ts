@@ -18,6 +18,7 @@ import { testcasesApi } from "../../api/testcases";
 import type { TestCase } from "../../api/testcases";
 import type { TestRun, UUID } from "../../types";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { extractErrorMessage } from "../../utils/userErrorMessage";
 
 export const testRunKeys = {
   all: ["testRuns"] as const,
@@ -26,10 +27,21 @@ export const testRunKeys = {
   testCaseOptions: (workspaceId: string) => ["testRuns", "testCaseOptions", workspaceId] as const,
 };
 
-/** Extract a `{ error: { message } }`-shaped API error message, if present. */
-function apiErrorMessage(err: unknown): string | null {
-  const msg = (err as { error?: { message?: string } })?.error?.message;
-  return msg ?? null;
+/**
+ * Robust message for any thrown shape (H-52).
+ *
+ * The shared extractor understands the canonical envelope, the typed
+ * `ApiRequestError`, DRF's `{detail}`, plain `Error`s and bare strings. It
+ * deliberately answers `""` for transport failures and opaque values (it has
+ * no translator for a fallback) — but a failed list load must never render
+ * like an empty database, so the last resort keeps the raw text instead.
+ */
+function errorMessage(err: unknown): string | null {
+  if (err === null || err === undefined) return null;
+  const extracted = extractErrorMessage(err);
+  if (extracted) return extracted;
+  if (err instanceof Error && err.message) return err.message;
+  return String(err);
 }
 
 export interface CreateTestRunPayload {
@@ -108,9 +120,9 @@ export function useTestRunsData(selectedId: string | null, createFormOpen: boole
     // Loading until the workspace is known and the list has resolved.
     isLoading: isLoadingWorkspace || !workspaceId || listQuery.isLoading,
     loadError: listQuery.error
-      ? apiErrorMessage(listQuery.error)
+      ? errorMessage(listQuery.error)
       : detailQuery.error
-        ? apiErrorMessage(detailQuery.error)
+        ? errorMessage(detailQuery.error)
         : null,
     selectedRun: selectedId ? (detailQuery.data ?? null) : null,
     // Detail edits (e.g. close-in-place) update the cache so the panel stays
@@ -119,12 +131,10 @@ export function useTestRunsData(selectedId: string | null, createFormOpen: boole
     refreshList,
     testCaseOptions: optionsQuery.data ?? [],
     testCaseOptionsLoading: optionsQuery.isFetching,
-    testCaseOptionsError: optionsQuery.error ? apiErrorMessage(optionsQuery.error) : null,
+    testCaseOptionsError: optionsQuery.error ? errorMessage(optionsQuery.error) : null,
     createTestRun: (payload) => createMutation.mutateAsync(payload),
     isCreating: createMutation.isPending,
-    createError: createMutation.error
-      ? (apiErrorMessage(createMutation.error) ?? String(createMutation.error))
-      : null,
+    createError: createMutation.error ? errorMessage(createMutation.error) : null,
     resetCreateError: () => createMutation.reset(),
   };
 }

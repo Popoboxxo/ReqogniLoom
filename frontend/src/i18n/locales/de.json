@@ -1719,6 +1719,7 @@
         "local": "Lokal",
         "unknown": "Unbekannte Quelle",
         "inherited": "Geerbt von: {{label}}",
+        "overrideDiffers": "weicht ab",
         "showInherited": "Geerbten Wert anzeigen"
       },
       "slot": {
@@ -1811,6 +1812,7 @@
       "lastAdminError": "Aktion nicht möglich: {{scope}} {{identifier}} hätte keinen aktiven Admin mehr.",
       "tenantAdminOnly": "Du musst Tenant-Admin sein, um die Benutzerverwaltung zu sehen oder zu bearbeiten.",
       "noUsers": "Keine User gefunden.",
+      "createMissingFields": "Noch auszufüllen: {{fields}}",
       "createFailed": "User konnte nicht angelegt werden."
     }
   },
@@ -3680,6 +3682,9 @@
       "resultHeading": "Angelegte Artefakte",
       "createdBadge": "Angelegt via Interview",
       "earlierConversation": "Früherer Verlauf (zusammengefasst)"
+    },
+    "artifact": {
+      "formalizeError": "Interview konnte nicht abgeschlossen werden."
     }
   },
   "workspaceSettings": {

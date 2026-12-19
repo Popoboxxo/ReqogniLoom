@@ -31,7 +31,13 @@ import uuid
 
 from django.db import connection
 
-from persistence.models import Requirement, StakeholderNeed, TraceLink
+from persistence.models import (
+    ArchitectureElement,
+    Requirement,
+    StakeholderNeed,
+    TestCase,
+    TraceLink,
+)
 from persistence.tenancy import TenantContext
 from traceability.coverage_status import derive_status_light, resolve_target_ratio
 from traceability.exceptions import BaselineCoverageNotSupportedError, InvalidFilterError
@@ -52,6 +58,30 @@ _VALID_ARTIFACT_TYPES = frozenset(
     ["Requirement", "ArchitectureElement", "TestCase", "requirement",
      "architecture_element", "testcase"]
 )
+
+#: #2518 H-194: the model a coverage target type is computed over. The
+#: ``artifact_type`` filter selects the artifact type whose items form the
+#: coverage denominator (REQ-L2-TE-007 AC: ``coverage(workspace_id,
+#: artifact_type='ArchitectureElement', link_type='satisfies')``).
+_TARGET_MODELS = {
+    "Requirement": Requirement,
+    "ArchitectureElement": ArchitectureElement,
+    "TestCase": TestCase,
+}
+
+
+def _normalize_artifact_type(artifact_type: str) -> str:
+    """Map any accepted spelling to the canonical ``_TARGET_MODELS`` key.
+
+    ``_VALID_ARTIFACT_TYPES`` deliberately accepts both the PascalCase names
+    and the legacy snake_case/lowercase aliases; the model lookup must not
+    depend on which spelling the caller used.
+    """
+    normalized = artifact_type.replace("_", "").lower()
+    for canonical in _TARGET_MODELS:
+        if canonical.lower() == normalized:
+            return canonical
+    raise InvalidFilterError("artifact_type", artifact_type)
 
 #: #424: the three-valued provenance vocabulary of ``TestCase.origin``. Kept as
 #: plain strings so this Layer-1 module never import-cycles on
@@ -122,7 +152,11 @@ class CoverageCalculator:
 
         Args:
             workspace_id: The workspace to compute coverage for.
-            artifact_type: Optional artifact type filter.
+            artifact_type: Optional artifact type filter (REQ-L2-TE-007) that
+                selects which artifact type the report is computed over:
+                ``Requirement`` (default), ``ArchitectureElement`` or
+                ``TestCase`` (legacy snake_case spellings are accepted too).
+                It changes the coverage denominator, not just validation.
             link_type: Optional link type filter (default: "verifies").
             include_unreviewed_ai: #424. When False (default), a ``verifies``
                 link whose SOURCE TestCase is ``origin="ai_generated"`` and
@@ -168,15 +202,25 @@ class CoverageCalculator:
         # Validate optional filters (REQ-L2-TE-007)
         if artifact_type is not None and artifact_type not in _VALID_ARTIFACT_TYPES:
             raise InvalidFilterError("artifact_type", artifact_type)
+        # #2518 H-194: the filter selects the artifact type the report is
+        # computed over -- validating it without applying it silently returned
+        # a Requirement report for every accepted value.
+        target_type = (
+            _normalize_artifact_type(artifact_type)
+            if artifact_type is not None
+            else "Requirement"
+        )
         effective_link_type = link_type or "verifies"
 
-        # Load all Requirements in the workspace (tenant-scoped via manager)
-        req_qs = Requirement.objects.filter(artifact__workspace_id=workspace_id)
-        requirements = list(req_qs.values("id", "artifact_id"))
+        # Load all target artifacts in the workspace (tenant-scoped via manager)
+        target_qs = _TARGET_MODELS[target_type].objects.filter(
+            artifact__workspace_id=workspace_id
+        )
+        targets = list(target_qs.values("id", "artifact_id"))
         if not include_outdated:
-            requirements = self._exclude_outdated(requirements, "Requirement")
+            targets = self._exclude_outdated(targets, target_type)
 
-        total = len(requirements)
+        total = len(targets)
         if total == 0:
             return CoverageReport(
                 total=0,
@@ -189,13 +233,12 @@ class CoverageCalculator:
                 status_light=derive_status_light(0.0, resolved_target, 0),
             )
 
-        req_artifact_ids = [str(r["artifact_id"]) for r in requirements]
-        req_id_map = {str(r["artifact_id"]): str(r["id"]) for r in requirements}
+        target_artifact_ids = [str(t["artifact_id"]) for t in targets]
+        target_id_map = {str(t["artifact_id"]): str(t["id"]) for t in targets}
 
-        # Find which requirement artifacts have a `verifies` link to a TestCase
-        # We look at links where source is a requirement artifact and link_type matches
+        # Find which target artifacts have a link of the requested type.
         link_rows = self._fetch_link_rows(
-            req_artifact_ids, effective_link_type, tenant_id
+            target_artifact_ids, effective_link_type, tenant_id
         )
         covered_artifact_ids, pending_ai_review_ids = self._evaluate_link_rows(
             link_rows,
@@ -204,11 +247,15 @@ class CoverageCalculator:
             include_unreviewed_ai=include_unreviewed_ai,
         )
 
-        covered_req_ids = [req_id_map[aid] for aid in covered_artifact_ids if aid in req_id_map]
-        covered_count = len(covered_req_ids)
-        uncovered_req_ids = [
-            req_id_map[aid]
-            for aid in req_artifact_ids
+        covered_entity_ids = [
+            target_id_map[aid]
+            for aid in covered_artifact_ids
+            if aid in target_id_map
+        ]
+        covered_count = len(covered_entity_ids)
+        uncovered_entity_ids = [
+            target_id_map[aid]
+            for aid in target_artifact_ids
             if aid not in covered_artifact_ids
         ]
 
@@ -225,7 +272,7 @@ class CoverageCalculator:
         return CoverageReport(
             total=total,
             covered=covered_count,
-            uncovered=uncovered_req_ids,
+            uncovered=uncovered_entity_ids,
             percentage=percentage,
             # #424: distinct TestCase artifacts excluded *solely* because they
             # are unreviewed AI content. Always 0 on the raw view.
