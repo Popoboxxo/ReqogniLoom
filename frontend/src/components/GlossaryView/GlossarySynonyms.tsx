@@ -12,6 +12,7 @@
  * Extracted from GlossaryView.tsx (repowise code-health refactor) —
  * identical markup and data-testid attributes.
  */
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link2 } from "lucide-react";
 import type { GlossaryTerm } from "../../types";
@@ -49,6 +50,9 @@ export function GlossarySynonyms({
   onEditLinked,
 }: GlossarySynonymsProps): JSX.Element | null {
   const { t } = useTranslation();
+  // #M-395: Escape closes the picker and hands focus back to the button that
+  // opened it. Only one picker is open at a time, so one ref is enough.
+  const linkButtonRef = useRef<HTMLButtonElement | null>(null);
 
   if (!term.synonyms || term.synonyms.length === 0) return null;
 
@@ -83,6 +87,7 @@ export function GlossarySynonyms({
                 <span>{syn}</span>
                 <button
                   type="button"
+                  ref={isLinking ? linkButtonRef : undefined}
                   data-testid={`glossary-synonym-linkbtn-${term.id}-${idx}`}
                   onClick={() => onToggleLinking(term.id, idx)}
                   title={t("glossary.linkSynonym", "Mit bestehendem Eintrag verlinken")}
@@ -94,20 +99,46 @@ export function GlossarySynonyms({
               </>
             )}
             {isLinking && (
-              <div className={styles.synonymPicker}>
+              // #M-395: the picker is a real dialog-owned combobox + listbox
+              // (APG), not an unlabeled div cluster, and Escape closes it
+              // returning focus to the button that opened it.
+              <div
+                className={styles.synonymPicker}
+                role="dialog"
+                aria-label={t("glossary.linkSynonym", "Mit bestehendem Eintrag verlinken")}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    onCancelLinking();
+                    linkButtonRef.current?.focus();
+                  }
+                }}
+              >
                 <input
                   autoFocus
+                  role="combobox"
+                  aria-expanded={true}
+                  aria-controls={`glossary-synonym-listbox-${term.id}-${idx}`}
+                  aria-autocomplete="list"
+                  aria-label={t("glossary.searchPlaceholder")}
                   data-testid={`glossary-synonym-search-${term.id}-${idx}`}
                   className={`${styles.input} ${styles.inputMarginBottom}`}
                   placeholder={t("glossary.searchPlaceholder")}
                   value={synonymLinkQuery}
                   onChange={(e) => onSynonymLinkQueryChange(e.target.value)}
                 />
-                <div className={styles.synonymPickerList}>
+                <div
+                  id={`glossary-synonym-listbox-${term.id}-${idx}`}
+                  role="listbox"
+                  aria-label={t("glossary.synonymsLabel", "Synonyms")}
+                  className={styles.synonymPickerList}
+                >
                   {pickerCandidates.slice(0, 20).map((candidate) => (
                     <button
                       key={candidate.id}
                       type="button"
+                      role="option"
+                      aria-selected={false}
                       data-testid={`glossary-synonym-option-${term.id}-${idx}-${candidate.id}`}
                       onClick={() => onLinkSynonym(term, idx, candidate)}
                       className={`btn-ghost ${styles.synonymPickerOption}`}

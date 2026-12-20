@@ -124,6 +124,7 @@ export default function GlossaryView(): JSX.Element {
     formData,
     formError,
     formFieldErrors,
+    isSubmitting,
     handleSubmit,
     handleEdit,
     openCreateForm,
@@ -376,6 +377,7 @@ export default function GlossaryView(): JSX.Element {
           onSubmit={handleSubmit}
           onFieldChange={updateFormField}
           fieldErrors={formFieldErrors}
+          isSubmitting={isSubmitting}
           onClose={closeForm}
         />
       </Dialog>
@@ -392,6 +394,7 @@ export default function GlossaryView(): JSX.Element {
         onSubmit={handleSubmit}
         onFieldChange={updateFormField}
         fieldErrors={formFieldErrors}
+        isSubmitting={isSubmitting}
         onClose={closeForm}
       >
         {/* REQ-173: WorkflowEngine-driven status editor. Only for existing

@@ -93,6 +93,15 @@
   cursor: pointer;
 }
 
+/* #M-396: the selectable region, separate from the row action buttons. */
+.rowSelect {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
 .rowSelected {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-primary);

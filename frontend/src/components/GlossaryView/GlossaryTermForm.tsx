@@ -47,6 +47,8 @@ interface GlossaryTermFormProps {
   onClose: () => void;
   /** GitHub #1392: `details[].field` messages from the rejected save. */
   fieldErrors?: Record<string, string[]>;
+  /** A save is in flight (#M-389) — the save button must not fire again. */
+  isSubmitting?: boolean;
   children?: React.ReactNode;
 }
 
@@ -60,6 +62,7 @@ export function GlossaryTermForm({
   onFieldChange,
   onClose,
   fieldErrors,
+  isSubmitting = false,
   children,
 }: GlossaryTermFormProps): JSX.Element {
   const { t } = useTranslation();
@@ -161,7 +164,12 @@ export function GlossaryTermForm({
         >
           {t("actions.cancel", "Cancel")}
         </button>
-        <button type="submit" data-testid="glossary-form-save" className="btn-primary">
+        <button
+          type="submit"
+          data-testid="glossary-form-save"
+          className="btn-primary"
+          disabled={isSubmitting}
+        >
           {t("actions.save", "Save")}
         </button>
       </div>
