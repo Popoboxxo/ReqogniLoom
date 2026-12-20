@@ -115,7 +115,12 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
     } as never);
     const goals = [makeGoal(0)];
     const { rerender } = render(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} workspaceId="w-a" />
+      <GoalsTree
+        goals={goals}
+        selectedId={MAIN_GOAL_NODE_ID}
+        onSelect={vi.fn()}
+        workspaceId="w-a"
+      />
     );
 
     const filter = screen.getByTestId("goal-list-filter-status");
@@ -125,7 +130,12 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
 
     getGraph.mockReturnValueOnce(new Promise(() => {}) as never);
     rerender(
-      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} workspaceId="w-b" />
+      <GoalsTree
+        goals={goals}
+        selectedId={MAIN_GOAL_NODE_ID}
+        onSelect={vi.fn()}
+        workspaceId="w-b"
+      />
     );
 
     const optionValues = Array.from((filter as HTMLSelectElement).options).map((o) => o.value);

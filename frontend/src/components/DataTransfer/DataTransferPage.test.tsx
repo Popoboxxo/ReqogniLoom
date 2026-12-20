@@ -100,7 +100,9 @@ describe("DataTransferPage (MEDIUM sweep #2519)", () => {
     fireEvent.change(newWorkspace, { target: { value: "Copy of Acme" } });
     expect(newWorkspace.value).toBe("Copy of Acme");
 
-    fireEvent.change(targetWorkspace, { target: { value: "11111111-1111-1111-1111-111111111111" } });
+    fireEvent.change(targetWorkspace, {
+      target: { value: "11111111-1111-1111-1111-111111111111" },
+    });
     expect(targetWorkspace.value).toBe("11111111-1111-1111-1111-111111111111");
     expect(newWorkspace.value).toBe("");
 

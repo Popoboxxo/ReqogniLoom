@@ -301,9 +301,7 @@ export function DiagramDetailView({
       onBack();
     } catch (err) {
       console.error("Failed to delete diagram", err);
-      setDeleteError(
-        toUserErrorMessage(err, t) || t("diagrams.deleteFailed")
-      );
+      setDeleteError(toUserErrorMessage(err, t) || t("diagrams.deleteFailed"));
     }
   };
 

@@ -119,9 +119,9 @@ export function useAuditActions({
     if (focusFindingIdentity === null) return;
     // M-553: matched by the row's stable identity attribute, never by its
     // positional testid.
-    const row = Array.from(
-      document.querySelectorAll<HTMLElement>("[data-finding-identity]")
-    ).find((el) => el.dataset.findingIdentity === focusFindingIdentity);
+    const row = Array.from(document.querySelectorAll<HTMLElement>("[data-finding-identity]")).find(
+      (el) => el.dataset.findingIdentity === focusFindingIdentity
+    );
     if (!row) return;
     row.focus();
     setFocusFindingIdentity(null);

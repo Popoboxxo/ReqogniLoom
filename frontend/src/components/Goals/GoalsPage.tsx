@@ -282,13 +282,9 @@ export default function GoalsPage(): JSX.Element {
         // dialog by `handleTransition`, which collects the user's own reason;
         // reaching this function without one is a programming error, so fail
         // closed instead of forging an audit entry.
-        const changeReason = transition.requires_change_reason
-          ? userReason?.trim() ?? ""
-          : "";
+        const changeReason = transition.requires_change_reason ? (userReason?.trim() ?? "") : "";
         if (transition.requires_change_reason && !changeReason) {
-          setError(
-            t("goals.changeReasonRequired")
-          );
+          setError(t("goals.changeReasonRequired"));
           return;
         }
         await goalsApi.transition(goal.id, transition.target_state, changeReason);

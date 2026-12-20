@@ -10,8 +10,7 @@ import { GlossarySynonyms } from "./GlossarySynonyms";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, second?: unknown): string =>
-      typeof second === "string" ? second : key,
+    t: (key: string, second?: unknown): string => (typeof second === "string" ? second : key),
   }),
 }));
 
@@ -71,9 +70,7 @@ describe("GlossarySynonyms", () => {
     fireEvent.keyDown(search, { key: "Escape" });
 
     expect(onCancelLinking).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(
-      screen.getByTestId("glossary-synonym-linkbtn-term-1-0")
-    );
+    expect(document.activeElement).toBe(screen.getByTestId("glossary-synonym-linkbtn-term-1-0"));
   });
 
   it("portals the picker out of the scroll container so it cannot be clipped (M-397)", () => {

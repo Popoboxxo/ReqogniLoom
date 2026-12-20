@@ -49,9 +49,7 @@ function GlossaryTermRow({
   const activation = useActivationKeys(() => onSelect(term), { role: "button" });
 
   return (
-    <div
-      className={`${styles.row} ${isSelected ? styles.rowSelected : styles.rowIdle}`}
-    >
+    <div className={`${styles.row} ${isSelected ? styles.rowSelected : styles.rowIdle}`}>
       <div
         data-testid={`glossary-row-${term.id}`}
         aria-pressed={isSelected}

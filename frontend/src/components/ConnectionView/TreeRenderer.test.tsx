@@ -308,7 +308,9 @@ describe("TreeRenderer — parent cycles (M-1601)", () => {
     renderTree({ elements: [cycleA, cycleB], requirements: [allocated] });
 
     expect(screen.getAllByTestId(/^element-node-/)).toHaveLength(2);
-    expect(screen.getByTestId("element-node-c1")).toContainElement(screen.getByTestId("req-row-rc"));
+    expect(screen.getByTestId("element-node-c1")).toContainElement(
+      screen.getByTestId("req-row-rc")
+    );
   });
 });
 

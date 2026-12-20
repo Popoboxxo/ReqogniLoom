@@ -202,9 +202,7 @@ describe("useDocumentDrafts batch guards", () => {
   it("keeps an un-itemised batch failure visible", async () => {
     vi.mocked(artifactsApi.bulkUpdate).mockRejectedValue(new Error("network down"));
 
-    const { result } = renderHook(() =>
-      useDocumentDrafts(makeReading(), { workspaceId: "ws-1" })
-    );
+    const { result } = renderHook(() => useDocumentDrafts(makeReading(), { workspaceId: "ws-1" }));
 
     act(() => result.current.setDraft("title", "Edit"));
     await act(async () => {

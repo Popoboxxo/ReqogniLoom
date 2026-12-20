@@ -18,7 +18,10 @@ vi.mock("../../api/allocation-view", () => ({
 import { allocationViewApi } from "../../api/allocation-view";
 import { useAllocationMutations } from "./useAllocationMutations";
 
-function setup(): { queryClient: QueryClient; wrapper: (props: { children: ReactNode }) => JSX.Element } {
+function setup(): {
+  queryClient: QueryClient;
+  wrapper: (props: { children: ReactNode }) => JSX.Element;
+} {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });

@@ -11,10 +11,10 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string): string =>
       (
-        {
+        ({
           "audit.severity.blocker": "Blocker (de)",
           "audit.severity.warning": "Warnung (de)",
-        } as Record<string, string>
+        }) as Record<string, string>
       )[key] ?? key,
   }),
 }));

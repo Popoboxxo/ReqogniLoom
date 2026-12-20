@@ -18,8 +18,7 @@ import GlossaryView from "./GlossaryView";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, second?: unknown): string =>
-      typeof second === "string" ? second : key,
+    t: (key: string, second?: unknown): string => (typeof second === "string" ? second : key),
   }),
 }));
 
@@ -94,9 +93,7 @@ describe("GlossaryView", () => {
 
   it("keeps the list visible while a reload runs instead of flashing loading (M-393)", async () => {
     const reload = deferred<GlossaryTerm[]>();
-    vi.mocked(glossaryApi.list)
-      .mockResolvedValueOnce([TERM_A])
-      .mockReturnValueOnce(reload.promise);
+    vi.mocked(glossaryApi.list).mockResolvedValueOnce([TERM_A]).mockReturnValueOnce(reload.promise);
     vi.mocked(glossaryApi.delete).mockResolvedValue(undefined);
     vi.spyOn(window, "confirm").mockReturnValue(true);
 

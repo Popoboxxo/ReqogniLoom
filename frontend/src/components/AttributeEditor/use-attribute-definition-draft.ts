@@ -230,7 +230,7 @@ export function useAttributeDefinitionDraft({
       // Only a changed scope resets: a reload after create/import/delete keeps
       // the current view. The `isCancelled` gate below still drops late
       // responses of a superseded request.
-      const scopeKey = `${isGlobal ? "global" : workspaceId ?? "none"}:${itemType}:${preset}`;
+      const scopeKey = `${isGlobal ? "global" : (workspaceId ?? "none")}:${itemType}:${preset}`;
       if (loadedScopeRef.current !== scopeKey) {
         loadedScopeRef.current = scopeKey;
         setAttributes([]);

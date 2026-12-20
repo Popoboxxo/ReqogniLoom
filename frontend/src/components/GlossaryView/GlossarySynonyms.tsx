@@ -144,59 +144,59 @@ export function GlossarySynonyms({
                   style={pickerPosition ?? { visibility: "hidden" }}
                   className={styles.synonymPicker}
                   role="dialog"
-                aria-label={t("glossary.linkSynonym")}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation();
-                    onCancelLinking();
-                    linkButtonRef.current?.focus();
-                  }
-                }}
-              >
-                <input
-                  autoFocus
-                  role="combobox"
-                  aria-expanded={true}
-                  aria-controls={`glossary-synonym-listbox-${term.id}-${idx}`}
-                  aria-autocomplete="list"
-                  aria-label={t("glossary.searchPlaceholder")}
-                  data-testid={`glossary-synonym-search-${term.id}-${idx}`}
-                  className={`${styles.input} ${styles.inputMarginBottom}`}
-                  placeholder={t("glossary.searchPlaceholder")}
-                  value={synonymLinkQuery}
-                  onChange={(e) => onSynonymLinkQueryChange(e.target.value)}
-                />
-                <div
-                  id={`glossary-synonym-listbox-${term.id}-${idx}`}
-                  role="listbox"
-                  aria-label={t("glossary.synonymsLabel")}
-                  className={styles.synonymPickerList}
+                  aria-label={t("glossary.linkSynonym")}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      onCancelLinking();
+                      linkButtonRef.current?.focus();
+                    }
+                  }}
                 >
-                  {pickerCandidates.slice(0, 20).map((candidate) => (
-                    <button
-                      key={candidate.id}
-                      type="button"
-                      role="option"
-                      aria-selected={false}
-                      data-testid={`glossary-synonym-option-${term.id}-${idx}-${candidate.id}`}
-                      onClick={() => onLinkSynonym(term, idx, candidate)}
-                      className={`btn-ghost ${styles.synonymPickerOption}`}
-                    >
-                      {candidate.term}
-                    </button>
-                  ))}
-                  {pickerCandidates.length === 0 && (
-                    <p className={styles.synonymPickerEmpty}>{t("glossary.noTerms")}</p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  data-testid={`glossary-synonym-cancel-${term.id}-${idx}`}
-                  onClick={onCancelLinking}
-                  className={`btn-secondary ${styles.synonymPickerCancel}`}
-                >
-                  {t("actions.cancel", "Cancel")}
-                </button>
+                  <input
+                    autoFocus
+                    role="combobox"
+                    aria-expanded={true}
+                    aria-controls={`glossary-synonym-listbox-${term.id}-${idx}`}
+                    aria-autocomplete="list"
+                    aria-label={t("glossary.searchPlaceholder")}
+                    data-testid={`glossary-synonym-search-${term.id}-${idx}`}
+                    className={`${styles.input} ${styles.inputMarginBottom}`}
+                    placeholder={t("glossary.searchPlaceholder")}
+                    value={synonymLinkQuery}
+                    onChange={(e) => onSynonymLinkQueryChange(e.target.value)}
+                  />
+                  <div
+                    id={`glossary-synonym-listbox-${term.id}-${idx}`}
+                    role="listbox"
+                    aria-label={t("glossary.synonymsLabel")}
+                    className={styles.synonymPickerList}
+                  >
+                    {pickerCandidates.slice(0, 20).map((candidate) => (
+                      <button
+                        key={candidate.id}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        data-testid={`glossary-synonym-option-${term.id}-${idx}-${candidate.id}`}
+                        onClick={() => onLinkSynonym(term, idx, candidate)}
+                        className={`btn-ghost ${styles.synonymPickerOption}`}
+                      >
+                        {candidate.term}
+                      </button>
+                    ))}
+                    {pickerCandidates.length === 0 && (
+                      <p className={styles.synonymPickerEmpty}>{t("glossary.noTerms")}</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    data-testid={`glossary-synonym-cancel-${term.id}-${idx}`}
+                    onClick={onCancelLinking}
+                    className={`btn-secondary ${styles.synonymPickerCancel}`}
+                  >
+                    {t("actions.cancel", "Cancel")}
+                  </button>
                 </div>,
                 document.body
               )}

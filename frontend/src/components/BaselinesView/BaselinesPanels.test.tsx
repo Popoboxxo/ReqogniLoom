@@ -22,7 +22,8 @@ import { resolveLocaleKey } from "../../test/i18n-test-helpers";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) => {
-      const template = resolveLocaleKey(key) ?? (options?.defaultValue as string | undefined) ?? key;
+      const template =
+        resolveLocaleKey(key) ?? (options?.defaultValue as string | undefined) ?? key;
       return Object.entries(options ?? {}).reduce(
         (text, [name, value]) =>
           name === "defaultValue" ? text : text.replace(`{{${name}}}`, String(value)),
@@ -70,7 +71,9 @@ describe("BaselineEntriesSection", () => {
   });
 
   it("falls back to the generic link type when link_type is not a string", () => {
-    renderEntries([makeEntry({ entity_type: "trace_link", state: { link_type: { key: "verifies" } } })]);
+    renderEntries([
+      makeEntry({ entity_type: "trace_link", state: { link_type: { key: "verifies" } } }),
+    ]);
 
     expect(screen.getByTestId("baseline-entry-item")).toHaveTextContent("trace-Verknüpfung");
   });

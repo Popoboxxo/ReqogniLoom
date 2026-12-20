@@ -274,9 +274,7 @@ describe("DocumentSaveBar (R6.1)", () => {
         "Batch saving failed. Your changes are kept."
       )
     );
-    expect(screen.getByTestId("draft-state")).toHaveTextContent(
-      "title:conflict"
-    );
+    expect(screen.getByTestId("draft-state")).toHaveTextContent("title:conflict");
   });
 
   it("missing_workspace_is_reported_with_its_own_label", () => {

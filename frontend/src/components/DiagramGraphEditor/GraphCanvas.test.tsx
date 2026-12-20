@@ -25,9 +25,10 @@ vi.mock("@xyflow/react", async () => (await import("../../test/xyflow-stub")).cr
 import { GraphCanvas } from "./GraphCanvas";
 import type { Selection } from "./constants";
 
-function renderCanvas(
-  selection: Selection = { kind: "node", id: "n1" }
-): { onSelect: ReturnType<typeof vi.fn>; onDeleteSelection: ReturnType<typeof vi.fn> } {
+function renderCanvas(selection: Selection = { kind: "node", id: "n1" }): {
+  onSelect: ReturnType<typeof vi.fn>;
+  onDeleteSelection: ReturnType<typeof vi.fn>;
+} {
   const onSelect = vi.fn();
   const onDeleteSelection = vi.fn();
   render(

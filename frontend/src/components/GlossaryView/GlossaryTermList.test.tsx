@@ -11,8 +11,7 @@ import { GlossaryTermList } from "./GlossaryTermList";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string, second?: unknown): string =>
-      typeof second === "string" ? second : key,
+    t: (key: string, second?: unknown): string => (typeof second === "string" ? second : key),
   }),
 }));
 

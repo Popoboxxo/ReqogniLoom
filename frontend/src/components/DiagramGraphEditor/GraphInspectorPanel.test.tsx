@@ -241,7 +241,12 @@ describe("GraphInspectorPanel — artifact-ref picker", () => {
 });
 
 describe("GraphInspectorPanel — group hierarchy guards", () => {
-  const GROUP_A: GraphNode = { id: "g1", type: "group", label: "Group A", position: { x: 0, y: 0 } };
+  const GROUP_A: GraphNode = {
+    id: "g1",
+    type: "group",
+    label: "Group A",
+    position: { x: 0, y: 0 },
+  };
   const GROUP_B: GraphNode = {
     id: "g2",
     type: "group",

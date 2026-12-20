@@ -388,11 +388,7 @@ export function MainGoalPanel({
             className="btn-danger"
             data-testid="main-goal-archive-button"
             disabled={draft !== null}
-            title={
-              draft
-                ? t("goals.archiveBlockedByDraft")
-                : undefined
-            }
+            title={draft ? t("goals.archiveBlockedByDraft") : undefined}
             onClick={() => {
               setError(null);
               setArchivePending(archiveTransition);

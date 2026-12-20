@@ -464,8 +464,7 @@ export function useDocumentDrafts(
       fallbackMessage?: string
     ): void {
       const byField = new Map<string, string>();
-      let artifactMessage: string | null =
-        errors.length === 0 ? fallbackMessage ?? null : null;
+      let artifactMessage: string | null = errors.length === 0 ? (fallbackMessage ?? null) : null;
 
       for (const entry of errors) {
         if (entry.field) {

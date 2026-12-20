@@ -64,13 +64,7 @@ describe("DocumentLifecycle", () => {
 
   it("M-341: echoes the transitions response version, not the stale prop", async () => {
     const user = userEvent.setup();
-    render(
-      <DocumentLifecycle
-        document={DOCUMENT}
-        canWrite
-        onTransitionComplete={() => {}}
-      />
-    );
+    render(<DocumentLifecycle document={DOCUMENT} canWrite onTransitionComplete={() => {}} />);
 
     await user.selectOptions(screen.getByTestId("document-transition-select"), "In Prüfung");
     await user.click(screen.getByTestId("document-transition-execute"));
