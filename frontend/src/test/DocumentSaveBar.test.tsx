@@ -258,4 +258,38 @@ describe("DocumentSaveBar (R6.1)", () => {
     // Nothing was written: both drafts are still there.
     expect(screen.getByTestId("document-save-all")).toBeEnabled();
   });
+
+  it("un-itemised_batch_failure_is_reported_not_swallowed", async () => {
+    // No `errors` envelope at all: the batch still failed, so the bar must
+    // report it instead of ending in a cleared error state.
+    bulkUpdate.mockRejectedValue({});
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(screen.getByTestId("edit-title"));
+    await user.click(screen.getByTestId("document-save-all"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("document-save-bar-error")).toHaveTextContent(
+        "Batch saving failed. Your changes are kept."
+      )
+    );
+    expect(screen.getByTestId("draft-state")).toHaveTextContent("title:conflict");
+  });
+
+  it("missing_workspace_is_reported_with_its_own_label", () => {
+    render(
+      <DocumentSaveBar
+        dirtyCount={1}
+        conflicts={[]}
+        error="MISSING_WORKSPACE"
+        onSaveAll={vi.fn()}
+        onDiscard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByTestId("document-save-bar-error")).toHaveTextContent(
+      "No workspace selected; batch saving is not possible."
+    );
+  });
 });

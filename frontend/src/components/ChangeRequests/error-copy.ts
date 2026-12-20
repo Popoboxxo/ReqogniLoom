@@ -78,7 +78,10 @@ export function resolveImpactErrorCopy(err: unknown): ImpactErrorCopy {
   const meta = getApiErrorMeta(err);
   const code = typeof meta.code === "string" ? meta.code : undefined;
 
-  if (code && COPY_KEYS[code]) return COPY_KEYS[code];
+  // Own keys only: a bare `COPY_KEYS[code]` also walks the prototype chain, so
+  // a server code like "toString" or "constructor" would resolve to an
+  // inherited function instead of a copy (and render `errors.undefined`).
+  if (code && Object.prototype.hasOwnProperty.call(COPY_KEYS, code)) return COPY_KEYS[code];
 
   if (meta.status === PRECONDITION_FAILED_STATUS) {
     return COPY_KEYS.PRECONDITION_FAILED;

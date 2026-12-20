@@ -172,9 +172,34 @@ export function useAuditRun({
 
   const generation = useRef(0);
 
+  /**
+   * M-550: clear the run state when the context cannot produce a run at all
+   * (no workspace, or document scope without a root artifact). Without it the
+   * previous scope's findings stayed on screen as if they belonged to the new
+   * one. Bumping the generation first discards any response still in flight.
+   */
+  const resetRun = useCallback((): void => {
+    generation.current += 1;
+    setTier(null);
+    setFindings([]);
+    setIsLoading(false);
+    setLoadError(null);
+    setHasMore(false);
+    setNextOffset(null);
+    setIsLoadingMore(false);
+    setReportCounts(null);
+    setPageCounts(null);
+    setLoadedWindows(1);
+    setAdoptedSinceRun([]);
+    setWaivedSinceRun([]);
+    setActionState({});
+  }, []);
+
   const load = useCallback(async (): Promise<void> => {
-    if (!workspaceId) return;
-    if (scope === "document" && !scopeArtifactId) return;
+    if (!workspaceId || (scope === "document" && !scopeArtifactId)) {
+      resetRun();
+      return;
+    }
 
     // Only the newest run may write. A scope/filter switch starts a new
     // generation and the previous response is discarded when it lands.
@@ -213,7 +238,7 @@ export function useAuditRun({
     } finally {
       if (mine === generation.current) setIsLoading(false);
     }
-  }, [workspaceId, scope, scopeArtifactId, artifactTypeFilter, t]);
+  }, [workspaceId, scope, scopeArtifactId, artifactTypeFilter, t, resetRun]);
 
   /**
    * #596: append the next window of findings.

@@ -93,6 +93,15 @@
   cursor: pointer;
 }
 
+/* #M-396: the selectable region, separate from the row action buttons. */
+.rowSelect {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+}
+
 .rowSelected {
   background: var(--color-surface-raised);
   border: 1px solid var(--color-primary);
@@ -329,12 +338,15 @@
   display: inline-flex;
 }
 
+/*
+ * M-397: the picker is portaled to <body> (GlossarySynonyms) and positioned
+ * with fixed coordinates from its trigger's viewport rect, so the detail
+ * pane's scroll container can no longer clip it. `top`/`left` are dynamic and
+ * therefore set inline; everything visual stays here.
+ */
 .synonymPicker {
-  position: absolute;
-  top: 100%;
-  left: 0;
+  position: fixed;
   z-index: 10;
-  margin-top: 4px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

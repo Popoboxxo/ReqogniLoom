@@ -529,6 +529,7 @@
     "searchPlaceholder": "Filter workspaces by name …",
     "noSearchMatch": "No workspace matches \"{{query}}\".",
     "activeWorkspace": "Currently active",
+    "overviewError": "Workspace overview could not be loaded.",
     "metric": {
       "openTerm": "Open {{term}}",
       "openIssues": "Open issues"
@@ -918,6 +919,7 @@
     "artifactRequired": "Please select an artifact.",
     "capturedItems": "Captured items",
     "noCapturedItems": "No captured items.",
+    "traceLinkLabel": "{{type}} link",
     "legacyEntry": "No detailed state available (legacy baseline).",
     "deleteConfirmTitle": "Delete baseline?",
     "deleteConfirm": "Really delete this baseline?",
@@ -1259,6 +1261,8 @@
     "saveBarLabel": "Unsaved changes",
     "saveBarConflicts": "{{value}} field(s) in conflict — reload the affected field.",
     "saveAllMissingArtifact": "This document is not linked to an artifact; batch saving is not possible.",
+    "saveAllMissingWorkspace": "No workspace selected; batch saving is not possible.",
+    "saveAllFailed": "Batch saving failed. Your changes are kept.",
     "fieldConflict": "This field changed in the meantime. Reload it and check your value.",
     "fieldSaveFailed": "The field could not be saved.",
     "fieldFrozen": "This field is frozen after release.",
@@ -2891,6 +2895,7 @@
     "waiveReasonPlaceholder": "Why is this blocker finding an accepted deviation?",
     "waiveExpiresLabel": "Expiry date (optional)",
     "waiveExpiresHint": "Leave empty for unbounded. An already-past timestamp is rejected.",
+    "waiveExpiresInvalid": "The expiry date is not a valid date.",
     "waiveConfirm": "Waive",
     "waiveCancel": "Cancel",
     "waiveReasonRequired": "Please provide a justification.",
@@ -3240,7 +3245,11 @@
       "Entwurf": "Back to draft",
       "Archiviert": "Archive"
     },
-    "transitionReason": "Status change to {{state}}."
+    "transitionReason": "Status change to {{state}}.",
+    "transitionConfirm": "\"{{title}}\" will move to {{state}}. Please provide a reason.",
+    "changeReasonRequired": "A reason is required for this status change.",
+    "transitionsError": "The available status changes could not be loaded.",
+    "archiveBlockedByDraft": "Resolve the draft first (approve it), then archive."
   },
   "traceSpine": {
     "title": "Derivation chain",
@@ -3817,6 +3826,7 @@
   "attributes": {
     "pageSummary": "Defines each element type's attributes: visibility, required state, sections and layout.",
     "adminOnly": "You must be an admin to view or edit the attribute catalog.",
+    "sectionNameRequired": "A section name may not be empty.",
     "entityType": "Entity type",
     "entityTypes": {
       "Requirement": "Requirement",
@@ -3859,7 +3869,8 @@
     },
     "import": {
       "title": "Import attributes",
-      "invalidFile": "This file is not valid JSON.",
+      "invalidFile": "This file is not a valid attribute definition (JSON).",
+      "wrongType": "This file is a definition for \"{{actual}}\", not for \"{{expected}}\".",
       "fileLabel": "File: {{name}}",
       "onCollisionLabel": "On name collision",
       "onCollision": {
@@ -3899,6 +3910,7 @@
       "confirmWithUsage": "{{count}} artifact(s) use attribute \"{{name}}\". Delete it anyway? Their stored values are not removed, only the attribute definition."
     },
     "viewMode": {
+      "group": "View mode",
       "list": "List",
       "table": "Table"
     },
@@ -3939,6 +3951,11 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "addSection": "Add section",
+    "newSectionName": "New section name",
+    "invalidEntity": {
+      "message": "The entity type \"{{slug}}\" is not available.",
+      "back": "Back to Attribute Management"
+    },
     "sectionVisible": "Section visible",
     "sectionLayout": "Section layout",
     "sectionLayoutFull": "Full width",
@@ -4184,7 +4201,8 @@
     "trees": {
       "expand": "Expand {{title}}",
       "collapse": "Collapse {{title}}",
-      "deallocate": "Remove allocation of “{{title}}”"
+      "deallocate": "Remove allocation of “{{title}}”",
+      "columns": "Columns"
     }
   },
   "allocationGraph": {

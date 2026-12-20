@@ -421,6 +421,40 @@ describe("CsvImport drop zone keyboard operation (UI-30)", () => {
 
     expect(click).toHaveBeenCalledTimes(2);
   });
+
+  it("clears the file input so re-selecting the same file fires again (M-1029)", async () => {
+    await i18n.changeLanguage("en");
+    const user = userEvent.setup();
+    render(<CsvImport />);
+
+    const input = screen.getByTestId("csv-file-input") as HTMLInputElement;
+    await pickCsv(user, "title\nA\n");
+
+    // An unchanged value makes the browser suppress the next change event.
+    expect(input.value).toBe("");
+  });
+});
+
+describe("CsvImport file picker accessibility (axe: label / nested-interactive)", () => {
+  afterEach(() => cleanup());
+
+  it("keeps each file input outside its button zone and names it", async () => {
+    await i18n.changeLanguage("en");
+    render(<CsvImport />);
+
+    for (const [zoneId, inputId] of [
+      ["csv-drop-zone", "csv-file-input"],
+      ["reqif-file-picker", "reqif-file-input"],
+    ] as const) {
+      const zone = screen.getByTestId(zoneId);
+      const input = screen.getByTestId(inputId);
+      // nested-interactive: the input must not be a descendant of the
+      // role="button" zone ...
+      expect(zone).not.toContainElement(input);
+      // ... and standing on its own it needs an accessible name (axe "label").
+      expect(input).toHaveAccessibleName();
+    }
+  });
 });
 
 describe("CsvImport ReqIF v2 outcome (ADR-014)", () => {
@@ -506,6 +540,43 @@ describe("CsvImport ReqIF v2 outcome (ADR-014)", () => {
     await user.click(screen.getByTestId("reqif-import-btn"));
 
     expect(await screen.findByTestId("reqif-import-replay-badge")).toBeInTheDocument();
+  });
+
+  it("rotates the idempotency key between dry-run and real import (M-1030)", async () => {
+    const user = userEvent.setup();
+    importReqifMock.mockResolvedValue({
+      success: true,
+      dry_run: false,
+      contract: "v2",
+      counts: { succeeded: 1, skipped: 0, failed: 0, total: 1 },
+      needs: reqifEnv({ created: 1 }),
+      requirements: reqifEnv(),
+      relations: reqifEnv(),
+      warnings: [],
+    });
+
+    render(<CsvImport />);
+    await pickReqif(user);
+    const importButton = screen.getByTestId("reqif-import-btn");
+    const dryRunCheckbox = screen.getByTestId("reqif-dry-run-checkbox");
+
+    await user.click(dryRunCheckbox);
+    await user.click(importButton);
+    await waitFor(() => expect(importReqifMock).toHaveBeenCalledTimes(1));
+
+    await user.click(dryRunCheckbox);
+    await user.click(importButton);
+    await waitFor(() => expect(importReqifMock).toHaveBeenCalledTimes(2));
+
+    // A retry of the same real import must replay, so it keeps the key.
+    await user.click(importButton);
+    await waitFor(() => expect(importReqifMock).toHaveBeenCalledTimes(3));
+
+    const [dryKey, realKey, retryKey] = importReqifMock.mock.calls.map((call) => call[3]);
+    expect(dryKey).toBeTruthy();
+    // The backend fingerprints dry_run: one key for both would be a 409.
+    expect(realKey).not.toBe(dryKey);
+    expect(retryKey).toBe(realKey);
   });
 
   it("falls back to a v4 UUID when crypto.randomUUID is unavailable (#1128)", async () => {

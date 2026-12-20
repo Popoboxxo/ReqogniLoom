@@ -114,7 +114,11 @@ export function AttributeEditorToolbar({
       </label>
       {isGlobal ? <PresetSegmentedControl value={preset} onChange={onPresetChange} /> : null}
       <span className={styles.spacer} />
-      <span className={styles.toolbarField} role="group" aria-label={t("attributes.viewMode.list")}>
+      <span
+        className={styles.toolbarField}
+        role="group"
+        aria-label={t("attributes.viewMode.group")}
+      >
         <button
           type="button"
           className="btn-tab"
@@ -198,6 +202,7 @@ export function AttributeEditorToolbar({
         <input
           className={styles.control}
           data-testid="attribute-editor-new-section-name"
+          aria-label={t("attributes.newSectionName")}
           value={newSection}
           autoFocus
           onChange={(event) => onNewSectionChange(event.target.value)}

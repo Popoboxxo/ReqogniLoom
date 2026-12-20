@@ -25,7 +25,7 @@ import type {
   BulkAllocationItem,
   SuggestArchitectureResponse,
 } from "../../api/allocation-view";
-import { AllocationAssistant } from "./AllocationAssistant";
+import { AllocationAssistant, type AllocationAssistantError } from "./AllocationAssistant";
 import { useAllocationSelection } from "./useAllocationSelection";
 
 vi.mock("react-i18next", () => {
@@ -108,12 +108,17 @@ function Harness({
   allocateBulk,
   suggestArchitecture,
   canEdit,
+  error,
 }: {
   requirements: AllocationRow[];
   elements: AllocationRow[];
   allocateBulk: (items: BulkAllocationItem[]) => Promise<{ allocated: [] }>;
-  suggestArchitecture: (requirementId: string) => Promise<SuggestArchitectureResponse>;
+  suggestArchitecture: (
+    requirementId: string,
+    signal?: AbortSignal
+  ) => Promise<SuggestArchitectureResponse>;
   canEdit: boolean;
+  error?: AllocationAssistantError | null;
 }): JSX.Element {
   const selection = useAllocationSelection(requirements);
   return (
@@ -125,6 +130,7 @@ function Harness({
         allocateBulk={allocateBulk}
         suggestArchitecture={suggestArchitecture}
         canEdit={canEdit}
+        error={error}
       />
       <div>
         <button
@@ -156,6 +162,7 @@ function renderAssistant(
     allocateBulk?: ReturnType<typeof vi.fn>;
     suggestArchitecture?: ReturnType<typeof vi.fn>;
     canEdit?: boolean;
+    error?: AllocationAssistantError | null;
   } = {}
 ): {
   allocateBulk: ReturnType<typeof vi.fn>;
@@ -185,6 +192,7 @@ function renderAssistant(
         ) => Promise<SuggestArchitectureResponse>
       }
       canEdit={options.canEdit ?? true}
+      error={options.error ?? null}
     />
   );
   return { allocateBulk, suggestArchitecture };
@@ -325,8 +333,8 @@ describe("AllocationAssistant — suggestions", () => {
     fireEvent.click(screen.getByTestId("assistant-suggest"));
 
     await waitFor(() => expect(suggestArchitecture).toHaveBeenCalledTimes(2));
-    expect(suggestArchitecture).toHaveBeenCalledWith("r1");
-    expect(suggestArchitecture).toHaveBeenCalledWith("r2");
+    expect(suggestArchitecture).toHaveBeenCalledWith("r1", expect.any(AbortSignal));
+    expect(suggestArchitecture).toHaveBeenCalledWith("r2", expect.any(AbortSignal));
   });
 
   it("accepts a single candidate through the same bulk confirmation", async () => {
@@ -343,6 +351,86 @@ describe("AllocationAssistant — suggestions", () => {
     fireEvent.click(screen.getByTestId("assistant-confirm-write"));
     await waitFor(() =>
       expect(allocateBulk).toHaveBeenCalledWith([{ requirement_id: "r1", element_id: "e2" }])
+    );
+  });
+});
+
+describe("AllocationAssistant — error and write guards (M-1253/M-1254/M-1255)", () => {
+  it("does not claim 'nothing was written' for a page-level read error", () => {
+    renderAssistant({
+      error: { code: "READ_FAILED", message: "Lesen fehlgeschlagen" },
+    });
+
+    const alert = screen.getByTestId("assistant-error");
+    expect(alert).toHaveAttribute("data-error-code", "READ_FAILED");
+    expect(alert).toHaveTextContent("Lesen fehlgeschlagen");
+    // The all-or-nothing sentence belongs to the bulk write, not to a read.
+    expect(screen.queryByTestId("assistant-nothing-written")).not.toBeInTheDocument();
+  });
+
+  it("runs suggestion requests in parallel with an abort signal and resets loading", async () => {
+    const pending: Array<(value: SuggestArchitectureResponse) => void> = [];
+    const suggestArchitecture = vi.fn(
+      (_requirementId: string, _signal?: AbortSignal) =>
+        new Promise<SuggestArchitectureResponse>((resolve) => {
+          pending.push(resolve);
+        })
+    );
+    renderAssistant({ requirements: [R1, R2], suggestArchitecture });
+
+    fireEvent.click(screen.getByTestId("assistant-suggest"));
+
+    // Both requests start before either settles: no serial await per row.
+    await waitFor(() => expect(suggestArchitecture).toHaveBeenCalledTimes(2));
+    expect(suggestArchitecture.mock.calls[0][1]).toBeInstanceOf(AbortSignal);
+    expect(screen.getByTestId("assistant-suggest")).toBeDisabled();
+
+    pending.forEach((resolve) => resolve({ suggested_arch_element_ids: [] }));
+    await waitFor(() => expect(screen.getByTestId("assistant-suggest")).toBeEnabled());
+  });
+
+  it("re-enables the suggestion button after a failed run", async () => {
+    const suggestArchitecture = vi.fn().mockRejectedValue({
+      error: { code: "LLM_DOWN", message: "Provider nicht erreichbar" },
+    });
+    renderAssistant({ suggestArchitecture });
+
+    fireEvent.click(screen.getByTestId("assistant-suggest"));
+
+    expect(await screen.findByTestId("assistant-error")).toHaveAttribute(
+      "data-error-code",
+      "LLM_DOWN"
+    );
+    expect(screen.getByTestId("assistant-suggest")).toBeEnabled();
+  });
+
+  it("ignores a double click on confirm while the bulk write is in flight", async () => {
+    let settle: (() => void) | null = null;
+    const allocateBulk = vi.fn(
+      () =>
+        new Promise<{ allocated: [] }>((resolve) => {
+          settle = () => resolve({ allocated: [] });
+        })
+    );
+    const suggestArchitecture = vi
+      .fn()
+      .mockResolvedValue({ suggested_elements: [{ element_id: "e1", reason: "passt" }] });
+    renderAssistant({ allocateBulk, suggestArchitecture });
+
+    fireEvent.click(screen.getByTestId("harness-toggle-r1"));
+    fireEvent.click(screen.getByTestId("assistant-suggest"));
+    fireEvent.click(await screen.findByTestId("assistant-accept-r1-e1"));
+
+    const confirm = screen.getByTestId("assistant-confirm-write");
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    expect(allocateBulk).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("assistant-confirm-write")).toBeDisabled();
+
+    settle!();
+    await waitFor(() =>
+      expect(screen.queryByTestId("assistant-suggestion-confirm")).not.toBeInTheDocument()
     );
   });
 });

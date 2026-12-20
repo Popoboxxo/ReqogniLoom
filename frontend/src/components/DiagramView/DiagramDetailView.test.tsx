@@ -75,6 +75,16 @@ vi.mock("./useDiagramData", () => ({
   useDiagramDetail: (id: string) => useDiagramDetailMock(id),
 }));
 
+// M-1259: mermaid rendering is async; a never-resolving render keeps the
+// in-flight state observable. This is the only module-level mock needed for
+// the loading-state regression test.
+vi.mock("mermaid", () => ({
+  default: {
+    initialize: vi.fn(),
+    render: vi.fn(() => new Promise(() => {})),
+  },
+}));
+
 import { DiagramDetailView } from "./DiagramDetailView";
 
 const DIAGRAM_ID = "diag-001";
@@ -312,6 +322,34 @@ describe("DiagramDetailView preview (E2-D4)", () => {
 
     expect(screen.getByTestId("diagram-node-graph-error")).toBeInTheDocument();
     expect(screen.queryByTestId("graph-canvas-readonly")).not.toBeInTheDocument();
+  });
+  it("shows a rendering status instead of the empty-source hint while mermaid renders (M-1259)", () => {
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({
+        detail: detailRow({ payload_format: "mermaid", content: "graph TD\n A --> B" }),
+      })
+    );
+
+    renderDetail();
+
+    expect(screen.getByTestId("diagram-visual-loading")).toBeInTheDocument();
+    // The source is non-empty; it is merely still rendering.
+    expect(screen.queryByText("(no source)")).not.toBeInTheDocument();
+  });
+
+  it("shows a visible error when deleting a diagram fails (M-1258)", async () => {
+    useDiagramDetailMock.mockReturnValue(
+      hookResult({
+        detail: detailRow({ payload_format: "plantuml" }),
+        deleteDiagram: vi.fn().mockRejectedValue(new Error("boom")),
+      })
+    );
+
+    renderDetail();
+    fireEvent.click(screen.getByTestId("diagram-delete-btn"));
+    fireEvent.click(screen.getByTestId("diagram-delete-confirm-confirm"));
+
+    expect(await screen.findByTestId("diagram-delete-error")).toBeInTheDocument();
   });
 });
 

@@ -28,7 +28,7 @@
  *    toolbar gets wired to this return value.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -177,6 +177,10 @@ export function useAttributeDefinitionDraft({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [origins, setOrigins] = useState<Record<string, AttributeOrigin>>({});
+  /** M-1184: which (scope, itemType, preset) the state currently holds, so a
+   * switch can drop the previous definition instead of leaving it editable
+   * while the new one is in flight. */
+  const loadedScopeRef = useRef<string | null>(null);
 
   /**
    * Store a definition fetched from the server (or just written back), after
@@ -220,6 +224,25 @@ export function useAttributeDefinitionDraft({
     async (isCancelled: () => boolean = () => false): Promise<void> => {
       setError(null);
       setPendingUndo(null);
+      // M-1184: a workspace/type switch must not leave the PREVIOUS definition
+      // on screen (editable, with its `loaded` snapshot) while the new one is
+      // in flight — a late edit would be silently overwritten by the response.
+      // Only a changed scope resets: a reload after create/import/delete keeps
+      // the current view. The `isCancelled` gate below still drops late
+      // responses of a superseded request.
+      const scopeKey = `${isGlobal ? "global" : (workspaceId ?? "none")}:${itemType}:${preset}`;
+      if (loadedScopeRef.current !== scopeKey) {
+        loadedScopeRef.current = scopeKey;
+        setAttributes([]);
+        setLoaded([]);
+        setSections([]);
+        setLoadedSections([]);
+        setSectionFlow(undefined);
+        setLoadedSectionFlow(undefined);
+        setOrigins({});
+        setIsCustomized(false);
+        setVersion(undefined);
+      }
       try {
         if (isGlobal) {
           const definition = await attributeDefinitionsApi.getGlobal(itemType, preset);
@@ -247,7 +270,7 @@ export function useAttributeDefinitionDraft({
         setError(toUserErrorMessage(exc, t));
       }
     },
-    [workspaceId, applyDefinition, isGlobal, itemType, preset]
+    [workspaceId, applyDefinition, isGlobal, itemType, preset, t]
   );
 
   useEffect(() => {
@@ -356,7 +379,7 @@ export function useAttributeDefinitionDraft({
     } catch (exc: unknown) {
       setError(toUserErrorMessage(exc, t));
     }
-  }, [workspaceId, applyDefinition, itemType]);
+  }, [workspaceId, applyDefinition, itemType, t]);
 
   // NOTE (deviation from the plan's literal snippet): `renameSection` and
   // `deleteSection` can throw. Calling them from INSIDE a `setState` updater
@@ -432,11 +455,16 @@ export function useAttributeDefinitionDraft({
     async (move: ReorderTarget, undoMove: ReorderTarget | null, toIndex: number): Promise<void> => {
       const snapshot = attributes;
       const optimistic = !isDirty;
+      // M-1185: the list this call optimistically wrote, so the rollback below
+      // can tell "still exactly our move" from "a concurrent edit landed".
+      const optimisticList = optimistic
+        ? moveAttribute(snapshot, move.name, move.section, toIndex)
+        : null;
       let currentVersion = version;
-      if (optimistic) {
+      if (optimistic && optimisticList) {
         // Instant feedback; the server response below replaces it with the
         // canonical (re-normalized) list.
-        setAttributes(moveAttribute(snapshot, move.name, move.section, toIndex));
+        setAttributes(optimisticList);
       } else {
         const flushedVersion = await handleSave();
         if (flushedVersion === null) return;
@@ -468,7 +496,14 @@ export function useAttributeDefinitionDraft({
         setPendingUndo(undoMove);
         toast.show(t("attributes.reorderMoved", { name: move.name }));
       } catch (exc: unknown) {
-        if (optimistic) setAttributes(snapshot);
+        if (optimisticList) {
+          // M-1185: restore the snapshot only while the list still is exactly
+          // the optimistic result. If an edit landed in the meantime, rolling
+          // back would discard it — keep the newer state instead.
+          setAttributes((current) =>
+            JSON.stringify(current) === JSON.stringify(optimisticList) ? snapshot : current
+          );
+        }
         // 409 with the server state (`current`): someone else moved something
         // in the meantime. Reload that state and say so, instead of pretending
         // the drop landed.
@@ -554,7 +589,7 @@ export function useAttributeDefinitionDraft({
     (attributeName: string, nextSection: string): void => {
       const clean = nextSection.trim();
       if (!clean) {
-        setError("A section name may not be empty.");
+        setError(t("attributes.sectionNameRequired"));
         return;
       }
       setError(null);
@@ -562,7 +597,7 @@ export function useAttributeDefinitionDraft({
         moveAttribute(current, attributeName, clean, Number.MAX_SAFE_INTEGER)
       );
     },
-    []
+    [t]
   );
 
   // Creation is always an immediate API call (Task 1/2's create endpoints),

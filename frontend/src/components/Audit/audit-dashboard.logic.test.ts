@@ -24,6 +24,7 @@ import {
   groupFindingsByRule,
   segmentMessage,
   shortId,
+  toIsoExpiry,
   waiverErrorCode,
 } from "./audit-dashboard.logic";
 
@@ -198,7 +199,32 @@ describe("computeCounts", () => {
         [adoptedSuppressedBlocker],
         []
       )
-    ).toEqual(counts({ total: 9, blockers: 5, suppressed: 0, suppressed_blockers: 0 }));
+    ).toEqual(counts({ total: 9, blockers: 6, suppressed: 0, suppressed_blockers: 0 }));
+  });
+
+  // M-1186: `blockers` excludes suppressed blockers (they are counted in
+  // `suppressed_blockers`), so an adopted suppressed blocker must not be
+  // subtracted from both buckets. The invariant below is the server's own:
+  // blockers + warnings + suppressed_blockers == total.
+  it("keeps the blocker/warning/suppressed-blocker partition consistent (M-1186)", () => {
+    const snapshot = counts({ total: 10, blockers: 6, warnings: 3, suppressed_blockers: 1 });
+    const suppressedBlocker = finding({ severity: "blocker", suppressed: true });
+    const after = computeCounts(snapshot, [suppressedBlocker], []);
+    expect(after.blockers).toBe(6);
+    expect(after.warnings).toBe(3);
+    expect(after.suppressed_blockers).toBe(0);
+    expect(after.blockers + after.warnings + after.suppressed_blockers).toBe(after.total);
+  });
+});
+
+describe("toIsoExpiry (M-555)", () => {
+  it("normalises a datetime-local value to UTC ISO-8601", () => {
+    expect(toIsoExpiry("2026-01-02T03:04")).toBe(new Date("2026-01-02T03:04").toISOString());
+  });
+
+  it("answers null for an empty or unparsable value instead of throwing", () => {
+    expect(toIsoExpiry("")).toBeNull();
+    expect(toIsoExpiry("not-a-date")).toBeNull();
   });
 });
 

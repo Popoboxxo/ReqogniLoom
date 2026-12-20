@@ -61,7 +61,7 @@ export function AttributeInspector({
 
   return (
     <aside className={styles.inspector} data-testid="attribute-inspector">
-      <h3>{attribute.name}</h3>
+      <h2>{attribute.name}</h2>
       {attribute.locked ? (
         <p title={t("attributes.lockedHint")}>
           <Lock aria-hidden="true" size={14} /> {t("attributes.lockedHint")}
@@ -96,7 +96,7 @@ export function AttributeInspector({
           type="checkbox"
           data-testid="attribute-inspector-audience"
           checked={attribute.audience === "expert"}
-          disabled={readOnly}
+          disabled={frozen("audience")}
           onChange={(event) => onPatch({ audience: event.target.checked ? "expert" : "basic" })}
         />
       </label>
@@ -109,7 +109,7 @@ export function AttributeInspector({
           list="attribute-sections"
           data-testid="attribute-inspector-section"
           value={attribute.section}
-          disabled={readOnly}
+          disabled={frozen("section")}
           onChange={(event) => onSectionChange(event.target.value)}
         />
         <datalist id="attribute-sections">
@@ -126,7 +126,7 @@ export function AttributeInspector({
           type="text"
           data-testid="attribute-inspector-label-de"
           value={attribute.label.de}
-          disabled={readOnly}
+          disabled={frozen("label")}
           onChange={(event) => onPatch({ label: { ...attribute.label, de: event.target.value } })}
         />
       </label>
@@ -138,7 +138,7 @@ export function AttributeInspector({
           type="text"
           data-testid="attribute-inspector-label-en"
           value={attribute.label.en}
-          disabled={readOnly}
+          disabled={frozen("label")}
           onChange={(event) => onPatch({ label: { ...attribute.label, en: event.target.value } })}
         />
       </label>
@@ -149,7 +149,7 @@ export function AttributeInspector({
           type="checkbox"
           data-testid="attribute-inspector-ai-elicit"
           checked={attribute.ai_elicit}
-          disabled={readOnly}
+          disabled={frozen("ai_elicit")}
           onChange={(event) => onPatch({ ai_elicit: event.target.checked })}
         />
       </label>
@@ -160,7 +160,7 @@ export function AttributeInspector({
           type="checkbox"
           data-testid="attribute-inspector-export"
           checked={attribute.export}
-          disabled={readOnly}
+          disabled={frozen("export")}
           onChange={(event) => onPatch({ export: event.target.checked })}
         />
       </label>

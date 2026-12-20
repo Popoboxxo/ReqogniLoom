@@ -36,6 +36,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { goalsApi } from "../../api/goals";
+import { getApiErrorMeta } from "../../api/client";
 import { ArtifactId } from "../shared/ArtifactId";
 import { StatusBadge } from "../shared/StatusBadge";
 import { VersionBadge } from "../shared/VersionBadge";
@@ -59,6 +60,11 @@ export interface GoalDetailProps {
 export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX.Element {
   const { t } = useTranslation();
   const [transitions, setTransitions] = useState<WorkflowAllowedTransition[]>([]);
+  // M-1264: a failed lookup used to be indistinguishable from "no moves".
+  // Expected refusals (no workflow / no permission) keep degrading quietly,
+  // but a network error or a 5xx is a real failure and is stated.
+  const [transitionsError, setTransitionsError] = useState(false);
+  const [transitionsReload, setTransitionsReload] = useState(0);
 
   // Issue #220: the lifecycle controls are driven by the WorkflowEngine, not
   // by string equality against hardcoded German state names. A workspace may
@@ -71,23 +77,31 @@ export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX
   // transition changes it, which must re-fetch the now-different move set.
   useEffect(() => {
     let cancelled = false;
+    setTransitionsError(false);
     void (async () => {
       try {
         const resp = await goalsApi.getTransitions(goal.id);
         if (cancelled) return;
         setTransitions(Array.isArray(resp?.allowed_transitions) ? resp.allowed_transitions : []);
-      } catch {
+      } catch (err) {
+        if (cancelled) return;
+        setTransitions([]);
+        const status = getApiErrorMeta(err).status;
         // A 404 means "no workflow configured for this workspace/type"; a
         // 403 means the caller may not move it. Both degrade to a read-only
         // detail pane rather than an error banner — the edit action stays
-        // usable (WorkflowStatusEditor does the same).
-        if (!cancelled) setTransitions([]);
+        // usable (WorkflowStatusEditor does the same). Everything else
+        // (network failure, timeout, 5xx) is NOT an expected refusal and
+        // must not be silently presented as "there are no moves".
+        if (status !== 404 && status !== 403) {
+          setTransitionsError(true);
+        }
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [goal.id, goal.status]);
+  }, [goal.id, goal.status, transitionsReload]);
 
   // The archive move is destructive from the user's point of view (the goal
   // leaves the list), so it is pulled out of the lifecycle row and rendered
@@ -168,6 +182,20 @@ export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX
           </button>
         ))}
       </div>
+
+      {transitionsError && (
+        <p role="alert" data-testid="goal-transitions-error" className={styles.error}>
+          {t("goals.transitionsError")}{" "}
+          <button
+            type="button"
+            className="btn-secondary"
+            data-testid="goal-transitions-retry"
+            onClick={() => setTransitionsReload((n) => n + 1)}
+          >
+            {t("actions.retry")}
+          </button>
+        </p>
+      )}
     </article>
   );
 }

@@ -9,7 +9,7 @@
  * editable while frozen (F-2).
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { Document, DocumentKind } from "../../types";
@@ -44,6 +44,26 @@ export function DocumentForm({
   const [description, setDescription] = useState(document.description);
   const [body, setBody] = useState(document.body);
   const [changeReason, setChangeReason] = useState("");
+
+  // M-337: the document can change under the form (background refetch after
+  // another writer saved). Re-seed the fields when the source content actually
+  // changes, so the form never edits a stale base; a refetch with identical
+  // content leaves the draft untouched.
+  useEffect(() => {
+    setTitle(document.title);
+    setKind(document.kind);
+    setDocDate(document.doc_date ?? "");
+    setDescription(document.description);
+    setBody(document.body);
+    setChangeReason("");
+  }, [
+    document.id,
+    document.title,
+    document.kind,
+    document.description,
+    document.body,
+    document.doc_date,
+  ]);
 
   const titleFrozen = frozenFields.has("title");
   const kindFrozen = frozenFields.has("kind");
@@ -81,7 +101,10 @@ export function DocumentForm({
     titleFrozen,
   ]);
 
-  const hasChanges = Object.keys(payload).length > 0 && title.trim().length > 0;
+  // M-342: a change reason alone is not a change -- it annotates one, so it
+  // must never enable Save or produce a reason-only PATCH.
+  const hasFieldChanges = Object.keys(payload).some((key) => key !== "change_reason");
+  const hasChanges = hasFieldChanges && title.trim().length > 0;
 
   /** Report one field patch from `<DocumentFields>` into its own state holder. */
   const handleFieldsChange = (patch: Partial<DocumentFieldsValue>): void => {

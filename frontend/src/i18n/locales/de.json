@@ -529,6 +529,7 @@
     "searchPlaceholder": "Workspaces nach Namen filtern …",
     "noSearchMatch": "Kein Workspace passt zu „{{query}}“.",
     "activeWorkspace": "Aktuell aktiv",
+    "overviewError": "Workspace-Übersicht konnte nicht geladen werden.",
     "metric": {
       "openTerm": "Offene {{term}}",
       "openIssues": "Offene Issues"
@@ -918,6 +919,7 @@
     "artifactRequired": "Bitte ein Artefakt auswählen.",
     "capturedItems": "Erfasste Einträge",
     "noCapturedItems": "Keine erfassten Einträge.",
+    "traceLinkLabel": "{{type}}-Verknüpfung",
     "legacyEntry": "Kein detaillierter Zustand verfügbar (Legacy-Baseline).",
     "deleteConfirmTitle": "Baseline löschen?",
     "deleteConfirm": "Diese Baseline wirklich löschen?",
@@ -1259,6 +1261,8 @@
     "saveBarLabel": "Ungespeicherte Änderungen",
     "saveBarConflicts": "{{value}} Feld(er) im Konflikt — betroffenes Feld neu laden.",
     "saveAllMissingArtifact": "Dieses Dokument ist keinem Artefakt zugeordnet; Sammelspeichern ist nicht möglich.",
+    "saveAllMissingWorkspace": "Kein Workspace ausgewählt; Sammelspeichern ist nicht möglich.",
+    "saveAllFailed": "Sammelspeichern ist fehlgeschlagen. Deine Änderungen bleiben erhalten.",
     "fieldConflict": "Dieses Feld wurde zwischenzeitlich geändert. Lade es neu und prüfe deinen Wert.",
     "fieldSaveFailed": "Das Feld konnte nicht gespeichert werden.",
     "fieldFrozen": "Dieses Feld ist nach der Freigabe eingefroren.",
@@ -2891,6 +2895,7 @@
     "waiveReasonPlaceholder": "Warum ist dieses Blocker-Finding eine akzeptierte Abweichung?",
     "waiveExpiresLabel": "Ablaufdatum (optional)",
     "waiveExpiresHint": "Leer lassen für unbegrenzt. Ein bereits vergangener Zeitpunkt wird abgelehnt.",
+    "waiveExpiresInvalid": "Das Ablaufdatum ist kein gültiges Datum.",
     "waiveConfirm": "Unterdrücken",
     "waiveCancel": "Abbrechen",
     "waiveReasonRequired": "Bitte eine Begründung angeben.",
@@ -3240,7 +3245,11 @@
       "Entwurf": "Zurück zu Entwurf",
       "Archiviert": "Archivieren"
     },
-    "transitionReason": "Statuswechsel nach {{state}}."
+    "transitionReason": "Statuswechsel nach {{state}}.",
+    "transitionConfirm": "„{{title}}“ wechselt nach {{state}}. Bitte Begründung angeben.",
+    "changeReasonRequired": "Für diesen Statuswechsel ist eine Begründung nötig.",
+    "transitionsError": "Die möglichen Statuswechsel konnten nicht geladen werden.",
+    "archiveBlockedByDraft": "Erst den Entwurf auflösen (freigeben), dann archivieren."
   },
   "traceSpine": {
     "title": "Ableitungskette",
@@ -3817,6 +3826,7 @@
   "attributes": {
     "pageSummary": "Definiert die Attribute jedes Elementtyps: Sichtbarkeit, Pflichtfeld-Status, Sections und Layout.",
     "adminOnly": "Du musst Admin sein, um den Attribut-Katalog anzusehen oder zu bearbeiten.",
+    "sectionNameRequired": "Ein Sektionsname darf nicht leer sein.",
     "entityType": "Elementtyp",
     "entityTypes": {
       "Requirement": "Requirement",
@@ -3859,7 +3869,8 @@
     },
     "import": {
       "title": "Attribute importieren",
-      "invalidFile": "Diese Datei ist kein gültiges JSON.",
+      "invalidFile": "Diese Datei ist keine gültige Attributdefinition (JSON).",
+      "wrongType": "Diese Datei ist eine Definition für \"{{actual}}\", nicht für \"{{expected}}\".",
       "fileLabel": "Datei: {{name}}",
       "onCollisionLabel": "Bei Namenskonflikt",
       "onCollision": {
@@ -3899,6 +3910,7 @@
       "confirmWithUsage": "{{count}} Artefakt(e) verwenden das Attribut \"{{name}}\". Trotzdem löschen? Die gespeicherten Werte bleiben erhalten, nur die Attributdefinition wird entfernt."
     },
     "viewMode": {
+      "group": "Ansicht",
       "list": "Liste",
       "table": "Tabelle"
     },
@@ -3939,6 +3951,11 @@
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "addSection": "Sektion anlegen",
+    "newSectionName": "Name der neuen Sektion",
+    "invalidEntity": {
+      "message": "Den Entitätstyp \"{{slug}}\" gibt es nicht.",
+      "back": "Zurück zur Attributverwaltung"
+    },
     "sectionVisible": "Sektion sichtbar",
     "sectionLayout": "Sektion-Layout",
     "sectionLayoutFull": "Volle Breite",
@@ -4184,7 +4201,8 @@
     "trees": {
       "expand": "{{title}} ausklappen",
       "collapse": "{{title}} zuklappen",
-      "deallocate": "Allokation von „{{title}}“ löschen"
+      "deallocate": "Allokation von „{{title}}“ löschen",
+      "columns": "Spalten"
     }
   },
   "allocationGraph": {

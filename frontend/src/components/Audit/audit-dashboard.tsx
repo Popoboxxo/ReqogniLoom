@@ -76,7 +76,7 @@
  * "Load more" advances with the server's `report.next_offset` cursor.
  */
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import type { AuditCounts, AuditFinding, AuditRuleInfo } from "../../api/audit";
@@ -711,9 +711,25 @@ function RuleInfoPopover({ ruleId, info }: RuleInfoPopoverProps): JSX.Element {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const popoverId = useId();
+  const wrapRef = useRef<HTMLSpanElement>(null);
+
+  // M-1933: the popover is dismissed by a click outside of it (and by
+  // Escape while the trigger has focus), so at most one stays open at a
+  // time and it never lingers over the list it obscures.
+  useEffect(() => {
+    if (!open) return;
+    const handleDocumentMouseDown = (event: MouseEvent): void => {
+      const target = event.target as Node | null;
+      if (target && wrapRef.current && !wrapRef.current.contains(target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleDocumentMouseDown);
+    return () => document.removeEventListener("mousedown", handleDocumentMouseDown);
+  }, [open]);
 
   return (
-    <span className={styles.ruleInfoWrap}>
+    <span ref={wrapRef} className={styles.ruleInfoWrap}>
       <button
         type="button"
         data-testid={`audit-rule-info-${ruleId}`}
@@ -869,6 +885,10 @@ function FindingRow({
   return (
     <li
       data-testid={`audit-finding-${finding.index}`}
+      // M-553: stable handle for the post-waive focus hand-off. The index-based
+      // testid stays the E2E contract, but it is only a position in a stale
+      // snapshot and can name a different row after a shifted window.
+      data-finding-identity={findingIdentity(finding)}
       // UI-569-03: programmatic focus target after a successful waive (the
       // trigger unmounts, so the dialog's focus trap cannot restore it).
       // `-1` keeps the row out of the Tab cycle (getFocusableElements skips it).

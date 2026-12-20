@@ -243,9 +243,12 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
       await expect(page.locator('#cr-impact-run-heading')).toBeFocused();
 
       // The CR stays in draft: the refusal was not a silent partial commit.
-      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
-        /draft/i
-      );
+      // Assert the raw machine value (`data-status`): the badge itself renders
+      // the *translated* label ("Entwurf" in German), so a raw-value text
+      // regex would be locale-dependent.
+      const status = page.locator('[data-testid="change-request-status"]');
+      await expect(status).toHaveAttribute('data-status', /draft/i);
+      await expect(status).toHaveText(/draft|entwurf/i);
     } finally {
       await clearNotificationsSince(token, unreadBefore);
       await deleteWorkspace(token, workspaceId, workspaceName);
@@ -448,8 +451,12 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
       await expect(page.locator('[data-testid="change-request-transition-status"]')).toBeVisible({
         timeout: 15000,
       });
-      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveAttribute(
+        'data-status',
         /submitted/i
+      );
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+        /submitted|eingereicht/i
       );
 
       // --- submitted → under_review (approver triage) ---------------------
@@ -461,8 +468,13 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         .locator('[data-testid="change-request-transition-reason-input"]')
         .fill('Start CCB review of the analysed change');
       await page.locator('[data-testid="change-request-transition-confirm"]').click();
-      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveAttribute(
+        'data-status',
         /under_review/i,
+        { timeout: 15000 }
+      );
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+        /under.?review|überprüfung/i,
         { timeout: 15000 }
       );
 
@@ -472,8 +484,13 @@ test.describe('[REQ-157] Change request impact → CCB decision (S6.11)', () => 
         .locator('[data-testid="change-request-transition-reason-input"]')
         .fill('CCB approved the change');
       await page.locator('[data-testid="change-request-transition-confirm"]').click();
-      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveAttribute(
+        'data-status',
         /approved/i,
+        { timeout: 15000 }
+      );
+      await expect(page.locator('[data-testid="change-request-status"]')).toHaveText(
+        /approved|freigegeben/i,
         { timeout: 15000 }
       );
     } finally {

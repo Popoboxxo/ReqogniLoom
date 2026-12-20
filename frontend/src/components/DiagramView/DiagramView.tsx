@@ -31,7 +31,7 @@ export default function DiagramView(): JSX.Element {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { items, isLoading, refresh, deleteDiagram } = useDiagramList();
+  const { items, isLoading, error: listError, refresh, deleteDiagram } = useDiagramList();
   const [showCreate, setShowCreate] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // UI-20: unified on the shared ConfirmDialog instead of window.confirm.
@@ -84,6 +84,12 @@ export default function DiagramView(): JSX.Element {
           testId: "create-diagram-btn",
         }}
       />
+
+      {listError && (
+        <p role="alert" data-testid="diagrams-list-error" className={styles.deleteError}>
+          {listError}
+        </p>
+      )}
 
       {deleteError && (
         <p role="alert" data-testid="diagrams-delete-error" className={styles.deleteError}>

@@ -18,6 +18,7 @@ import {
   filtersToQuery,
   parseConnectionSearch,
   parseConnectionView,
+  reconcileLatestSearch,
   type ConnectionFilters,
 } from "./useAllocationView";
 
@@ -119,6 +120,46 @@ describe("elementFiltersToQuery (V2/B-4)", () => {
     expect(elementFiltersToQuery({ page: 3, pageSize: 25 })).toEqual({
       page_size: SERVER_PAGE_SIZE,
       offset: 0,
+    });
+  });
+});
+
+describe("reconcileLatestSearch (M-616)", () => {
+  it("keeps the newest intent when an older write commits late", () => {
+    // Two writes are in flight; the first one commits late.
+    expect(reconcileLatestSearch(["a=1", "b=2"], "a=1", "b=2")).toEqual({
+      pendingWrites: ["b=2"],
+      latestIntent: "b=2",
+    });
+  });
+
+  it("drains the queue when the newest write commits", () => {
+    expect(reconcileLatestSearch(["a=1", "b=2"], "b=2", "b=2")).toEqual({
+      pendingWrites: [],
+      latestIntent: "b=2",
+    });
+  });
+
+  it("drains everything up to the committed write", () => {
+    // A middle write commits while a newer one is still pending.
+    expect(reconcileLatestSearch(["a=1", "b=2", "c=3"], "b=2", "c=3")).toEqual({
+      pendingWrites: ["c=3"],
+      latestIntent: "c=3",
+    });
+  });
+
+  it("adopts an external navigation over a pending intent", () => {
+    // Back/forward or an applied saved view was never written by this hook.
+    expect(reconcileLatestSearch(["a=1"], "z=9", "a=1")).toEqual({
+      pendingWrites: [],
+      latestIntent: "z=9",
+    });
+  });
+
+  it("keeps the committed URL when nothing is pending", () => {
+    expect(reconcileLatestSearch([], "z=9", "z=9")).toEqual({
+      pendingWrites: [],
+      latestIntent: "z=9",
     });
   });
 });

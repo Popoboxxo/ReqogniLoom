@@ -19,7 +19,12 @@ import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./commo
  * (`'SyReq' | 'SWReq' | 'HWReq'`) drifted from the backend: writing SWReq or
  * HWReq was rejected with 400 and the whole edit was discarded.
  */
-export type RequirementType = "SyReq" | "UseCase" | "FeatureReq";
+/**
+ * Runtime list of the backend `RequirementType` choices. The union is derived
+ * from it so a filter/select iterating the list can never drift from the type.
+ */
+export const REQUIREMENT_TYPES = ["SyReq", "UseCase", "FeatureReq"] as const;
+export type RequirementType = (typeof REQUIREMENT_TYPES)[number];
 export type MoscowPriority = "Must" | "Should" | "Could" | "Won't";
 export type VerificationMethod = "Test" | "Review" | "Analysis" | "Inspection" | "Demonstration";
 

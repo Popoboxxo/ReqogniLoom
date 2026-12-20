@@ -11,8 +11,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
-import { useDocumentDrafts } from "./useDocumentDrafts";
+import { useDocumentDrafts, MISSING_WORKSPACE } from "./useDocumentDrafts";
 import { documentsApi } from "../../api/documents";
+import { artifactsApi } from "../../api/artifacts";
 import type { Document, DocumentReading } from "../../types";
 
 vi.mock("../../api/documents", () => ({
@@ -168,6 +169,105 @@ describe("useDocumentDrafts async completion guards", () => {
     expect(result.current.draftFor("title")).toMatchObject({
       value: "Newer edit",
       status: "dirty",
+    });
+  });
+});
+
+describe("useDocumentDrafts batch guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const TWO_FIELDS = makeReading({
+    fields: [
+      { name: "title", value: "Original", editable: true, locked: null },
+      { name: "description", value: "Original description", editable: true, locked: null },
+    ],
+  });
+
+  it("reports a missing workspace instead of casting it into the request", async () => {
+    const { result } = renderHook(() => useDocumentDrafts(makeReading()));
+
+    act(() => result.current.setDraft("title", "Edit"));
+    await act(async () => {
+      await result.current.saveAll();
+    });
+
+    expect(artifactsApi.bulkUpdate).not.toHaveBeenCalled();
+    expect(result.current.saveError).toBe(MISSING_WORKSPACE);
+    // Nothing was sent, so nothing may pretend to be saved.
+    expect(result.current.draftFor("title")).toMatchObject({ status: "dirty" });
+  });
+
+  it("keeps an un-itemised batch failure visible", async () => {
+    vi.mocked(artifactsApi.bulkUpdate).mockRejectedValue(new Error("network down"));
+
+    const { result } = renderHook(() => useDocumentDrafts(makeReading(), { workspaceId: "ws-1" }));
+
+    act(() => result.current.setDraft("title", "Edit"));
+    await act(async () => {
+      await result.current.saveAll();
+    });
+
+    // No itemised entry: the envelope message is the only honest report, and
+    // the error state must not be cleared as if the batch had succeeded.
+    expect(result.current.saveError).toBe("network down");
+    expect(result.current.draftFor("title")).toMatchObject({
+      status: "conflict",
+      error: "network down",
+    });
+  });
+
+  it("does not start a batch while a field save is in flight", async () => {
+    const serverWrite = deferred<Document>();
+    vi.mocked(documentsApi.updateField).mockReturnValue(serverWrite.promise);
+
+    const { result } = renderHook(() => useDocumentDrafts(TWO_FIELDS, { workspaceId: "ws-1" }));
+
+    act(() => result.current.setDraft("title", "First edit"));
+    // A second dirty field keeps the batch non-empty: without the shared
+    // in-flight lock it would send the same version the field save carries.
+    act(() => result.current.setDraft("description", "Second edit"));
+    let save!: Promise<void>;
+    act(() => {
+      save = result.current.saveField("title");
+    });
+
+    await act(async () => {
+      await result.current.saveAll();
+    });
+    expect(artifactsApi.bulkUpdate).not.toHaveBeenCalled();
+
+    await act(async () => {
+      serverWrite.resolve(makeDocument({ version: 5 }));
+      await save;
+    });
+  });
+
+  it("does not start a field save while a batch is in flight", async () => {
+    const batch = deferred<Awaited<ReturnType<typeof artifactsApi.bulkUpdate>>>();
+    vi.mocked(artifactsApi.bulkUpdate).mockReturnValue(batch.promise);
+
+    const { result } = renderHook(() => useDocumentDrafts(TWO_FIELDS, { workspaceId: "ws-1" }));
+
+    act(() => result.current.setDraft("title", "First edit"));
+    act(() => result.current.setDraft("description", "Second edit"));
+    let saveAll!: Promise<void>;
+    act(() => {
+      saveAll = result.current.saveAll();
+    });
+
+    await act(async () => {
+      await result.current.saveField("title");
+    });
+    expect(documentsApi.updateField).not.toHaveBeenCalled();
+
+    await act(async () => {
+      batch.resolve({
+        updated: [{ artifact_id: "art-1", version: 5 }],
+        errors: [],
+      } as Awaited<ReturnType<typeof artifactsApi.bulkUpdate>>);
+      await saveAll;
     });
   });
 });

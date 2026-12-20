@@ -30,9 +30,13 @@ interface GlossaryTermRowProps {
 
 /**
  * Row extracted so the shared activation hook is called at a component top
- * level, not inside the terms `.map()`. The row is a non-semantic <div>, so it
- * opts into the APG button role (Enter/Space) via the hook; `aria-pressed`
- * keeps announcing the single-selection state.
+ * level, not inside the terms `.map()`.
+ *
+ * #M-396: the selectable region is its own element carrying the APG button
+ * role (Enter/Space) and `aria-pressed`; the edit/delete buttons are its
+ * SIBLINGS. Previously the role="button" wrapper contained real <button>s,
+ * and a role="button" makes its descendants presentational, so the row
+ * actions disappeared from the accessibility tree.
  */
 function GlossaryTermRow({
   term,
@@ -45,23 +49,25 @@ function GlossaryTermRow({
   const activation = useActivationKeys(() => onSelect(term), { role: "button" });
 
   return (
-    <div
-      data-testid={`glossary-row-${term.id}`}
-      aria-pressed={isSelected}
-      {...activation}
-      className={`${styles.row} ${isSelected ? styles.rowSelected : styles.rowIdle}`}
-    >
-      <div className={styles.minWidth0}>
-        <div className={styles.rowTitleLine}>
-          <span className={styles.rowTerm}>{term.term}</span>
-          {term.abbreviation && (
-            <span className={styles.abbreviationBadge}>{term.abbreviation}</span>
-          )}
-          {term.workspace_id === null && (
-            <span className={styles.globalBadge}>{t("glossary.global")}</span>
-          )}
+    <div className={`${styles.row} ${isSelected ? styles.rowSelected : styles.rowIdle}`}>
+      <div
+        data-testid={`glossary-row-${term.id}`}
+        aria-pressed={isSelected}
+        {...activation}
+        className={styles.rowSelect}
+      >
+        <div className={styles.minWidth0}>
+          <div className={styles.rowTitleLine}>
+            <span className={styles.rowTerm}>{term.term}</span>
+            {term.abbreviation && (
+              <span className={styles.abbreviationBadge}>{term.abbreviation}</span>
+            )}
+            {term.workspace_id === null && (
+              <span className={styles.globalBadge}>{t("glossary.global")}</span>
+            )}
+          </div>
+          <p className={styles.rowDefinition}>{term.definition}</p>
         </div>
-        <p className={styles.rowDefinition}>{term.definition}</p>
       </div>
       <div className={styles.rowActions}>
         <button

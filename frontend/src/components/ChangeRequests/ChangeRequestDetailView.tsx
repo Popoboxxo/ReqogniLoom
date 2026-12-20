@@ -132,6 +132,11 @@ export function ChangeRequestDetailView(): JSX.Element {
   const [truncatedReason, setTruncatedReason] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [actionError, setActionError] = useState<unknown>(null);
+  // FE-03: monotonically increasing run ids. Every new run supersedes the
+  // previous one, so a late response (route change, refresh, action refetch)
+  // can never overwrite the newer view state.
+  const loadGenerationRef = useRef(0);
+  const transitionsGenerationRef = useRef(0);
 
   const [addendumOpen, setAddendumOpen] = useState(false);
   const [assessmentDraft, setAssessmentDraft] = useState("");
@@ -174,11 +179,19 @@ export function ChangeRequestDetailView(): JSX.Element {
   const canTransition = hasRole("editor") || hasRole("approver");
 
   const load = useCallback(
-    async (isCancelled: () => boolean = () => false): Promise<void> => {
+    async (isCancelled: () => boolean = () => false): Promise<boolean> => {
       if (!id) {
         setState({ kind: "notFound" });
-        return;
+        return false;
       }
+      const generation = ++loadGenerationRef.current;
+      // #audit FE-03: a navigation from CR A to CR B starts a second run
+      // while A's response may still be in flight. The late A payload must
+      // not overwrite B's header/impact/transitions. The same race exists
+      // between an ACTION refetch (refresh, post-transition, 409 recovery)
+      // and the route's own reload, so both are covered by the generation:
+      // only the newest run may write state.
+      const isStale = (): boolean => isCancelled() || generation !== loadGenerationRef.current;
       setIsBusy(true);
       setActionError(null);
       try {
@@ -186,10 +199,7 @@ export function ChangeRequestDetailView(): JSX.Element {
           changeRequestsApi.get(id),
           changeRequestsApi.getImpactContext(id),
         ]);
-        // #audit FE-03: a navigation from CR A to CR B starts a second run
-        // while A's response may still be in flight. The late A payload must
-        // not overwrite B's header/impact/transitions.
-        if (isCancelled()) return;
+        if (isStale()) return false;
         let reason: string | null = null;
         let truncated: string | null = null;
         const analysis = context.latest_analysis;
@@ -206,20 +216,22 @@ export function ChangeRequestDetailView(): JSX.Element {
             truncated = null;
           }
         }
-        if (isCancelled()) return;
+        if (isStale()) return false;
         setFailedReason(reason);
         setTruncatedReason(truncated);
         setState({ kind: "ready", detail, context });
+        return true;
       } catch (error) {
-        if (isCancelled()) return;
+        if (isStale()) return false;
         const meta = getApiErrorMeta(error);
         const copy = resolveImpactErrorCopy(error);
         if (meta.status === 403) setState({ kind: "forbidden" });
         else if (meta.status === 404 || copy.key === "NOT_FOUND") {
           setState({ kind: "notFound" });
         } else setState({ kind: "error", error });
+        return false;
       } finally {
-        if (!isCancelled()) setIsBusy(false);
+        if (!isStale()) setIsBusy(false);
       }
     },
     [id]
@@ -240,17 +252,22 @@ export function ChangeRequestDetailView(): JSX.Element {
         setTransitionsLoading(false);
         return;
       }
+      const generation = ++transitionsGenerationRef.current;
+      // FE-03, same race as `load`: an action refetch must not write the
+      // transitions of a CR the user already navigated away from.
+      const isStale = (): boolean =>
+        isCancelled() || generation !== transitionsGenerationRef.current;
       setTransitionsLoading(true);
       try {
         const response = await changeRequestsApi.getTransitions(id);
-        if (isCancelled()) return;
+        if (isStale()) return;
         setTransitions(response ?? null);
       } catch {
         // Fail soft: the read surface above is still the point of the page.
-        if (isCancelled()) return;
+        if (isStale()) return;
         setTransitions(null);
       } finally {
-        if (!isCancelled()) setTransitionsLoading(false);
+        if (!isStale()) setTransitionsLoading(false);
       }
     },
     [id]
@@ -310,7 +327,10 @@ export function ChangeRequestDetailView(): JSX.Element {
         setTransitionReasonMissing(false);
         // Refetch both halves: the status/impact context actually changed, and
         // the new state has a different allowed set.
-        await Promise.all([load(), loadTransitions()]);
+        const [reloaded] = await Promise.all([load(), loadTransitions()]);
+        // A superseded (navigated away) or failed reload must not announce the
+        // old CR's transition on whatever view is current now.
+        if (!reloaded) return;
         setTransitionMessage(
           t("changeRequests.transitions.done", {
             state: getWorkflowStatusLabel(transition.target_state, t),
@@ -437,13 +457,27 @@ export function ChangeRequestDetailView(): JSX.Element {
   const focusSection = useCallback((domId: string): void => {
     // A microtask: the target must exist in the committed tree.
     queueMicrotask(() => {
-      const node = document.getElementById(domId);
-      node?.focus();
+      const node =
+        document.getElementById(domId) ??
+        // Never lose focus silently to <body>: when the section is gone (the
+        // page degraded to an error state) fall back to the page itself.
+        document.querySelector<HTMLElement>(
+          '[data-testid="change-request-load-error"], [data-testid="change-request-detail"]'
+        );
+      if (!node) return;
+      // A heading is not focusable by default: without tabindex `focus()` is a
+      // silent no-op and the keyboard user stays where they were.
+      if (!node.hasAttribute("tabindex")) node.setAttribute("tabindex", "-1");
+      node.focus();
     });
   }, []);
 
   const onRefresh = (): void => {
-    void load().then(() => {
+    void load().then((reloaded) => {
+      // Announce success only when the reload actually landed: a failed or
+      // superseded run leaves the page on its error/newer state, where
+      // "refreshed" would be a lie.
+      if (!reloaded) return;
       setAnnouncement(t("changeRequests.run.refreshed"));
       focusSection("cr-impact-run-heading");
     });
@@ -584,15 +618,20 @@ export function ChangeRequestDetailView(): JSX.Element {
     <div className={styles.page} data-testid="change-request-detail">
       <PageHeader
         title={detail.title}
-        summary={`${t("changeRequests.status")}: ${header.status} · ${t("changeRequests.tagline")}`}
+        summary={`${t("changeRequests.status")}: ${getWorkflowStatusLabel(header.status, t)} · ${t("changeRequests.tagline")}`}
         testId="change-request-header"
       />
 
       <dl className={styles.metaRow} data-testid="change-request-meta">
         <div>
           <dt>{t("changeRequests.status")}</dt>
-          <dd data-testid="change-request-status">
-            <Badge variant={resolveBadgeVariant(header.status)}>{header.status}</Badge>
+          {/* The badge shows the translated label; `data-status` keeps the raw
+              machine value on the same element as a locale-independent contract
+              for E2E assertions (the label differs per language). */}
+          <dd data-testid="change-request-status" data-status={header.status}>
+            <Badge variant={resolveBadgeVariant(header.status)}>
+              {getWorkflowStatusLabel(header.status, t)}
+            </Badge>
           </dd>
         </div>
         <div>

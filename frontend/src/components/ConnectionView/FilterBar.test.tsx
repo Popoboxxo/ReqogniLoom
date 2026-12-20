@@ -18,6 +18,10 @@ import type { SavedConnectionView } from "../../api/connection-views";
 import { FilterBar, type FilterBarProps } from "./FilterBar";
 import type { ConnectionFilters } from "./useAllocationView";
 
+// M-1603: mutable language so one test can render the bar in English; the
+// `vi.mock` factory is hoisted, hence the `vi.hoisted` holder.
+const i18nMock = vi.hoisted(() => ({ language: "de" as string }));
+
 vi.mock("react-i18next", () => {
   function lookup(key: string): string | undefined {
     const value = key
@@ -31,6 +35,7 @@ vi.mock("react-i18next", () => {
   }
   return {
     useTranslation: () => ({
+      i18n: { language: i18nMock.language, resolvedLanguage: i18nMock.language },
       t: (key: string, options?: Record<string, unknown>) => {
         const template = lookup(key) ?? key;
         if (!options) return template;
@@ -220,6 +225,40 @@ describe("FilterBar — the popover", () => {
     const controls = toggle.getAttribute("aria-controls");
     expect(controls).toBeTruthy();
     expect(document.getElementById(controls as string)).toBe(screen.getByTestId("filter-more"));
+  });
+
+  it("labels a tier in the active language and falls back when it is missing (M-1603)", () => {
+    i18nMock.language = "en";
+    try {
+      renderBar({
+        expanded: true,
+        tiers: [
+          {
+            tier_key: "L1",
+            name: { de: "System", en: "System (EN)" },
+            position: 0,
+            rule: "",
+            from_end: null,
+            level: 1,
+          },
+          {
+            tier_key: "L2",
+            name: { de: "Subsystem" },
+            position: 1,
+            rule: "",
+            from_end: null,
+            level: 2,
+          },
+        ],
+      });
+
+      const select = screen.getByTestId("filter-tier") as HTMLSelectElement;
+      expect(within(select).getByRole("option", { name: "System (EN)" })).toBeInTheDocument();
+      // No English label: the German one is shown instead of the raw key.
+      expect(within(select).getByRole("option", { name: "Subsystem" })).toBeInTheDocument();
+    } finally {
+      i18nMock.language = "de";
+    }
   });
 
   it("reports a filter patch from inside the popover", () => {

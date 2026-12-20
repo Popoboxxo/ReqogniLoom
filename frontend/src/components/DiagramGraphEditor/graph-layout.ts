@@ -38,6 +38,21 @@ export const DEFAULT_NODE_WIDTH = 180;
 export const DEFAULT_NODE_HEIGHT = 64;
 
 /**
+ * Arrow marker carried by every graph edge.
+ *
+ * M-925: it used to be set only here, in the auto-layout path, so a freshly
+ * loaded diagram rendered without arrows until the user pressed "Auto
+ * layout". Both edge-construction paths (this one and `payloadToFlowEdges`
+ * in useGraphPayload.ts) now share this constant, exactly like the node
+ * width/height contract.
+ */
+export const GRAPH_EDGE_MARKER_END: NonNullable<GraphFlowEdge["markerEnd"]> = {
+  type: MarkerType.ArrowClosed,
+  width: 16,
+  height: 16,
+};
+
+/**
  * Compute dagre positions for `nodes`/`edges` and return fully-built React
  * Flow node/edge arrays (all domain fields preserved via `data.node`/
  * `data.edge`, only `position` and the handle ids are (re)computed).
@@ -94,10 +109,18 @@ export function layoutGraph(
     const isSelfLoop = edge.source === edge.target;
     // Explicit handle ids (GraphNode renders top/bottom/left/right handles,
     // top/left = targets, bottom/right = sources — see GraphNode.tsx).
-    // Self-loops leave from the right handle and re-enter at the top so they
-    // render as a visible arc instead of collapsing onto themselves.
-    const sourceHandle: GraphHandlePosition = isSelfLoop ? "right" : "bottom";
-    const targetHandle: GraphHandlePosition = "top";
+    //
+    // M-657: a stored handle is the user's choice (the inspector exposes
+    // source/target handle selects), and auto-layout only recomputes
+    // POSITIONS. Re-deriving the handles here silently reset every saved
+    // handle on the next save, so an existing one is preserved and the
+    // dagre-style default is only the fallback for edges that never had one.
+    // A self-loop keeps its forced right->top routing: that is what makes it
+    // render as a visible arc instead of collapsing onto itself.
+    const sourceHandle: GraphHandlePosition = isSelfLoop
+      ? "right"
+      : (edge.source_handle ?? "bottom");
+    const targetHandle: GraphHandlePosition = isSelfLoop ? "top" : (edge.target_handle ?? "top");
     return {
       id: edge.id,
       source: edge.source,
@@ -106,7 +129,7 @@ export function layoutGraph(
       data: { edge: { ...edge, source_handle: sourceHandle, target_handle: targetHandle } },
       sourceHandle,
       targetHandle,
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
+      markerEnd: GRAPH_EDGE_MARKER_END,
     };
   });
 

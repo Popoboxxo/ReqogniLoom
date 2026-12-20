@@ -26,7 +26,7 @@
  * valid targets).
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Lock } from "lucide-react";
 
@@ -59,8 +59,15 @@ export interface AllocationAssistantProps {
   elements: AllocationRow[];
   /** Atomic all-or-nothing write path. */
   allocateBulk: (items: BulkAllocationItem[]) => Promise<BulkAllocationResult>;
-  /** Ephemeral LLM suggestion (persists nothing). */
-  suggestArchitecture: (requirementId: string) => Promise<SuggestArchitectureResponse>;
+  /**
+   * Ephemeral LLM suggestion (persists nothing). The optional signal lets the
+   * bar cancel a superseded run (a newer click, or unmount) instead of letting
+   * its slow requests pile up.
+   */
+  suggestArchitecture: (
+    requirementId: string,
+    signal?: AbortSignal
+  ) => Promise<SuggestArchitectureResponse>;
   /** Write authority; false keeps the picker closed and the rows untouchable. */
   canEdit: boolean;
   /**
@@ -99,8 +106,22 @@ export function AllocationAssistant({
   const [suggestions, setSuggestions] = useState<SuggestionGroup[]>([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [pendingWrite, setPendingWrite] = useState<PendingWrite | null>(null);
+  const [writing, setWriting] = useState(false);
   const [writeError, setWriteError] = useState<AllocationAssistantError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // One suggestion run at a time: a newer run bumps the token and aborts the
+  // previous controller, so a slow stale answer can neither overwrite the
+  // newer one nor leave the button stuck in its loading state.
+  const suggestionRun = useRef(0);
+  const suggestionAbort = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      suggestionRun.current += 1;
+      suggestionAbort.current?.abort();
+    },
+    []
+  );
 
   const selectedRows = selection.selectedRows;
   const selectedCount = selectedRows.length;
@@ -174,37 +195,50 @@ export function AllocationAssistant({
       return;
     }
 
+    const runId = ++suggestionRun.current;
+    suggestionAbort.current?.abort();
+    const controller = new AbortController();
+    suggestionAbort.current = controller;
     setSuggestionsLoading(true);
     setSuggestions([]);
+
+    // Parallel, not one await per requirement: the requests are independent
+    // reads, and a serial loop made the button wait for the slowest chain.
+    const settled = await Promise.allSettled(
+      targets.map((requirement) => suggestArchitecture(requirement.id, controller.signal))
+    );
+    // Superseded (newer run) or unmounted: the newer owner keeps the state.
+    if (runId !== suggestionRun.current) return;
+    suggestionAbort.current = null;
+
     const groups: SuggestionGroup[] = [];
     let firstFailure: unknown = null;
-    for (const requirement of targets) {
-      try {
-        const response = await suggestArchitecture(requirement.id);
-        const candidates = toArchitectureSuggestions(response)
-          .map((candidate, index) => {
-            const element = elementById.get(candidate.element_id);
-            if (!element) return null;
-            return {
-              element,
-              reason:
-                candidate.reason ??
-                t("connectionView.assistant.suggestionReason", {
-                  rank: index + 1,
-                }),
-            };
-          })
-          .filter(
-            (candidate): candidate is { element: AllocationRow; reason: string } =>
-              candidate !== null
-          );
-        if (candidates.length > 0) {
-          groups.push({ requirement, candidates });
-        }
-      } catch (err) {
-        if (!firstFailure) firstFailure = err;
+    settled.forEach((result, index) => {
+      if (result.status !== "fulfilled") {
+        if (!firstFailure) firstFailure = result.reason;
+        return;
       }
-    }
+      const requirement = targets[index];
+      const candidates = toArchitectureSuggestions(result.value)
+        .map((candidate, candidateIndex) => {
+          const element = elementById.get(candidate.element_id);
+          if (!element) return null;
+          return {
+            element,
+            reason:
+              candidate.reason ??
+              t("connectionView.assistant.suggestionReason", {
+                rank: candidateIndex + 1,
+              }),
+          };
+        })
+        .filter(
+          (candidate): candidate is { element: AllocationRow; reason: string } => candidate !== null
+        );
+      if (candidates.length > 0) {
+        groups.push({ requirement, candidates });
+      }
+    });
     setSuggestionsLoading(false);
     setSuggestions(groups);
     if (groups.length === 0 && !firstFailure) {
@@ -244,12 +278,17 @@ export function AllocationAssistant({
   };
 
   const confirmPendingWrite = async (): Promise<void> => {
-    if (!pendingWrite) return;
-    // Close either way: on failure the assistant's alert (with the server
-    // code/message and the all-or-nothing notice) must be visible, not hidden
-    // behind the confirmation dialog.
-    await runBulk(pendingWrite.items, pendingWrite.successMessage);
-    setPendingWrite(null);
+    if (!pendingWrite || writing) return;
+    setWriting(true);
+    try {
+      // Close either way: on failure the assistant's alert (with the server
+      // code/message and the all-or-nothing notice) must be visible, not
+      // hidden behind the confirmation dialog.
+      await runBulk(pendingWrite.items, pendingWrite.successMessage);
+      setPendingWrite(null);
+    } finally {
+      setWriting(false);
+    }
   };
 
   const allSelected =
@@ -325,9 +364,16 @@ export function AllocationAssistant({
             {shownError.code}
           </span>
           <span data-testid="assistant-error-message">{shownError.message}</span>
-          <span className={styles.assistantNothingWritten}>
-            {t("connectionView.assistant.nothingWritten")}
-          </span>
+          {/* The all-or-nothing guarantee is the bulk write's, not a read's:
+              a page-level read failure must not claim nothing was written. */}
+          {writeError && (
+            <span
+              className={styles.assistantNothingWritten}
+              data-testid="assistant-nothing-written"
+            >
+              {t("connectionView.assistant.nothingWritten")}
+            </span>
+          )}
         </div>
       )}
 
@@ -454,7 +500,9 @@ export function AllocationAssistant({
       {pendingWrite && (
         <Dialog
           title={t("connectionView.assistant.confirmTitle")}
-          onClose={() => setPendingWrite(null)}
+          onClose={() => {
+            if (!writing) setPendingWrite(null);
+          }}
           testId="assistant-suggestion-confirm"
         >
           <p>{t("connectionView.assistant.confirmHint")}</p>
@@ -477,6 +525,7 @@ export function AllocationAssistant({
               type="button"
               className={`btn-ghost ${styles.actionButton}`}
               data-testid="assistant-confirm-cancel"
+              disabled={writing}
               onClick={() => setPendingWrite(null)}
             >
               {t("connectionView.assistant.cancel")}
@@ -485,6 +534,7 @@ export function AllocationAssistant({
               type="button"
               className={`btn-primary ${styles.actionButton}`}
               data-testid="assistant-confirm-write"
+              disabled={writing}
               onClick={() => void confirmPendingWrite()}
             >
               {t("connectionView.assistant.confirm")}

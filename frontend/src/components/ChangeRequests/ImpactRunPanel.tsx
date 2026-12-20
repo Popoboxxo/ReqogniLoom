@@ -137,9 +137,12 @@ export function ImpactRunPanel({
   // control is disabled for everyone — and says why. Role gating is layered on
   // top, not instead: an editor without the wiring still sees the reason that
   // applies to them.
-  const analyzeDisabled = !canAnalyze || !onAnalyze || Boolean(analyzeUnavailableReason);
+  const analyzeDisabled = !canAnalyze || !onAnalyze || Boolean(analyzeUnavailableReason) || isBusy;
   const forceDisabled =
-    !canForce || !onForceAnalyze || Boolean(forceUnavailableReason ?? analyzeUnavailableReason);
+    !canForce ||
+    !onForceAnalyze ||
+    Boolean(forceUnavailableReason ?? analyzeUnavailableReason) ||
+    isBusy;
   const analyzeReason = !canAnalyze
     ? t("changeRequests.gate.analyze")
     : (analyzeUnavailableReason ?? null);
@@ -186,6 +189,7 @@ export function ImpactRunPanel({
             data-testid="cr-impact-force"
             onClick={onForceAnalyze}
             disabled={forceDisabled}
+            aria-busy={isBusy}
           >
             {t("changeRequests.run.force")}
           </button>

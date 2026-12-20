@@ -91,4 +91,16 @@ describe("ImpactRunPanel analyze/force controls (H-144)", () => {
       "changeRequests.gate.force"
     );
   });
+
+  it("disables refresh, analyze and force while a request is in flight (M-1250)", () => {
+    render(
+      <ImpactRunPanel
+        {...makeProps({ isBusy: true, onAnalyze: vi.fn(), onForceAnalyze: vi.fn() })}
+      />
+    );
+
+    expect(screen.getByTestId("cr-impact-refresh")).toBeDisabled();
+    expect(screen.getByTestId("cr-impact-analyze")).toBeDisabled();
+    expect(screen.getByTestId("cr-impact-force")).toBeDisabled();
+  });
 });

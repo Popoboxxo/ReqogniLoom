@@ -163,7 +163,16 @@ export function useGraphAutosave({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const badgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlightRef = useRef(false);
-  const rerunRef = useRef(false);
+  /**
+   * What to re-run once the PATCH on the wire settles. `"manual"` outranks
+   * `"auto"`: a Save click that arrives during an autosave must not be
+   * silently folded into a debounced autosave (M-1256).
+   */
+  const rerunRef = useRef<false | "auto" | "manual">(false);
+  /** Settles when the PATCH currently on the wire finishes (M-1257). */
+  const inFlightPromiseRef = useRef<Promise<void> | null>(null);
+  /** Draft revision the in-flight save was built from (M-1257). */
+  const inFlightRevisionRef = useRef<number | null>(null);
   const lastDraftRef = useRef<object | null>(null);
   /** Bumped on every edit, so a save can tell whether the draft moved under it. */
   const revisionRef = useRef(0);
@@ -219,14 +228,21 @@ export function useGraphAutosave({
       }
 
       // Two concurrent PATCHes would race two versions of the same diagram.
-      // Queue instead, and re-arm the debounce once the in-flight one settles.
+      // Queue instead of dropping the request: a manual Save wins over a
+      // queued autosave, and the finally block below executes it as soon as
+      // the wire is free (M-1256 — the old boolean re-arm lost the flag).
       if (inFlightRef.current) {
-        rerunRef.current = true;
+        rerunRef.current = manual ? "manual" : rerunRef.current || "auto";
         return false;
       }
 
       const revisionAtStart = revisionRef.current;
       inFlightRef.current = true;
+      inFlightRevisionRef.current = revisionAtStart;
+      let markSettled!: () => void;
+      inFlightPromiseRef.current = new Promise<void>((resolve) => {
+        markSettled = resolve;
+      });
       if (badgeTimerRef.current !== null) {
         clearTimeout(badgeTimerRef.current);
         badgeTimerRef.current = null;
@@ -261,8 +277,16 @@ export function useGraphAutosave({
         return false;
       } finally {
         inFlightRef.current = false;
-        if (rerunRef.current) {
-          rerunRef.current = false;
+        inFlightRevisionRef.current = null;
+        inFlightPromiseRef.current = null;
+        markSettled();
+        const rerun = rerunRef.current;
+        rerunRef.current = false;
+        if (rerun === "manual") {
+          // M-1256: the user asked explicitly, so run now instead of
+          // re-arming the debounce they never asked for.
+          void runSaveRef.current(true);
+        } else if (rerun === "auto") {
           scheduleSave(delayMs);
         }
       }
@@ -387,11 +411,28 @@ export function useGraphAutosave({
       const built = safeBuild();
       if (!built || built.json === baselineRef.current) return;
 
+      // Nothing can consume a deferred re-run any more: the component is
+      // being torn down.
+      rerunRef.current = false;
+
+      const payload = built.payload;
+      const inFlight = inFlightPromiseRef.current;
+      if (inFlight) {
+        // M-1257: a PATCH is already on the wire, so firing the flush now
+        // would send a second one in parallel and let two versions of the
+        // same diagram race. Serialize behind it instead — and skip the
+        // flush entirely when that save already covers the current revision.
+        if (inFlightRevisionRef.current !== revisionRef.current) {
+          void inFlight.then(() => flushRef.current(payload));
+        }
+        return;
+      }
+
       // See the module doc: `useBlocker` needs a data router this app does
       // not have, so the pending draft is persisted on the way out instead of
       // the navigation being blocked. Necessarily fire-and-forget — a React
       // cleanup function cannot be awaited.
-      flushRef.current(built.payload);
+      flushRef.current(payload);
     };
   }, [clearTimer, safeBuild]);
 

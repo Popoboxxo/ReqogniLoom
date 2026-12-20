@@ -47,6 +47,7 @@ vi.mock("react-i18next", () => {
   }
   return {
     useTranslation: () => ({
+      i18n: { language: "de", resolvedLanguage: "de" },
       t: (key: string, options?: Record<string, unknown>) => {
         const template = lookup(key) ?? key;
         if (!options) return template;

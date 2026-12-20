@@ -23,14 +23,16 @@ export interface DocumentSaveBarProps {
   conflicts: string[];
   /** A batch (or a single-field save) is in flight. */
   saving?: boolean;
-  /** Batch-level message: a server detail, or the `MISSING_ARTIFACT` code. */
+  /** Batch-level message: a server detail, or a `MISSING_*` / `BULK_SAVE_FAILED` code. */
   error?: string | null;
   onSaveAll: () => void;
   onDiscard: () => void;
 }
 
-/** Code the hook reports when the reading object carries no artifact id. */
+/** Codes the hook reports instead of a server sentence. */
 const MISSING_ARTIFACT = "MISSING_ARTIFACT";
+const MISSING_WORKSPACE = "MISSING_WORKSPACE";
+const BULK_SAVE_FAILED = "BULK_SAVE_FAILED";
 
 export function DocumentSaveBar({
   dirtyCount,
@@ -43,7 +45,14 @@ export function DocumentSaveBar({
   const { t } = useTranslation();
   const hasChanges = dirtyCount > 0;
   const conflictCount = conflicts.length;
-  const errorText = error === MISSING_ARTIFACT ? t("documents.saveAllMissingArtifact") : error;
+  const errorText =
+    error === MISSING_ARTIFACT
+      ? t("documents.saveAllMissingArtifact")
+      : error === MISSING_WORKSPACE
+        ? t("documents.saveAllMissingWorkspace")
+        : error === BULK_SAVE_FAILED
+          ? t("documents.saveAllFailed")
+          : error;
 
   return (
     <div

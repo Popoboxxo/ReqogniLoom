@@ -31,6 +31,8 @@ function apiErrorMessage(err: unknown): string {
 export interface DiagramListData {
   items: Diagram[];
   isLoading: boolean;
+  /** M-338: the list query's failure, surfaced instead of swallowed. */
+  error: string | null;
   refresh: () => Promise<void>;
   deleteDiagram: (id: string) => Promise<void>;
 }
@@ -62,7 +64,11 @@ export function useDiagramList(): DiagramListData {
 
   return {
     items: listQuery.data ?? [],
-    isLoading: !workspaceId || listQuery.isLoading,
+    // M-338: without a workspace the query is disabled, so there is nothing
+    // in flight — reporting `true` forever kept the container on its loading
+    // screen. A real in-flight request still reports its loading state.
+    isLoading: !!workspaceId && listQuery.isLoading,
+    error: listQuery.error ? apiErrorMessage(listQuery.error) : null,
     refresh,
     deleteDiagram: (id) => deleteMutation.mutateAsync(id),
   };

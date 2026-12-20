@@ -24,7 +24,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { documentsApi } from "../../api/documents";
 import { artifactsApi, extractBulkErrors } from "../../api/artifacts";
 import type { DocumentReading, UUID } from "../../types";
-import { readErrorMeta } from "../../utils/userErrorMessage";
+import { extractErrorMessage, readErrorMeta } from "../../utils/userErrorMessage";
 
 /** What a successful write tells the caller: which document, at which version. */
 export type UpdatedDocument = { id: string; version: number };
@@ -56,6 +56,15 @@ export interface DocumentDraft {
  * nothing to address. The view translates it — the hook never renders text.
  */
 export const MISSING_ARTIFACT = "MISSING_ARTIFACT";
+
+/**
+ * `saveAll` reports this when the hook was given no workspace: the bulk
+ * endpoint addresses `workspace_id`, and single-field saves do not need it.
+ */
+export const MISSING_WORKSPACE = "MISSING_WORKSPACE";
+
+/** `saveAll` reports this when a rejected batch carried no itemised message. */
+export const BULK_SAVE_FAILED = "BULK_SAVE_FAILED";
 
 export interface UseDocumentDraftsOptions {
   /** Needed for the bulk request body (`workspace_id`), not for single saves. */
@@ -89,7 +98,7 @@ export interface DocumentDraftsResult {
   resetAll: () => void;
   /** A single-field save or a batch is in flight. */
   saving: boolean;
-  /** Batch-level message (`MISSING_ARTIFACT` or a server message). */
+  /** Batch-level message (`MISSING_ARTIFACT`, `MISSING_WORKSPACE`, `BULK_SAVE_FAILED` or a server message). */
   saveError: string | null;
   /** The version the surface has seen — the next write echoes it. */
   version: number;
@@ -167,6 +176,11 @@ export function useDocumentDrafts(
   // callbacks on every keystroke (and without stale closures).
   const draftsRef = useRef<DraftMap>(drafts);
   const versionRef = useRef<number>(version);
+  // One write at a time: every request echoes the same `version`, so a field
+  // save and a batch (or two field saves) running together would race each
+  // other into a guaranteed precondition failure. A ref, not the `saving`
+  // state, so the guards read it synchronously inside the callbacks.
+  const writeInFlight = useRef(false);
   const readingRef = useRef<DocumentReading>(reading);
   readingRef.current = reading;
 
@@ -303,7 +317,9 @@ export function useDocumentDrafts(
       if (!draft || draft.status === "saving") return;
       const meta = readingRef.current.fields.find((f) => f.name === field);
       if (!meta || !meta.editable) return;
+      if (writeInFlight.current) return;
 
+      writeInFlight.current = true;
       setSaveError(null);
       commit({
         ...draftsRef.current,
@@ -348,6 +364,7 @@ export function useDocumentDrafts(
           });
         }
       } finally {
+        writeInFlight.current = false;
         setSaving(false);
       }
     },
@@ -366,7 +383,16 @@ export function useDocumentDrafts(
       setSaveError(MISSING_ARTIFACT);
       return;
     }
+    // `workspaceId` is optional in the hook contract (a single-field save does
+    // not need it) but the bulk endpoint keys on it: refuse with a reportable
+    // code instead of sending a cast `undefined` as if it were a UUID.
+    if (!workspaceId) {
+      setSaveError(MISSING_WORKSPACE);
+      return;
+    }
+    if (writeInFlight.current) return;
 
+    writeInFlight.current = true;
     setSaveError(null);
     setSaving(true);
     const fields = pending.reduce<Record<string, unknown>>((acc, draft) => {
@@ -375,7 +401,7 @@ export function useDocumentDrafts(
     }, {});
 
     try {
-      const result = await artifactsApi.bulkUpdate(workspaceId as UUID, [
+      const result = await artifactsApi.bulkUpdate(workspaceId, [
         {
           artifact_id: artifactId,
           expected_version: versionRef.current,
@@ -406,8 +432,16 @@ export function useDocumentDrafts(
       }
     } catch (error) {
       const errors = extractBulkErrors(error);
-      applyBulkErrors(errors, pending);
+      // A failure with no itemised entry (transport error, opaque 5xx) still
+      // failed: keep the drafts and report the envelope message, never end in
+      // a cleared error state.
+      applyBulkErrors(
+        errors,
+        pending,
+        errors.length === 0 ? extractErrorMessage(error) || BULK_SAVE_FAILED : undefined
+      );
     } finally {
+      writeInFlight.current = false;
       setSaving(false);
     }
 
@@ -420,13 +454,17 @@ export function useDocumentDrafts(
      *   of this artifact is a `conflict`: the batch failed for the artifact as
      *   a whole (typically a stale `expected_version`), so none of them may
      *   claim to be valid. Drafts are never cleared here.
+     *
+     * `fallbackMessage` is what an un-itemised rejection reports: with no
+     * entries the server named nothing, but the batch still failed.
      */
     function applyBulkErrors(
       errors: ReturnType<typeof extractBulkErrors>,
-      stillPending: DocumentDraft[]
+      stillPending: DocumentDraft[],
+      fallbackMessage?: string
     ): void {
       const byField = new Map<string, string>();
-      let artifactMessage: string | null = null;
+      let artifactMessage: string | null = errors.length === 0 ? (fallbackMessage ?? null) : null;
 
       for (const entry of errors) {
         if (entry.field) {
@@ -454,7 +492,9 @@ export function useDocumentDrafts(
       commit(next);
       if (artifactMessage !== null) setSaveError(artifactMessage);
       else if (errors.length > 0) setSaveError(errors[0].message);
-      else setSaveError(null);
+      // No entries and no fallback would be an un-itemised failure the caller
+      // chose to leave unreported; both call sites pass one, and the error is
+      // never cleared here -- a failed batch must not read as a success.
     }
   }, [commit, commitVersion, onSaved, workspaceId]);
 

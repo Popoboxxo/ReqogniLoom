@@ -1586,6 +1586,23 @@ describe("AuditDashboard — waivers (#569)", () => {
     expect(screen.getByTestId("audit-count-suppressed-blockers").textContent).toContain("1");
   });
 
+  // M-554: a double activation must not record the same waiver twice.
+  it("records a waiver only once on a double activation (M-554)", async () => {
+    vi.mocked(auditApi.waive).mockReturnValue(new Promise(() => {}));
+
+    render(<AuditDashboard />);
+
+    fireEvent.click(await screen.findByTestId("audit-waive-0"));
+    fireEvent.change(screen.getByTestId("audit-waive-reason"), {
+      target: { value: WAIVE_REASON },
+    });
+    const confirm = screen.getByTestId("audit-waive-confirm");
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(auditApi.waive).toHaveBeenCalledTimes(1));
+  });
+
   it("hides suppressed findings when the filter is off and restores them when on", async () => {
     render(<AuditDashboard />);
 

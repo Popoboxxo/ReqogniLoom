@@ -177,4 +177,76 @@ describe("useAuditRun", () => {
     expect(result.current.loadError).toBeNull();
     expect(result.current.isLoadingMore).toBe(false);
   });
+
+  it("clears the previous run when the context cannot start one (M-550)", async () => {
+    vi.mocked(auditApi.run).mockResolvedValueOnce(report([finding("TRACE-P9", "OLD", 0)]));
+
+    const { result, rerender } = renderHook(
+      (props: { scope: "project" | "document"; scopeArtifactId: string }) =>
+        useAuditRun({
+          workspaceId: "ws-1",
+          scope: props.scope,
+          scopeArtifactId: props.scopeArtifactId,
+          artifactTypeFilter: "all",
+          t,
+        }),
+      {
+        initialProps: {
+          scope: "project" as "project" | "document",
+          scopeArtifactId: "",
+        },
+      }
+    );
+    await waitFor(() => expect(result.current.findings).toHaveLength(1));
+
+    // Document scope without a root artifact: no run can start, so the old
+    // findings must not survive as if they belonged to the new scope.
+    rerender({ scope: "document", scopeArtifactId: "" });
+
+    await waitFor(() => expect(result.current.findings).toEqual([]));
+    expect(result.current.reportCounts).toBeNull();
+    expect(result.current.pageCounts).toBeNull();
+    expect(result.current.hasMore).toBe(false);
+    expect(result.current.nextOffset).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+    expect(auditApi.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards an in-flight run superseded by an unrunnable context (M-550)", async () => {
+    let resolveRun: (value: AuditReport) => void = () => {};
+    const pendingRun = new Promise<AuditReport>((resolve) => {
+      resolveRun = resolve;
+    });
+    vi.mocked(auditApi.run).mockImplementationOnce(() => pendingRun);
+
+    const { result, rerender } = renderHook(
+      (props: { scope: "project" | "document"; scopeArtifactId: string }) =>
+        useAuditRun({
+          workspaceId: "ws-1",
+          scope: props.scope,
+          scopeArtifactId: props.scopeArtifactId,
+          artifactTypeFilter: "all",
+          t,
+        }),
+      {
+        initialProps: {
+          scope: "project" as "project" | "document",
+          scopeArtifactId: "",
+        },
+      }
+    );
+
+    rerender({ scope: "document", scopeArtifactId: "" });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    // The old run lands afterwards and must not repopulate the cleared state.
+    await act(async () => {
+      resolveRun(report([finding("TRACE-P1", "STALE", 0)]));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.findings).toEqual([]);
+    expect(result.current.reportCounts).toBeNull();
+  });
 });

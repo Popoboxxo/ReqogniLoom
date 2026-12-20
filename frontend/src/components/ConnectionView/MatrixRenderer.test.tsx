@@ -253,4 +253,22 @@ describe("MatrixRenderer", () => {
       within(screen.getByTestId("matrix-row-r6")).queryByTestId("matrix-level-r6")
     ).not.toBeInTheDocument();
   });
+
+  // M-1602: an empty span with only an aria-label has the generic role, which
+  // cannot carry a name, so screen readers never announced the allocation dot.
+  it("[M-1602] announces an allocation dot as a named graphic", () => {
+    render(
+      <MatrixRenderer
+        requirements={ROWS}
+        elements={ELEMENTS}
+        page={1}
+        pageSize={50}
+        onPageChange={vi.fn()}
+      />
+    );
+
+    const dot = screen.getByTestId("matrix-dot-r1-e1");
+    expect(dot).toHaveAttribute("role", "img");
+    expect(dot).toHaveAccessibleName("Allokiert");
+  });
 });

@@ -39,7 +39,6 @@ import {
 } from "../../api/attribute-definitions";
 import { attributeCatalogApi, type AttributeCatalogEntry } from "../../api/attributeCatalog";
 import type { WorkflowPresetKey } from "../../api/workflows";
-import type { WorkspacePreset } from "../../types";
 import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { PageHeader } from "../shared/PageHeader";
@@ -57,6 +56,7 @@ import { AttributeList } from "./AttributeList";
 import { AttributeTable } from "./AttributeTable";
 import { LayoutFlowEditor } from "./LayoutFlowEditor";
 import { patchAttribute } from "./attribute-edits";
+import { parseAttributeDefinitionDocument } from "./attribute-import";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
 const DEFAULT_ITEM_TYPE: AttributeItemType = "Requirement";
@@ -94,11 +94,15 @@ export function AttributeEditorPage({
   // before this check existed — see code-review finding).
   const isRouted = useMatch("/attributes/*") !== null;
 
-  const itemType: AttributeItemType =
-    itemTypeFromSlug(isRouted ? entitySlug : (searchParams.get("entityType") ?? undefined)) ??
-    DEFAULT_ITEM_TYPE;
-  const preset = (WORKFLOW_PRESETS.find((p) => p === searchParams.get("preset")) ??
-    "standard") as WorkspacePreset;
+  const requestedSlug = isRouted ? entitySlug : (searchParams.get("entityType") ?? undefined);
+  const resolvedItemType = itemTypeFromSlug(requestedSlug);
+  const itemType: AttributeItemType = resolvedItemType ?? DEFAULT_ITEM_TYPE;
+  // An unknown slug is reported, not silently rendered as Requirement: the
+  // editor would otherwise show (and save!) a different type than the URL says.
+  const invalidEntitySlug = isRouted && requestedSlug && !resolvedItemType ? requestedSlug : null;
+  // `WORKFLOW_PRESETS` is already a `WorkspacePreset[]`, so `find` narrows the
+  // query value to the union; the old `as WorkspacePreset` hid that guarantee.
+  const preset = WORKFLOW_PRESETS.find((p) => p === searchParams.get("preset")) ?? "standard";
 
   const toast = useToast();
 
@@ -185,10 +189,17 @@ export function AttributeEditorPage({
       setError(null);
       const reader = new FileReader();
       reader.onload = () => {
-        try {
-          const document = JSON.parse(String(reader.result)) as AttributeDefinitionDocument;
-          setPendingImport({ document, fileName: file.name });
-        } catch {
+        const result = parseAttributeDefinitionDocument(String(reader.result), itemType);
+        if (result.kind === "ok") {
+          setPendingImport({ document: result.document, fileName: file.name });
+        } else if (result.kind === "mismatch") {
+          setError(
+            t("attributes.import.wrongType", {
+              expected: result.expectedItemType,
+              actual: result.actualItemType,
+            })
+          );
+        } else {
           setError(t("attributes.import.invalidFile"));
         }
       };
@@ -196,7 +207,7 @@ export function AttributeEditorPage({
       reader.readAsText(file);
     },
     // `setError` is a stable useState dispatch (now owned by the draft hook).
-    [t, setError]
+    [itemType, t, setError]
   );
 
   const handleConfirmImport = useCallback(
@@ -369,6 +380,25 @@ export function AttributeEditorPage({
         <p className={styles.error} data-testid="attribute-editor-admin-only">
           {t("attributes.adminOnly", "You must be an admin to view or edit the attribute catalog.")}
         </p>
+      </div>
+    );
+  }
+
+  if (invalidEntitySlug) {
+    return (
+      <div className={styles.page} data-testid="attribute-editor">
+        <PageHeader title={t("nav.attributeCatalog")} />
+        <div className={styles.error} role="alert" data-testid="attribute-editor-invalid-entity">
+          <p>{t("attributes.invalidEntity.message", { slug: invalidEntitySlug })}</p>
+          <button
+            type="button"
+            className="btn-ghost btn-sm"
+            data-testid="attribute-editor-invalid-entity-back"
+            onClick={() => navigate("/attributes", { replace: true })}
+          >
+            {t("attributes.invalidEntity.back")}
+          </button>
+        </div>
       </div>
     );
   }

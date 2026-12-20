@@ -17,21 +17,24 @@
  *   - a failed overview request surfaces as a page-level error
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { useDashboardData, EMPTY_OVERVIEW_TOTALS } from "./useDashboardData";
+import { i18n } from "../../i18n/index";
 import type { WorkspaceState } from "../../context/WorkspaceContext";
 import type { Workspace, WorkspaceOverview } from "../../types";
 
 vi.mock("../../api/workspaces");
 vi.mock("../../api/requirements");
 vi.mock("../../context/WorkspaceContext");
+vi.mock("../../context/AuthContext");
 
 import * as workspacesModule from "../../api/workspaces";
 import * as requirementsModule from "../../api/requirements";
 import * as workspaceContext from "../../context/WorkspaceContext";
+import * as authContext from "../../context/AuthContext";
 
 const WORKSPACES: Workspace[] = Array.from({ length: 5 }, (_, i) => ({
   id: `ws-${i}`,
@@ -112,6 +115,13 @@ describe("useDashboardData (Issue #2131)", () => {
     vi.mocked(workspaceContext.useWorkspace).mockReturnValue(
       workspaceState({ workspaces: WORKSPACES, activeWorkspace: WORKSPACES[0] })
     );
+    vi.mocked(authContext.useAuth).mockReturnValue({
+      tenantId: "tenant-a",
+    } as unknown as ReturnType<typeof authContext.useAuth>);
+  });
+
+  afterEach(() => {
+    void i18n.changeLanguage("en");
   });
 
   it("issues exactly ONE overview request for five workspaces (no N+1)", async () => {
@@ -183,5 +193,59 @@ describe("useDashboardData (Issue #2131)", () => {
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.error).toBeTruthy();
+  });
+
+  // M-1430: a failed overview must not erase the workspace list, which comes
+  // from WorkspaceContext and does not depend on the overview request.
+  it("keeps the workspace list when the overview request fails", async () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockRejectedValue(
+      new Error("overview down")
+    );
+
+    const { result } = renderHook(() => useDashboardData(), {
+      wrapper: createWrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.workspaces).toHaveLength(WORKSPACES.length);
+    expect(result.current.workspaces.map((ws) => ws.name)).toEqual(WORKSPACES.map((ws) => ws.name));
+  });
+
+  // M-1431: the error message is part of the i18n UI, not a hardcoded
+  // English string.
+  it("localises the overview error message", async () => {
+    await i18n.changeLanguage("de");
+    vi.mocked(workspacesModule.workspacesApi.overview).mockRejectedValue(
+      new Error("overview down")
+    );
+
+    const { result } = renderHook(() => useDashboardData(), {
+      wrapper: createWrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.error).toBe("Workspace-Übersicht konnte nicht geladen werden.");
+  });
+
+  // M-1432: the tenant-wide overview is cached per tenant, so switching
+  // tenants in the same SPA session cannot serve the previous tenant's KPIs.
+  it("scopes the overview cache key by tenant", async () => {
+    vi.mocked(workspacesModule.workspacesApi.overview).mockResolvedValue(OVERVIEW);
+
+    const { result, rerender } = renderHook(() => useDashboardData(), {
+      wrapper: createWrapper(newQueryClient()),
+    });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(workspacesModule.workspacesApi.overview).toHaveBeenCalledTimes(1);
+
+    vi.mocked(authContext.useAuth).mockReturnValue({
+      tenantId: "tenant-b",
+    } as unknown as ReturnType<typeof authContext.useAuth>);
+    rerender();
+
+    await waitFor(() => expect(workspacesModule.workspacesApi.overview).toHaveBeenCalledTimes(2));
   });
 });

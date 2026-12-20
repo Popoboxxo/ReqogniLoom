@@ -5,8 +5,9 @@
  * `allocation-view` rows into the two hierarchies the renderer draws and into
  * the allocation edges that cross the corridor between them.
  *
- * Only `compareRows` is imported from `useAllocationView`, so the row order has
- * exactly one definition (plan V.1); the module itself uses no React API.
+ * Only `compareRows` is imported from the pure `allocation-sort` module, so the
+ * row order has exactly one definition (plan V.1) without a React hook module
+ * in this module's import graph.
  *
  * Contracts (plan V.1):
  *
@@ -26,7 +27,7 @@
  */
 
 import type { AllocationRow } from "../../api/allocation-view";
-import { compareRows } from "./useAllocationView";
+import { compareRows } from "./allocation-sort";
 
 /** One requirement row placed in the requirement tree. */
 export interface AllocationRequirementNode {
@@ -59,7 +60,7 @@ function keyOf(row: AllocationRow): string {
  * Sibling order: `sort_key` ascending, a missing key **last**, `title` as the
  * tie-break.
  *
- * `compareRows` (reused from `useAllocationView`, per plan V.1) owns the key
+ * `compareRows` (shared from `allocation-sort`, per plan V.1) owns the key
  * comparison and the title tie-break, but it maps a missing key to `""` and
  * therefore sorts `null` *first* — the opposite of the tree contract. The
  * missing-key case is decided here before delegating, so the shared comparator

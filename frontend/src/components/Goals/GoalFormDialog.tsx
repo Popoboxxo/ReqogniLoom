@@ -87,10 +87,14 @@ export function GoalFormDialog({
 
   // Switching the edited goal (or from edit to create) without remounting
   // must not keep the previous values in the fields.
+  // M-1266: nor must it keep the previous goal's validation messages — a
+  // "Titel ist erforderlich" from the last goal would otherwise describe the
+  // freshly loaded one.
   useEffect(() => {
     setTitle(editing?.title ?? "");
     setDescription(editing?.description ?? "");
-  }, [editing]);
+    clearError();
+  }, [editing, clearError]);
 
   // ch. 12.8: the dialog title repeats the label of the button that opened it.
   const dialogTitle = editing

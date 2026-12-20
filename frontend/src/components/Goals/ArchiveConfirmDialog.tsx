@@ -25,7 +25,7 @@
  * as a defense-in-depth safety net if the reason is somehow still empty.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "../shared/Dialog";
 import styles from "./Goals.module.css";
@@ -42,6 +42,12 @@ export interface ArchiveConfirmDialogProps {
    * synthesise one.
    */
   requiresChangeReason?: boolean;
+  /**
+   * M-1262: body text override. The default sentence is the archive one; a
+   * non-archive move that still demands a change reason reuses this dialog
+   * with its own wording instead of claiming the artifact is archived.
+   */
+  description?: string;
   isSubmitting?: boolean;
   /** Called with the user-entered (trimmed) reason, `""` when not required. */
   onConfirm: (changeReason: string) => void;
@@ -53,6 +59,7 @@ export function ArchiveConfirmDialog({
   itemLabel,
   confirmLabel,
   requiresChangeReason = false,
+  description,
   isSubmitting = false,
   onConfirm,
   onCancel,
@@ -60,6 +67,7 @@ export function ArchiveConfirmDialog({
 }: ArchiveConfirmDialogProps): JSX.Element {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const reasonMissing = requiresChangeReason && !reason.trim();
 
   return (
@@ -68,6 +76,10 @@ export function ArchiveConfirmDialog({
       onClose={onCancel}
       testId={testId}
       size="sm"
+      // M-1267: when a reason is mandatory, it is the only field the user has
+      // to fill in before confirming — focus it on open instead of leaving the
+      // caret on the first button of the footer (or <body>).
+      initialFocusRef={requiresChangeReason ? reasonRef : undefined}
       footer={
         <>
           <button
@@ -92,11 +104,12 @@ export function ArchiveConfirmDialog({
       }
     >
       <p className={styles.dialogHint} data-testid={`${testId}-body`}>
-        {t("goals.archiveConfirm", {
-          title: itemLabel,
-          defaultValue:
-            "„{{title}}“ wird archiviert und verschwindet aus der Liste. Die Version bleibt in der Historie erhalten.",
-        })}
+        {description ??
+          t("goals.archiveConfirm", {
+            title: itemLabel,
+            defaultValue:
+              "„{{title}}“ wird archiviert und verschwindet aus der Liste. Die Version bleibt in der Historie erhalten.",
+          })}
       </p>
       {requiresChangeReason && (
         <div className={styles.dialogHint}>
@@ -104,6 +117,7 @@ export function ArchiveConfirmDialog({
             {t("goals.archiveReasonLabel", "Begründung (Pflichtfeld)")}
           </label>
           <textarea
+            ref={reasonRef}
             id={`${testId}-reason`}
             data-testid={`${testId}-reason`}
             value={reason}

@@ -210,10 +210,15 @@ export const allocationViewApi = {
    * POST an LLM suggestion for one unallocated requirement. Ephemeral: the
    * endpoint persists nothing, so the caller must confirm before writing.
    */
-  suggestArchitecture(requirementId: UUID): Promise<SuggestArchitectureResponse> {
+  suggestArchitecture(
+    requirementId: UUID,
+    signal?: AbortSignal
+  ): Promise<SuggestArchitectureResponse> {
     return apiClient.post<SuggestArchitectureResponse>(
       `/requirements/${requirementId}/suggest-architecture/`,
-      {}
+      {},
+      undefined,
+      { signal }
     );
   },
 };

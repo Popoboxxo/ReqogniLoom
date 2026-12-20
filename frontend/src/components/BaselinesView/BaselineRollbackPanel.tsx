@@ -376,6 +376,16 @@ export function BaselineRollbackPanel({
   const restoreCount = preview ? preview.summary.restore + preview.summary.reactivate : 0;
 
   /**
+   * M-556: once a change request is open, the plan on screen is the one it was
+   * opened against. Recomputing the preview would silently pair a *new* plan
+   * with the *old* request (the CR state is deliberately never dropped while
+   * it is open, F-04), so the recompute is only reachable again after the
+   * server reported `ROLLBACK_PLAN_STALE` (`allowNewRequest`) or when there is
+   * no plan to invalidate (`preview === null`, e.g. after a failed reload).
+   */
+  const previewLocked = preview !== null && changeRequest !== null && !allowNewRequest;
+
+  /**
    * The copy announcement, or `null` while there is nothing to announce.
    * `null` (not an empty string) is what keeps the live region *out of the
    * DOM* between announcements — see the file header's invariant.
@@ -432,7 +442,7 @@ export function BaselineRollbackPanel({
         type="button"
         data-testid="baseline-rollback-preview-btn"
         className="btn-secondary"
-        disabled={previewLoading}
+        disabled={previewLoading || previewLocked}
         aria-busy={previewLoading || undefined}
         onClick={() => void loadPreview()}
       >

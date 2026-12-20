@@ -18,6 +18,9 @@ export interface ChangeRequestAuditFindingsProps {
   findings: ChangeRequestImpactContext["audit_findings"];
 }
 
+/** Severities the audit catalogue translates; anything else renders raw. */
+const TRANSLATED_SEVERITIES: ReadonlySet<string> = new Set(["blocker", "warning"]);
+
 export function ChangeRequestAuditFindings({
   findings,
 }: ChangeRequestAuditFindingsProps): JSX.Element | null {
@@ -57,7 +60,9 @@ export function ChangeRequestAuditFindings({
                           : "neutral"
                     }
                   >
-                    {finding.severity}
+                    {TRANSLATED_SEVERITIES.has(finding.severity)
+                      ? t(`audit.severity.${finding.severity}`)
+                      : finding.severity}
                   </Badge>
                 </td>
                 <td>{finding.message}</td>

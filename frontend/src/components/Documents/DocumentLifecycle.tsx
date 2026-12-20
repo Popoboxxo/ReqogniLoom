@@ -81,7 +81,9 @@ export function DocumentLifecycle({
         options: {
           changeReason: reason.trim(),
           credential,
-          expectedVersion: document.version,
+          // M-341: the transitions response carries the live Document
+          // revision; the `document` prop may be older than the last refetch.
+          expectedVersion: transitionsQuery.data?.version ?? document.version,
         },
       },
       {

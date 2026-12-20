@@ -147,10 +147,15 @@ export function MatrixRenderer({
                   const allocated = (row.element_id ?? row.allocated_to) === element.id;
                   return (
                     <td key={element.id}>
+                      {/* M-1602: a bare span has the generic role, which cannot
+                          carry a name — screen readers would drop the
+                          aria-label entirely. role="img" makes the dot a named
+                          graphic that gets announced. */}
                       {allocated ? (
                         <span
                           className={styles.dot}
                           data-testid={`matrix-dot-${row.id}-${element.id}`}
+                          role="img"
                           aria-label={t("connectionView.allocated")}
                         />
                       ) : null}

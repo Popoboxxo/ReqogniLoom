@@ -286,7 +286,7 @@ export default function Documents(): JSX.Element {
           variant="error"
           testId="document-reading-error"
           title={t("documents.readingLoadFailed")}
-          description={readingQuery.error.message}
+          description={toUserErrorMessage(readingQuery.error, t)}
           onRetry={() => {
             void readingQuery.refetch();
           }}

@@ -12,8 +12,20 @@
 
 import { memo, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import type { Baseline, BaselineDeltaEntry, BaselineDiff, DiffItem } from "../../api/baselines";
 import styles from "./BaselinesPanels.module.css";
+
+/**
+ * The string value of an untyped JSON snapshot field, or `undefined`.
+ *
+ * `state` is `Record<string, unknown>` straight from the API, so a field may
+ * be any JSON type. Narrowing before rendering keeps a non-string (an object,
+ * a number) from reaching React as a child, where it would throw.
+ */
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
 
 interface BaselineEntriesSectionProps {
   entries: BaselineDeltaEntry[] | null;
@@ -22,14 +34,14 @@ interface BaselineEntriesSectionProps {
 }
 
 /** Human-readable label for a captured entry, derived from its state. */
-function entryLabel(entry: BaselineDeltaEntry): string {
+function entryLabel(entry: BaselineDeltaEntry, t: TFunction): string {
   const s = entry.state;
   if (s && typeof s === "object") {
-    const title = (s.title ?? s.term ?? s.name) as string | undefined;
+    const title = asString(s.title) ?? asString(s.term) ?? asString(s.name);
     if (title) return title;
     if (entry.entity_type === "trace_link") {
-      const linkType = (s.link_type as string | undefined) ?? "trace";
-      return `${linkType} link`;
+      const linkType = asString(s.link_type) ?? "trace";
+      return t("baselines.traceLinkLabel", { type: linkType, defaultValue: "{{type}} link" });
     }
   }
   return `${entry.item_id.slice(0, 8)}…`;
@@ -97,7 +109,7 @@ export function BaselineEntriesSection({
               <span data-testid="baseline-entry-type" className={styles.entryType}>
                 {entry.entity_type}
               </span>
-              <strong className={styles.entryLabel}>{entryLabel(entry)}</strong>
+              <strong className={styles.entryLabel}>{entryLabel(entry, t)}</strong>
               <span className={styles.entryVersion}>v{entry.version}</span>
             </div>
 

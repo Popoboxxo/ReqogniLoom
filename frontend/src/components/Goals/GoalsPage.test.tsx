@@ -125,6 +125,7 @@ const mockTransitions = (
       requires_change_reason: a.requires_change_reason ?? false,
       signature_gate: false,
     })),
+    proposed_by: null,
   });
 };
 
@@ -149,6 +150,7 @@ describe("GoalsPage", () => {
       current_state: "Freigegeben",
       states: ["Entwurf", "Freigegeben", "Archiviert"],
       allowed_transitions: [],
+      proposed_by: null,
     });
     mockTransitions();
   });
@@ -307,15 +309,22 @@ describe("GoalsPage", () => {
 
     fireEvent.click(await screen.findByTestId("goal-transition-Freigegeben"));
 
+    // M-1262: the reason gate is answered by the user in the confirm dialog,
+    // not by a synthesised sentence sent behind their back.
+    expect(await screen.findByTestId("goal-archive-dialog")).toBeInTheDocument();
+    expect(goalsModule.goalsApi.transition).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByTestId("goal-archive-dialog-reason"), {
+      target: { value: "Fachlich abgenommen." },
+    });
+    fireEvent.click(screen.getByTestId("goal-archive-dialog-confirm"));
+
     await waitFor(() =>
       expect(goalsModule.goalsApi.transition).toHaveBeenCalledWith(
         "g1",
         "Freigegeben",
-        expect.any(String)
+        "Fachlich abgenommen."
       )
     );
-    // The preset requires a non-empty reason for this move.
-    expect(vi.mocked(goalsModule.goalsApi.transition).mock.calls[0][2]).toBeTruthy();
   });
 
   it("hides the approve control when the workflow does not allow it", async () => {
@@ -359,11 +368,15 @@ describe("GoalsPage", () => {
     expect(button).toHaveTextContent("Ratified");
 
     fireEvent.click(button);
+    fireEvent.change(await screen.findByTestId("goal-archive-dialog-reason"), {
+      target: { value: "Ratified by the board." },
+    });
+    fireEvent.click(screen.getByTestId("goal-archive-dialog-confirm"));
     await waitFor(() =>
       expect(goalsModule.goalsApi.transition).toHaveBeenCalledWith(
         "g1",
         "Ratified",
-        expect.any(String)
+        "Ratified by the board."
       )
     );
   });
@@ -587,6 +600,10 @@ describe("GoalsPage", () => {
     await selectGoal("g1");
 
     fireEvent.click(await screen.findByTestId("goal-transition-Freigegeben"));
+    fireEvent.change(await screen.findByTestId("goal-archive-dialog-reason"), {
+      target: { value: "Ready for approval." },
+    });
+    fireEvent.click(screen.getByTestId("goal-archive-dialog-confirm"));
 
     expect(await screen.findByTestId("goals-error")).toHaveTextContent(/Role not allowed/);
   });

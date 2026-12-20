@@ -20,6 +20,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import type {
   Workspace,
   WorkspaceOverviewRow,
@@ -27,6 +28,7 @@ import type {
   WorkspaceWithMetrics,
 } from "../../types";
 import { workspacesApi } from "../../api/workspaces";
+import { useAuth } from "../../context/AuthContext";
 import { useWorkspace } from "../../context/WorkspaceContext";
 
 /** Zeroed totals for the empty/loaded-but-no-data state (test-exported). */
@@ -38,9 +40,17 @@ export const EMPTY_OVERVIEW_TOTALS: WorkspaceOverviewTotals = {
   active_workspaces_30d: 0,
 };
 
-/** Shared TanStack Query key for the tenant-wide overview. */
+/**
+ * Shared TanStack Query key for the tenant-wide overview.
+ *
+ * The overview is tenant-wide data, so the tenant id is part of the key: a
+ * cache entry loaded for one tenant must never be served to another (e.g.
+ * after an account switch inside the same SPA session, where the QueryClient
+ * survives the logout).
+ */
 export const workspaceOverviewKeys = {
   all: ["workspace-overview"] as const,
+  byTenant: (tenantId: string | null) => [...workspaceOverviewKeys.all, tenantId] as const,
 };
 
 export interface DashboardData {
@@ -74,10 +84,12 @@ function withMetrics(
 }
 
 export function useDashboardData(): DashboardData {
+  const { t } = useTranslation();
+  const { tenantId } = useAuth();
   const { workspaces, activeWorkspace, isLoadingWorkspace } = useWorkspace();
 
   const overview = useQuery({
-    queryKey: workspaceOverviewKeys.all,
+    queryKey: workspaceOverviewKeys.byTenant(tenantId),
     queryFn: () => workspacesApi.overview(),
     enabled: !isLoadingWorkspace,
   });
@@ -86,6 +98,11 @@ export function useDashboardData(): DashboardData {
   // single activeWorkspace (legacy / offline mode).
   const source: Workspace[] =
     workspaces.length > 0 ? workspaces : activeWorkspace ? [activeWorkspace] : [];
+
+  const rowsById = new Map((overview.data?.workspaces ?? []).map((row) => [row.workspace_id, row]));
+  const enriched: WorkspaceWithMetrics[] = source.map((workspace) =>
+    withMetrics(workspace, rowsById.get(workspace.id))
+  );
 
   if (isLoadingWorkspace || overview.isLoading) {
     return {
@@ -98,17 +115,15 @@ export function useDashboardData(): DashboardData {
 
   if (overview.isError) {
     return {
-      workspaces: [],
+      // The workspace list does not depend on the overview: keep it (with
+      // zeroed metrics where no row is cached) so one failed KPI request does
+      // not erase the whole workspace selector.
+      workspaces: enriched,
       totals: overview.data?.totals ?? EMPTY_OVERVIEW_TOTALS,
       isLoading: false,
-      error: "Workspace overview could not be loaded.",
+      error: t("dashboard.overviewError"),
     };
   }
-
-  const rowsById = new Map((overview.data?.workspaces ?? []).map((row) => [row.workspace_id, row]));
-  const enriched: WorkspaceWithMetrics[] = source.map((workspace) =>
-    withMetrics(workspace, rowsById.get(workspace.id))
-  );
 
   return {
     workspaces: enriched,

@@ -35,7 +35,7 @@
  * is both a translated label and a `<Badge>`.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { ImpactChain, ImpactDisposition, ImpactFinding } from "../../api/change-requests";
@@ -122,6 +122,24 @@ export function ImpactFindingsTable({
   const [draftChainNote, setDraftChainNote] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
 
+  // Focus management for the inline editors (M-1252): opening one moves focus
+  // into its first field, closing it returns focus to the toggle that opened it.
+  const findingSelectRef = useRef<HTMLSelectElement | null>(null);
+  const chainSelectRef = useRef<HTMLSelectElement | null>(null);
+  const editorTriggerRef = useRef<HTMLElement | null>(null);
+  const editorWasOpenRef = useRef(false);
+
+  useEffect(() => {
+    const open = disposeFindingId !== null || disposeChainId !== null;
+    if (open) {
+      (disposeFindingId !== null ? findingSelectRef : chainSelectRef).current?.focus();
+    } else if (editorWasOpenRef.current) {
+      // The trigger may be gone after a refetch that removed the row.
+      if (editorTriggerRef.current?.isConnected) editorTriggerRef.current.focus();
+    }
+    editorWasOpenRef.current = open;
+  }, [disposeFindingId, disposeChainId]);
+
   const toggle = (key: string): void => {
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -199,6 +217,7 @@ export function ImpactFindingsTable({
         id={`cr-impact-disposition-${finding.id}`}
         className="field-select"
         data-testid="cr-impact-finding-disposition-select"
+        ref={findingSelectRef}
         value={draftDisposition}
         disabled={isWriteBusy}
         onChange={(event) => setDraftDisposition(event.target.value as ImpactDisposition)}
@@ -385,9 +404,11 @@ export function ImpactFindingsTable({
                           aria-expanded={disposeOpen}
                           aria-controls={`cr-impact-disposition-${finding.id}`}
                           disabled={isWriteBusy}
-                          onClick={() =>
-                            disposeOpen ? setDisposeFindingId(null) : openFindingEditor(finding)
-                          }
+                          onClick={(event) => {
+                            editorTriggerRef.current = event.currentTarget;
+                            if (disposeOpen) setDisposeFindingId(null);
+                            else openFindingEditor(finding);
+                          }}
                         >
                           {t("changeRequests.findings.changeDisposition")}
                         </button>
@@ -473,9 +494,11 @@ export function ImpactFindingsTable({
                                       data-testid="cr-impact-chain-dispose-toggle"
                                       aria-expanded={chainOpen}
                                       disabled={isWriteBusy}
-                                      onClick={() =>
-                                        chainOpen ? setDisposeChainId(null) : openChainEditor(chain)
-                                      }
+                                      onClick={(event) => {
+                                        editorTriggerRef.current = event.currentTarget;
+                                        if (chainOpen) setDisposeChainId(null);
+                                        else openChainEditor(chain);
+                                      }}
                                     >
                                       {t("changeRequests.findings.changeDisposition")}
                                     </button>
@@ -526,6 +549,7 @@ export function ImpactFindingsTable({
                                       id={`cr-impact-chain-disposition-${chain.id}`}
                                       className="field-select"
                                       data-testid="cr-impact-chain-disposition-select"
+                                      ref={chainSelectRef}
                                       value={draftChainDisposition}
                                       disabled={isWriteBusy}
                                       onChange={(event) =>

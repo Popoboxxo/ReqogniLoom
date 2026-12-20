@@ -152,6 +152,13 @@ const E2 = element({
   sort_key: "b",
   title: "Lenkung",
 });
+const E_LOCKED = element({
+  id: "e3",
+  artifact_id: "art-e3",
+  sort_key: "c",
+  title: "Gesperrtes Element",
+  locked: "approved",
+});
 
 interface HarnessProps {
   requirements: AllocationRow[];
@@ -404,6 +411,41 @@ describe("AllocationTreesRenderer — write path", () => {
     expect(alert).toHaveTextContent("allocation rejected");
   });
 
+  it("a second write while the first is pending is ignored", async () => {
+    let resolveFirst: () => void = () => undefined;
+    const onAllocate = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+    renderTrees({ onAllocate });
+
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(screen.getByTestId("alloc-req-r1"), { dataTransfer });
+    fireEvent.drop(screen.getByTestId("alloc-el-e1"), { dataTransfer });
+    // The first request is still in flight: the second drop must not submit.
+    fireEvent.drop(screen.getByTestId("alloc-el-e2"), { dataTransfer });
+
+    expect(onAllocate).toHaveBeenCalledTimes(1);
+    resolveFirst();
+    await waitFor(() => expect(onAllocate).toHaveBeenCalledTimes(1));
+  });
+
+  it("a locked element refuses the drop", () => {
+    const onAllocate = vi.fn(async () => undefined);
+    renderTrees({ elements: [E1, E_LOCKED], onAllocate });
+
+    const dataTransfer = fakeDataTransfer();
+    fireEvent.dragStart(screen.getByTestId("alloc-req-r1"), { dataTransfer });
+    // No preventDefault on a locked target: it never becomes a drop target.
+    fireEvent.dragOver(screen.getByTestId("alloc-el-e3"));
+    expect(screen.getByTestId("alloc-el-e3")).toHaveAttribute("data-drop-target", "false");
+
+    fireEvent.drop(screen.getByTestId("alloc-el-e3"), { dataTransfer });
+    expect(onAllocate).not.toHaveBeenCalled();
+  });
+
   it("read_only_access_offers_no_write_affordance", () => {
     renderTrees({ canEdit: false });
 
@@ -485,5 +527,46 @@ describe("AllocationTreesRenderer — emphasis (V.5, spec §5.8.4)", () => {
     expect(screen.getByTestId("alloc-req-r1")).toHaveAttribute("data-emphasized", "true");
     expect(screen.getByTestId("alloc-el-e1")).toHaveAttribute("data-emphasized", "true");
     expect(screen.getByTestId("alloc-req-r2")).toHaveAttribute("data-emphasized", "false");
+  });
+});
+
+describe("AllocationTreesRenderer — measurement (issue #2519 M-1935)", () => {
+  it("a scroll does not re-measure every row", async () => {
+    const rectSpy = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    renderTrees();
+    rectSpy.mockClear();
+
+    try {
+      fireEvent.scroll(screen.getByTestId("trees-scroll"));
+      // Give a throttled rAF measurement a chance to run before asserting.
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      // Rows and overlay scroll together: no coordinate can change, so the
+      // per-row measurement walk must not run again.
+      expect(rectSpy).not.toHaveBeenCalled();
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+});
+
+describe("AllocationTreesRenderer — mobile tabs (issue #2519 M-1939)", () => {
+  it("the column tabs name their group and control their panels", () => {
+    renderTrees();
+
+    const tabs = screen.getByTestId("allocation-trees-tabs");
+    expect(tabs).toHaveAccessibleName(de.connectionView.trees.columns);
+
+    const requirementTab = screen.getByTestId("allocation-trees-tab-requirements");
+    const elementTab = screen.getByTestId("allocation-trees-tab-elements");
+    expect(requirementTab).toHaveAttribute("aria-controls", "alloc-panel-requirements");
+    expect(elementTab).toHaveAttribute("aria-controls", "alloc-panel-elements");
+
+    // Both panels stay mounted, so `aria-controls` always resolves.
+    expect(document.getElementById("alloc-panel-requirements")).toBe(
+      screen.getByRole("region", { name: de.connectionView.requirements })
+    );
+    expect(document.getElementById("alloc-panel-elements")).toBe(
+      screen.getByRole("region", { name: de.connectionView.elements })
+    );
   });
 });

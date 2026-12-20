@@ -217,11 +217,11 @@ describe("useAllocationView — targeted element read (V2/B-3)", () => {
     await waitFor(() => expect(result.current.elements).toHaveLength(2));
 
     const elementCall = mockedView.mock.calls.find(([, query]) => query?.kind === "element");
-    expect(elementCall?.[1].element_subtree).toBe("element-1");
+    expect(elementCall?.[1]?.element_subtree).toBe("element-1");
     const requirementCall = mockedView.mock.calls.find(
       ([, query]) => query?.kind === "requirement"
     );
-    expect(requirementCall?.[1].element_subtree).toBe("element-1");
+    expect(requirementCall?.[1]?.element_subtree).toBe("element-1");
   });
 
   it("url_has_no_kind_parameter", () => {
@@ -362,5 +362,22 @@ describe("useAllocationView — element read error/loading (V2 follow-up)", () =
     expect(result.current.elementsError).toBeNull();
     // The element read still delivers its rows.
     expect(result.current.elements).toHaveLength(2);
+  });
+});
+
+describe("useAllocationView — group filter (M-615)", () => {
+  it("does_not_empty_the_list_when_the_groups_read_failed", async () => {
+    mockedView.mockImplementation(async (_workspace, query = {}) => resultForKind(query));
+    vi.mocked(loadGroupsWithMembers).mockRejectedValue(new Error("groups read down"));
+
+    const { result } = renderHook(() => useAllocationView(), {
+      wrapper: wrapper("/connections?group=g1"),
+    });
+
+    await waitFor(() => expect(result.current.error?.message).toBe("groups read down"));
+
+    // The active group filter cannot be evaluated, so the join is skipped
+    // instead of filtering against an empty membership set.
+    expect(result.current.requirements).toHaveLength(2);
   });
 });

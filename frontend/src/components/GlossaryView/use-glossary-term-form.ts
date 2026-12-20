@@ -16,7 +16,7 @@
  *     trimmed, non-empty array to the API.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 
 import { glossaryApi } from "../../api/glossary";
@@ -46,6 +46,8 @@ export interface UseGlossaryTermFormResult {
   formData: GlossaryFormData;
   formError: string | null;
   formFieldErrors: Record<string, string[]>;
+  /** A save is in flight (#M-389) — the save button must disable on it. */
+  isSubmitting: boolean;
   handleSubmit: (event: React.FormEvent) => Promise<void>;
   handleEdit: (term: GlossaryTerm) => void;
   openCreateForm: () => void;
@@ -65,16 +67,30 @@ export function useGlossaryTermForm({
   const [formData, setFormData] = useState<GlossaryFormData>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [formFieldErrors, setFormFieldErrors] = useState<Record<string, string[]>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  // M-389: synchronous same-tick guard. `isSubmitting` is React state, so a
+  // double click inside one event-loop turn would still read stale `false` and
+  // create the term twice. Mirrors `submittingRef` in EditorPageShell.
+  const submittingRef = useRef(false);
+
+  /** Drop both error slots (#M-390): a stale field error must not survive a close/reopen. */
+  const clearErrors = useCallback((): void => {
+    setFormError(null);
+    setFormFieldErrors({});
+  }, []);
 
   const resetForm = useCallback((): void => {
     setFormData(EMPTY_FORM);
     setEditingId(null);
-  }, []);
+    clearErrors();
+  }, [clearErrors]);
 
   const handleSubmit = useCallback(
     async (event: React.FormEvent): Promise<void> => {
       event.preventDefault();
-      if (!workspaceId) return;
+      if (!workspaceId || submittingRef.current) return;
+      submittingRef.current = true;
+      setIsSubmitting(true);
 
       setFormError(null);
       setFormFieldErrors({});
@@ -88,6 +104,8 @@ export function useGlossaryTermForm({
       if (!formData.definition.trim()) missing.definition = [t("glossary.definitionRequired")];
       if (Object.keys(missing).length > 0) {
         setFormFieldErrors(missing);
+        submittingRef.current = false;
+        setIsSubmitting(false);
         return;
       }
 
@@ -119,6 +137,9 @@ export function useGlossaryTermForm({
         const message = toUserErrorMessage(err, t, t("glossary.saveFailed"));
         setFormError(message);
         setFormFieldErrors(fieldErrorsFromException(err, message));
+      } finally {
+        submittingRef.current = false;
+        setIsSubmitting(false);
       }
     },
     [workspaceId, formData, editingId, resetForm, onSelect, reloadTerms, t]
@@ -126,6 +147,7 @@ export function useGlossaryTermForm({
 
   const handleEdit = useCallback(
     (term: GlossaryTerm): void => {
+      clearErrors();
       setFormData({
         term: term.term,
         definition: term.definition,
@@ -136,7 +158,7 @@ export function useGlossaryTermForm({
       onSelect(term.id);
       setIsFormOpen(true);
     },
-    [onSelect]
+    [onSelect, clearErrors]
   );
 
   const openCreateForm = useCallback((): void => {
@@ -151,8 +173,10 @@ export function useGlossaryTermForm({
    */
   const closeForm = useCallback((): void => {
     setIsFormOpen(false);
-    setFormError(null);
-  }, []);
+    // #M-390: both slots, not just the banner message — a server-side field
+    // error used to reappear on the next open of the form.
+    clearErrors();
+  }, [clearErrors]);
 
   const updateFormField = useCallback((field: keyof GlossaryFormData, value: string): void => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -164,6 +188,7 @@ export function useGlossaryTermForm({
     formData,
     formError,
     formFieldErrors,
+    isSubmitting,
     handleSubmit,
     handleEdit,
     openCreateForm,

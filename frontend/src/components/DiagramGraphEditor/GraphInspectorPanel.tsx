@@ -35,6 +35,35 @@ import styles from "./DiagramGraphEditor.module.css";
 
 const HANDLE_POSITIONS: readonly GraphHandlePosition[] = ["top", "right", "bottom", "left"];
 
+/**
+ * M-929: every transitive child of `rootId` in the `parent_id` hierarchy.
+ * Offering one of these as a parent would close a cycle (the chosen parent
+ * would already be below the node), so the parent-group select must exclude
+ * them. The backend only checks that a `parent_id` names an existing group
+ * node, never that the resulting hierarchy is acyclic.
+ */
+function collectDescendantIds(nodes: GraphFlowNode[], rootId: string): Set<string> {
+  const childrenByParent = new Map<string, string[]>();
+  for (const n of nodes) {
+    const parentId = n.data.node.parent_id;
+    if (!parentId) continue;
+    const children = childrenByParent.get(parentId);
+    if (children) children.push(n.id);
+    else childrenByParent.set(parentId, [n.id]);
+  }
+  const descendants = new Set<string>();
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const current = stack.pop() as string;
+    for (const child of childrenByParent.get(current) ?? []) {
+      if (descendants.has(child)) continue;
+      descendants.add(child);
+      stack.push(child);
+    }
+  }
+  return descendants;
+}
+
 interface GraphInspectorPanelProps {
   nodes: GraphFlowNode[];
   edges: GraphFlowEdge[];
@@ -70,6 +99,24 @@ export function GraphInspectorPanel({
     return edges.find((e) => e.id === selection.id) ?? null;
   }, [edges, selection]);
 
+  // M-929: a node can never become its own (transitive) child's child.
+  const unavailableParentIds = useMemo<Set<string>>(
+    () => (selectedNode ? collectDescendantIds(nodes, selectedNode.id) : new Set<string>()),
+    [nodes, selectedNode]
+  );
+
+  // M-928: nodes whose `parent_id` points at the selected node. Changing its
+  // type away from "group" must clear those references in the same edit — the
+  // backend validator rejects a `parent_id` naming a non-group node, which
+  // would otherwise block every save with no visible cause.
+  const selectedNodeChildIds = useMemo<string[]>(
+    () =>
+      selectedNode
+        ? nodes.filter((n) => n.data.node.parent_id === selectedNode.id).map((n) => n.id)
+        : [],
+    [nodes, selectedNode]
+  );
+
   return (
     <aside
       className={styles.inspector}
@@ -85,10 +132,16 @@ export function GraphInspectorPanel({
           <NodeInspector
             flowNode={selectedNode}
             groupNodes={nodes.filter(
-              (n) => n.data.node.type === "group" && n.id !== selectedNode.id
+              (n) =>
+                n.data.node.type === "group" &&
+                n.id !== selectedNode.id &&
+                !unavailableParentIds.has(n.id)
             )}
             editMode={editMode}
             onUpdate={(patch) => onUpdateNode(selectedNode.id, patch)}
+            onClearChildParents={() =>
+              selectedNodeChildIds.forEach((id) => onUpdateNode(id, { parent_id: null }))
+            }
             onDelete={() => onDeleteNode(selectedNode.id)}
           />
         ) : selectedEdge ? (
@@ -128,12 +181,14 @@ function NodeInspector({
   groupNodes,
   editMode,
   onUpdate,
+  onClearChildParents,
   onDelete,
 }: {
   flowNode: GraphFlowNode;
   groupNodes: GraphFlowNode[];
   editMode: boolean;
   onUpdate: (patch: Partial<GraphNode>) => void;
+  onClearChildParents: () => void;
   onDelete: () => void;
 }): JSX.Element {
   const { t } = useTranslation();
@@ -161,7 +216,14 @@ function NodeInspector({
         className={styles.fieldSelect}
         value={node.type}
         disabled={!editMode}
-        onChange={(e) => onUpdate({ type: e.target.value as GraphNodeType })}
+        onChange={(e) => {
+          const nextType = e.target.value as GraphNodeType;
+          onUpdate({ type: nextType });
+          // M-928: leaving "group" orphans every child's parent_id, and the
+          // backend refuses to save such a payload. Clear them in the same
+          // edit instead of leaving an unsaveable draft behind.
+          if (nextType !== "group") onClearChildParents();
+        }}
         data-testid="graph-inspector-node-type"
       >
         {GRAPH_NODE_TYPES.map((tp) => (
@@ -280,12 +342,15 @@ function ArtifactRefPicker({
   );
   const [draftRefId, setDraftRefId] = useState<string>(node.artifact_ref?.id ?? "");
 
+  // M-933: only a complete, syntactically valid UUID is ever committed.
+  // Committing `undefined` for every intermediate keystroke silently dropped
+  // an EXISTING link the moment the user started editing its id (the link was
+  // gone before the new id was even complete). Invalid/partial input now
+  // leaves the last committed ref untouched; removing a link stays the
+  // explicit job of the clear button below.
   const commit = (nextEntityType: GraphArtifactEntityType, nextRefId: string): void => {
-    onUpdate({
-      artifact_ref: isValidGraphArtifactRefId(nextRefId)
-        ? { entity_type: nextEntityType, id: nextRefId }
-        : undefined,
-    });
+    if (!isValidGraphArtifactRefId(nextRefId)) return;
+    onUpdate({ artifact_ref: { entity_type: nextEntityType, id: nextRefId } });
   };
 
   return (

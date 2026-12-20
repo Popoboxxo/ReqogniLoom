@@ -146,8 +146,13 @@ export function readTextFile(file: File): Promise<string> {
  * Handles quoted fields containing commas, newlines and escaped (`""`) quotes,
  * and normalises CRLF. Kept local rather than pulling in a parser dependency:
  * the preview needs a few rows and a header, not a full csv library.
+ *
+ * `unterminatedQuote` reports an opening quote that is never closed before
+ * EOF. The backend parses with `csv.DictReader(..., strict=True)`, which raises
+ * `unexpected end of data` for exactly this input, so the preview must flag it
+ * instead of silently absorbing the rest of the file into one field.
  */
-function splitCsvRecords(text: string): string[][] {
+function splitCsvRecords(text: string): { records: string[][]; unterminatedQuote: boolean } {
   const records: string[][] = [];
   let cells: string[] = [];
   let cell = "";
@@ -192,16 +197,19 @@ function splitCsvRecords(text: string): string[][] {
     records.push(cells);
   }
 
-  return records;
+  return { records, unterminatedQuote: inQuotes };
 }
 
 /**
  * Builds the pre-flight verdict for *csvText*.
  *
- * Mirrors `ImportService._parse_csv`'s comment handling: lines starting with
- * `#` are stripped line-wise *before* parsing (that is what the exporter's
- * terminology header relies on), so the same quirk applies here — a `#` at the
- * start of a line inside a quoted field is dropped on both sides.
+ * Mirrors `ImportService._parse_csv`'s comment handling: only the LEADING
+ * comment block is stripped (that is what the exporter's terminology header
+ * relies on). A `#` at the start of a line anywhere else is content and stays
+ * untouched, exactly like the backend after issue #1374.
+ *
+ * An unterminated quote is reported as a parse error, matching the backend's
+ * strict RFC-4180 parser.
  */
 export function buildCsvPreview(
   csvText: string,
@@ -220,17 +228,26 @@ export function buildCsvPreview(
     parseError: null,
   };
 
-  const cleanText = csvText
-    .split("\n")
-    .map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line))
-    .filter((line) => !line.startsWith("#"))
-    .join("\n");
+  // Skip only the LEADING comment block, like `ImportService._parse_csv`
+  // (issue #1374): blanket-stripping every line starting with '#' would eat a
+  // Markdown heading inside a quoted multi-line field.
+  const lines = csvText.split("\n");
+  let start = 0;
+  while (start < lines.length && lines[start].replace(/^\ufeff/, "").startsWith("#")) {
+    start += 1;
+  }
+  const cleanText = lines.slice(start).join("\n");
 
   if (!cleanText.trim()) {
     return { ...empty, parseError: "empty" };
   }
 
-  const records = splitCsvRecords(cleanText).filter(
+  const { records: parsedRecords, unterminatedQuote } = splitCsvRecords(cleanText);
+  if (unterminatedQuote) {
+    return { ...empty, parseError: "unterminated_quote" };
+  }
+
+  const records = parsedRecords.filter(
     (record) => !(record.length === 1 && record[0].trim() === "")
   );
   if (records.length === 0) {

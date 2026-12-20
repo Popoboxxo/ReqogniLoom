@@ -29,6 +29,7 @@ import { ConnectionView } from "./ConnectionView";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
+    i18n: { language: "de", resolvedLanguage: "de" },
     t: (key: string, options?: string | Record<string, unknown>) =>
       typeof options === "string" ? options : key,
   }),
