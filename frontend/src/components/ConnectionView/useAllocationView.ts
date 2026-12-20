@@ -287,8 +287,9 @@ export interface UseAllocationViewResult {
   isLoading: boolean;
   isFetching: boolean;
   /**
-   * First error of the two targeted reads (`rowsError ?? elementsError`), so a
-   * failed element read is never swallowed by a successful requirement read.
+   * First error of the reads backing the view (`rowsError ?? elementsError`,
+   * plus the groups read while an active group filter cannot be resolved,
+   * M-615), so a failed read is never swallowed.
    */
   error: Error | null;
   /** Error of the element read alone — drives the element column's error state. */
@@ -306,6 +307,30 @@ export interface UseAllocationViewResult {
    * cannot be computed from the pre-apply URL (H-197).
    */
   applyParams: (params: URLSearchParams | Record<string, string>) => void;
+}
+
+/**
+ * M-616: reconcile the newest URL intent with a committed search string.
+ *
+ * `pendingWrites` holds every search string this hook has written and that
+ * react-router has not committed yet, oldest first; `latestIntent` is the
+ * newest one. A commit of an *older* write must not clobber the newest intent
+ * (the late-commit race), so only the matching entry and everything before it
+ * are drained. A committed string we never wrote is an external navigation
+ * (back/forward, applied saved view) and wins over any pending intent.
+ *
+ * Pure so the race can be tested without staging React transitions.
+ */
+export function reconcileLatestSearch(
+  pendingWrites: readonly string[],
+  committed: string,
+  latestIntent: string
+): { pendingWrites: string[]; latestIntent: string } {
+  const index = pendingWrites.indexOf(committed);
+  if (index === -1) {
+    return { pendingWrites: [], latestIntent: committed };
+  }
+  return { pendingWrites: pendingWrites.slice(index + 1), latestIntent };
 }
 
 export function useAllocationView(): UseAllocationViewResult {
@@ -332,16 +357,31 @@ export function useAllocationView(): UseAllocationViewResult {
    * that never commits leaves the ref untouched.
    */
   const latestSearchRef = useRef<string>(searchParams.toString());
+  /**
+   * M-616: the search strings written but not committed yet, oldest first.
+   * The layout effect below drains them in commit order instead of blindly
+   * adopting every commit, so a late commit of an older navigation can never
+   * overwrite the newest intent.
+   */
+  const pendingWritesRef = useRef<string[]>([]);
   const searchString = searchParams.toString();
   useLayoutEffect(() => {
-    latestSearchRef.current = searchString;
+    const reconciled = reconcileLatestSearch(
+      pendingWritesRef.current,
+      searchString,
+      latestSearchRef.current
+    );
+    pendingWritesRef.current = reconciled.pendingWrites;
+    latestSearchRef.current = reconciled.latestIntent;
   }, [searchString]);
 
   /** Read-modify-write the URL from the newest intent, never from a render. */
   const commitParams = useCallback(
     (build: (previous: URLSearchParams) => URLSearchParams): void => {
       const next = build(new URLSearchParams(latestSearchRef.current));
-      latestSearchRef.current = next.toString();
+      const nextSearch = next.toString();
+      latestSearchRef.current = nextSearch;
+      pendingWritesRef.current.push(nextSearch);
       setSearchParams(next, { replace: true });
     },
     [setSearchParams]
@@ -428,6 +468,15 @@ export function useAllocationView(): UseAllocationViewResult {
 
   const allRows = useMemo(() => rowsQuery.data?.results ?? [], [rowsQuery.data]);
 
+  /**
+   * M-615: an active group filter is a client-side membership join. When the
+   * groups read failed the membership is unknown, and filtering against the
+   * empty set would silently turn the whole requirement list into an empty
+   * one. The join is therefore skipped until membership is available; the
+   * failure itself is surfaced through `error` below.
+   */
+  const groupFilterUnresolved = Boolean(filters.group) && groupsQuery.isError;
+
   const allRequirements = useMemo(
     () =>
       allRows
@@ -441,9 +490,9 @@ export function useAllocationView(): UseAllocationViewResult {
     const filtered = allRequirements.filter((row) => rowMatchesClientFilters(row, filters));
     // P6: the group filter is a client-side membership join (no server
     // parameter exists on the committed read object).
-    if (!filters.group) return filtered;
+    if (!filters.group || groupFilterUnresolved) return filtered;
     return filtered.filter((row) => groupMemberArtifactIds.has(row.artifact_id));
-  }, [allRequirements, filters, groupMemberArtifactIds]);
+  }, [allRequirements, filters, groupFilterUnresolved, groupMemberArtifactIds]);
 
   /**
    * P6 Task 6.3: the read object's `group` field is not populated by the
@@ -550,6 +599,7 @@ export function useAllocationView(): UseAllocationViewResult {
   // silently empty, so both the aggregate and the dedicated field reflect it.
   const rowsError = rowsQuery.error ? asError(rowsQuery.error) : null;
   const elementsError = elementsQuery.error ? asError(elementsQuery.error) : null;
+  const groupsError = groupsQuery.error ? asError(groupsQuery.error) : null;
 
   return {
     workspaceId,
@@ -567,7 +617,7 @@ export function useAllocationView(): UseAllocationViewResult {
     },
     isLoading: rowsQuery.isLoading || elementsQuery.isLoading,
     isFetching: rowsQuery.isFetching,
-    error: rowsError ?? elementsError,
+    error: rowsError ?? elementsError ?? (groupFilterUnresolved ? groupsError : null),
     elementsError,
     elementsLoading: elementsQuery.isLoading,
     setView,
