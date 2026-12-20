@@ -435,6 +435,28 @@ describe("CsvImport drop zone keyboard operation (UI-30)", () => {
   });
 });
 
+describe("CsvImport file picker accessibility (axe: label / nested-interactive)", () => {
+  afterEach(() => cleanup());
+
+  it("keeps each file input outside its button zone and names it", async () => {
+    await i18n.changeLanguage("en");
+    render(<CsvImport />);
+
+    for (const [zoneId, inputId] of [
+      ["csv-drop-zone", "csv-file-input"],
+      ["reqif-file-picker", "reqif-file-input"],
+    ] as const) {
+      const zone = screen.getByTestId(zoneId);
+      const input = screen.getByTestId(inputId);
+      // nested-interactive: the input must not be a descendant of the
+      // role="button" zone ...
+      expect(zone).not.toContainElement(input);
+      // ... and standing on its own it needs an accessible name (axe "label").
+      expect(input).toHaveAccessibleName();
+    }
+  });
+});
+
 describe("CsvImport ReqIF v2 outcome (ADR-014)", () => {
   const importReqifMock = vi.mocked(importApi.importReqif);
 

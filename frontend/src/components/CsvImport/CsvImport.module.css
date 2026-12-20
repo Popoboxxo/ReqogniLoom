@@ -109,7 +109,7 @@
 
 /* Visually hidden but NOT `display: none`: the input stays focusable and in
    the accessibility tree (WCAG 2.1 SC 2.4.7 / 4.1.2), while the drop zone
-   renders the visible affordance around it. */
+   next to it renders the visible affordance. */
 .hiddenFileInput {
   position: absolute;
   top: 0;
@@ -128,6 +128,14 @@
    surface focus on the visible container instead. */
 .dropZone:focus-within,
 .filePicker:focus-within {
+  outline: 2px solid var(--color-focus, var(--color-primary));
+  outline-offset: 2px;
+}
+
+/* The input is a sibling of the zone (not a child), so :focus-within does not
+   cover it: mirror the input's focus onto the adjacent container. */
+.hiddenFileInput:focus-visible + .dropZone,
+.hiddenFileInput:focus-visible + .filePicker {
   outline: 2px solid var(--color-focus, var(--color-primary));
   outline-offset: 2px;
 }

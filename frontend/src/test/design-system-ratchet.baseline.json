@@ -41,12 +41,6 @@
     "button-missing-design-system-class::components/CsvImport/CsvImport.tsx::div[data-testid=reqif-file-picker]": {
       "reason": "Drag-and-drop zone / native file input, not a button: button chrome does not apply to a file-picker container or an <input type=file> (#1099)."
     },
-    "button-missing-design-system-class::components/CsvImport/CsvImport.tsx::input[data-testid=csv-file-input]": {
-      "reason": "Drag-and-drop zone / native file input, not a button: button chrome does not apply to a file-picker container or an <input type=file> (#1099)."
-    },
-    "button-missing-design-system-class::components/CsvImport/CsvImport.tsx::input[data-testid=reqif-file-input]": {
-      "reason": "Drag-and-drop zone / native file input, not a button: button chrome does not apply to a file-picker container or an <input type=file> (#1099)."
-    },
     "button-missing-design-system-class::components/DiagramGraphEditor/GraphEdge.tsx::div[data-testid=graph-edge-${edge.id}]": {
       "reason": "React-Flow node/edge wrapper, not a button: selection and dragging are owned by the graph library's own node/edge chrome, so a btn-* class would be wrong (#1099)."
     },

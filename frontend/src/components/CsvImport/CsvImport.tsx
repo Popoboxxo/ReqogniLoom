@@ -158,8 +158,19 @@ function CsvDropZone({
   const { t } = useTranslation();
   return (
     <section className={styles.card}>
-      {/* Drop zone / file picker */}
+      {/* Drop zone / file picker. The input is a sibling of the zone, not a
+          child: a focusable control inside a role="button" container is a
+          nested-interactive violation and leaves the input without a name. */}
       <h3 className={styles.cardTitle}>{t("import.selectFile", "Select CSV File")}</h3>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".csv"
+        onChange={onFileSelect}
+        aria-label={t("import.selectFile")}
+        data-testid="csv-file-input"
+        className={styles.hiddenFileInput}
+      />
       <div
         data-testid="csv-drop-zone"
         role="button"
@@ -172,15 +183,6 @@ function CsvDropZone({
         onKeyDown={onKeyDown}
         className={isDragOver ? styles.dropZoneActive : styles.dropZone}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv"
-          onChange={onFileSelect}
-          onClick={(event) => event.stopPropagation()}
-          data-testid="csv-file-input"
-          className={styles.hiddenFileInput}
-        />
         {selectedFile ? (
           <div>
             <p className={styles.fileName}>{selectedFile.name}</p>
@@ -492,6 +494,16 @@ function ReqifImportSection({
 
       <section data-testid="reqif-import-page" className={styles.card}>
         <h3 className={styles.cardTitle}>{t("import.reqifSelectFile")}</h3>
+        {/* Sibling, not child, of the role="button" picker (see CsvDropZone). */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".reqif,.xml"
+          onChange={onFileSelect}
+          aria-label={t("import.reqifSelectFile")}
+          data-testid="reqif-file-input"
+          className={styles.hiddenFileInput}
+        />
         <div
           data-testid="reqif-file-picker"
           role="button"
@@ -501,15 +513,6 @@ function ReqifImportSection({
           onKeyDown={dropZoneKeyDown}
           className={styles.filePicker}
         >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".reqif,.xml"
-            onChange={onFileSelect}
-            onClick={(event) => event.stopPropagation()}
-            data-testid="reqif-file-input"
-            className={styles.hiddenFileInput}
-          />
           {selectedFile ? (
             <div>
               <p className={styles.fileName}>{selectedFile.name}</p>
@@ -849,15 +852,25 @@ export function CsvImport(): JSX.Element {
   );
 
   /**
-   * Enter/Space on the drop zone opens the file dialog. The zone is a plain
+   * Enter/Space on a drop zone opens its file dialog. The zone is a plain
    * `<div>`: a native button element cannot host the file input without
    * swallowing its click, so `role`/`tabIndex`/key handling are explicit.
+   * The input is the zone's sibling, so it is addressed through its ref.
    */
   const handleDropZoneKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    (event.currentTarget.querySelector("input[type=file]") as HTMLInputElement | null)?.click();
+    fileInputRef.current?.click();
   }, []);
+
+  const handleReqifDropZoneKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      reqifFileInputRef.current?.click();
+    },
+    []
+  );
 
   const handleDragOver = useCallback((event: React.DragEvent<HTMLDivElement>): void => {
     event.preventDefault();
@@ -1010,7 +1023,7 @@ export function CsvImport(): JSX.Element {
 
       <ReqifImportSection
         fileInputRef={reqifFileInputRef}
-        dropZoneKeyDown={handleDropZoneKeyDown}
+        dropZoneKeyDown={handleReqifDropZoneKeyDown}
         selectedFile={selectedReqifFile}
         onFileSelect={handleReqifFileSelect}
         dryRun={reqifDryRun}
