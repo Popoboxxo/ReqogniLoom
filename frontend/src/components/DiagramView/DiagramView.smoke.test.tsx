@@ -160,6 +160,28 @@ describe("DiagramView (REQ-053 smoke tests)", () => {
     expect(screen.getByText("Navigation Subsystem State Machine")).toBeInTheDocument();
   });
 
+  it("surfaces a diagram-list query failure instead of swallowing it (M-338)", async () => {
+    vi.mocked(diagramsModule.diagramsApi.list).mockRejectedValue(new Error("boom"));
+
+    renderDiagramView();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("diagrams-list-error")).toBeInTheDocument();
+    });
+  });
+
+  it("does not render a permanent loading state when no workspace is active (M-338)", () => {
+    vi.mocked(workspaceContext.useWorkspace).mockReturnValue({
+      activeWorkspace: null,
+    } as unknown as ReturnType<typeof workspaceContext.useWorkspace>);
+
+    renderDiagramView();
+
+    // No query can run without a workspace, so claiming "loading" forever
+    // hides the real state (nothing to show) from the user.
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("[#2218] a route id mounts the detail pane, not the create dialog", async () => {
     vi.mocked(diagramsModule.diagramsApi.list).mockResolvedValue({
       results: MOCK_DIAGRAMS,

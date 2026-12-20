@@ -153,11 +153,19 @@ export function DiagramCreateForm({
             value={form.payload_format}
             onChange={(e) => {
               const fmt = e.target.value as PayloadFormat;
-              setForm({
-                ...form,
+              // M-1260: never silently discard source the user typed. The new
+              // format's default is only swapped in while the source is still
+              // untouched (empty, or exactly the previous format's default);
+              // a hand-edited draft survives the format switch.
+              setForm((prev) => ({
+                ...prev,
                 payload_format: fmt,
-                content: DEFAULT_CONTENT[fmt],
-              });
+                content:
+                  prev.content.trim() === "" ||
+                  prev.content === DEFAULT_CONTENT[prev.payload_format]
+                    ? DEFAULT_CONTENT[fmt]
+                    : prev.content,
+              }));
             }}
             className={styles.input}
           >

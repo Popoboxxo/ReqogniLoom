@@ -44,6 +44,7 @@ import {
 } from "../DiagramGraphEditor/useGraphPayload";
 import { useDiagramDetail } from "./useDiagramData";
 import type { NodeGraphPayload } from "../../types";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import { diagramVersionLabel } from "./diagram-view-shared";
 import styles from "./DiagramDetailView.module.css";
 
@@ -131,12 +132,19 @@ export function DiagramDetailView({
   const [editContent, setEditContent] = useState("");
   // UI-20: unified on the shared ConfirmDialog instead of window.confirm.
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  // M-1258: a failed delete used to vanish into console.error; the user
+  // deserves the same visible alert the container shows for list deletes.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Code/Visual toggle (REQ-L1-057) — mermaid sources can be rendered
   // client-side via mermaid.js; other payload formats stay code-only.
   const [viewMode, setViewMode] = useState<"code" | "visual">("visual");
   const [renderedSvg, setRenderedSvg] = useState<string>("");
   const [renderError, setRenderError] = useState<string>("");
+  // M-1259: mermaid.render is async, and while it is in flight `renderedSvg`
+  // is still empty — without this flag the preview claimed "(no source)" for
+  // a source that was merely still rendering.
+  const [isRendering, setIsRendering] = useState(false);
 
   // Node graph payload parsing for read-only preview (GH-353 Task 9)
   const [nodeGraphPayload, setNodeGraphPayload] = useState<NodeGraphPayload | null>(null);
@@ -227,15 +235,18 @@ export function DiagramDetailView({
     if (!canRenderVisual || viewMode !== "visual") {
       setRenderedSvg("");
       setRenderError("");
+      setIsRendering(false);
       return;
     }
     if (!activeSource.trim()) {
       setRenderedSvg("");
       setRenderError("");
+      setIsRendering(false);
       return;
     }
 
     let cancelled = false;
+    setIsRendering(true);
 
     async function renderMermaid(): Promise<void> {
       try {
@@ -260,6 +271,8 @@ export function DiagramDetailView({
         if (cancelled) return;
         setRenderedSvg("");
         setRenderError(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (!cancelled) setIsRendering(false);
       }
     }
 
@@ -282,11 +295,15 @@ export function DiagramDetailView({
 
   const handleDelete = async (): Promise<void> => {
     try {
+      setDeleteError(null);
       await deleteDiagram();
       await onChanged();
       onBack();
     } catch (err) {
       console.error("Failed to delete diagram", err);
+      setDeleteError(
+        toUserErrorMessage(err, t) || t("diagrams.deleteFailed", "Failed to delete diagram.")
+      );
     }
   };
 
@@ -427,6 +444,12 @@ export function DiagramDetailView({
           </p>
         )}
 
+        {deleteError && (
+          <p role="alert" data-testid="diagram-delete-error" className={styles.saveError}>
+            {deleteError}
+          </p>
+        )}
+
         {/* GH-353 Task 9: node_graph diagrams show the read-only React Flow
             preview; editing happens on the fullscreen /diagrams/:id/graph route. */}
         {isNodeGraph ? (
@@ -520,7 +543,11 @@ export function DiagramDetailView({
             )}
             {canRenderVisual && viewMode === "visual" ? (
               <div data-testid="diagram-visual-preview" className={styles.previewBox}>
-                {renderError ? (
+                {isRendering ? (
+                  <p role="status" data-testid="diagram-visual-loading">
+                    {t("loading", "Loading...")}
+                  </p>
+                ) : renderError ? (
                   <p
                     role="alert"
                     data-testid="diagram-visual-error"

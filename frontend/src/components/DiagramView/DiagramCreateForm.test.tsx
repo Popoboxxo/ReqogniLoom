@@ -109,6 +109,20 @@ describe("DiagramCreateForm", () => {
     expect(screen.getByLabelText("Quelle")).toBe(screen.getByTestId("diagram-source-textarea"));
   });
 
+  it("keeps typed source when the payload format changes (M-1260)", async () => {
+    const user = userEvent.setup();
+    render(<DiagramCreateForm onCreated={vi.fn()} onCancel={vi.fn()} />);
+
+    const source = screen.getByTestId("diagram-source-textarea") as HTMLTextAreaElement;
+    await user.clear(source);
+    await user.type(source, "graph LR\n  X --> Y");
+
+    await user.selectOptions(screen.getByTestId("diagram-format-select"), "plantuml");
+
+    // Switching the format must not silently overwrite a hand-edited draft.
+    expect(screen.getByTestId("diagram-source-textarea")).toHaveValue("graph LR\n  X --> Y");
+  });
+
   it("produces correct default payload when node_graph is selected", async () => {
     createDiagramMock.mockResolvedValue({ id: "diag-001" });
     const onCreated = vi.fn();
