@@ -4196,7 +4196,8 @@
     "trees": {
       "expand": "Expand {{title}}",
       "collapse": "Collapse {{title}}",
-      "deallocate": "Remove allocation of “{{title}}”"
+      "deallocate": "Remove allocation of “{{title}}”",
+      "columns": "Columns"
     }
   },
   "allocationGraph": {

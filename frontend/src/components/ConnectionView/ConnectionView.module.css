@@ -515,6 +515,15 @@
   gap: var(--space-4);
 }
 
+/* Issue #2519 M-1940: the two-column renderer is a split view, so it stacks to
+   one column at the documented split-view breakpoint --bp-md (768px,
+   styles/tokens.css) instead of overflowing a phone viewport forever. */
+@media (max-width: 768px) {
+  .twoColumn {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .column {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

@@ -22,10 +22,12 @@
  *   requirement allocated to it. Purely presentational — it writes nothing.
  * - The corridor is measured, not guessed: `useLayoutEffect` reads
  *   `getBoundingClientRect()` for every mounted row (`[data-alloc-row]`) and
- *   for the two column boxes, and re-measures on `scroll`, `resize`,
- *   expand/collapse and filter change. Scroll/resize go through
- *   `requestAnimationFrame`, so a burst of scroll events costs one measurement
- *   per frame.
+ *   for the two column boxes, and re-measures on `resize`, expand/collapse and
+ *   filter change. Resize goes through `requestAnimationFrame`, so a burst of
+ *   resize events costs one measurement per frame. Scrolling needs no
+ *   re-measure: the overlay sits inside the same scroll container as the rows,
+ *   so every coordinate is canvas-relative and therefore scroll-invariant
+ *   (issue #2519 M-1935).
  * - Only **mounted** rows are measured. A collapsed subtree therefore draws no
  *   edge, which is the intended behaviour (design §S9) — and the reason every
  *   requirement row carries its target text even with `showEdges={false}`.
@@ -264,7 +266,7 @@ export function AllocationTreesRenderer({
     measure();
   }, [measure, requirements, elements, collapsedIds]);
 
-  /** Scroll/resize are throttled to one measurement per animation frame. */
+  /** Resize is throttled to one measurement per animation frame. */
   const scheduleMeasure = useCallback((): void => {
     if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
       measure();
@@ -277,15 +279,11 @@ export function AllocationTreesRenderer({
     });
   }, [measure]);
 
+  // No scroll listener: rows and overlay scroll together, so a scroll never
+  // changes a measured coordinate (issue #2519 M-1935).
   useEffect(() => {
-    const scroll = scrollRef.current;
-    if (!scroll) return;
-    scroll.addEventListener("scroll", scheduleMeasure, { passive: true });
     window.addEventListener("resize", scheduleMeasure);
-    return () => {
-      scroll.removeEventListener("scroll", scheduleMeasure);
-      window.removeEventListener("resize", scheduleMeasure);
-    };
+    return () => window.removeEventListener("resize", scheduleMeasure);
   }, [scheduleMeasure]);
 
   useEffect(
@@ -301,13 +299,20 @@ export function AllocationTreesRenderer({
   // Every callback handed to a memoized row must keep its identity across an
   // emphasis-only re-render (emphasis is internal state, so none of these
   // dependencies change when a row is hovered).
+  const writeInFlightRef = useRef(false);
   const run = useCallback(async (action: () => Promise<void>): Promise<void> => {
+    // One write at a time: a second drop/click while the first request is
+    // still pending would submit the same write twice (issue #2519 M-1936).
+    if (writeInFlightRef.current) return;
+    writeInFlightRef.current = true;
     setError(null);
     try {
       await action();
     } catch (err) {
       const info = toAllocationError(err);
       setError({ code: info.code, message: info.message });
+    } finally {
+      writeInFlightRef.current = false;
     }
   }, []);
 
@@ -348,18 +353,26 @@ export function AllocationTreesRenderer({
       if (!canEdit || !requirementId) return;
       const requirement = requirements.find((row) => row.id === requirementId);
       if (!requirement || isRowLocked(requirement.locked)) return;
+      // The target is checked as well: a frozen element refuses the drop even
+      // though the dragged requirement is writable (issue #2519 M-1937).
+      const target = elements.find((row) => row.id === elementId);
+      if (!target || isRowLocked(target.locked)) return;
       void run(() => onAllocate(requirementId, elementId));
     },
-    [canEdit, draggingRequirementId, requirements, run, onAllocate]
+    [canEdit, draggingRequirementId, requirements, elements, run, onAllocate]
   );
 
   const handleDragOverElement = useCallback(
     (elementId: string, event: DragEvent<HTMLElement>): void => {
       if (!canEdit) return;
+      // A locked element is no drop target: no preventDefault, so no drop
+      // event fires and the browser keeps its "not allowed" cursor.
+      const target = elements.find((row) => row.id === elementId);
+      if (target && isRowLocked(target.locked)) return;
       event.preventDefault();
       if (draggingRequirementId) setDropTargetId(elementId);
     },
-    [canEdit, draggingRequirementId]
+    [canEdit, draggingRequirementId, elements]
   );
 
   const handleDragLeaveElement = useCallback((): void => {
@@ -486,13 +499,21 @@ export function AllocationTreesRenderer({
 
       {/* M8: on a phone the two-tree grid becomes one tree at a time.
           Buttons are real buttons (keyboard + touch), and both sections stay
-          mounted in the DOM — only their visibility changes. */}
-      <div className={styles.mobileTabs} role="group" data-testid="allocation-trees-tabs">
+          mounted in the DOM — only their visibility changes. Each toggle is
+          tied to the panel it switches via `aria-controls` (issue #2519
+          M-1939); the group itself carries a name. */}
+      <div
+        className={styles.mobileTabs}
+        role="group"
+        aria-label={t("connectionView.trees.columns")}
+        data-testid="allocation-trees-tabs"
+      >
         <button
           type="button"
           className="btn-tab"
           data-testid="allocation-trees-tab-requirements"
           aria-pressed={mobileColumn === "requirements"}
+          aria-controls="alloc-panel-requirements"
           onClick={() => setMobileColumn("requirements")}
         >
           {t("connectionView.requirements")}
@@ -502,6 +523,7 @@ export function AllocationTreesRenderer({
           className="btn-tab"
           data-testid="allocation-trees-tab-elements"
           aria-pressed={mobileColumn === "elements"}
+          aria-controls="alloc-panel-elements"
           onClick={() => setMobileColumn("elements")}
         >
           {t("connectionView.elements")}
@@ -528,6 +550,7 @@ export function AllocationTreesRenderer({
           )}
 
           <section
+            id="alloc-panel-requirements"
             className={styles.column}
             data-mobile-hidden={mobileColumn !== "requirements"}
             aria-label={t("connectionView.requirements")}
@@ -547,6 +570,7 @@ export function AllocationTreesRenderer({
           </section>
 
           <section
+            id="alloc-panel-elements"
             className={styles.column}
             data-mobile-hidden={mobileColumn !== "elements"}
             aria-label={t("connectionView.elements")}
