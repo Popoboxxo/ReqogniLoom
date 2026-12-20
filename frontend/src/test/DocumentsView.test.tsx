@@ -13,7 +13,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import "../i18n/index";
+import { i18n } from "../i18n/index";
 
 const { DOC, FROZEN } = vi.hoisted(() => ({
   DOC: {
@@ -519,5 +519,29 @@ describe("Documents unknown id (issue #2299)", () => {
     expect(container.querySelectorAll("h1")).toHaveLength(1);
     expect(container.querySelectorAll("h2")).toHaveLength(1);
     expect(readingView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Documents reading error (M-1698)", () => {
+  /*
+   * The reading-load failure pane used to render `error.message` verbatim, so
+   * a raw server sentence (or a transport string) reached the user. Every
+   * other error surface classifies first through `toUserErrorMessage`.
+   */
+  it("shows a classified message instead of the raw server text", async () => {
+    listAll.mockResolvedValue([DOC]);
+    get.mockResolvedValue(DOC);
+    readingView.mockRejectedValue(
+      new ApiRequestError({
+        status: 500,
+        code: "INTERNAL_SERVER_ERROR",
+        message: "Traceback: secret internals",
+      })
+    );
+    renderRoute("/documents/doc-1");
+
+    const pane = await screen.findByTestId("document-reading-error");
+    expect(pane).toHaveTextContent(i18n.t("errors.server"));
+    expect(pane).not.toHaveTextContent("Traceback");
   });
 });

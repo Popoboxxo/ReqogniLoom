@@ -361,6 +361,18 @@ describe("DocumentFieldEditor (R5.1)", () => {
     expect(screen.queryByTestId("document-field-save-title")).not.toBeInTheDocument();
   });
 
+  it("locked_read_only_field_does_not_describe_by_a_missing_reason", () => {
+    // `doc_date` is locked with PERMISSION, not frozen: the lock-reason span
+    // only exists for a frozen field, so `aria-describedby` must not point at
+    // it (the sentence stays reachable through `title`).
+    renderView(makeReading());
+
+    const input = screen.getByTestId("document-field-input-doc_date");
+    expect(input).toHaveAttribute("title", "Only an editor may set the date.");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    expect(document.getElementById("document-field-reason-doc_date")).toBeNull();
+  });
+
   it("validation_error_is_shown_at_the_field", async () => {
     updateField.mockRejectedValue({
       error: {

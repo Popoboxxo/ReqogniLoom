@@ -82,7 +82,13 @@ export function DocumentFieldEditor({
   // The server's lock sentence wins over the surface's own wording: it knows
   // *why* the field is not writable, the surface would only be guessing.
   const lockReason = field.locked?.detail ?? null;
-  const describedBy = [lockReason ? reasonId : null, isConflict || isError ? messageId : null]
+  // Only reference elements that are actually rendered: the lock reason span
+  // exists for a frozen field alone (a read-only field keeps the sentence in
+  // `title`), so pointing `aria-describedby` at it otherwise dangles.
+  const describedBy = [
+    isFrozen && lockReason ? reasonId : null,
+    isConflict || isError ? messageId : null,
+  ]
     .filter(Boolean)
     .join(" ");
 

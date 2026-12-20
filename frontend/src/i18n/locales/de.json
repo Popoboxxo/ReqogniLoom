@@ -1260,6 +1260,8 @@
     "saveBarLabel": "Ungespeicherte Änderungen",
     "saveBarConflicts": "{{value}} Feld(er) im Konflikt — betroffenes Feld neu laden.",
     "saveAllMissingArtifact": "Dieses Dokument ist keinem Artefakt zugeordnet; Sammelspeichern ist nicht möglich.",
+    "saveAllMissingWorkspace": "Kein Workspace ausgewählt; Sammelspeichern ist nicht möglich.",
+    "saveAllFailed": "Sammelspeichern ist fehlgeschlagen. Deine Änderungen bleiben erhalten.",
     "fieldConflict": "Dieses Feld wurde zwischenzeitlich geändert. Lade es neu und prüfe deinen Wert.",
     "fieldSaveFailed": "Das Feld konnte nicht gespeichert werden.",
     "fieldFrozen": "Dieses Feld ist nach der Freigabe eingefroren.",
