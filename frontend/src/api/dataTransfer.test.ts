@@ -55,6 +55,15 @@ describe("dataTransfer API (M-250)", () => {
     });
   });
 
+  it("sends dry_run explicitly for a real import instead of relying on the server default (M-1435)", async () => {
+    mockPost.mockResolvedValue({ success: true });
+
+    await importSnapshot(WORKSPACE, { format_version: "1.0" }, { dryRun: false });
+
+    const [, body] = mockPost.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body.dry_run).toBe(false);
+  });
+
   it("unwraps the {restore} envelope and the bare result alike", async () => {
     const bare = { backup_id: "b1", dry_run: true };
     mockPost.mockResolvedValueOnce({ restore: bare });

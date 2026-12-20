@@ -111,7 +111,10 @@ export async function importSnapshot(
   const body: Record<string, unknown> = { snapshot };
   if (options.targetWorkspaceId) body.target_workspace_id = options.targetWorkspaceId;
   if (options.newWorkspaceName) body.new_workspace_name = options.newWorkspaceName;
-  if (options.dryRun) body.dry_run = true;
+  // M-1435: always state the intent explicitly. Sending the key only for a
+  // preview left a real import depending on the server's default, so a default
+  // change would silently turn an import into a no-op preview (or vice versa).
+  body.dry_run = options.dryRun === true;
   if (options.conflictMode) body.conflict_mode = options.conflictMode;
 
   return apiClient.post<SnapshotImportResult>(

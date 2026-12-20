@@ -17,6 +17,7 @@
 import { useCallback, useState, type ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
+import { useHasRole } from "../../hooks/useHasRole";
 import { PageHeader } from "../shared/PageHeader";
 import {
   dataTransferApi,
@@ -42,9 +43,19 @@ function relationCount(snapshot: SnapshotDocument | null): number {
   );
 }
 
+/**
+ * M-1434: the API payload is not validated client-side, so a missing or
+ * non-array `warnings` value must degrade to "no warnings" instead of
+ * crashing the render on `.map`.
+ */
+function warningsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
 export default function DataTransferPage(): JSX.Element {
   const { t } = useTranslation();
   const { activeWorkspace } = useWorkspace();
+  const hasRole = useHasRole();
   const workspaceId = activeWorkspace?.id ?? "";
 
   const [snapshot, setSnapshot] = useState<SnapshotDocument | null>(null);
@@ -192,12 +203,18 @@ export default function DataTransferPage(): JSX.Element {
           />
           {t("dataTransfer.import.dryRun")}
         </label>
+        {/* M-1436: the two destinations are mutually exclusive (the API creates
+            a new workspace only when no target id is given), so writing one
+            clears the other instead of leaving both set at once. */}
         <label className={styles.field}>
           {t("dataTransfer.import.newWorkspace")}
           <input
             type="text"
             value={newWorkspaceName}
-            onChange={(e) => setNewWorkspaceName(e.target.value)}
+            onChange={(e) => {
+              setNewWorkspaceName(e.target.value);
+              if (e.target.value.trim()) setTargetWorkspaceId("");
+            }}
             data-testid="snapshot-import-new-workspace"
           />
         </label>
@@ -206,7 +223,10 @@ export default function DataTransferPage(): JSX.Element {
           <input
             type="text"
             value={targetWorkspaceId}
-            onChange={(e) => setTargetWorkspaceId(e.target.value)}
+            onChange={(e) => {
+              setTargetWorkspaceId(e.target.value);
+              if (e.target.value.trim()) setNewWorkspaceName("");
+            }}
             data-testid="snapshot-import-target-workspace"
             placeholder="UUID"
           />
@@ -234,7 +254,7 @@ export default function DataTransferPage(): JSX.Element {
             <span data-testid="snapshot-import-reconciled">
               {t("dataTransfer.import.reconciled", { count: importResult.reconciled })}
             </span>
-            {importResult.warnings.map((warning, index) => (
+            {warningsOf(importResult.warnings).map((warning, index) => (
               <p key={index} className={styles.warning}>
                 {warning}
               </p>
@@ -243,88 +263,90 @@ export default function DataTransferPage(): JSX.Element {
         )}
       </section>
 
-      {/* 3 — Checked restore */}
-      <section className={styles.panel} aria-labelledby="dt-restore-heading">
-        <h2 id="dt-restore-heading">{t("dataTransfer.restore.title")}</h2>
-        <p>{t("dataTransfer.restore.description")}</p>
-        <label className={styles.field}>
-          {t("dataTransfer.restore.backupId")}
-          <input
-            type="text"
-            value={backupId}
-            onChange={(e) => setBackupId(e.target.value)}
-            data-testid="restore-backup-id"
-            placeholder="UUID"
-          />
-        </label>
-        <label className={styles.checkbox}>
-          <input
-            type="checkbox"
-            checked={restoreDryRun}
-            onChange={(e) => setRestoreDryRun(e.target.checked)}
-            data-testid="restore-dry-run"
-          />
-          {t("dataTransfer.restore.dryRun")}
-        </label>
-        <label className={styles.field}>
-          {t("dataTransfer.restore.targetTenant")}
-          <input
-            type="text"
-            value={restoreTargetTenant}
-            onChange={(e) => setRestoreTargetTenant(e.target.value)}
-            data-testid="restore-target-tenant"
-            placeholder="UUID (optional)"
-          />
-        </label>
-        <label className={styles.field}>
-          {t("dataTransfer.restore.targetWorkspace")}
-          <input
-            type="text"
-            value={restoreTargetWorkspace}
-            onChange={(e) => setRestoreTargetWorkspace(e.target.value)}
-            data-testid="restore-target-workspace"
-            placeholder="UUID (optional)"
-          />
-        </label>
-        <label className={styles.field}>
-          {t("dataTransfer.restore.confirmation")}
-          <input
-            type="text"
-            value={restoreConfirm}
-            onChange={(e) => setRestoreConfirm(e.target.value)}
-            data-testid="restore-confirmation"
-            placeholder="RESTORE"
-          />
-        </label>
-        <button
-          type="button"
-          className="btn-primary"
-          onClick={onRestore}
-          disabled={busy || !backupId.trim() || restoreConfirm !== "RESTORE"}
-          data-testid="restore-button"
-        >
-          {restoreDryRun ? t("dataTransfer.restore.preview") : t("dataTransfer.restore.action")}
-        </button>
-        {restoreResult !== null && (
-          <div className={styles.result} data-testid="restore-result">
-            <span data-testid="restore-checksum">
-              {t("dataTransfer.restore.checksum", {
-                value: String(restoreResult.checksum_verified),
-              })}
-            </span>
-            <span data-testid="restore-format">
-              {t("dataTransfer.restore.format", {
-                value: restoreResult.format_version,
-              })}
-            </span>
-            {restoreResult.warnings.map((warning, index) => (
-              <p key={index} className={styles.warning}>
-                {warning}
-              </p>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* 3 — Checked restore (admin-only, see dataTransfer.restore.description) */}
+      {hasRole("admin") && (
+        <section className={styles.panel} aria-labelledby="dt-restore-heading">
+          <h2 id="dt-restore-heading">{t("dataTransfer.restore.title")}</h2>
+          <p>{t("dataTransfer.restore.description")}</p>
+          <label className={styles.field}>
+            {t("dataTransfer.restore.backupId")}
+            <input
+              type="text"
+              value={backupId}
+              onChange={(e) => setBackupId(e.target.value)}
+              data-testid="restore-backup-id"
+              placeholder="UUID"
+            />
+          </label>
+          <label className={styles.checkbox}>
+            <input
+              type="checkbox"
+              checked={restoreDryRun}
+              onChange={(e) => setRestoreDryRun(e.target.checked)}
+              data-testid="restore-dry-run"
+            />
+            {t("dataTransfer.restore.dryRun")}
+          </label>
+          <label className={styles.field}>
+            {t("dataTransfer.restore.targetTenant")}
+            <input
+              type="text"
+              value={restoreTargetTenant}
+              onChange={(e) => setRestoreTargetTenant(e.target.value)}
+              data-testid="restore-target-tenant"
+              placeholder="UUID (optional)"
+            />
+          </label>
+          <label className={styles.field}>
+            {t("dataTransfer.restore.targetWorkspace")}
+            <input
+              type="text"
+              value={restoreTargetWorkspace}
+              onChange={(e) => setRestoreTargetWorkspace(e.target.value)}
+              data-testid="restore-target-workspace"
+              placeholder="UUID (optional)"
+            />
+          </label>
+          <label className={styles.field}>
+            {t("dataTransfer.restore.confirmation")}
+            <input
+              type="text"
+              value={restoreConfirm}
+              onChange={(e) => setRestoreConfirm(e.target.value)}
+              data-testid="restore-confirmation"
+              placeholder="RESTORE"
+            />
+          </label>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={onRestore}
+            disabled={busy || !backupId.trim() || restoreConfirm !== "RESTORE"}
+            data-testid="restore-button"
+          >
+            {restoreDryRun ? t("dataTransfer.restore.preview") : t("dataTransfer.restore.action")}
+          </button>
+          {restoreResult !== null && (
+            <div className={styles.result} data-testid="restore-result">
+              <span data-testid="restore-checksum">
+                {t("dataTransfer.restore.checksum", {
+                  value: String(restoreResult.checksum_verified),
+                })}
+              </span>
+              <span data-testid="restore-format">
+                {t("dataTransfer.restore.format", {
+                  value: restoreResult.format_version,
+                })}
+              </span>
+              {warningsOf(restoreResult.warnings).map((warning, index) => (
+                <p key={index} className={styles.warning}>
+                  {warning}
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </main>
   );
 }
