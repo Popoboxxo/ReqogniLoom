@@ -75,4 +75,27 @@ describe("GlossarySynonyms", () => {
       screen.getByTestId("glossary-synonym-linkbtn-term-1-0")
     );
   });
+
+  it("portals the picker out of the scroll container so it cannot be clipped (M-397)", () => {
+    const { container } = render(
+      <div data-testid="scroll-host" style={{ overflow: "auto" }}>
+        <GlossarySynonyms
+          term={TERM}
+          terms={[TERM, CANDIDATE]}
+          synonymLinkIndex={new Map()}
+          linkingSynonym={{ termId: TERM.id, index: 0 }}
+          synonymLinkQuery=""
+          onToggleLinking={vi.fn()}
+          onSynonymLinkQueryChange={vi.fn()}
+          onCancelLinking={vi.fn()}
+          onLinkSynonym={vi.fn()}
+          onEditLinked={vi.fn()}
+        />
+      </div>
+    );
+
+    // The picker is a child of <body>, not of the (scrollable) host subtree.
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(screen.getByRole("dialog").parentElement).toBe(document.body);
+  });
 });

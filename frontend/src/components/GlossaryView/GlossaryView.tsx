@@ -98,23 +98,38 @@ export default function GlossaryView(): JSX.Element {
 
   // #1360 (W12c): the shared AI review dialog's state for the glossary
   // derivation (preview drafts, write bookkeeping, result message).
-  const loadTerms = async () => {
+
+  // M-393: every load gets a monotonically increasing id. A response that no
+  // longer belongs to the newest load (workspace switch, overlapping reload)
+  // is dropped instead of overwriting fresher state, and a reload of the same
+  // workspace keeps the visible list instead of flashing the loading state.
+  const loadRequestId = useRef(0);
+
+  const loadTerms = async (): Promise<void> => {
     if (!activeWorkspace) return;
+    const requestId = ++loadRequestId.current;
+    setLoadError(null);
     try {
-      setLoading(true);
-      setLoadError(null);
       const data = await glossaryApi.list(activeWorkspace.id);
+      if (requestId !== loadRequestId.current) return;
       setTerms(data);
     } catch (err) {
+      if (requestId !== loadRequestId.current) return;
       console.error(err);
       setLoadError(toUserErrorMessage(err, t) || t("glossary.loadFailed"));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadTerms();
+    // A workspace switch starts in the loading state; the cleanup below
+    // invalidates whatever request is still in flight for the old workspace.
+    setLoading(true);
+    void loadTerms();
+    return () => {
+      loadRequestId.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeWorkspace?.id]);
 
@@ -192,6 +207,13 @@ export default function GlossaryView(): JSX.Element {
   };
 
   const handleSelect = (term: GlossaryTerm) => {
+    // M-394: the edit form owns the detail pane while it is open. Selecting a
+    // different row closes it (discarding the draft) so the form and the
+    // inspector always describe the same term.
+    if (isFormOpen && editingId && editingId !== term.id) {
+      closeForm();
+      resetForm();
+    }
     setSelectedId(term.id);
   };
 

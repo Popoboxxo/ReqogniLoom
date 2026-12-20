@@ -12,7 +12,8 @@
  * Extracted from GlossaryView.tsx (repowise code-health refactor) —
  * identical markup and data-testid attributes.
  */
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Link2 } from "lucide-react";
 import type { GlossaryTerm } from "../../types";
@@ -53,6 +54,41 @@ export function GlossarySynonyms({
   // #M-395: Escape closes the picker and hands focus back to the button that
   // opened it. Only one picker is open at a time, so one ref is enough.
   const linkButtonRef = useRef<HTMLButtonElement | null>(null);
+  // M-397: the picker is portaled to <body> and positioned from the trigger's
+  // viewport rect, so the detail pane's scroll container can no longer clip it.
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const [pickerPosition, setPickerPosition] = useState<{ top: number; left: number } | null>(null);
+  const pickerOpen = linkingSynonym !== null;
+
+  useLayoutEffect(() => {
+    if (!pickerOpen) {
+      setPickerPosition(null);
+      return;
+    }
+    const updatePosition = (): void => {
+      const trigger = linkButtonRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const width = 220; // .synonymPicker width
+      const height = pickerRef.current?.offsetHeight ?? 0;
+      const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+      const below = rect.bottom + 4;
+      const top =
+        height > 0 && below + height > window.innerHeight
+          ? Math.max(8, rect.top - height - 4)
+          : below;
+      setPickerPosition({ top, left });
+    };
+    updatePosition();
+    // Capture-phase scroll keeps the picker glued to its trigger while the
+    // detail column scrolls underneath it.
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [pickerOpen]);
 
   if (!term.synonyms || term.synonyms.length === 0) return null;
 
@@ -98,13 +134,16 @@ export function GlossarySynonyms({
                 </button>
               </>
             )}
-            {isLinking && (
-              // #M-395: the picker is a real dialog-owned combobox + listbox
-              // (APG), not an unlabeled div cluster, and Escape closes it
-              // returning focus to the button that opened it.
-              <div
-                className={styles.synonymPicker}
-                role="dialog"
+            {isLinking &&
+              createPortal(
+                // #M-395: the picker is a real dialog-owned combobox + listbox
+                // (APG), not an unlabeled div cluster, and Escape closes it
+                // returning focus to the button that opened it.
+                <div
+                  ref={pickerRef}
+                  style={pickerPosition ?? { visibility: "hidden" }}
+                  className={styles.synonymPicker}
+                  role="dialog"
                 aria-label={t("glossary.linkSynonym", "Mit bestehendem Eintrag verlinken")}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
@@ -158,8 +197,9 @@ export function GlossarySynonyms({
                 >
                   {t("actions.cancel", "Cancel")}
                 </button>
-              </div>
-            )}
+                </div>,
+                document.body
+              )}
           </span>
         );
       })}
