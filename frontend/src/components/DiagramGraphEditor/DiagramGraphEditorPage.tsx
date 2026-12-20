@@ -285,9 +285,14 @@ export function DiagramGraphEditorPage(): JSX.Element {
 
   // --- save -----------------------------------------------------------------
 
+  // M-932: only the Code view consumes the serialized payload, so it is only
+  // built there. Visual-mode renders are the frequent ones (every drag,
+  // selection change or inspector keystroke) and used to run the full
+  // flowToPayload mapping for a value nothing read. Autosave keeps its own
+  // on-demand path via `buildPayload` below.
   const currentPayload = useMemo(
-    () => flowToPayload(nodes, edges, payload?.viewport),
-    [nodes, edges, payload?.viewport]
+    () => (viewMode === "code" ? flowToPayload(nodes, edges, payload?.viewport) : null),
+    [viewMode, nodes, edges, payload?.viewport]
   );
 
   /**

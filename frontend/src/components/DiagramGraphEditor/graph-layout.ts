@@ -94,10 +94,18 @@ export function layoutGraph(
     const isSelfLoop = edge.source === edge.target;
     // Explicit handle ids (GraphNode renders top/bottom/left/right handles,
     // top/left = targets, bottom/right = sources — see GraphNode.tsx).
-    // Self-loops leave from the right handle and re-enter at the top so they
-    // render as a visible arc instead of collapsing onto themselves.
-    const sourceHandle: GraphHandlePosition = isSelfLoop ? "right" : "bottom";
-    const targetHandle: GraphHandlePosition = "top";
+    //
+    // M-657: a stored handle is the user's choice (the inspector exposes
+    // source/target handle selects), and auto-layout only recomputes
+    // POSITIONS. Re-deriving the handles here silently reset every saved
+    // handle on the next save, so an existing one is preserved and the
+    // dagre-style default is only the fallback for edges that never had one.
+    // A self-loop keeps its forced right->top routing: that is what makes it
+    // render as a visible arc instead of collapsing onto itself.
+    const sourceHandle: GraphHandlePosition = isSelfLoop
+      ? "right"
+      : (edge.source_handle ?? "bottom");
+    const targetHandle: GraphHandlePosition = isSelfLoop ? "top" : (edge.target_handle ?? "top");
     return {
       id: edge.id,
       source: edge.source,

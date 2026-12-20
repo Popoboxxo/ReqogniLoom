@@ -153,6 +153,21 @@ describe("layoutGraph", () => {
     expect(flowEdges[0].data!.edge.target_handle).toBe("top");
   });
 
+  it("preserves stored handle positions instead of resetting them (M-657)", () => {
+    // Auto-layout recomputes POSITIONS only. A handle the user picked in the
+    // inspector used to be overwritten with bottom/top here, and the next save
+    // then persisted that loss.
+    const nodes = [node("a"), node("b")];
+    const edges = [edge("e1", "a", "b", { source_handle: "left", target_handle: "right" })];
+
+    const { edges: flowEdges } = layoutGraph(nodes, edges);
+
+    expect(flowEdges[0].sourceHandle).toBe("left");
+    expect(flowEdges[0].targetHandle).toBe("right");
+    expect(flowEdges[0].data!.edge.source_handle).toBe("left");
+    expect(flowEdges[0].data!.edge.target_handle).toBe("right");
+  });
+
   it("routes a self-loop out of the right handle so it renders as a visible arc", () => {
     const nodes = [node("a")];
     const edges = [edge("self", "a", "a")];

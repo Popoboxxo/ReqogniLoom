@@ -65,20 +65,30 @@ function GraphNodeComponent({ data, selected }: NodeProps<GraphFlowNode>): JSX.E
     setEditing(false);
   };
 
+  // M-662: the node has a keyboard action only in edit mode, and the inline
+  // rename input is itself interactive. Claiming role="button" + tabIndex
+  // unconditionally left a read-only node focusable but inert (Enter/Space
+  // did nothing), and nested the input inside a button role while editing.
+  // Role and tab stop are therefore limited to the one state that has a
+  // keyboard handler and no interactive child. The surrounding React Flow
+  // node wrapper stays focusable on its own, so selection is unaffected.
+  const canActivate = editMode && !editing;
+
   return (
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- role, tabIndex, onDoubleClick and onKeyDown are applied together only while `canActivate` (above); the rule cannot see through that runtime condition. Read-only and rename-input states deliberately carry no button role.
     <div
       className={`${styles.graphNode} ${shapeClass} ${accentClass} ${
         selected ? styles.graphNodeSelected : ""
       }`}
-      role="button"
-      tabIndex={0}
+      role={canActivate ? "button" : undefined}
+      tabIndex={canActivate ? 0 : undefined}
       aria-label={t("diagramGraph.canvas.nodeAriaLabel", {
         label: node.label,
         type: node.type,
       })}
       data-testid={`graph-node-${node.id}`}
       onDoubleClick={
-        editMode
+        canActivate
           ? (e) => {
               e.stopPropagation();
               setDraft(node.label);
@@ -90,7 +100,7 @@ function GraphNodeComponent({ data, selected }: NodeProps<GraphFlowNode>): JSX.E
       // onDoubleClick above exactly: only active in edit mode, opens the
       // inline rename input.
       onKeyDown={
-        editMode
+        canActivate
           ? (e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
