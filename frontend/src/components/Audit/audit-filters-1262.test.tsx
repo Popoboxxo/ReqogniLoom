@@ -175,6 +175,22 @@ describe("AuditDashboard — rule info popover (#1262)", () => {
     expect(popover.textContent).toContain("ICD not anchored in the architecture");
     expect(popover.textContent).toContain("Every ICD must reference an architecture element.");
   });
+
+  // M-1933: a non-modal popover must dismiss itself when the click lands
+  // outside of it, instead of stacking up open popovers over the list.
+  it("closes the popover on a click outside (M-1933)", async () => {
+    render(<AuditDashboard />);
+    await screen.findByTestId("audit-finding-0");
+
+    fireEvent.click(screen.getByTestId("audit-rule-info-IFC-001"));
+    await screen.findByTestId("audit-rule-popover-IFC-001");
+
+    fireEvent.mouseDown(document.body);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("audit-rule-popover-IFC-001")).not.toBeInTheDocument()
+    );
+  });
 });
 
 describe("AuditDashboard — artifact-type filter (#1262)", () => {

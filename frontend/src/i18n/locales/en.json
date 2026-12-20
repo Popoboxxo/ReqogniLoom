@@ -2891,6 +2891,7 @@
     "waiveReasonPlaceholder": "Why is this blocker finding an accepted deviation?",
     "waiveExpiresLabel": "Expiry date (optional)",
     "waiveExpiresHint": "Leave empty for unbounded. An already-past timestamp is rejected.",
+    "waiveExpiresInvalid": "The expiry date is not a valid date.",
     "waiveConfirm": "Waive",
     "waiveCancel": "Cancel",
     "waiveReasonRequired": "Please provide a justification.",

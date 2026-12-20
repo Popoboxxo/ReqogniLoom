@@ -2891,6 +2891,7 @@
     "waiveReasonPlaceholder": "Warum ist dieses Blocker-Finding eine akzeptierte Abweichung?",
     "waiveExpiresLabel": "Ablaufdatum (optional)",
     "waiveExpiresHint": "Leer lassen für unbegrenzt. Ein bereits vergangener Zeitpunkt wird abgelehnt.",
+    "waiveExpiresInvalid": "Das Ablaufdatum ist kein gültiges Datum.",
     "waiveConfirm": "Unterdrücken",
     "waiveCancel": "Abbrechen",
     "waiveReasonRequired": "Bitte eine Begründung angeben.",

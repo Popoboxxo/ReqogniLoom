@@ -88,6 +88,17 @@ export function formatExpiry(iso: string): string {
   return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleDateString();
 }
 
+/**
+ * M-555: normalise a `<input type="datetime-local">` value (naive local time)
+ * to UTC ISO-8601. Returns `null` when the value is unparsable, so the caller
+ * can report a dialog error instead of letting `toISOString()` throw.
+ */
+export function toIsoExpiry(value: string): string | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+}
+
 /** Counts never go below zero, even if a local action outruns the snapshot. */
 export function decrement(value: number, by: number): number {
   return Math.max(0, value - by);
@@ -213,7 +224,16 @@ export function computeCounts(
   return {
     total: decrement(reportCounts.total, adoptedSinceRun.length),
     // A waived blocker is excluded from the effective count too (#1150).
-    blockers: decrement(reportCounts.blockers, adoptedBlockers + waivedBlockers),
+    // M-1186: `blockers` is the *effective* count and excludes suppressed
+    // blockers (they live in `suppressed_blockers`, see the server identity
+    // `blockers + warnings + suppressed_blockers == total`). An adopted
+    // suppressed blocker therefore must not be subtracted here as well — it
+    // was never part of this bucket, and subtracting it from both broke the
+    // partition into understating the effective blocker count.
+    blockers: decrement(
+      reportCounts.blockers,
+      adoptedBlockers - adoptedSuppressedBlockers + waivedBlockers
+    ),
     // Every adopted finding removed exactly one row from the run, so the
     // warnings are the adopted findings that were not blockers.
     warnings: decrement(reportCounts.warnings, adoptedSinceRun.length - adoptedBlockers),

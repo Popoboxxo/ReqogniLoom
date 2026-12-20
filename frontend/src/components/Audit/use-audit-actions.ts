@@ -28,7 +28,7 @@ import { useFindingTargets } from "./use-finding-targets";
 import type { FindingTarget, FindingTargetMap } from "./use-finding-targets";
 import { findingIdentity, resolveErrorMessage } from "./use-audit-run";
 import type { ActionStateMap } from "./use-audit-run";
-import { waiverErrorCode } from "./audit-dashboard.logic";
+import { waiverErrorCode, toIsoExpiry } from "./audit-dashboard.logic";
 
 export interface UseAuditActionsOptions {
   workspaceId: string | undefined;
@@ -96,9 +96,11 @@ export function useAuditActions({
   const { validate, focusFirstInvalid } = validation;
   const [isWaiving, setIsWaiving] = useState<boolean>(false);
   // UI-569-03: a successful waive unmounts the row's Waive trigger, so the
-  // dialog's focus trap cannot restore focus to it. This carries the index of
-  // the row that should take focus instead.
-  const [focusFindingIndex, setFocusFindingIndex] = useState<number | null>(null);
+  // dialog's focus trap cannot restore focus to it. This carries the *stable
+  // identity* of the row that should take focus instead (M-553): `index` is
+  // only a position in the stale run snapshot and can point at a different row
+  // after a shifted window, while `findingIdentity` names the finding itself.
+  const [focusFindingIdentity, setFocusFindingIdentity] = useState<string | null>(null);
 
   // Auto-dismiss the success toast.
   useEffect(() => {
@@ -114,14 +116,16 @@ export function useAuditActions({
   // (`tabIndex={-1}`, so it stays out of the Tab cycle), which keeps the user's
   // place in the list after the decision.
   useEffect(() => {
-    if (focusFindingIndex === null) return;
-    const row = document.querySelector<HTMLElement>(
-      `[data-testid="audit-finding-${focusFindingIndex}"]`
-    );
+    if (focusFindingIdentity === null) return;
+    // M-553: matched by the row's stable identity attribute, never by its
+    // positional testid.
+    const row = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-finding-identity]")
+    ).find((el) => el.dataset.findingIdentity === focusFindingIdentity);
     if (!row) return;
     row.focus();
-    setFocusFindingIndex(null);
-  }, [focusFindingIndex, findings]);
+    setFocusFindingIdentity(null);
+  }, [focusFindingIdentity, findings]);
 
   // ---- Adopt workflow ----
   const handleAdopt = useCallback(
@@ -273,13 +277,19 @@ export function useAuditActions({
 
   const confirmWaive = useCallback(async (): Promise<void> => {
     if (!workspaceId || !pendingWaive) return;
+    // M-554: an in-flight guard on the handler itself, not only the button's
+    // `disabled` prop (which is a render away) — a fast double activation must
+    // not record the same waiver twice.
+    if (isWaiving) return;
     const finding = pendingWaive;
     const reason = waiveReason.trim();
     // "No silent suppression": a justification is mandatory in the UI too.
+    // Validated as the trimmed value that is actually sent, so a
+    // whitespace-only reason can never pass here and fail server-side.
     const fields = [
       {
         name: "waiveReason",
-        value: waiveReason,
+        value: reason,
         inputId: "audit-waive-reason-input",
         message: t("audit.waiveReasonRequired", "Please provide a justification."),
       },
@@ -308,7 +318,15 @@ export function useAuditActions({
       if (waiveExpiresAt) {
         // <input type="datetime-local"> yields a *naive* local value; the
         // backend rejects naive timestamps, so normalise to UTC ISO-8601.
-        body.expires_at = new Date(waiveExpiresAt).toISOString();
+        // M-555: an unparsable value is a dialog error, never a RangeError.
+        const expiresAt = toIsoExpiry(waiveExpiresAt);
+        if (expiresAt === null) {
+          setWaiveError(
+            t("audit.waiveExpiresInvalid", "The expiry date is not a valid date.")
+          );
+          return;
+        }
+        body.expires_at = expiresAt;
       }
       const view = await auditApi.waive(workspaceId, body);
       // Mark the finding in-place as suppressed — it is NOT removed, so the
@@ -336,7 +354,7 @@ export function useAuditActions({
       setWaivedSinceRun((prev) => [...prev, finding]);
       setToast(t("audit.waiveSuccess", "Suppression saved."));
       // UI-569-03: the trigger that opened the dialog is about to unmount.
-      setFocusFindingIndex(finding.index);
+      setFocusFindingIdentity(identity);
       void loadWaivers();
     } catch (err) {
       // Deliberately NOT `instanceof UnprocessableEntityError`: the waive
@@ -358,6 +376,7 @@ export function useAuditActions({
     focusFirstInvalid,
     setFindings,
     setWaivedSinceRun,
+    isWaiving,
   ]);
 
   return {
