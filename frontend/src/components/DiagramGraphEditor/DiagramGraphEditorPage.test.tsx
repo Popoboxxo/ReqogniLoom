@@ -579,4 +579,71 @@ describe("DiagramGraphEditorPage — autosave + unsaved-changes guards", () => {
     });
     expect(flush).toHaveBeenCalledTimes(1);
   });
+
+  it("runs a manual Save that arrives during an autosave instead of dropping it (M-1256)", async () => {
+    let resolveFirst!: () => void;
+    const save = vi
+      .fn<SaveFn>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          })
+      )
+      .mockResolvedValue(undefined);
+    renderPage({ save });
+
+    fireEvent.click(screen.getByTestId("stub-add-node"));
+    await act(async () => {
+      vi.advanceTimersByTime(GRAPH_AUTOSAVE_DELAY_MS);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // The user clicks Save while the autosave PATCH is still on the wire. It
+    // must not be paralleled, but it must not be lost either.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("graph-editor-save"));
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirst();
+    });
+
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("serializes the unmount flush behind an in-flight autosave instead of racing it (M-1257)", async () => {
+    let resolveFirst!: () => void;
+    const save = vi.fn<SaveFn>().mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+    const { flush, unmount } = renderPage({ save });
+
+    fireEvent.click(screen.getByTestId("stub-add-node"));
+    await act(async () => {
+      vi.advanceTimersByTime(GRAPH_AUTOSAVE_DELAY_MS);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // A further edit lands while the first PATCH is still in flight, so the
+    // running save does not cover the current draft.
+    fireEvent.click(screen.getByTestId("stub-add-node"));
+
+    await act(async () => {
+      unmount();
+    });
+
+    // Firing the flush now would put a second PATCH on the wire in parallel.
+    expect(flush).not.toHaveBeenCalled();
+
+    await act(async () => {
+      resolveFirst();
+    });
+
+    expect(flush).toHaveBeenCalledTimes(1);
+  });
 });

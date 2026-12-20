@@ -38,6 +38,21 @@ export const DEFAULT_NODE_WIDTH = 180;
 export const DEFAULT_NODE_HEIGHT = 64;
 
 /**
+ * Arrow marker carried by every graph edge.
+ *
+ * M-925: it used to be set only here, in the auto-layout path, so a freshly
+ * loaded diagram rendered without arrows until the user pressed "Auto
+ * layout". Both edge-construction paths (this one and `payloadToFlowEdges`
+ * in useGraphPayload.ts) now share this constant, exactly like the node
+ * width/height contract.
+ */
+export const GRAPH_EDGE_MARKER_END: NonNullable<GraphFlowEdge["markerEnd"]> = {
+  type: MarkerType.ArrowClosed,
+  width: 16,
+  height: 16,
+};
+
+/**
  * Compute dagre positions for `nodes`/`edges` and return fully-built React
  * Flow node/edge arrays (all domain fields preserved via `data.node`/
  * `data.edge`, only `position` and the handle ids are (re)computed).
@@ -114,7 +129,7 @@ export function layoutGraph(
       data: { edge: { ...edge, source_handle: sourceHandle, target_handle: targetHandle } },
       sourceHandle,
       targetHandle,
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
+      markerEnd: GRAPH_EDGE_MARKER_END,
     };
   });
 

@@ -23,6 +23,7 @@ import {
 } from "./useGraphPayload";
 import { diagramsApi } from "../../api/diagrams";
 import type { DiagramDetail, NodeGraphPayload } from "../../types";
+import { MarkerType } from "@xyflow/react";
 
 vi.mock("../../api/diagrams");
 
@@ -129,6 +130,18 @@ describe("payloadToFlowNodes / payloadToFlowEdges / flowToPayload round-trip", (
 
     const n3 = result.nodes.find((n) => n.id === "n3")!;
     expect(n3.parent_id).toBe("grp");
+  });
+
+  it("sets the arrow marker on loaded edges, so arrows do not need an auto-layout pass (M-925)", () => {
+    const flowEdges = payloadToFlowEdges(FULL_PAYLOAD);
+
+    for (const flowEdge of flowEdges) {
+      expect(flowEdge.markerEnd).toEqual({
+        type: MarkerType.ArrowClosed,
+        width: 16,
+        height: 16,
+      });
+    }
   });
 
   it("defaults a missing edge handle to bottom/top (dagre's TB convention) rather than dropping it", () => {

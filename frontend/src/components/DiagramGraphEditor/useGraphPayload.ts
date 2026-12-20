@@ -24,7 +24,7 @@ import { diagramKeys } from "../DiagramView/useDiagramData";
 import { asError } from "../../queries/query-error";
 import type { GraphEdge, GraphHandlePosition, GraphViewport, NodeGraphPayload } from "../../types";
 import type { GraphFlowEdge, GraphFlowNode } from "./graph-layout";
-import { DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT } from "./graph-layout";
+import { DEFAULT_NODE_WIDTH, DEFAULT_NODE_HEIGHT, GRAPH_EDGE_MARKER_END } from "./graph-layout";
 
 export const NODE_GRAPH_SCHEMA_VERSION = 1 as const;
 
@@ -101,6 +101,8 @@ export function payloadToFlowEdges(payload: NodeGraphPayload): GraphFlowEdge[] {
     type: "graphEdge",
     sourceHandle: edge.source_handle ?? "bottom",
     targetHandle: edge.target_handle ?? "top",
+    // M-925: the arrow must be there on load, not only after "Auto layout".
+    markerEnd: GRAPH_EDGE_MARKER_END,
     data: { edge },
   }));
 }
