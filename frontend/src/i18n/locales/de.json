@@ -918,6 +918,7 @@
     "artifactRequired": "Bitte ein Artefakt auswählen.",
     "capturedItems": "Erfasste Einträge",
     "noCapturedItems": "Keine erfassten Einträge.",
+    "traceLinkLabel": "{{type}}-Verknüpfung",
     "legacyEntry": "Kein detaillierter Zustand verfügbar (Legacy-Baseline).",
     "deleteConfirmTitle": "Baseline löschen?",
     "deleteConfirm": "Diese Baseline wirklich löschen?",

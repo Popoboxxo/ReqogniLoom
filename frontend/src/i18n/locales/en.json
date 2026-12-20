@@ -918,6 +918,7 @@
     "artifactRequired": "Please select an artifact.",
     "capturedItems": "Captured items",
     "noCapturedItems": "No captured items.",
+    "traceLinkLabel": "{{type}} link",
     "legacyEntry": "No detailed state available (legacy baseline).",
     "deleteConfirmTitle": "Delete baseline?",
     "deleteConfirm": "Really delete this baseline?",

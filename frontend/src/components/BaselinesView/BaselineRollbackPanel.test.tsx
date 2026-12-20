@@ -294,6 +294,8 @@ describe("BaselineRollbackPanel (F4.5)", () => {
     // F-04: the stale plan is the one documented moment a NEW request is
     // reachable again — the old CR no longer describes the plan.
     expect(await screen.findByTestId("baseline-rollback-request-btn")).toBeInTheDocument();
+    // M-556: and with the old CR superseded, the preview may be recomputed.
+    expect(screen.getByTestId("baseline-rollback-preview-btn")).toBeEnabled();
   });
 
   it("fires exactly one apply when the confirmation is double-clicked", async () => {
@@ -334,6 +336,19 @@ describe("BaselineRollbackPanel (F4.5)", () => {
     expect(screen.getByTestId("baseline-rollback-request-locked")).toHaveTextContent(
       "Change request draft is already open."
     );
+  });
+
+  // M-556: recomputing the preview while a CR is open would pair the new plan
+  // with the old request. The CR is never dropped (F-04), so the recompute is
+  // locked instead, until the server reports the plan stale.
+  it("locks the preview while a change request is open", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    expect(screen.getByTestId("baseline-rollback-preview-btn")).toBeEnabled();
+    await arriveAtRequest(user);
+
+    expect(screen.getByTestId("baseline-rollback-preview-btn")).toBeDisabled();
   });
 
   // F-02: the await-approval copy must not survive the approval it asks for.
