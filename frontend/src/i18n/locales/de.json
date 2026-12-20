@@ -529,6 +529,7 @@
     "searchPlaceholder": "Workspaces nach Namen filtern …",
     "noSearchMatch": "Kein Workspace passt zu „{{query}}“.",
     "activeWorkspace": "Aktuell aktiv",
+    "overviewError": "Workspace-Übersicht konnte nicht geladen werden.",
     "metric": {
       "openTerm": "Offene {{term}}",
       "openIssues": "Offene Issues"

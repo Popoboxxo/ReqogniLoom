@@ -107,7 +107,8 @@ export default function DashboardViews(): JSX.Element {
        * accessible name of the page disappeared exactly when a screen-reader
        * user had least context (pinned by
        * `src/test/dashboard-workspace-selection-label.test.tsx`, #2117).
-       * Only the body below switches between loading, error and content.
+       * Only the body below switches between loading and content; a failed
+       * overview renders its alert above the still-usable workspace list.
        */}
       <PageHeader
         title={t("nav.dashboard")}
@@ -130,18 +131,24 @@ export default function DashboardViews(): JSX.Element {
         <p role="status" className={styles.loading}>
           {t("loading")}
         </p>
-      ) : error ? (
-        <div role="alert" className={styles.errorBox}>
-          <p className={styles.errorText}>{error}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className={`btn-secondary ${styles.reloadBtn}`}
-          >
-            {t("actions.reload")}
-          </button>
-        </div>
       ) : (
         <>
+          {/*
+           * A failed overview only degrades the KPI numbers: the workspace
+           * list comes from WorkspaceContext, so it stays usable and is
+           * rendered below the alert instead of being hidden with it.
+           */}
+          {error && (
+            <div role="alert" className={styles.errorBox}>
+              <p className={styles.errorText}>{error}</p>
+              <button
+                onClick={() => window.location.reload()}
+                className={`btn-secondary ${styles.reloadBtn}`}
+              >
+                {t("actions.reload")}
+              </button>
+            </div>
+          )}
           {workspaces.length > 0 && (
             <div className={styles.searchRow}>
               <ListToolbar
