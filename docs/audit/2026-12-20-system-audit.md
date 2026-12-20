@@ -15,18 +15,19 @@ Kein BLOCKER gefunden. Die Befunde sind in `verified` (durch Code/Live-Beleg bes
 |---|---|---|---|
 | UI & Dialoge | 16 | 1 | Sehr konsistente Modal-Primitive; ein Dismissibility-Fehler, einige Not-Found-Lücken |
 | Server/Backend-Kern | 13 | 2 | Solide Transaktions-/Outbox-Architektur; Item-Permission-Gates fehlen an vier Stellen |
-| API & MCP | s. §5 + Live | 1 (live) | Vertrag meist sauber; zwei Listenrouten nutzen einen nicht unterstützten Tabellentyp |
+| API & MCP | 15 | 4 | Kern sauber; MCP-Fehlervertrag, `create_link`-IDs und der Tabellentyp-Bruch sind die Schwerpunkte |
 | Plugins & Skills | 24 | 3 | Parität/Versionen vorbildlich; DOMAIN_MODEL veraltet, Installer-Secret-Handling und `--refresh` defekt |
 | Default-Prompts (LLM) | 24 | 4 | Render-/Memory-Kern stark; 3 von 30 Slots validieren als `invalid` |
 | System-/Agent-Prompts | 20 | 4 | Gute Guards; Versions-/Toolzahl-Drift und Rollen ohne technische Read-only-Grenze |
 
-**Die fünf wichtigsten, verifizierten Probleme:**
+**Die sechs wichtigsten, verifizierten Probleme:**
 
 1. **Item-Level-Permission-Bypass über Workflow-Transitions und Bulk-Transitions** — eine explizite `read`/`none`-Item-Regel verhindert PATCH, aber nicht den Statuswechsel (inkl. Bulk/MCP). (§3, Server 1–4)
 2. **Testplan- und ChangeRequest-Liste sind live defekt** — die Seiten nutzen `ArtifactTableView`, deren Backend nur 8 Artefakttypen kennt; `/api/v1/artifacts/table/`, `saved-views` und `table-view-state` antworten mit `400 Unknown item_type` und die Seite zeigt den Fehler statt Daten. (§5, live reproduziert)
 3. **DOMAIN_MODEL.md lehrt 15 statt 20 Link-Typen** — inkl. fünf abgeschaffter Schlüssel; es liegt byte-identisch in vier Client-Paketen und ist der Anker aller 8 Skills. Der `risk-derivation`-Skill nutzt zusätzlich den abgeschafften Typ `traces`. (§6, Plugins 1–2)
 4. **Drei Fabrik-Prompts validieren als `invalid`** — `capture.extract` (5 unbekannte Platzhalter), `interview.protocol.multi` (3), `bundle_compression` (Memory-HARD_OFF-Verletzung). Live über `validate_prompt_template_static` bestätigt. (§7)
 5. **Der Antigravity-Installer schreibt den API-Key im Klartext in eine 0664-Datei** (plus `.bak` mit demselben Key) — der einzige Bruch der sonst durchgezogenen `0600`-Disziplin. (§6, Plugins 3)
+6. **Der MCP-Vertrag verliert Fehlersemantik und ID-Konsistenz** — `tools/call` wirft `error_code` weg, sieben emittierte Codes fehlen (→ `-32603 INTERNAL_ERROR`), `requirement.query` bewirbt `status=outdated`, das der Service ablehnt, und `traceability.create_link` liefert andere IDs als REST (`source_id` ≠ Artifact-UUID → stille Fehl-Joins). (§4, API/MCP 1–4)
 
 ---
 
@@ -83,6 +84,8 @@ Detail: [server.md](./2026-12-20/server.md).
 
 ## 4. API & MCP
 
+Detail: [api-mcp.md](./2026-12-20/api-mcp.md).
+
 **Live verifiziert:**
 - Fehler-Envelope konsistent (`error.code/message/details/request_id`) über 400/403/404.
 - `GET /api/v1/requirements/?page=99999` → 404 `NOT_FOUND` „Invalid page." (DRF-konform).
@@ -92,7 +95,12 @@ Detail: [server.md](./2026-12-20/server.md).
 - OpenAPI: 471 Pfade, keine deprecated Operation, `spectacular --validate` ohne Schema-Fehler.
 - MCP: `initialize` liefert Protokoll 2025-06-18 und `serverInfo`; ein JWT als MCP-Credential wird mit `bearer_not_supported` („MCP requires an API key …") abgelehnt — korrekt und selbsterklärend. `/mcp/` und `/mcp/sse/` sind erreichbar (SSE legacy, dokumentiert). `tools/list` und Manifest-Drift sind CI-gated; der Live-Nachweis scheiterte am API-Key-Limit (10 aktive Keys), nicht am Server.
 
-**Offen (Hypothese):** Tool-Schema↔Service-Signatur-Abweichungen und REST↔MCP-Parität konnten ohne laufende Tool-Probe nicht flächendeckend geprüft werden; der statische API-Review lief parallel und ist bei Vorliegen als `api-mcp.md` nachzuziehen.
+**Statischer Vertragsreview (15 Befunde, 4 HIGH):**
+- **HIGH 1/2 — MCP-Fehlervertrag:** `tools/call` verwirft `structuredContent.error_code` bei Tool-Ausführungsfehlern; sieben emittierte Codes fehlen in `ERROR_CODES`/`ERROR_CODE_MAP` und werden zu `-32603 INTERNAL_ERROR` (falsche Retry-/Alert-Semantik, keine Client-Unterscheidung).
+- **HIGH 3 — `requirement.query`:** Das Schema bewirbt `status='outdated'`, der Service lehnt den Wert ab; MCP maskiert den Aufruferfehler als `INTERNAL_ERROR`.
+- **HIGH 4 — `traceability.create_link`:** Die Antwort liefert `source_id`/`target_id` in einer anderen ID-Domäne als REST (nicht die Artifact-UUID) — Agenten verknüpfen still das falsche Objekt. Zusätzlich fehlen Pflichtfelder im `inputSchema` (MEDIUM 5).
+- **MEDIUM 6:** `needs.*`/`test.*` lassen `artifact_id` weg, das REST liefert; **7:** `Idempotency-Key` ist implementiert, aber weder im OpenAPI noch in den Conventions; **8:** Legacy-Aliase ohne `deprecated`; **9:** `suggestions/capture` ohne Fehlervertrag; **10:** feldbezogene 400er nur teilweise strukturiert; **11:** MCP-`count` = Seitengröße vs. REST-Gesamtzahl; **12:** `tools/list` ohne Read/Write-Klassifikation.
+- LOW 13–15: Manifest-Provenienz (`beta.12`, vom Drift-Gate nicht geprüft); `DELETE /requirements/{id}` empfiehlt `?status=outdated`, das 400 liefert; ETag auf GET, aber kein `If-None-Match`/`304`.
 
 ---
 
@@ -152,15 +160,16 @@ Detail: [system-prompts.md](./2026-12-20/system-prompts.md).
 ### P1 — nächster Sweep
 5. **DOMAIN_MODEL.md auf 20 Link-Typen** + Drift-Test gegen `BUILTIN_LINK_TYPES`; `risk-derivation` von `traces` auf `references`/`mitigates`.
 6. **Prompt-Verträge:** Slot-Verträge für `capture.extract`/`interview.protocol.multi`, die 7 Variablen registrieren, `bundle_compression`-HARD_OFF auflösen, Fixtures + Invariante `placeholders ⊆ declared ∪ config`.
-7. **Preview/Validate an die Source-Kette** binden; `interview.chat_turn` fences.
-8. **`/baselines` im minimal-Preset** als Feature-Status statt 404 darstellen (oder Nav ausblenden).
-9. **Doku-Zahlen:** `agent-templates/README.md` ins Tool-Count-Gate; „Stand VERSION" aus `VERSION` ableiten/asserten; `backend/VERSION` in den Stray-Guard.
-10. **Webhook aus dem Outbox-Loop** in eine eigene Queue; Rollback-Request atomar; Metrik-Extraktor-Fehler loggen.
+7. **MCP-Fehlervertrag:** `error_code` im isError-Result erhalten, die sieben Codes registrieren, `requirement.query`/`FilterError` korrigieren, `create_link`-IDs an REST angleichen, Pflichtfelder ins Schema; `artifact_id`-Parität für `needs.*`/`test.*`.
+8. **Preview/Validate an die Source-Kette** binden; `interview.chat_turn` fences.
+9. **`/baselines` im minimal-Preset** als Feature-Status statt 404 darstellen (oder Nav ausblenden).
+10. **Doku-Zahlen:** `agent-templates/README.md` ins Tool-Count-Gate; „Stand VERSION" aus `VERSION` ableiten/asserten; `backend/VERSION` in den Stray-Guard.
+11. **Webhook aus dem Outbox-Loop** in eine eigene Queue; Rollback-Request atomar; Metrik-Extraktor-Fehler loggen.
 
 ### P2 — Backlog
-11. Not-Found-Zweige für `/architecture/:id`, `/needs/:id`, `/icds/:id`; SignatureDialog/FormField; i18n InterviewArtifactPane; Busy-Labels/`aria-busy`.
-12. `--refresh`-Skills-Verschmutzung, URL-Normalisierung, `verify.sh`-Lüge, Manifest-Provenienz, halluzinierte Tool-Namen.
-13. Read-only-Rollen technisch read-only (`edit: deny`), PromptBOM-Ablage, `.sync-backup`-Bereinigung, BOM/Modell-ID im Operator-Prompt.
+12. Not-Found-Zweige für `/architecture/:id`, `/needs/:id`, `/icds/:id`; SignatureDialog/FormField; i18n InterviewArtifactPane; Busy-Labels/`aria-busy`.
+13. `--refresh`-Skills-Verschmutzung, URL-Normalisierung, `verify.sh`-Lüge, Manifest-Provenienz, halluzinierte Tool-Namen.
+14. Read-only-Rollen technisch read-only (`edit: deny`), PromptBOM-Ablage, `.sync-backup`-Bereinigung, BOM/Modell-ID im Operator-Prompt; OpenAPI-Discoverability (`Idempotency-Key`, Alias-Deprecation) ausbauen.
 
 ---
 
@@ -189,6 +198,5 @@ stat -c '%a %n' /tmp/audit-home/.gemini/config/mcp_config.json   # 664
 
 ## 10. Anhang
 
-- Domänenberichte: [UI/Dialoge](./2026-12-20/ui-dialogs.md) · [Server](./2026-12-20/server.md) · [Plugins/Skills](./2026-12-20/plugins-skills.md) · [LLM-Prompts](./2026-12-20/prompts.md) · [System-Prompts](./2026-12-20/system-prompts.md)
+- Domänenberichte: [UI/Dialoge](./2026-12-20/ui-dialogs.md) · [Server](./2026-12-20/server.md) · [API/MCP](./2026-12-20/api-mcp.md) · [Plugins/Skills](./2026-12-20/plugins-skills.md) · [LLM-Prompts](./2026-12-20/prompts.md) · [System-Prompts](./2026-12-20/system-prompts.md)
 - Live-UI-Rohdaten: [live-ui.json](./2026-12-20/live-ui.json)
-- Nicht persistiert (Agent ohne Write-Tool, Inhalt in den jeweiligen Berichten konsolidiert): API/MCP-Detailbericht (Agent lief zum Redaktionsschluss noch); die Live-/Vertrags-Belege in §4 sind eigenständig verifiziert.
