@@ -94,12 +94,11 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   dort; hier nicht dupliziert). Bekannte, bewusst NICHT rückwirkend korrigierte
   Abweichungen (bleiben als Record): `v1.9.0-beta.8` mit Titel `1.9.0-beta.8`
   (fehlendes `v`) und `v1.9.0-beta.11` ohne Pre-Release-Flag, obwohl `beta` gelistet
-  ist. Bekannte Enforcement-Lücke: `.github/workflows/android-release.yml` und
-  `.github/workflows/release-client-artifacts.yml` wenden die Konvention nur im
-  `gh release create`-Zweig an (wenn noch kein Release existiert) und hartkodieren
-  dort einen dekorierten Titel (`ReqogniLoom ${TAG}`) bzw. setzen kein
-  `--prerelease` — die Konvention ist damit dokumentiert, aber NICHT durchgesetzt;
-  ein künftiger Fix gehört in diese Workflows plus einen Guard.
+  ist. Seit Issue #2571 leiten `.github/workflows/android-release.yml` und
+  `.github/workflows/release-client-artifacts.yml` Titel und Pre-Release-Flag aus dem
+  Tag ab (`--title "$TAG"`, `--prerelease`/`--prerelease=false`) und gleichen ein
+  bereits bestehendes Release per `gh release edit` ab, statt nur Assets hochzuladen.
+  Drift-Gate: `scripts/tests/test_release_naming.py` (CI-Job `agent-templates-test`).
 - Konfigurierbare State-Machines pro Workspace (ADR-06)
 - Resilience-Decorators (Retry, Circuit-Breaker, Timeout) auf Service-Ebene
 - Context-Graph als abgeleiteter Soft-Edge-Layer (Issue #377)

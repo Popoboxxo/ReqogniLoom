@@ -196,9 +196,22 @@ jobs:
             echo "ERROR: tag input is required" >&2
             exit 1
           fi
+          # Release naming convention (conventions.release.github_release in
+          # .meta-config/project.yaml, AGENTS.md): title == tag, alpha/beta/rc
+          # tags are pre-releases. The release stays a DRAFT -- only its
+          # metadata is reconciled, so this step still never publishes (issue
+          # #2571).
+          case "$TAG" in
+            *-alpha* | *-beta* | *-rc*) PRE_RELEASE=(--prerelease) ;;
+            *) PRE_RELEASE=(--prerelease=false) ;;
+          esac
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" "${PRE_RELEASE[@]}"
             gh release upload "$TAG" release-assets/* --clobber
           else
             gh release create "$TAG" release-assets/* \
-              --draft --title "Client artifacts ${TAG}" --notes "Generated client packages."
+              --draft \
+              --title "$TAG" \
+              "${PRE_RELEASE[@]}" \
+              --notes "Generated client packages."
           fi

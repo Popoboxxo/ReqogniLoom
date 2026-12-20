@@ -469,6 +469,7 @@ jobs:
           scripts/tests/test_android_release_gate.py
           scripts/tests/test_publish_environment_gates.py
           scripts/tests/test_workflow_naming.py
+          scripts/tests/test_release_naming.py
           scripts/tests/test_client_release_integrity.py
 
       - name: Traceability matrix is fresh

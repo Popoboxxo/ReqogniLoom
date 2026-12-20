@@ -234,11 +234,23 @@ jobs:
             echo "::error::Refusing to attach APKs to unexpected tag '$TAG'."
             exit 1
           fi
+          # Release naming convention (conventions.release.github_release in
+          # .meta-config/project.yaml, AGENTS.md): the release title equals the
+          # tag exactly, and alpha/beta/rc tags are pre-releases. Derive both
+          # from the tag instead of decorating the title, and reconcile an
+          # existing release instead of silently leaving wrong metadata behind
+          # (issue #2571).
+          case "$TAG" in
+            *-alpha* | *-beta* | *-rc*) PRE_RELEASE=(--prerelease) ;;
+            *) PRE_RELEASE=(--prerelease=false) ;;
+          esac
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" "${PRE_RELEASE[@]}"
             gh release upload "$TAG" release-assets/*-release.apk --clobber
           else
             gh release create "$TAG" release-assets/*-release.apk \
               --verify-tag \
-              --title "ReqogniLoom ${TAG}" \
+              --title "$TAG" \
+              "${PRE_RELEASE[@]}" \
               --notes "Android client release APK for ${TAG}. Debug builds are CI artifacts only."
           fi
