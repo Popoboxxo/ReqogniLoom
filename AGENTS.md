@@ -21,7 +21,7 @@ backend/reqogniloom/ # Django-Projekt (settings.py, urls.py, wsgi.py, asgi.py, v
 frontend/            # React 19 + TS 5.5+ SPA (Vite 8, Vitest 5, ESLint 10)
                      #   src/api/  src/components/  src/config/  src/constants/  src/context/
                      #   src/hooks/  src/i18n/  src/queries/  src/styles/  src/types/  src/utils/
-e2e/                 # Playwright/Chromium E2E-Tests (104 Spec-Dateien, 4 CI-Shards)
+e2e/                 # Playwright/Chromium E2E-Tests (105 Spec-Dateien, 4 CI-Shards)
 docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports, Funktionskatalog (FEATURE_CATALOG.md, generiert)
 deploy/              # Deployment: docker-compose.yml (Basis), .override.yml (Dev), .minimal.yml, .env, README.md
 testing/             # docker-compose.test.yml (Standalone-Test-Stack, kein Overlay, kein Deployment-File)
@@ -94,12 +94,11 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   dort; hier nicht dupliziert). Bekannte, bewusst NICHT rückwirkend korrigierte
   Abweichungen (bleiben als Record): `v1.9.0-beta.8` mit Titel `1.9.0-beta.8`
   (fehlendes `v`) und `v1.9.0-beta.11` ohne Pre-Release-Flag, obwohl `beta` gelistet
-  ist. Bekannte Enforcement-Lücke: `.github/workflows/android-release.yml` und
-  `.github/workflows/release-client-artifacts.yml` wenden die Konvention nur im
-  `gh release create`-Zweig an (wenn noch kein Release existiert) und hartkodieren
-  dort einen dekorierten Titel (`ReqogniLoom ${TAG}`) bzw. setzen kein
-  `--prerelease` — die Konvention ist damit dokumentiert, aber NICHT durchgesetzt;
-  ein künftiger Fix gehört in diese Workflows plus einen Guard.
+  ist. Seit Issue #2571 leiten `.github/workflows/android-release.yml` und
+  `.github/workflows/release-client-artifacts.yml` Titel und Pre-Release-Flag aus dem
+  Tag ab (`--title "$TAG"`, `--prerelease`/`--prerelease=false`) und gleichen ein
+  bereits bestehendes Release per `gh release edit` ab, statt nur Assets hochzuladen.
+  Drift-Gate: `scripts/tests/test_release_naming.py` (CI-Job `agent-templates-test`).
 - Konfigurierbare State-Machines pro Workspace (ADR-06)
 - Resilience-Decorators (Retry, Circuit-Breaker, Timeout) auf Service-Ebene
 - Context-Graph als abgeleiteter Soft-Edge-Layer (Issue #377)

@@ -78,8 +78,15 @@ def test_listen_command_exists_for_every_client() -> None:
 
 def test_opencode_installer_installs_the_listen_command() -> None:
     text = INSTALLER.read_text(encoding="utf-8")
+    # The command is installed by one helper both OpenCode paths share (#2442),
+    # so the literal lives there and each path delegates to it.
+    helper = text.split("install_listen_command() {", 1)
+    assert len(helper) == 2, "install.sh has no install_listen_command helper"
+    assert "reqogniloom-listen.md" in helper[1].split("\n}", 1)[0], (
+        "install_listen_command must install the listen command, like the skills"
+    )
     for section in ("install_opencode_v1()", "install_opencode_v2()"):
         body = text.split(section, 1)[1].split("\n}", 1)[0]
-        assert "reqogniloom-listen.md" in body, (
-            f"{section} must install the listen command, like the skills"
+        assert 'install_listen_command "$skills_dir"' in body, (
+            f"{section} must install the listen command via install_listen_command"
         )
