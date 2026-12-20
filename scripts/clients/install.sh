@@ -212,6 +212,55 @@ copy_if_absent() {
   echo "installed: $dst"
 }
 
+# resolve_listen_relay — echo the first usable listen-relay entry point.
+#
+# A published (global npm) install is the supported path and wins. The
+# repository's own build is the fallback, so /reqogniloom-listen is usable
+# before `@popoboxxo/reqogniloom-opencode` exists in the npm registry (#2442).
+resolve_listen_relay() {
+  local global_root
+  if command -v npm >/dev/null 2>&1; then
+    global_root="$(npm root -g 2>/dev/null || true)"
+    if [ -n "$global_root" ] \
+      && [ -f "${global_root}/@popoboxxo/reqogniloom-opencode/listen.mjs" ]; then
+      printf '%s' "${global_root}/@popoboxxo/reqogniloom-opencode/listen.mjs"
+      return 0
+    fi
+  fi
+  if [ -f "${REPO_ROOT}/dist/npm/reqogniloom-opencode/listen.mjs" ]; then
+    printf '%s' "${REPO_ROOT}/dist/npm/reqogniloom-opencode/listen.mjs"
+    return 0
+  fi
+  return 1
+}
+
+# install_listen_command <skills_dir> — install /reqogniloom-listen.
+#
+# The packaged command documents `$(npm root -g)/@popoboxxo/reqogniloom-opencode/
+# listen.mjs`, which only resolves once the npm package is published (#2442).
+# When only the repository build exists, the installed copy is pointed at that
+# file so the command runs instead of failing with a 404 path. Nothing is
+# installed when neither path exists — a command that can never run is worse
+# than no command.
+install_listen_command() {
+  local skills_dir="$1" dest src relay documented
+  src="${REPO_ROOT}/dist/npm/reqogniloom-opencode/command/reqogniloom-listen.md"
+  dest="$(dirname "$skills_dir")/command/reqogniloom-listen.md"
+  documented='$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs'
+  if ! relay="$(resolve_listen_relay)"; then
+    echo "warn: /reqogniloom-listen not installed: @popoboxxo/reqogniloom-opencode" >&2
+    echo "      is not published (#2442) and no repo build was found." >&2
+    return 0
+  fi
+  copy_if_absent "$src" "$dest"
+  if [ -f "$dest" ] && grep -qF "$documented" "$dest" 2>/dev/null; then
+    # Escape sed's replacement metacharacters in the resolved path.
+    local replacement
+    replacement="$(printf '%s' "$relay" | sed 's/[&|\\]/\\&/g')"
+    run sed -i "s|${documented}|${replacement}|g" "$dest"
+  fi
+}
+
 # copy_skills <src_dir> <dst_dir> — copy every child (one skill folder) into the
 # destination; existing children are skipped unless --force/--refresh was given.
 copy_skills() {
@@ -346,8 +395,7 @@ install_opencode_v1() {
   copy_skills "${REPO_ROOT}/dist/opencode/skills" "$skills_dir"
   # The listen command is a client artifact like the skills: install it into
   # OpenCode's user command dir so /reqogniloom-listen exists out of the box.
-  copy_if_absent "${REPO_ROOT}/dist/npm/reqogniloom-opencode/command/reqogniloom-listen.md" \
-    "$(dirname "$skills_dir")/command/reqogniloom-listen.md"
+  install_listen_command "$skills_dir"
   # SKILL.md links resolve '../../DOMAIN_MODEL.md' from skills/<name>/:
   copy_if_absent "${REPO_ROOT}/docs/agent-templates/DOMAIN_MODEL.md" \
     "$(dirname "$skills_dir")/DOMAIN_MODEL.md"
@@ -389,8 +437,7 @@ install_opencode_v2() {
   local skills_dir
   skills_dir="$(resolve_skills_dir "$HOME/.config/opencode/skills")"
   copy_skills "${REPO_ROOT}/dist/opencode/skills" "$skills_dir"
-  copy_if_absent "${REPO_ROOT}/dist/npm/reqogniloom-opencode/command/reqogniloom-listen.md" \
-    "$(dirname "$skills_dir")/command/reqogniloom-listen.md"
+  install_listen_command "$skills_dir"
   # SKILL.md links resolve '../../DOMAIN_MODEL.md' from skills/<name>/:
   copy_if_absent "${REPO_ROOT}/docs/agent-templates/DOMAIN_MODEL.md" \
     "$(dirname "$skills_dir")/DOMAIN_MODEL.md"

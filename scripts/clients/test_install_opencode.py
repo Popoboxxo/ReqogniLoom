@@ -64,6 +64,12 @@ def _install_fake(tmp_path: Path) -> Path:
     fake = bin_dir / "opencode"
     fake.write_text(FAKE_OPENCODE, encoding="utf-8")
     fake.chmod(0o755)
+    # The installer asks `npm root -g` whether the published listen relay
+    # exists (#2442). A failing npm keeps that answer deterministic instead of
+    # depending on the developer's global npm state.
+    fake_npm = bin_dir / "npm"
+    fake_npm.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
+    fake_npm.chmod(0o755)
     return bin_dir
 
 
@@ -380,3 +386,23 @@ def test_dry_run_v2_writes_nothing(tmp_path: Path) -> None:
     dry_lines = [line for line in result.stdout.splitlines() if line.startswith("[dry-run]")]
     assert dry_lines
     assert any("merge_config.py" in line for line in dry_lines)
+
+
+def test_listen_command_points_at_the_repo_relay_until_npm_publishes(tmp_path: Path) -> None:
+    """#2442: the installed /reqogniloom-listen must not reference a missing
+    npm package; with no published relay it uses the repository build."""
+    skills = tmp_path / "skills"
+    result = run_install(
+        v2_args("--skills-dir", str(skills)),
+        {"FAKE_VERSION": "2.0.0-beta.3"},
+        tmp_path,
+    )
+
+    assert result.returncode == 0, result.stderr
+    command = skills.parent / "command" / "reqogniloom-listen.md"
+    assert command.is_file()
+    text = command.read_text(encoding="utf-8")
+    relay = REPO_ROOT / "dist" / "npm" / "reqogniloom-opencode" / "listen.mjs"
+    assert relay.is_file()
+    assert str(relay) in text
+    assert "$(npm root -g)/@popoboxxo/reqogniloom-opencode/listen.mjs" not in text
