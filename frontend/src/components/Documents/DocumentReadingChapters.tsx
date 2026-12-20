@@ -47,24 +47,28 @@ export function DocumentReadingChapters({
 
   return (
     <div className={styles.readingLayout}>
-      <nav
-        className={styles.readingToc}
-        aria-label={t("documents.tableOfContents")}
-        data-testid="document-reading-toc"
-      >
-        <p className={styles.sectionLabel}>{t("documents.tableOfContents")}</p>
-        <ol className={styles.tocList}>
-          {chapters.map((chapter) => (
-            <li key={chapter.anchor} className={styles.tocItem}>
-              <a className={styles.tocLink} href={`#${chapterDomId(chapter.anchor)}`}>
-                {chapter.number && <span className={styles.tocNumber}>{chapter.number}</span>}
-                <span>{chapter.title || documentTitle}</span>
-              </a>
-            </li>
-          ))}
-        </ol>
+      {/* M-340: the TOC is the only navigation landmark; document metadata
+          must not be announced as navigation content. */}
+      <div className={styles.readingTocColumn}>
+        <nav
+          className={styles.readingToc}
+          aria-label={t("documents.tableOfContents")}
+          data-testid="document-reading-toc"
+        >
+          <p className={styles.sectionLabel}>{t("documents.tableOfContents")}</p>
+          <ol className={styles.tocList}>
+            {chapters.map((chapter) => (
+              <li key={chapter.anchor} className={styles.tocItem}>
+                <a className={styles.tocLink} href={`#${chapterDomId(chapter.anchor)}`}>
+                  {chapter.number && <span className={styles.tocNumber}>{chapter.number}</span>}
+                  <span>{chapter.title || documentTitle}</span>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </nav>
         {metadata}
-      </nav>
+      </div>
 
       <div className={styles.chapters}>
         {chapters.map((chapter) => (

@@ -48,6 +48,14 @@ const READ_ONLY_REASON_KEY: Record<string, string> = {
   PERMISSION: "documents.readOnlyPermission",
 };
 
+/**
+ * Content fields the backend freezes on release (F-1). Mirrors
+ * `FROZEN_FIELDS` in backend/application/document_service.py; `doc_date`
+ * stays editable while frozen (F-2), so the document-wide flag must not be
+ * applied to every field.
+ */
+const FROZEN_CONTENT_FIELDS = new Set(["title", "description", "body", "kind"]);
+
 /** Presentation mode of the document body and its inline field editors. */
 export type DocumentPresentationMode = "read" | "edit";
 
@@ -138,7 +146,10 @@ export function DocumentReadingView({
                 label={t(FIELD_LABEL_KEY[field.name] ?? field.name)}
                 draft={drafts.draftFor(field.name)}
                 mode={saveMode}
-                frozen={frozenFields.includes(field.name)}
+                frozen={
+                  frozenFields.includes(field.name) ||
+                  (isFrozen && FROZEN_CONTENT_FIELDS.has(field.name))
+                }
                 onChange={drafts.setDraft}
                 onSave={(name) => {
                   void drafts.saveField(name);

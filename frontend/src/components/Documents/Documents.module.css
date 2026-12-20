@@ -223,8 +223,17 @@
   background: var(--color-surface-raised);
 }
 
+/* M-340: column wrapper so metadata can sit beside the TOC without landing
+   inside the navigation landmark. */
+.readingTocColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 @media (min-width: 768px) {
-  .readingToc {
+  .readingTocColumn {
     position: sticky;
     top: var(--space-4);
   }

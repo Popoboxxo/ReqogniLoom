@@ -272,6 +272,34 @@ describe("DocumentReadingView (R4.2)", () => {
     );
   });
 
+  it("M-1699: document-wide freeze disables content field editors but not doc_date", () => {
+    renderView(
+      makeReading({
+        status: "Freigegeben",
+        frozen_at: "2026-11-02T10:00:00Z",
+        // Stale projection: the document-wide flag is set, the field list is not.
+        frozen_fields: [],
+        fields: [
+          { name: "title", value: "Architecture guide", editable: true, locked: null },
+          { name: "doc_date", value: "2026-11-02", editable: true, locked: null },
+        ],
+      })
+    );
+
+    expect(screen.getByTestId("document-field-input-title")).toBeDisabled();
+    expect(screen.getByTestId("document-field-lock-title")).toBeInTheDocument();
+    // F-2: doc_date stays editable while frozen.
+    expect(screen.getByTestId("document-field-input-doc_date")).toBeEnabled();
+  });
+
+  it("M-340: metadata is not rendered inside the navigation landmark", () => {
+    renderView(makeReading(), "read");
+
+    const toc = screen.getByTestId("document-reading-toc");
+    expect(within(toc).queryByTestId("document-editable-fields")).not.toBeInTheDocument();
+    expect(screen.getByTestId("document-editable-fields")).toBeInTheDocument();
+  });
+
   it("repo_external_document_shows_read_only_notice", () => {
     renderView(
       makeReading({
