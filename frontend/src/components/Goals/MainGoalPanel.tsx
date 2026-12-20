@@ -390,10 +390,7 @@ export function MainGoalPanel({
             disabled={draft !== null}
             title={
               draft
-                ? t(
-                    "goals.archiveBlockedByDraft",
-                    "Erst den Entwurf auflösen (freigeben), dann archivieren."
-                  )
+                ? t("goals.archiveBlockedByDraft")
                 : undefined
             }
             onClick={() => {

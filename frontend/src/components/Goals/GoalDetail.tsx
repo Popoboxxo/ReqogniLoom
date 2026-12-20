@@ -185,17 +185,14 @@ export function GoalDetail({ goal, onEdit, onTransition }: GoalDetailProps): JSX
 
       {transitionsError && (
         <p role="alert" data-testid="goal-transitions-error" className={styles.error}>
-          {t(
-            "goals.transitionsError",
-            "Die möglichen Statuswechsel konnten nicht geladen werden."
-          )}{" "}
+          {t("goals.transitionsError")}{" "}
           <button
             type="button"
             className="btn-secondary"
             data-testid="goal-transitions-retry"
             onClick={() => setTransitionsReload((n) => n + 1)}
           >
-            {t("actions.retry", "Erneut versuchen")}
+            {t("actions.retry")}
           </button>
         </p>
       )}

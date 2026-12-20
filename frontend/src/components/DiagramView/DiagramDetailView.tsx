@@ -302,7 +302,7 @@ export function DiagramDetailView({
     } catch (err) {
       console.error("Failed to delete diagram", err);
       setDeleteError(
-        toUserErrorMessage(err, t) || t("diagrams.deleteFailed", "Failed to delete diagram.")
+        toUserErrorMessage(err, t) || t("diagrams.deleteFailed")
       );
     }
   };
@@ -545,7 +545,7 @@ export function DiagramDetailView({
               <div data-testid="diagram-visual-preview" className={styles.previewBox}>
                 {isRendering ? (
                   <p role="status" data-testid="diagram-visual-loading">
-                    {t("loading", "Loading...")}
+                    {t("loading")}
                   </p>
                 ) : renderError ? (
                   <p

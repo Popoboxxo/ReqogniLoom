@@ -321,9 +321,7 @@ export function useAuditActions({
         // M-555: an unparsable value is a dialog error, never a RangeError.
         const expiresAt = toIsoExpiry(waiveExpiresAt);
         if (expiresAt === null) {
-          setWaiveError(
-            t("audit.waiveExpiresInvalid", "The expiry date is not a valid date.")
-          );
+          setWaiveError(t("audit.waiveExpiresInvalid"));
           return;
         }
         body.expires_at = expiresAt;

@@ -287,7 +287,7 @@ export default function GoalsPage(): JSX.Element {
           : "";
         if (transition.requires_change_reason && !changeReason) {
           setError(
-            t("goals.changeReasonRequired", "Für diesen Statuswechsel ist eine Begründung nötig.")
+            t("goals.changeReasonRequired")
           );
           return;
         }
@@ -549,7 +549,7 @@ export default function GoalsPage(): JSX.Element {
             isArchiveTransition(pendingArchive.transition.target_state)
               ? undefined
               : t("goals.transitionConfirm", {
-                  title: pendingArchive.goal.title || t("goals.untitled", "Ohne Titel"),
+                  title: pendingArchive.goal.title || t("goals.untitled"),
                   state: pendingArchive.transition.target_state,
                   defaultValue: `„{{title}}“ wechselt nach {{state}}. Bitte Begründung angeben.`,
                 })

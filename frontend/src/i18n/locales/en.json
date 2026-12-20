@@ -3244,7 +3244,11 @@
       "Entwurf": "Back to draft",
       "Archiviert": "Archive"
     },
-    "transitionReason": "Status change to {{state}}."
+    "transitionReason": "Status change to {{state}}.",
+    "transitionConfirm": "\"{{title}}\" will move to {{state}}. Please provide a reason.",
+    "changeReasonRequired": "A reason is required for this status change.",
+    "transitionsError": "The available status changes could not be loaded.",
+    "archiveBlockedByDraft": "Resolve the draft first (approve it), then archive."
   },
   "traceSpine": {
     "title": "Derivation chain",

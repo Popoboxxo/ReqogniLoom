@@ -3244,7 +3244,11 @@
       "Entwurf": "Zurück zu Entwurf",
       "Archiviert": "Archivieren"
     },
-    "transitionReason": "Statuswechsel nach {{state}}."
+    "transitionReason": "Statuswechsel nach {{state}}.",
+    "transitionConfirm": "„{{title}}“ wechselt nach {{state}}. Bitte Begründung angeben.",
+    "changeReasonRequired": "Für diesen Statuswechsel ist eine Begründung nötig.",
+    "transitionsError": "Die möglichen Statuswechsel konnten nicht geladen werden.",
+    "archiveBlockedByDraft": "Erst den Entwurf auflösen (freigeben), dann archivieren."
   },
   "traceSpine": {
     "title": "Ableitungskette",

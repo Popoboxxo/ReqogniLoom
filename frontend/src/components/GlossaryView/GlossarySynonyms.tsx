@@ -144,7 +144,7 @@ export function GlossarySynonyms({
                   style={pickerPosition ?? { visibility: "hidden" }}
                   className={styles.synonymPicker}
                   role="dialog"
-                aria-label={t("glossary.linkSynonym", "Mit bestehendem Eintrag verlinken")}
+                aria-label={t("glossary.linkSynonym")}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
                     e.stopPropagation();
@@ -169,7 +169,7 @@ export function GlossarySynonyms({
                 <div
                   id={`glossary-synonym-listbox-${term.id}-${idx}`}
                   role="listbox"
-                  aria-label={t("glossary.synonymsLabel", "Synonyms")}
+                  aria-label={t("glossary.synonymsLabel")}
                   className={styles.synonymPickerList}
                 >
                   {pickerCandidates.slice(0, 20).map((candidate) => (
