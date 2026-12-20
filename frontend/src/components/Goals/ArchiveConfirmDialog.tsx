@@ -42,6 +42,12 @@ export interface ArchiveConfirmDialogProps {
    * synthesise one.
    */
   requiresChangeReason?: boolean;
+  /**
+   * M-1262: body text override. The default sentence is the archive one; a
+   * non-archive move that still demands a change reason reuses this dialog
+   * with its own wording instead of claiming the artifact is archived.
+   */
+  description?: string;
   isSubmitting?: boolean;
   /** Called with the user-entered (trimmed) reason, `""` when not required. */
   onConfirm: (changeReason: string) => void;
@@ -53,6 +59,7 @@ export function ArchiveConfirmDialog({
   itemLabel,
   confirmLabel,
   requiresChangeReason = false,
+  description,
   isSubmitting = false,
   onConfirm,
   onCancel,
@@ -92,11 +99,12 @@ export function ArchiveConfirmDialog({
       }
     >
       <p className={styles.dialogHint} data-testid={`${testId}-body`}>
-        {t("goals.archiveConfirm", {
-          title: itemLabel,
-          defaultValue:
-            "„{{title}}“ wird archiviert und verschwindet aus der Liste. Die Version bleibt in der Historie erhalten.",
-        })}
+        {description ??
+          t("goals.archiveConfirm", {
+            title: itemLabel,
+            defaultValue:
+              "„{{title}}“ wird archiviert und verschwindet aus der Liste. Die Version bleibt in der Historie erhalten.",
+          })}
       </p>
       {requiresChangeReason && (
         <div className={styles.dialogHint}>

@@ -27,6 +27,7 @@ const mockMainGoalTransitions = (
       requires_change_reason: a.requires_change_reason ?? false,
       signature_gate: false,
     })),
+    proposed_by: null,
   });
 };
 
@@ -47,6 +48,9 @@ describe("MainGoalPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockMainGoalTransitions();
+    // `clearAllMocks` clears calls but keeps implementations, so a `list`
+    // mock from one test would leak into the next. Default to "no versions".
+    vi.mocked(mainGoalModule.mainGoalApi.list).mockResolvedValue([]);
   });
 
   it("shows current main goal and approves a draft", async () => {
@@ -525,5 +529,95 @@ describe("MainGoalPanel", () => {
     rerender(<MainGoalPanel workspaceId="b" aiEnabled={false} />);
 
     await waitFor(() => expect(screen.queryByTestId("main-goal-error")).not.toBeInTheDocument());
+  });
+
+  // -------------------------------------------------------------------------
+  // M-854 / M-855 / M-856 (issue #2519, MEDIUM audit batch)
+  // -------------------------------------------------------------------------
+
+  it("does not fire a second approve request on a double click", async () => {
+    // M-854: the re-entrancy guard used to cover Generate only.
+    vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
+    vi.mocked(mainGoalModule.mainGoalApi.list).mockResolvedValue([
+      makeMainGoal({ id: "mg2", sequence_number: 2, status: "Entwurf", content: "Pending." }),
+    ]);
+    let resolveApprove!: (value: MainGoal) => void;
+    vi.mocked(mainGoalModule.mainGoalApi.approve).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveApprove = resolve;
+        })
+    );
+
+    render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
+
+    const approve = await screen.findByTestId("main-goal-approve-button");
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+
+    expect(mainGoalModule.mainGoalApi.approve).toHaveBeenCalledTimes(1);
+
+    resolveApprove(makeMainGoal({ id: "mg2", sequence_number: 2, content: "Approved." }));
+    await waitFor(() => expect(screen.queryByTestId("main-goal-draft")).not.toBeInTheDocument());
+    expect(mainGoalModule.mainGoalApi.approve).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not create two manual drafts on a double submit", async () => {
+    // M-854: same guard for the manual create.
+    vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(null);
+    let resolveCreate!: (value: MainGoal) => void;
+    vi.mocked(mainGoalModule.mainGoalApi.createManual).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCreate = resolve;
+        })
+    );
+
+    render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
+
+    fireEvent.click(await screen.findByTestId("main-goal-manual-toggle-button"));
+    fireEvent.change(screen.getByTestId("main-goal-manual-input"), {
+      target: { value: "Handwritten." },
+    });
+    const submit = screen.getByTestId("main-goal-manual-create-button");
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+
+    expect(mainGoalModule.mainGoalApi.createManual).toHaveBeenCalledTimes(1);
+
+    resolveCreate(makeMainGoal({ id: "mg9", status: "Entwurf", content: "Handwritten." }));
+    expect(await screen.findByTestId("main-goal-draft")).toHaveTextContent("Handwritten.");
+    expect(mainGoalModule.mainGoalApi.createManual).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the archive control while a draft is on screen, since it acts on the approved row", async () => {
+    // M-855: the button targets `current`, the panel displays `draft`.
+    vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
+    vi.mocked(mainGoalModule.mainGoalApi.list).mockResolvedValue([
+      makeMainGoal({ id: "mg2", sequence_number: 2, status: "Entwurf", content: "Pending." }),
+    ]);
+    mockMainGoalTransitions({ target_state: "Archiviert" });
+
+    render(<MainGoalPanel workspaceId="w1" aiEnabled={false} />);
+
+    await screen.findByTestId("main-goal-draft");
+    expect(await screen.findByTestId("main-goal-archive-button")).toBeDisabled();
+  });
+
+  it("does not re-report the active main goal when only the callback identity changes", async () => {
+    // M-856: the effect used to depend on the callback, so an inline parent
+    // callback re-fired it on every parent render.
+    const first = vi.fn();
+    const second = vi.fn();
+    vi.mocked(mainGoalModule.mainGoalApi.current).mockResolvedValue(makeMainGoal());
+
+    const { rerender } = render(
+      <MainGoalPanel workspaceId="w1" aiEnabled={false} onActiveChange={first} />
+    );
+    await waitFor(() => expect(first).toHaveBeenCalledWith(expect.objectContaining({ id: "mg1" })));
+
+    rerender(<MainGoalPanel workspaceId="w1" aiEnabled={false} onActiveChange={second} />);
+
+    expect(second).not.toHaveBeenCalled();
   });
 });

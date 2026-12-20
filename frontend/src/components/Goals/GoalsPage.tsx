@@ -277,21 +277,20 @@ export default function GoalsPage(): JSX.Element {
       setError(null);
       setIsSubmitting(true);
       try {
-        // UI-29 (Systemaudit 2026-08-27 AP-5): the archive move now prompts
-        // for a real reason via `ArchiveConfirmDialog` (see confirmArchive
-        // below) and passes it in as `userReason`. The computed fallback
-        // stays only as a defense-in-depth safety net for
-        // `requires_change_reason` transitions that reach this function
-        // without a dialog-sourced reason (there are none today, since the
-        // only such move on this route is the archive one, but a future
-        // customised workflow could add another).
+        // M-1262: the `requires_change_reason` gate is no longer satisfied by a
+        // synthesised sentence. Every gated move is routed through the confirm
+        // dialog by `handleTransition`, which collects the user's own reason;
+        // reaching this function without one is a programming error, so fail
+        // closed instead of forging an audit entry.
         const changeReason = transition.requires_change_reason
-          ? userReason?.trim() ||
-            t("goals.transitionReason", {
-              state: transition.target_state,
-              defaultValue: `Statuswechsel nach ${transition.target_state}.`,
-            })
+          ? userReason?.trim() ?? ""
           : "";
+        if (transition.requires_change_reason && !changeReason) {
+          setError(
+            t("goals.changeReasonRequired", "Für diesen Statuswechsel ist eine Begründung nötig.")
+          );
+          return;
+        }
         await goalsApi.transition(goal.id, transition.target_state, changeReason);
         // A goal dropped from `GoalService.list_current()` by this move (the
         // archive move today, potentially other states in a customised
@@ -309,9 +308,11 @@ export default function GoalsPage(): JSX.Element {
 
   const handleTransition = useCallback(
     (goal: Goal, transition: WorkflowAllowedTransition): void => {
-      // Archiving removes the goal from the list, so it is confirmed first;
-      // every other move is immediate and reversible through the workflow.
-      if (isArchiveTransition(transition.target_state)) {
+      // Archiving removes the goal from the list, and a move gated by
+      // `requires_change_reason` needs the user's own reason (M-1262) — both
+      // are confirmed first; every other move is immediate and reversible
+      // through the workflow.
+      if (isArchiveTransition(transition.target_state) || transition.requires_change_reason) {
         setError(null);
         setPendingArchive({ goal, transition });
         return;
@@ -541,6 +542,15 @@ export default function GoalsPage(): JSX.Element {
             defaultValue: pendingArchive.transition.target_state,
           })}
           requiresChangeReason={pendingArchive.transition.requires_change_reason}
+          description={
+            isArchiveTransition(pendingArchive.transition.target_state)
+              ? undefined
+              : t("goals.transitionConfirm", {
+                  title: pendingArchive.goal.title || t("goals.untitled", "Ohne Titel"),
+                  state: pendingArchive.transition.target_state,
+                  defaultValue: `„{{title}}“ wechselt nach {{state}}. Bitte Begründung angeben.`,
+                })
+          }
           isSubmitting={isSubmitting}
           onConfirm={confirmArchive}
           onCancel={() => setPendingArchive(null)}

@@ -31,7 +31,7 @@
  * detail column, not of this card.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { mainGoalApi } from "../../api/main-goal";
 import { workflowTransitionsApi } from "../../api/workflow-transitions";
@@ -72,6 +72,10 @@ export function MainGoalPanel({
   // LLM call is in flight) fired a second, fully independent
   // `generate_ai` request — each one persists its own MainGoal draft row.
   const [generating, setGenerating] = useState(false);
+  // M-854: the UI-28 re-entrancy guard covered Generate only. Approve and the
+  // manual create are the same kind of one-shot write, so a double click fired
+  // two independent requests (a second approval, a second draft row).
+  const [pendingAction, setPendingAction] = useState<"approve" | "manual" | null>(null);
   const [archiveTransition, setArchiveTransition] = useState<WorkflowAllowedTransition | null>(
     null
   );
@@ -146,9 +150,19 @@ export function MainGoalPanel({
   // version, because that is what the user is working on.
   const active = draft ?? current;
 
+  // M-856: `onActiveChange` used to be an effect dependency, so an inline
+  // parent callback re-fired the effect on every parent render (and a parent
+  // that stores the reported value would re-render again) — a loop waiting to
+  // happen. The latest callback is kept in a ref and the effect depends on the
+  // reported value only; every active change is still delivered, through the
+  // newest callback.
+  const onActiveChangeRef = useRef(onActiveChange);
   useEffect(() => {
-    onActiveChange?.(active);
-  }, [active, onActiveChange]);
+    onActiveChangeRef.current = onActiveChange;
+  }, [onActiveChange]);
+  useEffect(() => {
+    onActiveChangeRef.current?.(active);
+  }, [active]);
 
   // Which moves the WorkflowEngine currently allows for the approved main
   // goal. A 404 (no workflow configured) or 403 (role gate) degrades to "no
@@ -192,18 +206,26 @@ export function MainGoalPanel({
   };
 
   const handleCreateManual = async (): Promise<void> => {
+    // M-854: same re-entrancy guard as Generate.
+    if (pendingAction) return;
     setError(null);
+    setPendingAction("manual");
     try {
       setDraft(await mainGoalApi.createManual(workspaceId, manualContent));
       setManualContent("");
       setManualOpen(false);
     } catch (err) {
       setError(toUserErrorMessage(err, t));
+    } finally {
+      setPendingAction(null);
     }
   };
 
   const handleApprove = async (id: string): Promise<void> => {
+    // M-854: same re-entrancy guard as Generate.
+    if (pendingAction) return;
     setError(null);
+    setPendingAction("approve");
     try {
       // The backend returns the FULLY serialized MainGoal (including
       // `content`), so this can replace the panel state directly.
@@ -212,6 +234,8 @@ export function MainGoalPanel({
       setDraft(null);
     } catch (err) {
       setError(toUserErrorMessage(err, t));
+    } finally {
+      setPendingAction(null);
     }
   };
 
@@ -354,12 +378,24 @@ export function MainGoalPanel({
         {/*
             The archive move — the only way to retire a MainGoal, since
             MainGoals cannot be deleted (see goal-workflow.ts). Only shown
-            when the WorkflowEngine actually allows it for the caller. */}
+            when the WorkflowEngine actually allows it for the caller.
+            M-855: it always acts on the approved `current` row, so while a
+            draft is on screen (the panel's displayed subject) it is disabled
+            instead of silently archiving the row behind it. */}
         {current && archiveTransition && (
           <button
             type="button"
             className="btn-danger"
             data-testid="main-goal-archive-button"
+            disabled={draft !== null}
+            title={
+              draft
+                ? t(
+                    "goals.archiveBlockedByDraft",
+                    "Erst den Entwurf auflösen (freigeben), dann archivieren."
+                  )
+                : undefined
+            }
             onClick={() => {
               setError(null);
               setArchivePending(archiveTransition);
@@ -395,6 +431,8 @@ export function MainGoalPanel({
               type="submit"
               className="btn-primary"
               data-testid="main-goal-manual-create-button"
+              disabled={pendingAction !== null}
+              aria-busy={pendingAction === "manual"}
             >
               {t("goals.manualCreate", "Entwurf anlegen")}
             </button>
@@ -430,6 +468,8 @@ export function MainGoalPanel({
             type="button"
             className={"btn-primary " + styles.mainGoalApprove}
             data-testid="main-goal-approve-button"
+            disabled={pendingAction !== null}
+            aria-busy={pendingAction === "approve"}
             onClick={() => void handleApprove(draft.id)}
           >
             {t("goals.approve", "Freigeben")}
