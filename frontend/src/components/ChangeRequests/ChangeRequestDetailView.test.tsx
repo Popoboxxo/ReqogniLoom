@@ -625,6 +625,25 @@ describe("ChangeRequestDetailView — audit regressions (M-1594…M-1597)", () =
     expect(screen.getByTestId("change-request-header")).toHaveTextContent(
       "workflowStatus.submitted"
     );
+    // The raw machine value stays on the same element as a
+    // locale-independent contract (E2E asserts it instead of the label).
+    expect(status).toHaveAttribute("data-status", "submitted");
+  });
+
+  it("keeps data-status raw while the badge shows the translated label", async () => {
+    await prime(
+      makeContext({
+        change_request: { ...makeContext().change_request, status: "under_review" },
+      })
+    );
+    renderView();
+
+    const status = await screen.findByTestId("change-request-status");
+    // Machine value: exactly the wire token, never the label.
+    expect(status).toHaveAttribute("data-status", "under_review");
+    // Visible text: the translated label (key echo under this stub).
+    expect(status).toHaveTextContent("workflowStatus.underReview");
+    expect(status).not.toHaveTextContent("under_review");
   });
 
   // M-1597: after an action the focus must land on the affected section

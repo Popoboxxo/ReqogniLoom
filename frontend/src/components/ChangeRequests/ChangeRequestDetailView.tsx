@@ -625,7 +625,10 @@ export function ChangeRequestDetailView(): JSX.Element {
       <dl className={styles.metaRow} data-testid="change-request-meta">
         <div>
           <dt>{t("changeRequests.status")}</dt>
-          <dd data-testid="change-request-status">
+          {/* The badge shows the translated label; `data-status` keeps the raw
+              machine value on the same element as a locale-independent contract
+              for E2E assertions (the label differs per language). */}
+          <dd data-testid="change-request-status" data-status={header.status}>
             <Badge variant={resolveBadgeVariant(header.status)}>
               {getWorkflowStatusLabel(header.status, t)}
             </Badge>
