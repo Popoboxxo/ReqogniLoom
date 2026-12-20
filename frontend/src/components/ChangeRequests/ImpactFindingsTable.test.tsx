@@ -158,6 +158,33 @@ describe("ImpactFindingsTable — severities and gating", () => {
       "not applicable"
     );
   });
+
+  it("moves focus into the finding editor and returns it to the toggle (M-1252)", async () => {
+    const user = userEvent.setup();
+    renderTable({ canDispose: true, disposeReason: null });
+
+    const toggle = screen.getByTestId("cr-impact-finding-dispose-toggle");
+    await user.click(toggle);
+    expect(screen.getByTestId("cr-impact-finding-disposition-select")).toHaveFocus();
+
+    await user.click(screen.getByTestId("cr-impact-finding-disposition-cancel"));
+    expect(screen.queryByTestId("cr-impact-finding-disposition-select")).toBeNull();
+    expect(toggle).toHaveFocus();
+  });
+
+  it("moves focus into the chain editor and returns it to the chain toggle (M-1252)", async () => {
+    const user = userEvent.setup();
+    renderTable({ canDispose: true, disposeReason: null });
+
+    await user.click(screen.getByTestId("cr-impact-chain-toggle"));
+    const toggle = screen.getByTestId("cr-impact-chain-dispose-toggle");
+    await user.click(toggle);
+    expect(screen.getByTestId("cr-impact-chain-disposition-select")).toHaveFocus();
+
+    await user.click(screen.getByTestId("cr-impact-chain-disposition-cancel"));
+    expect(screen.queryByTestId("cr-impact-chain-disposition-select")).toBeNull();
+    expect(toggle).toHaveFocus();
+  });
 });
 
 describe("ImpactFindingsTable — chains", () => {
