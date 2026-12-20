@@ -26,10 +26,9 @@ import { useTranslation } from "react-i18next";
 
 import type { AllocationRow, WorkspaceTier } from "../../api/allocation-view";
 import type { SavedConnectionView } from "../../api/connection-views";
+import { REQUIREMENT_TYPES } from "../../types/requirement";
 import type { ConnectionFilters, ConnectionGroupOption } from "./useAllocationView";
 import styles from "./ConnectionView.module.css";
-
-const REQUIREMENT_TYPES = ["SyReq", "UseCase", "FeatureReq"] as const;
 
 /** Id of the popover, so the trigger's `aria-controls` resolves. */
 const MORE_FILTERS_ID = "connection-filter-more";
@@ -93,7 +92,10 @@ export function FilterBar({
   onApplyView,
   onDeleteView,
 }: FilterBarProps): JSX.Element {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // M-1603: tier labels are bilingual records; render the active language
+  // first and only fall back to the other one when it is missing.
+  const language = (i18n.resolvedLanguage ?? i18n.language ?? "").split("-")[0];
   const [savedViewName, setSavedViewName] = useState("");
 
   const activeMoreFilters = countActiveMoreFilters(filters);
@@ -236,7 +238,10 @@ export function FilterBar({
                 <option value="">{t("connectionView.all")}</option>
                 {tiers.map((tier) => (
                   <option key={tier.tier_key} value={tier.tier_key}>
-                    {tier.name?.["de"] ?? tier.name?.["en"] ?? tier.tier_key}
+                    {tier.name?.[language] ??
+                      tier.name?.["de"] ??
+                      tier.name?.["en"] ??
+                      tier.tier_key}
                   </option>
                 ))}
               </select>

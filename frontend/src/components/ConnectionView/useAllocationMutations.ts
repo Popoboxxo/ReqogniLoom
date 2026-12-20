@@ -29,27 +29,30 @@ export interface AllocationActions {
 export function useAllocationMutations(): AllocationActions {
   const queryClient = useQueryClient();
 
-  const invalidate = useCallback(() => {
-    void queryClient.invalidateQueries({
-      queryKey: allocationViewKeys.all,
-    });
-  }, [queryClient]);
+  // M-613: return the invalidation promise so `onSuccess` makes the mutation
+  // settle only after the cache namespace was refreshed again (no
+  // fire-and-forget refetch racing the next read).
+  const invalidate = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: allocationViewKeys.all }),
+    [queryClient]
+  );
 
-  const bulkMutation = useMutation({
+  // `mutateAsync` is the observer's stable method: destructured so the
+  // callbacks below can be memoised on it instead of on the per-render
+  // mutation result object.
+  const { mutateAsync: bulkAllocate } = useMutation({
     mutationFn: (items: BulkAllocationItem[]) => allocationViewApi.bulkAllocate(items),
     onSuccess: invalidate,
   });
 
-  const deallocateMutation = useMutation({
+  const { mutateAsync: deallocateLink } = useMutation({
     mutationFn: (traceLinkId: string) => allocationViewApi.deallocate(traceLinkId),
     onSuccess: invalidate,
   });
 
   const allocateBulk = useCallback(
-    async (items: BulkAllocationItem[]) => {
-      return bulkMutation.mutateAsync(items);
-    },
-    [bulkMutation]
+    (items: BulkAllocationItem[]) => bulkAllocate(items),
+    [bulkAllocate]
   );
 
   const allocate = useCallback(
@@ -60,10 +63,8 @@ export function useAllocationMutations(): AllocationActions {
   );
 
   const deallocate = useCallback(
-    async (allocationTraceLinkId: string) => {
-      await deallocateMutation.mutateAsync(allocationTraceLinkId);
-    },
-    [deallocateMutation]
+    (allocationTraceLinkId: string) => deallocateLink(allocationTraceLinkId),
+    [deallocateLink]
   );
 
   return { allocate, allocateBulk, deallocate };

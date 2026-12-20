@@ -30,6 +30,7 @@ import {
   saveFiltersExpanded,
   saveShowEdges,
   saveTreesNoticeSeen,
+  type SavedConnectionView,
 } from "../../api/connection-views";
 import { loadGroupsWithMembers } from "../../api/groups";
 import { preferenceValuesApi } from "../../api/preference-values";
@@ -48,6 +49,7 @@ vi.mock("react-i18next", () => {
   }
   return {
     useTranslation: () => ({
+      i18n: { language: "de", resolvedLanguage: "de" },
       t: (key: string, options?: Record<string, unknown>) => {
         const template = lookup(key) ?? key;
         if (!options) return template;
@@ -540,6 +542,33 @@ describe("ConnectionView — saved views", () => {
 
     const alert = await screen.findByTestId("connection-view-saved-views-error");
     expect(alert).toHaveTextContent("preference store unavailable");
+  });
+
+  it("does not let the initial load revive a view deleted while it was in flight (M-1598)", async () => {
+    let resolveLoad!: (views: SavedConnectionView[]) => void;
+    vi.mocked(connectionViewsApi.load).mockReturnValue(
+      new Promise<SavedConnectionView[]>((resolve) => {
+        resolveLoad = resolve;
+      })
+    );
+    renderView();
+    await openMoreFilters();
+
+    // Save one view before the initial load resolves, then delete it again.
+    fireEvent.change(screen.getByTestId("saved-view-name"), {
+      target: { value: "Zwischensicht" },
+    });
+    fireEvent.click(screen.getByTestId("saved-view-save"));
+    const item = (await screen.findByText("Zwischensicht")).closest("li") as HTMLElement;
+    fireEvent.click(within(item).getAllByRole("button")[1]);
+
+    // The stale response still carries the deleted view.
+    await act(async () => {
+      resolveLoad([{ id: "stale", name: "Alte Sicht", params: {} }]);
+    });
+
+    await waitFor(() => expect(connectionViewsApi.save).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText("Alte Sicht")).not.toBeInTheDocument();
   });
 
   it("keeps an applied saved view when the renderer switches in the same commit window (H-197)", async () => {

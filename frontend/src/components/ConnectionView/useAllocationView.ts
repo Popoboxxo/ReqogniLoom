@@ -32,6 +32,7 @@ import {
 } from "../../api/allocation-view";
 import { loadGroupsWithMembers } from "../../api/groups";
 import { asError } from "../../queries/query-error";
+import { compareRows } from "./allocation-sort";
 import { isRowLocked } from "../../utils/allocation";
 import { useWorkspace } from "../../context/WorkspaceContext";
 
@@ -237,13 +238,10 @@ export function rowMatchesClientFilters(row: AllocationRow, filters: ConnectionF
   return true;
 }
 
-/** Fractional `sort_key` first (ASCII order), then title as a stable tie-break. */
-export function compareRows(a: AllocationRow, b: AllocationRow): number {
-  const keyA = a.sort_key ?? "";
-  const keyB = b.sort_key ?? "";
-  if (keyA !== keyB) return keyA < keyB ? -1 : 1;
-  return a.title.localeCompare(b.title);
-}
+// V.1: the comparator lives in the pure `allocation-sort` module so the tree
+// builder does not import this hook module for it; re-exported here because
+// this module is its historical public entry point.
+export { compareRows } from "./allocation-sort";
 
 export const allocationViewKeys = {
   all: ["allocation-view"] as const,

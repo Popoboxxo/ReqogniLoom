@@ -117,6 +117,13 @@ export function ConnectionView(): JSX.Element {
   });
 
   const [savedViews, setSavedViews] = useState<SavedConnectionView[]>([]);
+  // M-1598: the list is read-modify-written from the latest value (not from
+  // the render closure), and any local change marks it dirty so the initial
+  // load cannot clobber it later.
+  const savedViewsRef = useRef<SavedConnectionView[]>([]);
+  const savedViewsDirtyRef = useRef(false);
+  /** Serialises the writes: save-then-delete must reach the store in order. */
+  const savedViewsWriteChain = useRef<Promise<void>>(Promise.resolve());
   // A rejected preference write is reported here instead of surfacing as an
   // unhandled promise rejection; the in-memory list is kept so the user can
   // retry the save without re-entering the name.
@@ -246,10 +253,12 @@ export function ConnectionView(): JSX.Element {
   useEffect(() => {
     let active = true;
     void connectionViewsApi.load().then((views) => {
-      if (!active) return;
-      // A view saved while the read was in flight is newer than the response;
-      // never let the initial load clobber it.
-      setSavedViews((previous) => (previous.length > 0 ? previous : views));
+      // A local change while the read was in flight (even deleting every
+      // view, which leaves an empty list) is newer than the response; never
+      // let the initial load clobber it.
+      if (!active || savedViewsDirtyRef.current) return;
+      savedViewsRef.current = views;
+      setSavedViews(views);
     });
     return () => {
       active = false;
@@ -288,14 +297,20 @@ export function ConnectionView(): JSX.Element {
   ];
 
   const persistSavedViews = (views: SavedConnectionView[]): void => {
+    savedViewsDirtyRef.current = true;
+    savedViewsRef.current = views;
     setSavedViews(views);
-    void connectionViewsApi.save(views).catch((err: unknown) => {
-      savedViewsToast.show(
-        t("connectionView.savedViews.saveFailed", {
-          message: err instanceof Error ? err.message : String(err),
-        })
-      );
-    });
+    // Chain the writes instead of firing them in parallel: the store answers
+    // in order, so the newest list always wins.
+    savedViewsWriteChain.current = savedViewsWriteChain.current
+      .then(() => connectionViewsApi.save(views))
+      .catch((err: unknown) => {
+        savedViewsToast.show(
+          t("connectionView.savedViews.saveFailed", {
+            message: err instanceof Error ? err.message : String(err),
+          })
+        );
+      });
   };
 
   const handleSaveView = (name: string): void => {
@@ -303,7 +318,7 @@ export function ConnectionView(): JSX.Element {
     searchParams.forEach((value, key) => {
       params[key] = value;
     });
-    persistSavedViews([...savedViews, { id: newViewId(), name, params }]);
+    persistSavedViews([...savedViewsRef.current, { id: newViewId(), name, params }]);
   };
 
   const handleApplyView = (saved: SavedConnectionView): void => {
@@ -314,7 +329,7 @@ export function ConnectionView(): JSX.Element {
   };
 
   const handleDeleteView = (id: string): void => {
-    persistSavedViews(savedViews.filter((saved) => saved.id !== id));
+    persistSavedViews(savedViewsRef.current.filter((saved) => saved.id !== id));
   };
 
   return (
