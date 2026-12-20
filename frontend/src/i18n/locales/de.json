@@ -3817,6 +3817,7 @@
   "attributes": {
     "pageSummary": "Definiert die Attribute jedes Elementtyps: Sichtbarkeit, Pflichtfeld-Status, Sections und Layout.",
     "adminOnly": "Du musst Admin sein, um den Attribut-Katalog anzusehen oder zu bearbeiten.",
+    "sectionNameRequired": "Ein Sektionsname darf nicht leer sein.",
     "entityType": "Elementtyp",
     "entityTypes": {
       "Requirement": "Requirement",

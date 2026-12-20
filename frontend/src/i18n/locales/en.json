@@ -3817,6 +3817,7 @@
   "attributes": {
     "pageSummary": "Defines each element type's attributes: visibility, required state, sections and layout.",
     "adminOnly": "You must be an admin to view or edit the attribute catalog.",
+    "sectionNameRequired": "A section name may not be empty.",
     "entityType": "Entity type",
     "entityTypes": {
       "Requirement": "Requirement",

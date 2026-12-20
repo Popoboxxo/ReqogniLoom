@@ -10,10 +10,25 @@
 
 import { act, renderHook } from "@testing-library/react";
 import type { Dispatch, SetStateAction } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { AttributeOption, AttributeSpec } from "../../api/attribute-definitions";
+import { attributeDefinitionsApi } from "../../api/attribute-definitions";
+import "../../i18n";
 import { useAttributeConfirmations } from "./use-attribute-confirmations";
+
+vi.mock("../../api/attribute-definitions", () => ({
+  attributeDefinitionsApi: { getUsageCount: vi.fn() },
+}));
+
+/** A promise whose resolution the test drives. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 function option(value: string): AttributeOption {
   return { value, label_de: value, label_en: value };
@@ -58,19 +73,21 @@ function liveAttributes(initial: AttributeSpec[]): {
 }
 
 function renderConfirmations(options: {
-  selectedAttribute: AttributeSpec;
+  selectedAttribute: AttributeSpec | null;
   setAttributes: Dispatch<SetStateAction<AttributeSpec[]>>;
+  workspaceId?: string;
+  onError?: (message: string) => void;
 }) {
   return renderHook(() =>
     useAttributeConfirmations({
-      workspaceId: undefined,
-      isGlobal: true,
+      workspaceId: options.workspaceId,
+      isGlobal: false,
       itemType: "Requirement",
       preset: "standard",
       selectedAttribute: options.selectedAttribute,
       setAttributes: options.setAttributes,
       reload: () => Promise.resolve(),
-      onError: () => undefined,
+      onError: options.onError ?? (() => undefined),
     })
   );
 }
@@ -122,5 +139,52 @@ describe("useAttributeConfirmations option removal (H-136)", () => {
     act(() => result.current.confirmRemoveOption());
 
     expect(read()[0]!.options.map((entry) => entry.value)).toEqual(["high"]);
+  });
+});
+
+describe("useAttributeConfirmations usage probe (M-1182, M-1183)", () => {
+  it("ignores the late usage answer of a superseded delete target", async () => {
+    const first = deferred<number>();
+    const second = deferred<number>();
+    vi.mocked(attributeDefinitionsApi.getUsageCount)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const setAttributes = vi.fn() as unknown as Dispatch<SetStateAction<AttributeSpec[]>>;
+    const { result } = renderConfirmations({
+      selectedAttribute: null,
+      setAttributes,
+      workspaceId: "ws-1",
+    });
+
+    act(() => result.current.requestDeleteAttribute("title"));
+    act(() => result.current.requestDeleteAttribute("owner"));
+    await act(async () => second.resolve(7));
+    expect(result.current.deleteUsageCount).toBe(7);
+
+    // The first probe resolves late: it must not overwrite the current target.
+    await act(async () => first.resolve(3));
+    expect(result.current.deleteUsageCount).toBe(7);
+    expect(result.current.deleteTarget).toBe("owner");
+  });
+
+  it("reports a failed usage probe instead of pretending zero usages", async () => {
+    vi.mocked(attributeDefinitionsApi.getUsageCount).mockRejectedValueOnce(
+      new Error("usage unavailable")
+    );
+    const onError = vi.fn();
+    const { result } = renderConfirmations({
+      selectedAttribute: null,
+      setAttributes: vi.fn() as unknown as Dispatch<SetStateAction<AttributeSpec[]>>,
+      workspaceId: "ws-1",
+      onError,
+    });
+
+    await act(async () => result.current.requestDeleteAttribute("title"));
+
+    // The failure is surfaced (localised), and no dialog claims "0 usages".
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0]).not.toBe("");
+    expect(result.current.deleteTarget).toBeNull();
+    expect(result.current.deleteUsageCount).toBeNull();
   });
 });

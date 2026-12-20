@@ -13,14 +13,15 @@
  *      through the page's normal Save button (Task 6 in the page history).
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   attributeDefinitionsApi,
   type AttributeItemType,
   type AttributeSpec,
 } from "../../api/attribute-definitions";
-import { extractErrorMessage } from "../../api/client";
+import { toUserErrorMessage } from "../../utils/userErrorMessage";
 import type { WorkspacePreset } from "../../types";
 
 import { patchAttribute } from "./attribute-edits";
@@ -65,29 +66,46 @@ export function useAttributeConfirmations({
   reload,
   onError,
 }: UseAttributeConfirmationsOptions): UseAttributeConfirmationsResult {
+  const { t } = useTranslation();
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteUsageCount, setDeleteUsageCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [removeOptionTarget, setRemoveOptionTarget] = useState<string | null>(null);
   const [removeOptionUsageCount, setRemoveOptionUsageCount] = useState<number | null>(null);
+  /** M-1182: identifies the latest usage probe per flow. Opening a second
+   * target (or closing the dialog) bumps it, so a late answer of the previous
+   * probe cannot overwrite the count of the current one. */
+  const deleteProbeRef = useRef(0);
+  const removeOptionProbeRef = useRef(0);
 
   const requestDeleteAttribute = useCallback(
     (name: string): void => {
+      const probe = ++deleteProbeRef.current;
       setDeleteTarget(name);
       setDeleteUsageCount(null);
       if (!isGlobal && workspaceId) {
         void attributeDefinitionsApi
           .getUsageCount(workspaceId, itemType, name)
-          .then(setDeleteUsageCount)
-          .catch(() => setDeleteUsageCount(0));
+          .then((count) => {
+            if (deleteProbeRef.current === probe) setDeleteUsageCount(count);
+          })
+          .catch((exc: unknown) => {
+            if (deleteProbeRef.current !== probe) return;
+            // M-1183: a failed probe must not masquerade as "0 usages" (and
+            // must not leave the dialog stuck on its loading message).
+            setDeleteTarget(null);
+            setDeleteUsageCount(null);
+            onError(toUserErrorMessage(exc, t));
+          });
       } else {
         setDeleteUsageCount(0);
       }
     },
-    [workspaceId, isGlobal, itemType]
+    [workspaceId, isGlobal, itemType, onError, t]
   );
 
   const closeDeleteAttribute = useCallback((): void => {
+    deleteProbeRef.current += 1;
     setDeleteTarget(null);
     setDeleteUsageCount(null);
   }, []);
@@ -104,29 +122,39 @@ export function useAttributeConfirmations({
       setDeleteTarget(null);
       await reload();
     } catch (exc: unknown) {
-      onError(extractErrorMessage(exc));
+      onError(toUserErrorMessage(exc, t));
     } finally {
       setDeleting(false);
     }
-  }, [workspaceId, deleteTarget, isGlobal, itemType, reload, preset, onError]);
+  }, [workspaceId, deleteTarget, isGlobal, itemType, reload, preset, onError, t]);
 
   const requestRemoveOption = useCallback(
     (optionValue: string): void => {
+      const probe = ++removeOptionProbeRef.current;
       setRemoveOptionTarget(optionValue);
       setRemoveOptionUsageCount(null);
       if (!isGlobal && workspaceId && selectedAttribute) {
         void attributeDefinitionsApi
           .getUsageCount(workspaceId, itemType, selectedAttribute.name, optionValue)
-          .then(setRemoveOptionUsageCount)
-          .catch(() => setRemoveOptionUsageCount(0));
+          .then((count) => {
+            if (removeOptionProbeRef.current === probe) setRemoveOptionUsageCount(count);
+          })
+          .catch((exc: unknown) => {
+            if (removeOptionProbeRef.current !== probe) return;
+            // M-1183: same rule as the delete probe above.
+            setRemoveOptionTarget(null);
+            setRemoveOptionUsageCount(null);
+            onError(toUserErrorMessage(exc, t));
+          });
       } else {
         setRemoveOptionUsageCount(0);
       }
     },
-    [workspaceId, isGlobal, itemType, selectedAttribute]
+    [workspaceId, isGlobal, itemType, selectedAttribute, onError, t]
   );
 
   const closeRemoveOption = useCallback((): void => {
+    removeOptionProbeRef.current += 1;
     setRemoveOptionTarget(null);
     setRemoveOptionUsageCount(null);
   }, []);
