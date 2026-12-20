@@ -19,7 +19,7 @@
  *     loading/error state instead of looking like "none on file" (UI-569-02).
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TFunction } from "i18next";
 
 import { artifactsApi } from "../../api/artifacts";
@@ -39,10 +39,12 @@ export function useScopeArtifacts(workspaceId: string | undefined): Artifact[] {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
 
   useEffect(() => {
-    if (!workspaceId) {
-      setArtifacts([]);
-      return;
-    }
+    // M-552: drop the previous workspace's list before the new request runs.
+    // Until its response lands, a stale entry would still be offered by the
+    // document picker (and auto-selected) although it belongs to a workspace
+    // the user already left. The cleanup below only guards the response.
+    setArtifacts([]);
+    if (!workspaceId) return;
     let cancelled = false;
     void artifactsApi
       .list(workspaceId)
@@ -112,24 +114,41 @@ export function useAuditWaivers(
   const [waivers, setWaivers] = useState<SuppressionView[]>([]);
   const [waiversLoading, setWaiversLoading] = useState<boolean>(false);
   const [waiversError, setWaiversError] = useState<string | null>(null);
+  // M-551: only the newest request may write. A response for a workspace the
+  // user already left must not repopulate the panel (same stale-response
+  // guard as the run hook).
+  const generation = useRef(0);
 
   const loadWaivers = useCallback(async (): Promise<void> => {
-    if (!workspaceId) return;
+    const mine = ++generation.current;
+    if (!workspaceId) {
+      setWaivers([]);
+      setWaiversError(null);
+      setWaiversLoading(false);
+      return;
+    }
     setWaiversLoading(true);
     setWaiversError(null);
     try {
       const resp = await auditApi.waivers(workspaceId, "all");
+      if (mine !== generation.current) return;
       setWaivers(resp?.waivers ?? []);
     } catch (err) {
+      if (mine !== generation.current) return;
       setWaiversError(
         resolveErrorMessage(err, t("audit.waivers.loadError", "Could not load suppressions."))
       );
     } finally {
-      setWaiversLoading(false);
+      if (mine === generation.current) setWaiversLoading(false);
     }
   }, [workspaceId, t]);
 
   useEffect(() => {
+    // M-551: a workspace switch invalidates the previous list at once (the
+    // stale-response guard keeps a late answer out afterwards). A manual
+    // `loadWaivers()` after a waive keeps the list visible while it reloads.
+    setWaivers([]);
+    setWaiversError(null);
     void loadWaivers();
     // Reload only when the workspace identity changes, matching the previous
     // dashboard effect (`activeWorkspace?.id`), not the object identity.

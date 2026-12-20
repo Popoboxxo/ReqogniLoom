@@ -70,11 +70,14 @@
   gap: var(--space-4);
 }
 
+/* M-1931: no `overflow: hidden` on the card. The rule-info popover opens
+ * inside the header and was clipped by it; the rounding is carried by the
+ * header (top) and the findings list (bottom) instead, so the card keeps its
+ * shape while the popover may overflow it. */
 .groupSection {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
-  overflow: hidden;
 }
 
 .groupHeader {
@@ -83,6 +86,7 @@
   justify-content: space-between;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--color-surface-raised);
 }
 
@@ -148,6 +152,10 @@
   list-style: none;
   margin: 0;
   padding: 0;
+  /* M-1931: the list clips its own rows against the card's bottom radius,
+   * now that the card itself no longer clips (see .groupSection). */
+  overflow: hidden;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 
 .findingRow {
