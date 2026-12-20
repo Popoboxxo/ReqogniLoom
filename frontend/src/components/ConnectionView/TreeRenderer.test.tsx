@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import de from "../../i18n/locales/de.json";
 
 import type { AllocationRow } from "../../api/allocation-view";
@@ -124,10 +124,13 @@ function renderTree(
     elements?: AllocationRow[];
     allocate?: (requirementId: string, elementId: string) => Promise<void>;
     deallocate?: (traceLinkId: string) => Promise<void>;
+    elementsError?: Error | null;
+    elementsLoading?: boolean;
+    canEdit?: boolean;
   } = {}
 ): {
-  allocate: ReturnType<typeof vi.fn>;
-  deallocate: ReturnType<typeof vi.fn>;
+  allocate: (requirementId: string, elementId: string) => Promise<void>;
+  deallocate: (traceLinkId: string) => Promise<void>;
 } {
   const allocate =
     overrides.allocate ?? vi.fn<(requirementId: string, elementId: string) => Promise<void>>();
@@ -138,6 +141,9 @@ function renderTree(
       elements={overrides.elements ?? [ELEMENT_A, ELEMENT_B]}
       allocate={allocate as (requirementId: string, elementId: string) => Promise<void>}
       deallocate={deallocate as (traceLinkId: string) => Promise<void>}
+      elementsError={overrides.elementsError}
+      elementsLoading={overrides.elementsLoading}
+      canEdit={overrides.canEdit ?? true}
     />
   );
   return { allocate, deallocate };
@@ -253,6 +259,56 @@ describe("TreeRenderer — drag and drop", () => {
     const alert = await screen.findByTestId("allocation-error");
     expect(alert).toHaveAttribute("data-error-code", "WORKFLOW_FROZEN");
     expect(alert).toHaveTextContent("Requirement ist durch den Workflow gesperrt");
+  });
+});
+
+describe("TreeRenderer — edit permission (M-1599)", () => {
+  it("neither drags nor opens the picker without write authority", async () => {
+    const { allocate } = renderTree({ canEdit: false });
+    const dataTransfer = fakeDataTransfer();
+
+    const rowR3 = screen.getByTestId("req-row-r3");
+    expect(rowR3).toHaveAttribute("draggable", "false");
+    expect(screen.getByTestId("allocate-open-r3")).toBeDisabled();
+
+    fireEvent.dragStart(rowR3, { dataTransfer });
+    fireEvent.drop(screen.getByTestId("element-node-e2"), { dataTransfer });
+    await waitFor(() => expect(allocate).not.toHaveBeenCalled());
+  });
+});
+
+describe("TreeRenderer — element read unavailable (M-1600)", () => {
+  it("does not list allocated requirements as unallocated while elements load", () => {
+    renderTree({ elementsLoading: true });
+    const region = screen.getByTestId("tree-unallocated");
+    expect(within(region).queryByTestId("req-row-r1")).not.toBeInTheDocument();
+    expect(within(region).queryByTestId("req-row-r2")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tree-unallocated-loading")).toBeInTheDocument();
+  });
+
+  it("does not list allocated requirements as unallocated when the element read failed", () => {
+    renderTree({ elementsError: new Error("boom") });
+    const region = screen.getByTestId("tree-unallocated");
+    expect(within(region).queryByTestId("req-row-r1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tree-unallocated-error")).toBeInTheDocument();
+  });
+});
+
+describe("TreeRenderer — parent cycles (M-1601)", () => {
+  it("renders every element of a parent cycle once, with its requirements", () => {
+    const cycleA = element({ id: "c1", artifact_id: "art-c1", title: "Zyklus A", parent_id: "c2" });
+    const cycleB = element({ id: "c2", artifact_id: "art-c2", title: "Zyklus B", parent_id: "c1" });
+    const allocated = row({
+      id: "rc",
+      title: "An Zyklus A",
+      allocated_to: "c1",
+      element_id: "c1",
+      allocation_trace_link_id: "link-c",
+    });
+    renderTree({ elements: [cycleA, cycleB], requirements: [allocated] });
+
+    expect(screen.getAllByTestId(/^element-node-/)).toHaveLength(2);
+    expect(screen.getByTestId("element-node-c1")).toContainElement(screen.getByTestId("req-row-rc"));
   });
 });
 

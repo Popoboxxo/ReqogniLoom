@@ -464,6 +464,7 @@ export function ConnectionView(): JSX.Element {
               deallocate={deallocate}
               elementsError={elementsError}
               elementsLoading={elementsLoading}
+              canEdit={canEdit}
             />
           )}
           {view === "two-column" && (

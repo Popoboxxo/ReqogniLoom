@@ -40,6 +40,12 @@ export interface AllocationRendererProps {
   elementsError?: Error | null;
   /** V2 follow-up: loading state of the element read (optional for callers). */
   elementsLoading?: boolean;
+  /**
+   * Write authority. Without it the rows are neither draggable nor open the
+   * allocation picker (the backend still enforces the permission; this gate
+   * keeps the UI from offering a write the caller cannot make).
+   */
+  canEdit?: boolean;
 }
 
 interface ElementNode {
@@ -64,13 +70,41 @@ function buildElementTree(
     nodes.set(element.id, { row: element, children: [], requirements: [] });
   }
   const roots: ElementNode[] = [];
+  const parentOf = new Map<string, ElementNode>();
   for (const element of elements) {
     const node = nodes.get(element.id);
     if (!node) continue;
     const parent =
       element.parent_id && nodes.has(element.parent_id) ? nodes.get(element.parent_id) : undefined;
-    if (parent) parent.children.push(node);
-    else roots.push(node);
+    if (parent) {
+      parent.children.push(node);
+      parentOf.set(element.id, parent);
+    } else {
+      roots.push(node);
+    }
+  }
+
+  // A parent cycle (A -> B -> A) makes every member a child of another node:
+  // nothing is a root, so the whole cycle would silently vanish from the tree
+  // together with its requirements. Promote each still-unreachable node to a
+  // root (detached from its cyclic parent) so every element renders once.
+  const reachable = new Set<string>();
+  const mark = (node: ElementNode): void => {
+    if (reachable.has(node.row.id)) return;
+    reachable.add(node.row.id);
+    node.children.forEach(mark);
+  };
+  roots.forEach(mark);
+  for (const element of elements) {
+    if (reachable.has(element.id)) continue;
+    const node = nodes.get(element.id);
+    if (!node) continue;
+    const cyclicParent = parentOf.get(element.id);
+    if (cyclicParent) {
+      cyclicParent.children = cyclicParent.children.filter((child) => child !== node);
+    }
+    roots.push(node);
+    mark(node);
   }
 
   const unallocated: AllocationRow[] = [];
@@ -98,6 +132,7 @@ export function TreeRenderer({
   deallocate,
   elementsError = null,
   elementsLoading = false,
+  canEdit = false,
 }: AllocationRendererProps): JSX.Element {
   const { t } = useTranslation();
   const [draggingRequirementId, setDraggingRequirementId] = useState<string | null>(null);
@@ -142,7 +177,7 @@ export function TreeRenderer({
     requirements.find((row) => row.id === id);
 
   const handleDragStart = (row: AllocationRow, event: DragEvent<HTMLElement>): void => {
-    if (isRowLocked(row.locked)) {
+    if (!canEdit || isRowLocked(row.locked)) {
       event.preventDefault();
       return;
     }
@@ -163,7 +198,7 @@ export function TreeRenderer({
     const requirementId = resolveDragged(event);
     setDraggingRequirementId(null);
     setDropTarget(null);
-    if (!requirementId) return;
+    if (!canEdit || !requirementId) return;
     const requirement = requirementById(requirementId);
     if (!requirement || isRowLocked(requirement.locked)) return;
     await run(() => allocate(requirementId, elementId));
@@ -174,7 +209,7 @@ export function TreeRenderer({
     const requirementId = resolveDragged(event);
     setDraggingRequirementId(null);
     setDropTarget(null);
-    if (!requirementId) return;
+    if (!canEdit || !requirementId) return;
     const requirement = requirementById(requirementId);
     if (!requirement || isRowLocked(requirement.locked)) return;
     if (!requirement.allocation_trace_link_id) return;
@@ -190,7 +225,7 @@ export function TreeRenderer({
   }, [elements, pickerQuery]);
 
   const chooseElement = async (element: AllocationRow): Promise<void> => {
-    if (!pickerRequirement) return;
+    if (!canEdit || !pickerRequirement) return;
     const requirement = pickerRequirement;
     const ok = await run(() => allocate(requirement.id, element.id));
     if (ok) {
@@ -212,7 +247,7 @@ export function TreeRenderer({
         data-testid={`req-row-${row.id}`}
         data-locked={locked ? "true" : "false"}
         className={[styles.reqRow, locked ? styles.reqRowLocked : styles.reqRowDraggable].join(" ")}
-        draggable={!locked}
+        draggable={canEdit && !locked}
         onDragStart={(event) => handleDragStart(row, event)}
         onDragEnd={() => setDraggingRequirementId(null)}
       >
@@ -263,7 +298,7 @@ export function TreeRenderer({
           type="button"
           className={`btn-ghost ${styles.actionButton}`}
           data-testid={`allocate-open-${row.id}`}
-          disabled={locked}
+          disabled={!canEdit || locked}
           onClick={() => {
             setPickerQuery("");
             setPickerRequirement(row);
@@ -376,7 +411,17 @@ export function TreeRenderer({
         onDrop={(event) => void handleDropOnUnallocated(event)}
       >
         <h2 className={styles.sectionTitle}>{t("connectionView.unallocated")}</h2>
-        {unallocated.length > 0 ? (
+        {elementsError ? (
+          // Without the element read an allocated requirement has no target to
+          // resolve against and would be listed here as "Nicht allokiert".
+          <div role="alert" className={styles.error} data-testid="tree-unallocated-error">
+            {t("connectionView.elementsError", { message: elementsError.message })}
+          </div>
+        ) : elementsLoading ? (
+          <p className={styles.status} data-testid="tree-unallocated-loading">
+            {t("connectionView.elementsLoading")}
+          </p>
+        ) : unallocated.length > 0 ? (
           <ul className={styles.reqList}>{unallocated.map(renderRequirement)}</ul>
         ) : (
           <p className={styles.status}>{t("connectionView.unallocatedEmpty")}</p>
