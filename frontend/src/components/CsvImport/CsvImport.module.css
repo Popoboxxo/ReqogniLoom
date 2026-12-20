@@ -107,8 +107,29 @@
   margin-bottom: var(--space-4);
 }
 
+/* Visually hidden but NOT `display: none`: the input stays focusable and in
+   the accessibility tree (WCAG 2.1 SC 2.4.7 / 4.1.2), while the drop zone
+   renders the visible affordance around it. */
 .hiddenFileInput {
-  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The file input is clipped to 1px, so its own focus ring is invisible:
+   surface focus on the visible container instead. */
+.dropZone:focus-within,
+.filePicker:focus-within {
+  outline: 2px solid var(--color-focus, var(--color-primary));
+  outline-offset: 2px;
 }
 
 .fileName {
@@ -314,6 +335,9 @@
   border-collapse: collapse;
   font-size: var(--font-size-sm);
   width: 100%;
+  /* Required for the per-cell `max-width` + ellipsis below to take effect:
+     auto table layout sizes columns to their content and ignores max-width. */
+  table-layout: fixed;
 }
 
 .previewTable th,

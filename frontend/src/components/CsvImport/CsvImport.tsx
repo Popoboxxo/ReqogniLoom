@@ -827,7 +827,11 @@ export function CsvImport(): JSX.Element {
 
   const handleFileSelect = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>): void => {
-      void acceptFile(event.target.files?.[0] ?? null);
+      const file = event.target.files?.[0] ?? null;
+      // Clear the value so re-selecting the SAME file fires onChange again:
+      // the browser suppresses the change event while the value is unchanged.
+      event.target.value = "";
+      void acceptFile(file);
     },
     [acceptFile]
   );

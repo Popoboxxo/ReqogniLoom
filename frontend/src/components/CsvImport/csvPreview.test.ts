@@ -82,6 +82,23 @@ describe("buildCsvPreview", () => {
     expect(preview.totalRows).toBe(1);
   });
 
+  it("strips only the leading comment block, keeping '#' inside quoted content (#1374)", () => {
+    const preview = buildCsvPreview(
+      'title,description\nA,"line1\n# not a comment\nline2"\n',
+      "Requirement"
+    );
+
+    expect(preview.parseError).toBeNull();
+    expect(preview.rows[0].cells[1]).toBe("line1\n# not a comment\nline2");
+  });
+
+  it("reports an unterminated quote as a parse error (strict backend parser)", () => {
+    const preview = buildCsvPreview('title,description\nA,"open\n', "Requirement");
+
+    expect(preview.parseError).toBe("unterminated_quote");
+    expect(previewHasBlockingIssue(preview)).toBe(true);
+  });
+
   it("keeps commas, newlines and escaped quotes inside quoted fields", () => {
     const preview = buildCsvPreview(
       'title,description\n"A, with comma","line1\nline2"\n"say ""hi""",x\n',

@@ -5,8 +5,11 @@
  * import, the CSV/ReqIF exports and the preview.
  *
  * Contract kept verbatim:
- *   - one Idempotency-Key per selected file/attempt, so a retry after a partial
- *     failure replays without a second write effect,
+ *   - one Idempotency-Key per selected file and import mode, so a retry after
+ *     a partial failure replays without a second write effect,
+ *   - the dry-run and the real import never share a key: the backend folds
+ *     `dry_run` into the idempotency fingerprint, so reusing the key would be
+ *     refused with 409 IDEMPOTENCY_KEY_REUSED,
  *   - a new file selection starts a new key scope,
  *   - reset clears the file input, the result, the error and the key,
  *   - the dry-run switch is sent verbatim.
@@ -46,8 +49,10 @@ export function useReqifImport({
   const [isImportingReqif, setIsImportingReqif] = useState(false);
   const [reqifImportResult, setReqifImportResult] = useState<ReqifImportResult | null>(null);
   const [reqifImportError, setReqifImportError] = useState<string | null>(null);
-  // ADR-014 §3: one key per selected file/attempt.
-  const reqifIdempotencyKeyRef = useRef<string | null>(null);
+  // ADR-014 §3: one key per selected file and import mode. The mode is part of
+  // the scope because the backend fingerprints `dry_run` (views_io.py): the
+  // same key for a dry-run and the real import is a 409, not a replay.
+  const reqifIdempotencyKeyRef = useRef<{ key: string; dryRun: boolean } | null>(null);
 
   const handleReqifFileSelect = useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0] ?? null;
@@ -55,11 +60,16 @@ export function useReqifImport({
     setReqifImportResult(null);
     setReqifImportError(null);
     // A new file selection starts a new idempotency scope.
-    reqifIdempotencyKeyRef.current = file ? `reqif-${generateIdempotencyUuid()}` : null;
+    reqifIdempotencyKeyRef.current = null;
   }, []);
 
   const handleReqifImport = useCallback(async (): Promise<void> => {
     if (!selectedReqifFile || !workspaceId) return;
+    let scope = reqifIdempotencyKeyRef.current;
+    if (!scope || scope.dryRun !== reqifDryRun) {
+      scope = { key: `reqif-${generateIdempotencyUuid()}`, dryRun: reqifDryRun };
+      reqifIdempotencyKeyRef.current = scope;
+    }
     setIsImportingReqif(true);
     setReqifImportError(null);
     setReqifImportResult(null);
@@ -68,7 +78,7 @@ export function useReqifImport({
         workspaceId,
         selectedReqifFile,
         reqifDryRun,
-        reqifIdempotencyKeyRef.current ?? undefined
+        scope.key
       );
       setReqifImportResult(importResult);
     } catch (err) {
