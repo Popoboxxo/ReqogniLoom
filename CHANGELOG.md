@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.15] — 2026-12-19
+
+### Added
+- feat(shell): the shell gates routes on the workspace bootstrap (#2341, #2569) — a route that needs a workspace renders only after the bootstrap has resolved, so a deep link no longer mounts a page against a half-initialised workspace.
+
+### Changed
+- refactor: repowise hotspot stabilization over 22 files (#2540), plus the memory backend contract (#2541), the shared ReqIF attribute contract (#2542) and the requirement delete dialog (#2543) extracted into their own modules; the PRs pin their contracts with tests.
+- chore(deps): Dependabot consolidations and bumps — 11 bumps in one PR (#2562), `openai >=3.68` + `pyotp 2.12.5` (#2563, #2546, #2552), `jsdom 31.3.0` with adapted assertions (#2564, #2551), `@xyflow/react 13.1.0` including the padding migration (#2565, #2548), `anthropic 2.20.0` (#2550), `uvicorn` (#2547) and `github/codeql-action/upload-sarif` (#2544).
+
+### Fixed
+- fix(audit): the 205 HIGH findings of the code/API audit are swept (#2566, #2518) — frontend: list pages paint incrementally (#2514), a background refetch keeps the content visible (#2515), blocked/invalid create-dialog submits are explained (#2516), prompt overrides that differ from the inherited value are marked (#2517), stale test-case/memory/diagram responses are invalidated before they repaint, drafts and edits survive reloads, and swallowed errors are surfaced; backend: RBAC and tenant scoping where a list, assignment or derive path was ungated (`needs`, `issue`, `risk`, `workspace` preset switch, `context`, `baseline`, `adr`), MCP tools require every target parameter to agree on one workspace, webhooks refuse redirects and dead-letter permanent failures, the admin bootstrap and JWT decoding are hardened, `ReviewPolicy` uniqueness is nulls-not-distinct, and diagram/ICD/import/baseline writes keep their invariants (omitted canvas, partial payloads, short CSV rows).
+- fix(audit): the MEDIUM sweep batches 1–13 (#2567, #2519) are applied across the REST API (bounded retries, empty-body parsing, followed key pages, normalized bulk errors, 409 rebase, real workflow state names, safe downloads, paged roster and milestones), admin (fresh previews, live progress), ADR (saved record passed, scoped detail cache, stable refresh, in-flight guards), allocation (selection sync, artifact id space, write guard, requested-workspace field gating) and architecture (real workspace, derive guards, list error), plus UI exclusive states, busy hints, form submit and typed errors.
+- fix(e2e): the E2E triage findings are fixed (#2568) — the specs wait for the workspace bootstrap before interacting instead of racing it, the backend 500s they surfaced are fixed, the UI gets a real workspace guard and a contained connections overflow, and the SE test status is regenerated.
+- fix(android): the Android HIGH queue is worked off (#2569, #2518) — the host binding fails closed when unreadable, credentials are redacted and a fingerprint sink is required, the transcript is durable before the audio file is deleted, the server-url policy test is variant-aware, recognizer and capture failures are contained, and a lost passphrase plus the car coroutines are guarded.
+
 ## [1.9.0-beta.14] — 2026-12-15
 
 - fix(ui): a workspace prompt override now names the value it inherits from next to its origin badge, and the source badge can disclose the inherited body (#2506)
