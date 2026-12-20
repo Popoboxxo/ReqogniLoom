@@ -1,8 +1,8 @@
 # Systemaudit 2026-12-20 — UI, Dialoge, Server, API, MCP, Plugins, Skills, Default-Prompts
 
-Stand: `main` @ `39208bc60` + Branch `fix/non-audit-issues` (PR #2574, noch nicht gemerged).
+Stand: `main` @ `c3e5b1c88` (PR #2574 gemergt).
 Art: read-only Systemaudit mit statischen Prüfungen, bestehenden Gates, Live-Proben gegen den laufenden Dev-Stack und sechs parallelen Domänen-Reviews.
-Detailberichte: [`2026-12-20/`](./2026-12-20/) (je Domäne) und `.tmp/audit/live-ui.json` (Rohdaten der UI-Sonde).
+Detailberichte: [`2026-12-20/`](./2026-12-20/) (je Domäne, inkl. `live-ui.json` als Rohdaten der UI-Sonde).
 
 Schweregrade: **BLOCKER** (Datenverlust/Sicherheit/Ausfall), **HIGH**, **MEDIUM**, **LOW**.
 Kein BLOCKER gefunden. Die Befunde sind in `verified` (durch Code/Live-Beleg bestätigt) und `Hypothese` getrennt.
