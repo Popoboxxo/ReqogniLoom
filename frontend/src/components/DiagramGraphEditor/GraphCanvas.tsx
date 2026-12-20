@@ -138,7 +138,11 @@ function CanvasInner({
       const tag = (e.target as HTMLElement | null)?.tagName;
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
       if (e.key === "Escape") {
-        onSelect({ kind: "none" });
+        // M-661/M-931: Escape inside a form field is the user cancelling their
+        // own edit (or the inline rename input's own cancel handler), never a
+        // request to drop the canvas selection out from under the inspector.
+        // Same typing guard the Delete branch below already had.
+        if (!typing) onSelect({ kind: "none" });
       } else if (
         editMode &&
         !typing &&
