@@ -21,9 +21,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -553,6 +553,92 @@ describe("ChangeRequestDetailView — dispositions and adoption (S5.6)", () => {
         note: "",
         expected_version: 4,
       })
+    );
+  });
+});
+
+describe("ChangeRequestDetailView — audit regressions (M-1594…M-1597)", () => {
+  // M-1594 + M-1596: an action refetch races the route's own reload. A late
+  // response for CR A must neither overwrite CR B's view nor announce the
+  // refresh as successful.
+  it("a superseded action refetch neither overwrites the new CR nor announces success", async () => {
+    const user = userEvent.setup();
+    const detailA = makeDetail({ title: "CR A" });
+    const detailB = makeDetail({ id: "cr-2", title: "CR B" });
+    const contextB = makeContext({
+      change_request: { ...makeContext().change_request, id: "cr-2", title: "CR B" },
+    });
+    let resolveRefresh!: (value: ChangeRequest) => void;
+    const refreshPromise = new Promise<ChangeRequest>((resolve) => {
+      resolveRefresh = resolve;
+    });
+    api.get
+      .mockResolvedValueOnce(detailA)
+      .mockReturnValueOnce(refreshPromise)
+      .mockResolvedValue(detailB);
+    api.getImpactContext
+      .mockResolvedValueOnce(makeContext())
+      .mockResolvedValueOnce(makeContext())
+      .mockResolvedValue(contextB);
+
+    render(
+      <MemoryRouter initialEntries={[`/change-requests/${CR_ID}`]}>
+        <Link to="/change-requests/cr-2" data-testid="goto-cr-2">
+          B
+        </Link>
+        <Routes>
+          <Route path="/change-requests/:id" element={<ChangeRequestDetailView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await screen.findByTestId("change-request-detail");
+    expect(screen.getByTestId("change-request-header")).toHaveTextContent("CR A");
+
+    // Hold A's refresh open, then navigate to B while it is still in flight.
+    await user.click(screen.getByTestId("cr-impact-refresh"));
+    await user.click(screen.getByTestId("goto-cr-2"));
+    await waitFor(() =>
+      expect(screen.getByTestId("change-request-header")).toHaveTextContent("CR B")
+    );
+
+    await act(async () => {
+      resolveRefresh(detailA);
+      await refreshPromise;
+    });
+
+    // The late A payload must not overwrite B's header ...
+    expect(screen.getByTestId("change-request-header")).toHaveTextContent("CR B");
+    // ... and the superseded refresh must not announce a success it never had.
+    expect(screen.queryByTestId("cr-impact-status-region")).toBeNull();
+  });
+
+  // M-1595: the workflow status is a machine value; it must never reach the
+  // DOM untranslated (i18n is stubbed with the key echo in this file).
+  it("renders the workflow status through its translated label", async () => {
+    await prime(makeContext());
+    renderView();
+
+    const status = await screen.findByTestId("change-request-status");
+    expect(status).toHaveTextContent("workflowStatus.submitted");
+    expect(status).not.toHaveTextContent(/^submitted$/);
+    expect(screen.getByTestId("change-request-header")).toHaveTextContent(
+      "workflowStatus.submitted"
+    );
+  });
+
+  // M-1597: after an action the focus must land on the affected section
+  // heading, not stay on the (re-rendered) trigger.
+  it("moves focus to the run heading after a successful refresh", async () => {
+    const user = userEvent.setup();
+    await prime(makeContext({ latest_analysis: makeAnalysis({ status: "running" }) }));
+    renderView();
+
+    await user.click(await screen.findByTestId("cr-impact-refresh"));
+
+    await waitFor(() => expect(document.getElementById("cr-impact-run-heading")).toHaveFocus());
+    expect(await screen.findByTestId("cr-impact-status-region")).toHaveTextContent(
+      "changeRequests.run.refreshed"
     );
   });
 });
