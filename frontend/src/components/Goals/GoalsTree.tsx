@@ -115,6 +115,11 @@ export function GoalsTree({
   const [goalStates, setGoalStates] = useState<string[]>(DEFAULT_GOAL_STATES);
 
   useEffect(() => {
+    // M-1265: the state list is workspace-scoped. On a workspace switch the
+    // previous workspace's states must not survive while the new lookup is
+    // in flight (or when it fails) — fall back to the default-preset list
+    // first and let the resolved graph replace it.
+    setGoalStates(DEFAULT_GOAL_STATES);
     if (!workspaceId) return;
     let cancelled = false;
     workflowsApi

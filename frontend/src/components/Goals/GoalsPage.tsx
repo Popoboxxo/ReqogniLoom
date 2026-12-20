@@ -334,6 +334,9 @@ export default function GoalsPage(): JSX.Element {
 
   const handleEdit = useCallback((goal: Goal): void => {
     setError(null);
+    // M-1266: server-side field errors belong to the goal that produced them;
+    // switching to another goal must not show them under the new one.
+    setFormFieldErrors({});
     setSelectedId(goal.id);
     setForm({ editing: goal });
   }, []);

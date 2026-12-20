@@ -18,9 +18,16 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { GoalsTree, MAIN_GOAL_NODE_ID, GOALS_ROOT_NODE_ID } from "./GoalsTree";
+import { workflowsApi } from "../../api/workflows";
 import type { Goal } from "../../types";
+
+vi.mock("../../api/workflows", () => ({
+  workflowsApi: { getGraph: vi.fn() },
+}));
+
+const getGraph = vi.mocked(workflowsApi.getGraph);
 
 function makeGoal(i: number): Goal {
   return {
@@ -97,5 +104,32 @@ describe("GoalsTree — virtualization (Task 4.4)", () => {
     expect(screen.queryByTestId("goals-tree-scroll")).not.toBeInTheDocument();
     // All rows (2 roots + 2 goals) mount directly, no windowing needed.
     expect(screen.getAllByRole("treeitem")).toHaveLength(4);
+  });
+
+  it("does not keep the previous workspace's goal states after a workspace switch", async () => {
+    // M-1265: the state list is workspace-scoped. Workspace A's states must
+    // not survive into workspace B while B's lookup is still in flight.
+    getGraph.mockReset();
+    getGraph.mockResolvedValueOnce({
+      states: [{ name: "WorkspaceAState" }],
+    } as never);
+    const goals = [makeGoal(0)];
+    const { rerender } = render(
+      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} workspaceId="w-a" />
+    );
+
+    const filter = screen.getByTestId("goal-list-filter-status");
+    await waitFor(() =>
+      expect(within(filter).getByRole("option", { name: "WorkspaceAState" })).toBeInTheDocument()
+    );
+
+    getGraph.mockReturnValueOnce(new Promise(() => {}) as never);
+    rerender(
+      <GoalsTree goals={goals} selectedId={MAIN_GOAL_NODE_ID} onSelect={vi.fn()} workspaceId="w-b" />
+    );
+
+    const optionValues = Array.from((filter as HTMLSelectElement).options).map((o) => o.value);
+    expect(optionValues).not.toContain("WorkspaceAState");
+    expect(optionValues).toContain("Entwurf");
   });
 });

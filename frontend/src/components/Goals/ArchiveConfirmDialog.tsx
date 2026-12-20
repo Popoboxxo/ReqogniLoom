@@ -25,7 +25,7 @@
  * as a defense-in-depth safety net if the reason is somehow still empty.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "../shared/Dialog";
 import styles from "./Goals.module.css";
@@ -67,6 +67,7 @@ export function ArchiveConfirmDialog({
 }: ArchiveConfirmDialogProps): JSX.Element {
   const { t } = useTranslation();
   const [reason, setReason] = useState("");
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const reasonMissing = requiresChangeReason && !reason.trim();
 
   return (
@@ -75,6 +76,10 @@ export function ArchiveConfirmDialog({
       onClose={onCancel}
       testId={testId}
       size="sm"
+      // M-1267: when a reason is mandatory, it is the only field the user has
+      // to fill in before confirming — focus it on open instead of leaving the
+      // caret on the first button of the footer (or <body>).
+      initialFocusRef={requiresChangeReason ? reasonRef : undefined}
       footer={
         <>
           <button
@@ -112,6 +117,7 @@ export function ArchiveConfirmDialog({
             {t("goals.archiveReasonLabel", "Begründung (Pflichtfeld)")}
           </label>
           <textarea
+            ref={reasonRef}
             id={`${testId}-reason`}
             data-testid={`${testId}-reason`}
             value={reason}
