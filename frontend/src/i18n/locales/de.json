@@ -3859,7 +3859,8 @@
     },
     "import": {
       "title": "Attribute importieren",
-      "invalidFile": "Diese Datei ist kein gültiges JSON.",
+      "invalidFile": "Diese Datei ist keine gültige Attributdefinition (JSON).",
+      "wrongType": "Diese Datei ist eine Definition für \"{{actual}}\", nicht für \"{{expected}}\".",
       "fileLabel": "Datei: {{name}}",
       "onCollisionLabel": "Bei Namenskonflikt",
       "onCollision": {
@@ -3899,6 +3900,7 @@
       "confirmWithUsage": "{{count}} Artefakt(e) verwenden das Attribut \"{{name}}\". Trotzdem löschen? Die gespeicherten Werte bleiben erhalten, nur die Attributdefinition wird entfernt."
     },
     "viewMode": {
+      "group": "Ansicht",
       "list": "Liste",
       "table": "Tabelle"
     },
@@ -3939,6 +3941,11 @@
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "addSection": "Sektion anlegen",
+    "newSectionName": "Name der neuen Sektion",
+    "invalidEntity": {
+      "message": "Den Entitätstyp \"{{slug}}\" gibt es nicht.",
+      "back": "Zurück zur Attributverwaltung"
+    },
     "sectionVisible": "Sektion sichtbar",
     "sectionLayout": "Sektion-Layout",
     "sectionLayoutFull": "Volle Breite",

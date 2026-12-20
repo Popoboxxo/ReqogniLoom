@@ -3859,7 +3859,8 @@
     },
     "import": {
       "title": "Import attributes",
-      "invalidFile": "This file is not valid JSON.",
+      "invalidFile": "This file is not a valid attribute definition (JSON).",
+      "wrongType": "This file is a definition for \"{{actual}}\", not for \"{{expected}}\".",
       "fileLabel": "File: {{name}}",
       "onCollisionLabel": "On name collision",
       "onCollision": {
@@ -3899,6 +3900,7 @@
       "confirmWithUsage": "{{count}} artifact(s) use attribute \"{{name}}\". Delete it anyway? Their stored values are not removed, only the attribute definition."
     },
     "viewMode": {
+      "group": "View mode",
       "list": "List",
       "table": "Table"
     },
@@ -3939,6 +3941,11 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "addSection": "Add section",
+    "newSectionName": "New section name",
+    "invalidEntity": {
+      "message": "The entity type \"{{slug}}\" is not available.",
+      "back": "Back to Attribute Management"
+    },
     "sectionVisible": "Section visible",
     "sectionLayout": "Section layout",
     "sectionLayoutFull": "Full width",

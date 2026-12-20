@@ -127,3 +127,22 @@ describe("AttributeInspector options editor", () => {
     expect(screen.getByTestId("attribute-inspector-option-0-value")).toBeDisabled();
   });
 });
+
+describe("AttributeInspector structure", () => {
+  it("renders its title as a level-2 heading (no h1 -> h3 skip)", () => {
+    renderInspector();
+    expect(screen.getByRole("heading", { level: 2, name: "category" })).toBeTruthy();
+  });
+
+  it("disables every meta-property control when readOnly", () => {
+    renderInspector({}, { readOnly: true });
+    expect(screen.getByTestId("attribute-inspector-visible")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-required")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-audience")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-section")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-label-de")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-label-en")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-ai-elicit")).toBeDisabled();
+    expect(screen.getByTestId("attribute-inspector-export")).toBeDisabled();
+  });
+});
