@@ -12,9 +12,28 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { BackupRestoreSection } from "./BackupRestoreSection";
 import { adminOpsApi } from "../../api/admin-ops";
+import de from "../../i18n/locales/de.json";
+
+/**
+ * Resolve a dotted key against `de.json`, so a call site without an inline
+ * default (the Issue #2579 label) is asserted with the text a German user
+ * actually sees. An inline default still wins, mirroring i18next's own
+ * resolution order for a key that exists in the bundle.
+ */
+function deValue(key: string): string | undefined {
+  return key
+    .split(".")
+    .reduce<unknown>(
+      (node, segment) =>
+        typeof node === "object" && node !== null
+          ? (node as Record<string, unknown>)[segment]
+          : undefined,
+      de as unknown
+    ) as string | undefined;
+}
 
 vi.mock("react-i18next", () => {
-  const t = (_key: string, fallback?: string): string => fallback ?? _key;
+  const t = (key: string, fallback?: string): string => fallback ?? deValue(key) ?? key;
   return { useTranslation: () => ({ t }) };
 });
 
@@ -38,6 +57,17 @@ describe("BackupRestoreSection — a11y (WCAG 4.1.2/3.3.2)", () => {
 
     const select = await screen.findByTestId("backup-type-select");
     expect(screen.getByLabelText("Backup type")).toBe(select);
+  });
+
+  // Issue #2579: a placeholder is a hint, not a name — and it disappears as
+  // soon as the field has content. Both create-backup fields must therefore
+  // resolve through a real label association.
+  it("exposes the reason field via its accessible name (#2579)", async () => {
+    render(<BackupRestoreSection />);
+
+    const input = await screen.findByTestId("backup-reason-input");
+    expect(screen.getByLabelText("Grund")).toBe(input);
+    expect(input).toHaveAccessibleName("Grund");
   });
 
   it("labels the backups table and scopes every header cell (#1406 R2-08)", async () => {
@@ -70,5 +100,26 @@ describe("BackupRestoreSection — a11y (WCAG 4.1.2/3.3.2)", () => {
       expect(header.getAttribute("scope")).toBe("col");
       expect(header.textContent?.trim()).not.toBe("");
     }
+  });
+
+  // Issue #2583: the card title is the top level of the /system-settings
+  // section it is mounted in (one <h1> on the route), so it must not be an
+  // <h3> — that skipped a level in the outline.
+  it("renders its card title at heading level 2 (#2583)", async () => {
+    render(<BackupRestoreSection />);
+
+    // The heading is present from the first paint; awaiting the list only
+    // keeps the act() warning out of the report.
+    await screen.findByTestId("backups-empty");
+
+    // `t()` in this suite prefers the inline default (see the mock above), so
+    // the expected name is the call site's own English fallback.
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Backup & Restore (Disaster Recovery)",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
   });
 });

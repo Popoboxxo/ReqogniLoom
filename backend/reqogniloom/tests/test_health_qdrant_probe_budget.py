@@ -9,13 +9,19 @@ turned an anonymous HTTP request into a fan-out against the shared store and
 could hang a worker past Gunicorn's ``--timeout``; a slow or partitioned Qdrant
 could also make the container unhealthy although the service itself works.
 
-These tests pin the three properties of the fix:
+These tests pin the properties of the fix:
 
 * a second request inside the TTL performs **no** additional Qdrant calls,
+* the fan-out is ``1 + N`` — one ``get_collection`` per collection, never a
+  ``count`` call (issue #2587),
 * a slow Qdrant degrades to an advisory warning (HTTP 200, never ``degraded``),
 * the "holds no points" log line waits for the second consecutive zero,
 * both WARNING lines are emitted once per probe run, never once per request —
-  the payload carries the signal on every poll, the log does not grow with it.
+  the payload carries the signal on every poll, the log does not grow with it,
+* a run inspects at most ``QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN``
+  collections and rotates its window across runs, so a large store is covered
+  over several TTL intervals *without* turning every response into a warning —
+  a partial run reports ``complete=false`` and stays advisory-only (#2587).
 """
 from __future__ import annotations
 
@@ -34,43 +40,82 @@ _COLLECTION = (
 )
 
 
-def _collection_response() -> SimpleNamespace:
-    return SimpleNamespace(collections=[SimpleNamespace(name=_COLLECTION)])
+def _collection_name(index: int) -> str:
+    """Return the ``index``-th artifact collection name (sorted order = index)."""
+    return (
+        "reqlo_00000000-0000-0000-0000-000000000001_"
+        f"{index:08d}-1111-1111-1111-111111111111_artifacts_v2"
+    )
 
 
-def _collection_info() -> SimpleNamespace:
+def _collection_response(*names: str) -> SimpleNamespace:
+    """``CollectionsResponse``-shaped answer for exactly the given names."""
     return SimpleNamespace(
+        collections=[SimpleNamespace(name=name) for name in names]
+    )
+
+
+def _collection_info(
+    *, points: int | None = 42, sparse: bool = True
+) -> SimpleNamespace:
+    """One ``CollectionInfo``-shaped answer: count *and* sparse config.
+
+    ``get_collection`` carries both signals, which is why the probe no longer
+    needs a second ``count`` request per collection (#2587).
+    """
+    return SimpleNamespace(
+        points_count=points,
         config=SimpleNamespace(
-            params=SimpleNamespace(sparse_vectors={"bm25": SimpleNamespace()})
-        )
+            params=SimpleNamespace(
+                sparse_vectors={"bm25": SimpleNamespace()} if sparse else {}
+            )
+        ),
     )
 
 
 class _FakeQdrantClient:
     """Minimal Qdrant double that counts the calls it receives."""
 
-    def __init__(self, *, points: int = 42, delay: float = 0.0) -> None:
+    def __init__(
+        self,
+        *,
+        points: int | None = 42,
+        delay: float = 0.0,
+        collection_delay: float | None = None,
+        names: tuple[str, ...] = (_COLLECTION,),
+        list_error: Exception | None = None,
+        sparse: bool = True,
+    ) -> None:
         self.points = points
         self.delay = delay
+        self.collection_delay = delay if collection_delay is None else collection_delay
+        self.names = names
+        self.list_error = list_error
+        self.sparse = sparse
         self.calls = 0
+        #: Collection names the probe inspected, in call order.
+        self.inspected: list[str] = []
 
     def get_collections(self, **_kwargs) -> SimpleNamespace:
         self.calls += 1
         if self.delay:
             time.sleep(self.delay)
-        return _collection_response()
-
-    def count(self, **_kwargs) -> SimpleNamespace:
-        self.calls += 1
-        if self.delay:
-            time.sleep(self.delay)
-        return SimpleNamespace(count=self.points)
+        if self.list_error is not None:
+            raise self.list_error
+        return _collection_response(*self.names)
 
     def get_collection(self, **_kwargs) -> SimpleNamespace:
         self.calls += 1
-        if self.delay:
-            time.sleep(self.delay)
-        return _collection_info()
+        self.inspected.append(_kwargs.get("collection_name"))
+        if self.collection_delay:
+            time.sleep(self.collection_delay)
+        return _collection_info(points=self.points, sparse=self.sparse)
+
+    def count(self, **_kwargs) -> SimpleNamespace:
+        raise AssertionError(
+            "the probe must not call count(): get_collection already carries "
+            "points_count (#2587)"
+        )
 
     def close(self) -> None:
         return None
@@ -120,9 +165,9 @@ class TestProbeResultIsCached:
 
         assert first.status_code == 200
         assert second.status_code == 200
-        # get_collections + one count + one get_collection: exactly one round
-        # trip, in spite of two anonymous requests.
-        assert fake.calls == 3
+        # get_collections + one get_collection: exactly one round trip, in spite
+        # of two anonymous requests (#2587 halved the per-collection fan-out).
+        assert fake.calls == 2
         assert (
             first.json()["advisory"]["qdrant_artifact_points"]
             == second.json()["advisory"]["qdrant_artifact_points"]
@@ -138,7 +183,7 @@ class TestProbeResultIsCached:
         Client().get("/health/ready")
         Client().get("/health/")
 
-        assert fake.calls == 3
+        assert fake.calls == 2
 
 
 class TestSlowQdrantIsAdvisoryOnly:
@@ -163,7 +208,9 @@ class TestSlowQdrantIsAdvisoryOnly:
         assert body["status"] != "degraded"
         assert "qdrant_artifact_points" not in body["advisory"]
         assert any("artifact index probe failed" in w for w in body["warnings"])
-        # One bounded client call, not a 5 s-per-collection fan-out.
+        # One bounded client call, not a 5 s-per-collection fan-out. The budget
+        # expired before the *first* collection result, which is the one case
+        # that still raises (real unavailability, #2587).
         assert fake.calls == 1
         assert elapsed < 2.0
 
@@ -234,3 +281,158 @@ class TestZeroPointsWarningIsTwoStrike:
             Client().get("/health/")
 
         assert caplog.text.count("holds no points") == 1
+
+
+class TestProbeWindowIsBoundedAndRotates:
+    """#2587: a large store must not turn every run into a warning.
+
+    ``QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN`` caps how many collections
+    one run inspects, and the rotation cursor walks that window forward over the
+    sorted name list, so the whole instance is covered over consecutive TTL
+    intervals. A partial run is *not* a defect: it reports ``complete=false``
+    (plus the inspected counter) and never reaches ``warnings`` — the permanent
+    warning that this behaviour used to cause is exactly the bug.
+    """
+
+    def test_collection_cap_bounds_the_calls(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from reqogniloom import health
+
+        monkeypatch.setattr(
+            health, "QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN", 5
+        )
+        fake = _FakeQdrantClient(
+            names=tuple(_collection_name(index) for index in range(100))
+        )
+        _configure(monkeypatch, fake)
+
+        response = Client().get("/health/")
+        body = response.json()
+
+        # 1 listing + exactly 5 collections, not 1 + 100.
+        assert fake.calls == 6
+        assert len(fake.inspected) == 5
+        assert response.status_code == 200
+        assert body["status"] != "degraded"
+        assert body["advisory"]["qdrant_artifact_points"] == (
+            "collections=5,points=210"
+        )
+        assert body["advisory"]["qdrant_artifact_index_complete"] == "false"
+        assert body["advisory"]["qdrant_artifact_collections_inspected"] == "5/100"
+        # A deliberately partial window is an operator fact, not a failure
+        # signal: warning here is what pinned ``/health/`` to ``warning`` for good.
+        assert not any("artifact index" in warning for warning in body["warnings"])
+
+    def test_two_runs_inspect_different_windows_and_cover_the_instance(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from reqogniloom import health
+
+        monkeypatch.setattr(
+            health, "QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN", 2
+        )
+        fake = _FakeQdrantClient(
+            names=tuple(_collection_name(index) for index in range(4))
+        )
+        _configure(monkeypatch, fake)
+
+        first = Client().get("/health/")
+        first_window = list(fake.inspected)
+
+        # Expire only the TTL entry: the rotation cursor is the state under test.
+        health._artifact_probe_cache = None
+        second = Client().get("/health/")
+        second_window = fake.inspected[len(first_window) :]
+
+        assert first_window == [_collection_name(0), _collection_name(1)]
+        assert second_window == [_collection_name(2), _collection_name(3)]
+        # Neither run is complete on its own, and neither of them warns.
+        for response in (first, second):
+            advisory = response.json()["advisory"]
+            assert advisory["qdrant_artifact_index_complete"] == "false"
+            assert advisory["qdrant_artifact_collections_inspected"] == "2/4"
+            assert not any(
+                "artifact index" in warning for warning in response.json()["warnings"]
+            )
+
+    def test_deadline_mid_loop_returns_a_partial_result_not_a_warning(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from reqogniloom import health
+
+        # The listing is instant, every collection read costs 30 ms and the whole
+        # run gets 200 ms: the loop must stop somewhere in the middle. The exact
+        # count is machine-dependent, so only the invariants are asserted.
+        monkeypatch.setattr(health, "QDRANT_ARTIFACT_PROBE_DEADLINE_SECONDS", 0.2)
+        fake = _FakeQdrantClient(
+            names=tuple(_collection_name(index) for index in range(10)),
+            collection_delay=0.03,
+        )
+        _configure(monkeypatch, fake)
+
+        response = Client().get("/health/")
+        body = response.json()
+        inspected = len(fake.inspected)
+
+        assert 0 < inspected < 10
+        assert response.status_code == 200
+        assert body["status"] != "degraded"
+        assert fake.calls == 1 + inspected
+        # Partial, and honest about it: no warning, an unknown sparse verdict
+        # and a window that names itself.
+        assert not any(
+            "artifact index probe failed" in warning for warning in body["warnings"]
+        )
+        assert body["advisory"]["qdrant_artifact_index_complete"] == "false"
+        assert body["advisory"]["qdrant_sparse_ready"] == "unknown"
+        assert body["advisory"]["qdrant_artifact_collections_inspected"] == (
+            f"{inspected}/10"
+        )
+        assert body["advisory"]["qdrant_artifact_points"] == (
+            f"collections={inspected},points={inspected * 42}"
+        )
+
+    def test_none_points_count_reads_as_zero_and_stays_complete(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``points_count`` is ``None`` until Qdrant has an estimate (#2587)."""
+        fake = _FakeQdrantClient(points=None)
+        _configure(monkeypatch, fake)
+
+        body = Client().get("/health/").json()
+
+        assert body["advisory"]["qdrant_artifact_points"] == "collections=1,points=0"
+        assert body["advisory"]["qdrant_artifact_index_complete"] == "true"
+        # One zero is not yet evidence (two-strike rule).
+        assert not any("holds no points" in warning for warning in body["warnings"])
+
+
+class TestRealUnavailabilityStillWarns:
+    """Only a probe that could not run at all stays a warning (#2587)."""
+
+    def test_listing_failure_is_a_warning_and_publishes_no_index_keys(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        fake = _FakeQdrantClient(
+            list_error=RuntimeError("qdrant unreachable: ConnectionError")
+        )
+        _configure(monkeypatch, fake)
+
+        with caplog.at_level(logging.WARNING, logger="reqogniloom.health"):
+            response = Client().get("/health/")
+
+        body = response.json()
+
+        # Never a readiness failure, but always the operator signal.
+        assert response.status_code == 200
+        assert body["status"] != "degraded"
+        assert any(
+            "artifact index probe failed" in warning for warning in body["warnings"]
+        )
+        # Nothing was measured, so nothing is claimed — not even "incomplete".
+        assert "qdrant_artifact_points" not in body["advisory"]
+        assert "qdrant_sparse_ready" not in body["advisory"]
+        assert "qdrant_artifact_index_complete" not in body["advisory"]
+        assert fake.calls == 1
+        # CWE-209: the raw cause stays in the log, never in the anonymous body.
+        assert not any("ConnectionError" in warning for warning in body["warnings"])
+        assert caplog.text.count("artifact index probe failed") == 1

@@ -209,14 +209,18 @@ export function ArtifactTable({
         <thead>
           <tr>
             <th scope="col" className={styles.checkboxCell}>
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                data-testid="artifact-table-select-all"
-                aria-label={t("table.selectAll")}
-                checked={allSelected}
-                onChange={toggleAll}
-              />
+              {/* Issue #2580: the label is the click target — it carries the
+                  24x24 floor, the input keeps its native 13x13 glyph. */}
+              <label className={styles.checkboxLabel}>
+                <input
+                  ref={selectAllRef}
+                  type="checkbox"
+                  data-testid="artifact-table-select-all"
+                  aria-label={t("table.selectAll")}
+                  checked={allSelected}
+                  onChange={toggleAll}
+                />
+              </label>
             </th>
             {columns.map((column) => (
               <th
@@ -299,15 +303,19 @@ export function ArtifactTable({
                 data-testid={`table-row-${row.id}`}
               >
                 <td className={styles.checkboxCell}>
-                  <input
-                    type="checkbox"
-                    data-testid={`row-select-${row.id}`}
-                    aria-label={t("table.selectRowNamed", {
-                      title: row.values.title ?? row.artifact_id ?? row.id,
-                    })}
-                    checked={selectedIds.has(row.id)}
-                    onChange={() => toggleRow(row.id)}
-                  />
+                  {/* Issue #2580: same 24x24 click target as the select-all
+                      box; the input itself stays 13x13. */}
+                  <label className={styles.checkboxLabel}>
+                    <input
+                      type="checkbox"
+                      data-testid={`row-select-${row.id}`}
+                      aria-label={t("table.selectRowNamed", {
+                        title: row.values.title ?? row.artifact_id ?? row.id,
+                      })}
+                      checked={selectedIds.has(row.id)}
+                      onChange={() => toggleRow(row.id)}
+                    />
+                  </label>
                   {row.locked && (
                     <span
                       role="img"

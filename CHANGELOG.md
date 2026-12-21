@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- feat(shell): a throttled API answer is now visible instead of silent (#2578) — `api/client.ts` reports an exhausted 429 retry budget through a framework-free bus, and a shell-level dismissible notice names the cause and offers "retry" (which invalidates the active queries). Previously every affected route kept showing "Laden…" with no message and no way out.
+
+### Fixed
+- fix(a11y): the placeholder-only inputs on `/system-settings` carry a programmatic label (#2579), including the delete-confirmation field of the same route.
+- fix(a11y): the table/list select checkboxes meet WCAG 2.2 SC 2.5.8 (#2580) — the 24×24 floor moved onto a wrapping label while the 13 px glyph and the table row height stay unchanged.
+- fix(a11y): the heading outline of `/`, `/traceability`, `/import`, `/settings`, `/system-settings` and `/attributes` no longer jumps h1→h3 (#2583) — section headings are `h2`, the nested levels were pulled along, and a new outline test pins "no skipped level" per file.
+- fix(ui): the primary-fill ratchet counts the `background-color` long-hand exactly like the `background` shorthand (#2582) — 23 + 34 = 57 measured, so the long-hand is no longer an invisible escape hatch.
+- fix(ui): the last hand-rolled page toast moved onto the shared `useToast()`/`<Toast>` primitive (#2585), and the hex scanner now strips trailing `//` comments, so an issue number no longer counts as a colour (17 → 14 occurrences, 3 → 2 files).
+- fix(health): the Qdrant artifact-index probe no longer pins `/health/` to `warning` (#2587) — one `get_collection` per collection instead of `count` + `get_collection`, a bounded rotating 64-collection window, and a deadline-truncated run reports `complete=false` / `sparse_ready=unknown` instead of raising and publishing no numbers at all.
+- docs(ui): `UI_STYLE_GUIDE.md` matches the enforced frontend state (#2581) — React 19, CSS Modules instead of inline-style examples, `--font-size-xs` documented as existing, and §10 documents the real `useToast()`/`<Toast>` API.
+
 ## [1.9.0-beta.15] — 2026-12-19
 
 ### Added

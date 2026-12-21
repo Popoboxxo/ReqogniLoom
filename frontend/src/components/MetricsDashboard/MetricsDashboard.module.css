@@ -285,6 +285,23 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   cursor: pointer;
+  /* Issue #2580 (WCAG 2.2 SC 2.5.8): the label is the click target for the
+     checkbox inside it, so it carries the 24x24 floor. `.widgetConfigCheckbox`
+     stays a plain accent-color rule — sizing the glyph is explicitly not the
+     fix (see `form-control-hit-targets.test.ts`).
+
+     The floor must not move any pixel: this list is part of the /metrics
+     visual-regression snapshot, and the issue asks for a larger hit area with
+     the appearance unchanged. The negative block margin hands the growth back
+     to the flex line, so the item's OUTER height stays its natural line height
+     (21px at `--font-size-sm`) while its border box is 24px. Because the box
+     grows symmetrically and the content is centred, the glyph and text render
+     at the same y as before; only the clickable area is bigger. `1lh` is the
+     element's own line height, so the compensation stays correct if the font
+     size changes. */
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  margin-block: calc((var(--space-6) - 1lh) / -2);
 }
 
 .widgetConfigCheckbox {

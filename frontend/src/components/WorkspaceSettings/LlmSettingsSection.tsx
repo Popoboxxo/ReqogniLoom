@@ -154,7 +154,7 @@ export function LlmSettingsSection({
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="llm-settings-section">
-        <h3 className={styles.heading}>{t("settings.llm.title", "LLM Provider")}</h3>
+        <h2 className={styles.heading}>{t("settings.llm.title", "LLM Provider")}</h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -170,7 +170,7 @@ export function LlmSettingsSection({
         data-testid="llm-settings-section"
         data-scope="tenant-inherited"
       >
-        <h3 className={styles.heading}>{t("settings.llm.inheritedTitle")}</h3>
+        <h2 className={styles.heading}>{t("settings.llm.inheritedTitle")}</h2>
         <p className={styles.inheritedHint} data-testid="llm-settings-inherited-hint">
           {t("settings.llm.inheritedHint")}
         </p>
@@ -215,7 +215,7 @@ export function LlmSettingsSection({
 
   return (
     <section className={styles.section} data-testid="llm-settings-section">
-      <h3 className={styles.heading}>{t("settings.llm.title", "LLM Provider")}</h3>
+      <h2 className={styles.heading}>{t("settings.llm.title", "LLM Provider")}</h2>
       <p className={styles.description}>
         {t(
           "settings.llm.description",

@@ -91,9 +91,9 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="context-graph-settings-section">
-        <h3 className={styles.heading}>
+        <h2 className={styles.heading}>
           {t("settings.contextGraph.title", "Semantic Context Graph")}
-        </h3>
+        </h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -104,9 +104,9 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
   if (settings === null) {
     return (
       <section className={styles.section} data-testid="context-graph-settings-section">
-        <h3 className={styles.heading}>
+        <h2 className={styles.heading}>
           {t("settings.contextGraph.title", "Semantic Context Graph")}
-        </h3>
+        </h2>
         <p role="alert" className={styles.error} data-testid="context-graph-settings-error">
           {error ?? t("errors.generic")}
         </p>
@@ -124,9 +124,9 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
 
   return (
     <section className={styles.section} data-testid="context-graph-settings-section">
-      <h3 className={styles.heading}>
+      <h2 className={styles.heading}>
         {t("settings.contextGraph.title", "Semantic Context Graph")}
-      </h3>
+      </h2>
       <p className={styles.description}>
         {t(
           "settings.contextGraph.description",

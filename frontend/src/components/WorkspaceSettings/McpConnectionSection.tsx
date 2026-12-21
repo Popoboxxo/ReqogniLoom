@@ -233,7 +233,7 @@ export function McpConnectionSection({
 
   return (
     <section style={cardStyle} data-testid="mcp-connection-section">
-      <h3 style={headingStyle}>{t("settings.mcp.title", "MCP-Verbindung")}</h3>
+      <h2 style={headingStyle}>{t("settings.mcp.title", "MCP-Verbindung")}</h2>
       <p style={hintStyle}>
         {t(
           "settings.mcp.hint",

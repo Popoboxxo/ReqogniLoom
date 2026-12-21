@@ -99,7 +99,7 @@ export function BannerSection(): JSX.Element {
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="banner-section">
-        <h3 className={styles.heading}>{t("banners.globalTitle", "Global Banner")}</h3>
+        <h2 className={styles.heading}>{t("banners.globalTitle", "Global Banner")}</h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -107,7 +107,7 @@ export function BannerSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="banner-section">
-      <h3 className={styles.heading}>{t("banners.globalTitle", "Global Banner")}</h3>
+      <h2 className={styles.heading}>{t("banners.globalTitle", "Global Banner")}</h2>
 
       {error && (
         <p role="alert" className={styles.error}>

@@ -1558,15 +1558,17 @@ without quantization (`memory.qdrant_backend`).
 |-----------|-----------|
 | Qdrant unreachable mid-request | `GET /api/v1/search/` answers **200** with `degraded: true`, `degraded_reason: "qdrant_unavailable"` and `vector_backend: "pgvector"`. The semantic leg is served from pgvector, so the entity types that have **no embedding column** contribute no semantic hits to that response (the cross-type query has no pgvector equivalent and degrades to an empty list). Documented limitation, never a 500. A cross-type-only failure reports `cross_type_query_failed` instead and keeps `vector_backend: "qdrant"`. |
 | Similarity endpoints | Workspace-scoped (T-A2-8). Without a workspace scope they degrade to pgvector with `degraded_reason: "no_workspace_scope"`. |
-| Hybrid BM25 | The dense leg plus a **server-side** `bm25` sparse leg, fused with RRF. The pinned `v1.19.2` computes the sparse vector itself (`qdrant/bm25`), so no `fastembed` and no extra embedding call on the client. If a collection lacks the sparse vector, the hybrid query fails (`Not existing vector name error: bm25`) and the request degrades to pgvector like any other outage — which is why `/health/` reports `advisory.qdrant_sparse_ready` (it is `false` for any `..._artifacts_v2` collection without `bm25`). |
-| Empty or partially built index | Search returns "no results" with HTTP 200 (it looks healthy). Read `advisory.qdrant_artifact_points` (`collections=<n>,points=<n>`) — published only while the artifact backend actually is Qdrant — or run the `--dry-run` report above. |
+| Hybrid BM25 | The dense leg plus a **server-side** `bm25` sparse leg, fused with RRF. The pinned `v1.19.2` computes the sparse vector itself (`qdrant/bm25`), so no `fastembed` and no extra embedding call on the client. If a collection lacks the sparse vector, the hybrid query fails (`Not existing vector name error: bm25`) and the request degrades to pgvector like any other outage — which is why `/health/` reports `advisory.qdrant_sparse_ready`: `false` for any inspected `..._artifacts_v2` collection without `bm25`, `unknown` when the probe run did not finish (see `qdrant_artifact_index_complete` below). |
+| Empty or partially built index | Search returns "no results" with HTTP 200 (it looks healthy). Read `advisory.qdrant_artifact_points` (`collections=<n>,points=<n>`) — published only while the artifact backend actually is Qdrant — or run the `--dry-run` report above. Both numbers are bounded per run (#2587): the probe inspects at most 64 collections from a rotating window, so a run reports `qdrant_artifact_index_complete=false` plus `qdrant_artifact_collections_inspected=<n>/<total>` instead. A partial window is advisory only — it never turns `/health/` into `warning`. |
 
 **Verify a rollout on the running system.** `/health/?verbose=1` publishes
 `advisory.vector_backend_active` (`qdrant` only when all three gates hold), the fallback reason when
 it does not, plus `advisory.qdrant_artifact_points` and `advisory.qdrant_sparse_ready`. Enable
 `ARTIFACT_VECTOR_BACKEND=qdrant` only when the backfill ran **on that system** with `failed: 0`, the
 hooks are live, `vector_backend_active` says `qdrant`, `qdrant_artifact_points` is non-zero and
-`qdrant_sparse_ready` is `true`.
+`qdrant_sparse_ready` is `true`. On a store with more than 64 artifact collections a single run is a
+rotating window (`qdrant_artifact_index_complete=false`); re-read after a few probe intervals until
+it reports `complete=true` before judging the gate.
 
 
 ## Troubleshooting: LLM calls fail with ConnectError (backend container DNS)

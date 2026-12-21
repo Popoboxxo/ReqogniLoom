@@ -32,9 +32,11 @@ test.describe('[COMP-RF-002] DashboardViews', () => {
     const cards = page.locator('[data-testid="workspace-card"]');
     await expect(cards.first()).toBeVisible({ timeout: 5000 });
 
-    // First card content checks — it must contain a name (h3), requirement count, open items
+    // First card content checks — it must contain a name (h2, issue #2583: the
+    // card title is the route's section level, not an h3), requirement count,
+    // open items
     const firstCard = cards.first();
-    await expect(firstCard.locator('h3')).toBeVisible();
+    await expect(firstCard.locator('h2')).toBeVisible();
     // Card text contains numeric metrics for requirements + open items
     const cardText = await firstCard.innerText();
     expect(cardText.length).toBeGreaterThan(0);

@@ -81,7 +81,7 @@ export function EnforcementModePanel(): JSX.Element {
 
   return (
     <section className={styles.card} data-testid="enforcement-mode-section">
-      <h3 className={styles.heading}>{t("systemSettings.enforcementMode.title")}</h3>
+      <h2 className={styles.heading}>{t("systemSettings.enforcementMode.title")}</h2>
 
       {loading ? (
         <p className={styles.loadingText}>…</p>

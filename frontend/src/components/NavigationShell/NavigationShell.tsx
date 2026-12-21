@@ -31,6 +31,7 @@ import { SidebarNavigation } from "./SidebarNavigation";
 import { LoginPage } from "./LoginPage";
 import { InterviewWidget } from "../InterviewWidget/InterviewWidget";
 import { BannerStack } from "./BannerStack";
+import { RateLimitNotice } from "../shared/RateLimitNotice/RateLimitNotice";
 import { NotFoundPage } from "./NotFoundPage";
 import { DiagramRouteGuard } from "./DiagramRouteGuard";
 import { FocusModeRoot } from "../shared/FocusMode/FocusModeRoot";
@@ -340,6 +341,12 @@ function AppShell(): JSX.Element {
         {t("a11y.skipToContent")}
       </a>
       <BannerStack />
+      {/* Issue #2578: the API's 429 answer must be visible on WHICHEVER route
+          is stuck, so the notice lives in the shell next to the banners and
+          outside <main> (that landmark is the per-route content, which is
+          exactly what never finished loading). It renders nothing until the
+          rate-limit bus reports an exhausted throttle budget. */}
+      <RateLimitNotice />
       {/* R2F-008: an error in the sidebar, the widget or the shell layout
           itself must not blank the whole app. Keep the route-level boundary
           inside <main> so a single route failure still leaves navigation

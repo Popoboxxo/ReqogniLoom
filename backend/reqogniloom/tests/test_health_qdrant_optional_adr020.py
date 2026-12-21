@@ -180,6 +180,10 @@ class TestQdrantArtifactIndexAdvisories:
     BEFORE the switch) needs to be readable from the probe. Both advisories are
     published ONLY while the artifact backend actually is Qdrant: the default
     pgvector payload must stay byte-identical.
+
+    ``qdrant_artifact_index_complete`` (#2587) separates "this is the instance"
+    from "this is the window one bounded probe run managed to read"; a partial
+    run is reported there and must never become a warning.
     """
 
     @staticmethod
@@ -223,8 +227,58 @@ class TestQdrantArtifactIndexAdvisories:
 
         assert advisory["qdrant_artifact_points"] == "collections=2,points=2338"
         assert advisory["qdrant_sparse_ready"] == "true"
+        # A run that read every collection says so, and names no window.
+        assert advisory["qdrant_artifact_index_complete"] == "true"
+        assert "qdrant_artifact_collections_inspected" not in advisory
         # Two aggregate counts are not a defect signal.
         assert not any("artifact index" in warning for warning in warnings)
+
+    def test_partial_run_is_reported_but_never_warns(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#2587: a bounded window is an operator fact, not a failure signal."""
+        _patch_artifact_backend(monkeypatch, _QDRANT_ACTIVE)
+        _patch_index_stats(
+            monkeypatch,
+            {
+                "collections": "64",
+                "total_collections": "363",
+                "points": "12000",
+                "sparse_ready": "unknown",
+                "complete": "false",
+            },
+        )
+
+        advisory, warnings = self._collect(monkeypatch)
+
+        assert advisory["qdrant_artifact_points"] == "collections=64,points=12000"
+        assert advisory["qdrant_sparse_ready"] == "unknown"
+        assert advisory["qdrant_artifact_index_complete"] == "false"
+        assert advisory["qdrant_artifact_collections_inspected"] == "64/363"
+        # Warning here would pin /health/ to ``warning`` forever — the bug.
+        assert not any("artifact index" in warning for warning in warnings)
+        assert not any("holds no points" in warning for warning in warnings)
+
+    def test_partial_zero_points_does_not_fire_the_two_strike_warning(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An incomplete look that saw no points is silence, not a zero (#2587)."""
+        _patch_artifact_backend(monkeypatch, _QDRANT_ACTIVE)
+        _patch_index_stats(
+            monkeypatch,
+            {
+                "collections": "10",
+                "total_collections": "200",
+                "points": "0",
+                "sparse_ready": "unknown",
+                "complete": "false",
+                "zero_streak": "7",
+            },
+        )
+
+        _advisory, warnings = self._collect(monkeypatch)
+
+        assert not any("holds no points" in warning for warning in warnings)
 
     def test_missing_sparse_config_is_reported_false_not_hidden(
         self, monkeypatch: pytest.MonkeyPatch

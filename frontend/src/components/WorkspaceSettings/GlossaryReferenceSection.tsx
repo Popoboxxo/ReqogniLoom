@@ -55,7 +55,7 @@ export function GlossaryReferenceSection({ workspaceId, mode, onSaved }: Props):
 
   return (
     <section className={styles.section} data-testid="glossary-reference-section">
-      <h3 className={styles.heading}>{t("settings.glossaryReference.title")}</h3>
+      <h2 className={styles.heading}>{t("settings.glossaryReference.title")}</h2>
       <p className={styles.description}>{t("settings.glossaryReference.description")}</p>
 
       <div className={styles.options} data-testid="glossary-reference-mode">

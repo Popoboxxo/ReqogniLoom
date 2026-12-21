@@ -22,6 +22,8 @@ import {
   RequestTimeoutError,
 } from "./client";
 import { ApiRequestError, ForbiddenError, UnprocessableEntityError } from "./errors";
+import { clear as clearRateLimitBus, subscribe as subscribeRateLimit } from "./rate-limit-bus";
+import type { RateLimitEvent } from "./rate-limit-bus";
 
 function mockResponse(status: number, body: unknown = {}): Response {
   return {
@@ -1051,6 +1053,125 @@ describe("apiClient — bounded 429 backoff (GitHub #2169)", () => {
     await vi.advanceTimersByTimeAsync(250);
     await expect(pending).resolves.toEqual({ ok: true });
     expect(calls).toBe(2);
+  });
+});
+
+/**
+ * Issue #2578 — an exhausted 429 budget must be *reported*, not just thrown.
+ *
+ * The reported defect: a navigation sweep over 28 routes tripped
+ * `API_RATE_LIMIT_USER=600/min`, 24 sibling GETs answered 429, and every
+ * affected page stayed in its "Laden…" state forever. Throwing the typed error
+ * (which #2169 already did) is invisible to a route that has no error branch of
+ * its own, so the client additionally reports the dead end through the
+ * framework-free rate-limit bus that the shell-level notice consumes.
+ *
+ * What must NOT happen is just as important: a call that recovered on its first
+ * retry, and a plain successful call, must stay completely silent — otherwise
+ * every burst of retries would flash a warning at a user whose page is fine.
+ */
+describe("apiClient — exhausted 429 budget reports through the rate-limit bus (#2578)", () => {
+  const received: RateLimitEvent[] = [];
+  let unsubscribe: (() => void) | null = null;
+
+  /** A throttled response; `retryAfter` mirrors the server's header. */
+  function throttled(retryAfter?: string) {
+    return {
+      ok: false,
+      status: 429,
+      headers: {
+        get: (name: string) => (name.toLowerCase() === "retry-after" ? (retryAfter ?? null) : null),
+      },
+      json: async () => ({}),
+      text: async () => "{}",
+    } as unknown as Response;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    advanceAuthSessionGeneration();
+    setUnauthorizedHandler(vi.fn());
+    resetUnauthorizedGuard();
+    document.documentElement.lang = "en";
+    received.length = 0;
+    clearRateLimitBus();
+    unsubscribe = subscribeRateLimit((event) => received.push(event));
+  });
+
+  afterEach(() => {
+    unsubscribe?.();
+    unsubscribe = null;
+    clearRateLimitBus();
+    vi.restoreAllMocks();
+  });
+
+  it("emits exactly one event when the retry budget is spent and the answer is still 429", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => throttled("0"));
+
+    await expect(apiClient.get("/preference-values/effective/")).rejects.toMatchObject({
+      status: 429,
+    });
+
+    // 1 original + exactly 2 retries: the budget really was spent.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(received).toEqual([{ retryAfterMs: 0, url: "/preference-values/effective/" }]);
+  });
+
+  it("emits nothing for a successful request", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(200, { ok: true }));
+
+    await expect(apiClient.get("/requirements")).resolves.toEqual({ ok: true });
+
+    expect(received).toHaveLength(0);
+  });
+
+  it("emits nothing for the intermediate retries of a call that recovers", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(throttled("0"))
+      .mockResolvedValueOnce(throttled("0"))
+      .mockResolvedValueOnce(mockResponse(200, { id: "req-1" }));
+
+    await expect(apiClient.get("/requirements/1")).resolves.toEqual({ id: "req-1" });
+
+    // Two throttled answers were replayed and then it worked — the user's page
+    // is fine, so the user is told nothing.
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(received).toHaveLength(0);
+  });
+
+  it("reports once per logical call, not once per process", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => throttled("0"));
+
+    await expect(apiClient.get("/theme-palettes/")).rejects.toMatchObject({ status: 429 });
+    await expect(apiClient.get("/milestones/")).rejects.toMatchObject({ status: 429 });
+
+    expect(received).toEqual([
+      { retryAfterMs: 0, url: "/theme-palettes/" },
+      { retryAfterMs: 0, url: "/milestones/" },
+    ]);
+  });
+
+  it("reports Retry-After as null when the server sent no usable header", async () => {
+    vi.useFakeTimers();
+    try {
+      // No header → the client falls back to 250 ms + 500 ms of its own backoff.
+      let calls = 0;
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+        calls += 1;
+        return throttled();
+      });
+
+      const pending = apiClient.get("/banner/");
+      const assertion = expect(pending).rejects.toMatchObject({ status: 429 });
+      await vi.advanceTimersByTimeAsync(1_000);
+      await assertion;
+
+      expect(calls).toBe(3);
+      expect(received).toEqual([{ retryAfterMs: null, url: "/banner/" }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

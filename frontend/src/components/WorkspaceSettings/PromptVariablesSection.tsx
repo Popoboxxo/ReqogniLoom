@@ -421,7 +421,7 @@ export function PromptVariablesSection({
   if (isLoading) {
     return (
       <section style={sectionStyle} data-testid="prompt-variables-section">
-        <h3 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h3>
+        <h2 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -429,7 +429,7 @@ export function PromptVariablesSection({
 
   return (
     <section style={sectionStyle} data-testid="prompt-variables-section">
-      <h3 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h3>
+      <h2 style={headingStyle}>{t("settings.promptVariables.title", "Prompt-Variablen")}</h2>
       <p style={hintStyle}>
         {t(
           "settings.promptVariables.description",

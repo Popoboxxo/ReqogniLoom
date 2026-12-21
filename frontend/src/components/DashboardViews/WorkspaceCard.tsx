@@ -89,11 +89,14 @@ export function WorkspaceCard({
       >
         <div>
           <div className={styles.titleRow}>
-            <h3 id={titleId} className={styles.title}>
+            {/* Issue #2583: the workspace cards are the top level of the
+                dashboard (only PageHeader owns an <h1>), so the card title is
+                an <h2>. */}
+            <h2 id={titleId} className={styles.title}>
               <span title={workspace.name} className={styles.nameTruncate}>
                 {workspace.name}
               </span>
-            </h3>
+            </h2>
           </div>
           <div className={styles.metaRow}>
             <span>{terminologyText}</span>

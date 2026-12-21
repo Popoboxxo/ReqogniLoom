@@ -190,7 +190,7 @@ export function CardFieldsSection({
 
   return (
     <section className={styles.section} data-testid="card-fields-section">
-      <h3 className={styles.heading}>{t("settings.cardFields.title")}</h3>
+      <h2 className={styles.heading}>{t("settings.cardFields.title")}</h2>
       <p className={styles.hint}>{t("settings.cardFields.hint")}</p>
 
       <div className={styles.kindSwitcher} role="group" aria-label={t("settings.cardFields.title")}>

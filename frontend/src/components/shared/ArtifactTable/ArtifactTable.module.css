@@ -60,8 +60,30 @@
 
 .checkboxCell {
   width: 2.5rem;
-  padding: var(--space-2);
+  /* Issue #2580: the vertical padding moved onto `.checkboxLabel` (as its
+     24px floor), so the hit area can be 24x24 without growing the row. The
+     cell's own padding was `var(--space-2)` on all sides; the horizontal half
+     stays, the vertical half is now the label's box. */
+  padding: 0 var(--space-2);
+  vertical-align: middle;
   border-bottom: 1px solid var(--color-border-subtle);
+}
+
+/* Issue #2580 (WCAG 2.2 SC 2.5.8): the row/select-all checkbox used to be a
+   bare 13x13 `<input>` — the "net control" the criterion measures, because
+   nothing wrapped or padded it. The glyph stays at its native 13x13 (a 24px
+   checkbox would be a different design, and sizing the glyph is explicitly not
+   the fix, see `form-control-hit-targets.test.ts`); the CLICKABLE label around
+   it carries the 24x24 floor instead, exactly like every other checkbox in
+   this app. `margin` cancels the cell padding the label replaces, so a table
+   row keeps its previous height. */
+.checkboxLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-6);
+  min-height: var(--space-6);
+  cursor: pointer;
 }
 
 .statusCell {

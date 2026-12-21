@@ -267,7 +267,7 @@ export function MemoryVisualizationSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="memory-visualization-section">
-      <h3>{t("systemSettings.memory.viz.heading")}</h3>
+      <h2>{t("systemSettings.memory.viz.heading")}</h2>
       <p className={styles.hint}>{t("systemSettings.memory.viz.hint")}</p>
 
       {isDegraded && (

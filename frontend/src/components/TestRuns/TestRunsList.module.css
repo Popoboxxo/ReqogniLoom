@@ -99,6 +99,11 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   white-space: nowrap;
+  /* Issue #2580 (WCAG 2.2 SC 2.5.8): the label wraps the select-all checkbox,
+     so it IS the measured target — a 13px glyph in a padding-less flex row was
+     a 13-19px target. The floor is on the label, never on the glyph. */
+  min-width: var(--space-6);
+  min-height: var(--space-6);
 }
 
 .selectAllLabelEnabled {

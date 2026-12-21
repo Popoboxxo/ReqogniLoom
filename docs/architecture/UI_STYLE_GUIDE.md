@@ -1,11 +1,44 @@
 # ReqFlow UI Style Guide
 
-> **Scope:** Frontend — React 18 + TypeScript  
+> **Scope:** Frontend — React 19 + TypeScript 5.5  
+> **Toolchain (from `frontend/package.json`):** `react@^19.2.8`, `react-dom@^19.3.1`,
+> `typescript@^5.5.0`, `vite@^8.3.8`, `vitest@^5.1.2`, `eslint@^10.16.0`,
+> `eslint-plugin-react-hooks@^7.1.1`, `eslint-plugin-jsx-a11y@^6.10.2`, Node `>=26`.  
 > **Derived from:** Analysis of the established Split-View pattern across NeedsEditors,
 > RequirementEditors, ArchitectureEditors, and the shared `SplitView` component.  
 > **Companion:** `docs/UI_STANDARDS.md` covers the ArtifactInspector (unified right
 > sidebar) specifically; this document covers the broader component vocabulary.  
 > **Status:** Design specification — implementations MUST follow this contract.
+
+---
+
+## Styling contract (enforced, not illustrative)
+
+Component styles are **CSS Modules** (`<Component>.module.css` / `.module.scss`) plus the
+design tokens in `frontend/src/styles/tokens.css`. A static inline style object is a lint
+error, not a preference:
+
+- `local/no-static-inline-style` is `"error"` for `src/**/*.{ts,tsx}` (test files
+  excluded) — `frontend/eslint.config.js`.
+- `local/no-literal-color-in-inline-style` rejects hex/named/functional colour literals
+  inside any inline style.
+
+How to read the examples in this document:
+
+- `className={styles.card}` is the pattern. The class names are **illustrative** — every
+  component owns its own `*.module.css`; there is no shared class list to reuse.
+- The rule reports exactly one AST shape: a JSX `style` attribute whose expression is
+  directly an object literal (`style={{ … }}`). A **hoisted constant** referenced by
+  identifier (`style={rowStyle}`) is not reported and is the sanctioned hatch for genuinely
+  dynamic geometry (drag offsets, computed widths). Never add a new literal object.
+- Pre-existing carriers were frozen per file in
+  `frontend/eslint-rules/legacy-static-inline-style-files.js`. That list is a ratchet
+  ("never add an entry to make a build pass", delete the entry in the PR that migrates the
+  file) and is **empty today**, so there is no standing exception to point at.
+- Global, non-module classes that ARE shared live in `frontend/src/styles/global.css`:
+  `.btn-primary` / `.btn-secondary` / `.btn-danger` / `.btn-ghost` / `.btn-icon`,
+  `.btn-sm` / `.btn-lg` / `.btn-tab`, `.field-input` / `.field-select` / `.field-textarea`
+  (§9, §4.4).
 
 ---
 
@@ -28,82 +61,104 @@
 ## 1. Split-View Layout Pattern
 
 Every artifact mask uses `SplitView` (`frontend/src/components/SplitView/SplitView.tsx`).
-The left panel holds the list + toolbar; the right panel holds the detail form + the
-ArtifactInspector sidebar.
+It owns **both** panes and the divider: a list/tree on one side, the detail form plus the
+ArtifactInspector on the other.
 
 ### 1.1 Standard usage
 
 ```tsx
 <SplitView
-  leftPanel={<NeedList ... />}
-  rightPanel={
-    <div style={{ display: 'flex', height: '100%', minHeight: 0, gap: 'var(--space-3)' }}>
-      <div style={{ flex: '1 1 auto', minWidth: 0, overflow: 'auto' }}>
-        <NeedForm ... />
-      </div>
-      {need && <RightSidebar kind="stakeholderNeed" artifactId={need.id} currentVersion={...} />}
-    </div>
-  }
-  moduleType="needs"           // ← REQUIRED: unique per mask for localStorage
-  leftMinWidth={260}           // minimum 200px, recommended 260–350px per mask
-  leftMaxWidthPercent={70}     // default; do not increase above 70
-  initialLeftWidth={350}       // only if you want to override the stored width
+  list={<NeedList needs={needs} selectedId={selectedId} onSelect={selectNeed} ... />}
+  detail={need ? <NeedArtifactForm need={need} onRefetch={refetch} ... /> : null}
+  ratio={[40, 60]}              // INITIAL ratio — only used while no width is stored
+  minWidths={[380, 520]}        // CLAMP bounds in px (default; a mask may widen the list)
+  moduleType="needs"            // ← REQUIRED: per-module default width + storage key
+  detailKey={need?.id ?? null}  // route-driven deep link opens the detail pane on a phone
+  treeWidth={treeWidth}         // controlled width seam (useTreeWidth)
+  onTreeWidthChange={setTreeWidth}
 />
 ```
 
+The pre-UI-001 props `leftPanel` / `rightPanel` / `leftMinWidth` /
+`leftMaxWidthPercent` / `initialLeftWidth` **no longer exist** — passing them does nothing.
+Do not wrap the two panes in a styled `<div>` yourself; `SplitView` provides the pane row,
+its scroll surfaces and the resize handle.
+
+`detail={null}` (or `undefined`) collapses the layout to a full-width list — no empty
+panel, no width constraint.
+
 ### 1.2 `moduleType` is mandatory
 
-Every `SplitView` MUST receive a unique `moduleType` so that the left-panel width is
-stored under a mask-specific localStorage key (`reqflow_splitview_<moduleType>`).
+Every `SplitView` MUST receive a unique `moduleType`: it selects the per-module default
+width and is the only storage key segment. Persistence lives in
+`frontend/src/hooks/useTreeWidth.ts`; the single key family is
 
-| Mask               | `moduleType`          |
-|--------------------|-----------------------|
-| Requirements       | `"requirements"`      |
-| Architecture       | `"architecture"`      |
-| Stakeholder Needs  | `"needs"`             |
-| ADRs               | `"adrs"`              |
-| Risks              | `"risks"`             |
-| Test Cases         | `"testcases"`         |
-| Test Runs          | `"testruns"`          |
+```
+reqflow.splitview.treeWidth.v2.<moduleType>
+```
 
-Omitting `moduleType` defaults to `"default"`, which causes all masks that omit it
-to share the same stored width — a persistent UX bug.
+The pre-UI-001 `reqflow_splitview_<moduleType>` keys are gone and never read again.
+
+| Mask               | `moduleType` (as used in the component) |
+|--------------------|-----------------------------------------|
+| Requirements       | `"requirements"`                        |
+| Architecture       | `"architecture"`                        |
+| Stakeholder Needs  | `"needs"`                               |
+| ADRs               | `"adr"`                                 |
+| Risks              | `"risks"`                               |
+| Issues             | `"issues"`                              |
+| Test Cases         | `"testcases"`                           |
+| Goals              | `"goals"`                               |
+
+Default widths per module live in `DEFAULT_TREE_WIDTH_BY_MODULE` (ADR 350 px,
+Requirements 424 px, Needs/Risks 380 px, fallback 380 px). Omitting `moduleType` collapses
+every mask onto the same default and the same key — a persistent UX bug.
 
 ### 1.3 Dimensions
 
 | Constraint          | Value                      |
 |---------------------|----------------------------|
-| Left panel min      | 260 px (Requirements); 350 px (Needs) |
-| Left panel max      | 70% of container           |
-| Right panel         | `flex: 1 1 auto` — fills remaining space |
-| Divider             | 1 px, expands to 3 px on hover, color `var(--color-primary)` |
-| Mobile breakpoint   | < 768 px → stacked tab layout (built into `SplitView`) |
+| List panel clamp    | `minWidths[0] … effMax` (default `minWidths = [380, 520]`) |
+| `effMax`            | `min(70% × contentWidth, contentWidth − minWidths[1] − dividerWidth)`, measured at runtime |
+| Detail panel        | fills the remaining space   |
+| Divider             | 24 px pointer target, resizes the list by 16 px (Shift: 64 px), Enter / double-click restores the module default |
+| Mobile breakpoint   | ≤ 768 px (`--bp-md`) → stacked list/detail with back navigation (`useSplitViewMobileState`) |
+
+After the first resize the stored pixel width is authoritative; `ratio` only seeds the
+initial value.
 
 ### 1.4 Loading and error state wiring
 
-The container component (e.g. `NeedsEditors`) MUST handle the loading and error
-states returned by its data hook before rendering `SplitView`:
+The container component (e.g. `NeedsEditors`) MUST handle the loading and error states
+returned by its data hook before rendering `SplitView`, using the shared `EmptyState`
+(`frontend/src/components/shared/EmptyState`) variants rather than hand-rolled markup:
 
 ```tsx
 const { needs, need, isLoading, error, refresh } = useNeedData(selectedId);
 
 if (isLoading) {
-  return <p role="status">{t('loading')}</p>;
+  return <EmptyState variant="loading" label={t('loading')} testId="needs-loading" />;
 }
 
 if (error) {
   return (
-    <div role="alert">
-      <p style={{ color: 'var(--color-danger)' }}>{error.message}</p>
-      <button className="btn-secondary" onClick={refresh}>{t('actions.reload')}</button>
-    </div>
+    <EmptyState
+      variant="error"
+      title={t('errors.loadFailed')}
+      description={error.message}
+      onRetry={refresh}
+      testId="needs-load-error"
+    />
   );
 }
 
 return <SplitView ... />;
 ```
 
-Reference: `RequirementEditors.tsx` lines 178–191 is the canonical implementation.
+Reference: `Documents.tsx` and `GlossaryView.tsx` are the migrated examples (loading +
+error through `EmptyState`). Older routes such as `RequirementEditors.tsx` still hand-roll a
+`role="status"` paragraph and a page-level `role="alert"` banner with the component's own
+`styles.errorText`; that markup is the pattern being migrated, not the target.
 
 ---
 
@@ -126,7 +181,10 @@ inline — always delegate to `ListToolbar`.
       id: 'status',
       allLabel: t('editor.allStatuses'),
       value: statusFilter,
-      options: WORKFLOW_STATES.map(s => ({ value: s, label: s })),
+      // GH-453: derive the options from the loaded items — never from a
+      // hardcoded state list. `buildStatusFilterOptions` returns only states
+      // that actually occur (plus the active one) in lifecycle order.
+      options: buildStatusFilterOptions(needs, statusFilter, t),
       onChange: setStatusFilter,
     },
   ]}
@@ -149,11 +207,27 @@ inline — always delegate to `ListToolbar`.
 
 ### 2.2 Create button placement
 
-The "+ New" button lives **below** the `ListToolbar` and **above** the item list.
-It should use `className="btn-primary"` (see §9) with `data-testid="create-<entity>-btn"`.
+The "+ New" action is the **primary action of the page header** (`PageHeader.primaryAction`,
+`frontend/src/components/shared/PageHeader.tsx`) — or of `ListToolbar.primaryAction` on a
+route without a page header. It is not a separate button rendered below the toolbar.
 
-When the inline create form is shown, disable the create button (`disabled={showCreateForm}`)
-so the user cannot open a second form.
+```tsx
+<PageHeader
+  title={t('nav.needs')}
+  summary={needsSummary}
+  primaryAction={{
+    label: t('needs.newNeed'),
+    prefixWithPlus: true,
+    ariaLabel: t('needs.openCreateFormLabel'),   // distinct from the empty-state action
+    onClick: openCreate,
+    disabled: showCreate,                        // one form at a time
+    testId: 'create-need-btn',
+    triggerRef: createTriggerRef,                // focus returns here when the dialog closes
+  }}
+/>
+```
+
+`testId` stays `create-<entity>-btn` (the E2E contract).
 
 ### 2.3 Filter design
 
@@ -168,27 +242,30 @@ so the user cannot open a second form.
 
 ### 3.1 Structure
 
-Each list item is an `<li>` inside a `<ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>`.
-The card is a clickable area that navigates to the detail view.
+Each list item is an `<li className={styles.item}>` inside a `styles.list` (`<ul>`) whose
+module rule sets `list-style: none; padding: 0; margin: 0`. The card is a clickable area
+that navigates to the detail view.
 
 ```tsx
+// NeedList.module.css — the class names are illustrative, the module is per component.
+// .list { list-style: none; padding: 0; margin: 0; }
+// .item { background: var(--color-surface); border-left: 3px solid transparent; … }
+// .itemActive { background: var(--color-card-active-bg); border-left-color: var(--color-primary); }
+
 <li
-  style={getCardStyle(isActive, isHovered)}
+  className={isActive ? `${styles.item} ${styles.itemActive}` : styles.item}
   onMouseEnter={() => setHoveredId(item.id)}
   onMouseLeave={() => setHoveredId(null)}
 >
   <a
+    className={styles.itemLink}
     href={`/needs/${item.id}`}
     onClick={(e) => { e.preventDefault(); navigate(`/needs/${item.id}`); }}
-    style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)',
-             textDecoration: 'none', color: 'inherit' }}
   >
-    <span style={{ fontWeight: 600, fontSize: 'var(--font-size-base)', color: 'var(--color-text)' }}>
-      {item.title}
-    </span>
-    <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
-      {item.uid && <span style={uidStyle}>{item.uid}</span>}
-      <span style={getStatusBadgeStyle(item.status)}>{item.status}</span>
+    <span className={styles.itemTitle}>{item.title}</span>
+    <div className={styles.itemMeta}>
+      {item.uid && <span className={styles.uid}>{item.uid}</span>}
+      <StatusBadge status={item.status} />
     </div>
   </a>
 </li>
@@ -196,69 +273,111 @@ The card is a clickable area that navigates to the detail view.
 
 ### 3.2 Card styles
 
-```ts
-function getCardStyle(isActive: boolean, isHovered: boolean): React.CSSProperties {
-  return {
-    background: isActive
-      ? 'rgba(99, 102, 241, 0.15)'       // --color-primary at 15% opacity — theme-safe
-      : isHovered
-      ? 'var(--color-surface-raised)'
-      : 'var(--color-surface)',
-    borderLeft: isActive ? '3px solid var(--color-primary)' : '3px solid transparent',
-    borderRadius: 'var(--radius-md)',
-    boxShadow: isHovered || isActive ? 'var(--shadow-card)' : 'var(--shadow-sm)',
-    padding: 'var(--space-3) var(--space-4)',
-    marginBottom: 'var(--space-2)',
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    cursor: 'pointer',
-    transition: 'var(--transition-fast)',
-    wordBreak: 'break-word',
-  };
+Hover and active state are **CSS**, not a style object:
+
+```css
+/* <Component>.module.css */
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-2);
+  border-left: 3px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: var(--transition-fast);
+  overflow-wrap: anywhere;
+}
+.item:hover {
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-card);
+}
+/* Selected row: the app-wide active-card token, not a literal tint. */
+.itemActive {
+  background: var(--color-card-active-bg);
+  border-left-color: var(--color-primary);
 }
 ```
 
-**DO NOT** use `background: '#eef2ff'` (hardcoded hex, breaks dark mode). Use the
-`rgba(99, 102, 241, 0.15)` form or add a `--color-card-selected` token to `tokens.css`.
+**DO NOT** use a hardcoded hex or `rgba()` literals (they break the other themes) — and do
+not put the tint in an inline style at all: `local/no-literal-color-in-inline-style` rejects
+the colour, `local/no-static-inline-style` rejects the object. `--color-card-active-bg` is
+the theme-aware selection token (`frontend/src/utils/statusBadge.ts` exports it as
+`ACTIVE_CARD_STYLE` for the few call sites that still need a dynamic background).
 
 ### 3.3 UID style
 
-```ts
-const uidStyle: React.CSSProperties = {
-  fontSize: '0.75rem',              // no --font-size-xs token exists; use literal
-  color: 'var(--color-text-muted)',
-  fontFamily: 'monospace',
-};
+```css
+.uid {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);   /* 0.75 rem / 12 px */
+  color: var(--color-text-muted);
+}
 ```
 
-Note: `var(--font-size-xs)` is **not** defined in `tokens.css` — use the literal
-`'0.75rem'` until the token is added.
+`--font-size-xs` is defined in `tokens.css` (0.75 rem / 12 px) — reference the token, never
+the literal. Prefer the shared `<IdChip>` (`frontend/src/components/shared/IdChip`) over a
+hand-built UID span.
 
 ### 3.4 Hierarchy / indentation
 
-When the data model has a `parent_id` field (Requirements, StakeholderNeeds), the list
-SHOULD indent child items visually. Use `marginLeft: \`calc(${depth} * var(--space-4))\``.
-The `getDepth` helper from `RequirementList.tsx` is the reference implementation.
+When the data model has a `parent_id` field (Requirements, StakeholderNeeds), children are
+indented **by the renderer**, not by an inline offset: the tree renders one node component
+per level and the node applies `.node` / `.nodeIndented`
+(`RequirementTreeNode.tsx` / `RequirementTreeNode.module.css`, issue #416). `data-depth`
+carries the level for tests and diagnostics, `MAX_DEPTH` bounds the recursion.
+
+```css
+/* <Node>.module.css */
+.node { margin-left: 0; }
+.nodeIndented { margin-left: var(--space-5); }
+```
+
+If a flat list ever needs a per-row depth offset instead of nesting, pass it as a **hoisted**
+style object (see the styling contract at the top of this document) — a literal object in
+the attribute is a lint error:
+
+```tsx
+const depthStyle = { "--row-depth": depth } as CSSProperties;
+<li className={styles.item} style={depthStyle}>…</li>
+```
+
+```css
+.item { padding-inline-start: calc(var(--row-depth, 0) * var(--space-4)); }
+```
 
 ### 3.5 Empty states
+
+Use the shared `EmptyState` (`frontend/src/components/shared/EmptyState`), which owns the
+`role`, the spacing and the reset action:
 
 ```tsx
 // No items at all
 {items.length === 0 && (
-  <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--font-size-sm)' }}>
-    {t('editor.empty', 'No items available.')}
-  </p>
+  <EmptyState
+    variant="empty"
+    title={t('editor.empty', 'No items available.')}
+    description={t('editor.emptyHint')}
+    actions={[{ label: t('actions.create'), onClick: openCreate, testId: 'needs-empty-create' }]}
+    testId="needs-empty"
+  />
 )}
 
 // Items exist but none match the current filter
 {items.length > 0 && visible.length === 0 && (
-  <p data-testid="<entity>-list-no-matches"
-     style={{ color: 'var(--color-text-muted)', fontSize: 'var(--font-size-sm)' }}>
-    {t('editor.noMatches', 'No matches found.')}
-  </p>
+  <EmptyState
+    variant="no-match"
+    onResetFilters={resetFilters}
+    resetFiltersLabel={t('editor.resetFilters')}
+    testId="needs-list-no-matches"
+  />
 )}
 ```
+
+`data-testid="<entity>-list-no-matches"` is part of the E2E contract — keep it.
 
 ---
 
@@ -280,8 +399,9 @@ is secondary.
 
 ### 4.2 Required fields
 
-Mark required fields with `<span style={{ color: 'var(--color-danger)' }}>*</span>`
-in the label. Validate client-side before the API call:
+Mark required fields with a `<span className={styles.requiredMark}>*</span>` in the label
+(§4.4) **and** `required` / `aria-required="true"` on the control. Validate client-side
+before the API call:
 
 ```tsx
 const validateForm = (): string | null => {
@@ -303,66 +423,87 @@ Every label MUST use `htmlFor` paired with a matching `id` on the input. This is
 required for accessibility.
 
 ```tsx
-<label htmlFor="need-title" style={labelStyle}>
-  {t('editor.title')} <span style={{ color: 'var(--color-danger)' }}>*</span>
+<label htmlFor="need-title" className={styles.label}>
+  {t('editor.title')} <span className={styles.requiredMark}>*</span>
 </label>
-<input id="need-title" data-testid="need-title" value={title} onChange={...} style={inputStyle} />
+<input
+  id="need-title"
+  data-testid="need-title"
+  className="field-input"
+  value={title}
+  onChange={...}
+  required
+  aria-required="true"
+/>
 ```
 
-### 4.4 Standard `inputStyle` and `labelStyle`
+### 4.4 Standard field and label styling
 
-```ts
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  border: '1px solid var(--color-border)',
-  borderRadius: 'var(--radius-md)',
-  padding: 'var(--space-3)',
-  fontFamily: 'var(--font-sans)',
-  fontSize: 'var(--font-size-base)',
-  marginBottom: 'var(--space-4)',
-  color: 'var(--color-text)',
-  background: 'var(--color-surface)',
-  boxSizing: 'border-box',
-};
+Do **not** define a local `inputStyle`/`labelStyle` object. The global field standard in
+`frontend/src/styles/global.css` owns the geometry (`--control-border-width`,
+`--control-font-size`, `--radius-btn`, `--space-*`) and is opt-in by class:
 
-const labelStyle: React.CSSProperties = {
-  fontWeight: 500,
-  color: 'var(--color-text)',
-  display: 'block',
-  marginBottom: 'var(--space-1)',
-};
+| Element            | Class                                   |
+|--------------------|------------------------------------------|
+| `<input>`          | `field-input`                            |
+| `<select>`         | `field-select`                           |
+| `<textarea>`       | `field-textarea`                         |
+
+```css
+/* <Component>.module.css — label + required marker only */
+.label {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+.requiredMark {
+  color: var(--color-danger-text);   /* AA-safe text token, not --color-danger */
+}
 ```
+
+`--color-danger` is a border/icon accent; as *text* it misses WCAG AA on several themes.
+Text uses `--color-danger-text` (`tokens.css`, enforced by `src/test/theme-contrast.test.ts`).
 
 ### 4.5 Status field
 
-All entity forms MUST expose a status/workflow-state `<select>` field that allows
-the user to change the workflow state. The status badge in the header is read-only
-(display only). Use `WORKFLOW_STATES` from `frontend/src/types/index.ts` for the
-option list.
+Status is **workflow-owned**, not a free-form form field: the editable control is the
+shared `<WorkflowStatusEditor>` (`frontend/src/components/WorkflowStatusEditor`), rendered
+by `ArtifactForm` for every attribute whose definition carries `editable: "workflow"`
+(`renderAttribute.tsx`). It offers exactly the transitions the workspace allows
+(`useAllowedTransitions` → `api/workflow-transitions`), so it can never offer a state the
+state machine rejects. The status badge in the header stays read-only.
 
 ```tsx
-<label htmlFor="need-status" style={labelStyle}>{t('editor.workflowState')}</label>
-<select
-  id="need-status"
-  data-testid="need-status"
-  value={formData.status || ''}
-  onChange={(e) => handleChange('status', e.target.value)}
-  style={inputStyle}
->
-  {WORKFLOW_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-</select>
+<WorkflowStatusEditor
+  artifactType="Requirement"
+  artifactId={item.id}
+  currentStatus={item.status}
+  onTransitionComplete={(next) => onRefetch(next)}
+/>
 ```
+
+Do **not** hand-build a `<select>` of state names: the option list differs per entity type
+and per workspace, and `WORKFLOW_STATES` — the one hardcoded Title-Case array this guide
+used to recommend — was removed because it matched no entity exactly (GH-453). Labels come
+from `getWorkflowStatusLabel` (`frontend/src/utils/workflowStatus.ts`), so a raw value such
+as `in_review` never becomes visible text.
 
 ### 4.6 Form container
 
+```css
+/* <Component>.module.css */
+.formPanel {
+  flex: 1;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+```
+
 ```tsx
-<div style={{
-  background: 'var(--color-surface)',
-  borderRadius: 'var(--radius-lg)',
-  boxShadow: 'var(--shadow-card)',
-  padding: 'var(--space-6)',
-  flex: 1,
-}}>
+<div className={styles.formPanel}>
   {/* Header, Sections, Error, Buttons */}
 </div>
 ```
@@ -393,16 +534,22 @@ const [saveError, setSaveError] = useState<string | null>(null);
 
 // In JSX — render directly above the action buttons
 {saveError && (
-  <p
-    role="alert"
-    style={{ color: 'var(--color-danger)', marginBottom: 'var(--space-4)', fontSize: 'var(--font-size-sm)' }}
-  >
-    {saveError}
-  </p>
+  <p role="alert" className={styles.formError}>{saveError}</p>
 )}
 ```
 
-Reference: `RequirementForm.tsx` lines 420–425.
+```css
+/* <Component>.module.css */
+.formError {
+  margin-bottom: var(--space-4);
+  font-size: var(--font-size-sm);
+  color: var(--color-danger-text);   /* AA-safe text token (§4.4) */
+}
+```
+
+Reference: `frontend/src/components/shared/ArtifactForm/ArtifactFormActions.tsx` renders the
+inline save/transition error with `role="alert"` directly above the action row of the
+definition-driven form this guide's §4 describes.
 
 ### 5.2 Inline create error
 
@@ -411,10 +558,12 @@ create form panel, rendered below the input:
 
 ```tsx
 {createError && (
-  <p role="alert" style={{ color: 'var(--color-danger)', fontSize: 'var(--font-size-sm)', margin: 0 }}>
-    {createError}
-  </p>
+  <p role="alert" className={styles.createError}>{createError}</p>
 )}
+```
+
+```css
+.createError { margin: 0; font-size: var(--font-size-sm); color: var(--color-danger-text); }
 ```
 
 The error state lives in the container component (e.g. `NeedsEditors`) and is passed
@@ -422,15 +571,20 @@ down as a prop to the list component. Clear the error when the form is closed.
 
 ### 5.3 Load error (page-level)
 
+A failed initial load uses the shared `EmptyState` error variant — it owns the `role`,
+the retry button and the layout:
+
 ```tsx
 if (error) {
   return (
-    <div role="alert" style={{ padding: 'var(--space-8)' }}>
-      <p style={{ color: 'var(--color-danger)', marginBottom: 'var(--space-4)' }}>
-        {error instanceof Error ? error.message : String(error)}
-      </p>
-      <button className="btn-secondary" onClick={refresh}>{t('actions.reload')}</button>
-    </div>
+    <EmptyState
+      variant="error"
+      title={t('errors.loadFailed')}
+      description={error instanceof Error ? error.message : String(error)}
+      onRetry={refresh}
+      retryLabel={t('actions.reload')}
+      testId="need-load-error"
+    />
   );
 }
 ```
@@ -466,8 +620,8 @@ const [confirmDelete, setConfirmDelete] = useState(false);
     {t('actions.delete')}
   </button>
 ) : (
-  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-    <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+  <div className={styles.confirmRow}>
+    <span className={styles.confirmPrompt}>
       {t('actions.deleteConfirmPrompt', 'Delete?')}
     </span>
     <button className="btn-danger" onClick={handleDelete} disabled={isDeleting}>
@@ -480,11 +634,35 @@ const [confirmDelete, setConfirmDelete] = useState(false);
 )}
 ```
 
+```css
+/* <Component>.module.css */
+.confirmRow { display: flex; align-items: center; gap: var(--space-2); }
+.confirmPrompt { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+```
+
 ### 6.2 When to use a modal
 
-Use a modal confirmation dialog (not yet a shared component — design TBD) for
-destructive operations that affect **multiple items** (e.g. bulk delete, clear
-baseline). For single-item deletes, the inline pattern (§6.1) is preferred.
+For destructive operations that affect **multiple items** (bulk delete, clear baseline) use
+the shared `Dialog` (`frontend/src/components/shared/Dialog`) — never a hand-built modal.
+It owns the focus trap (`useFocusTrap`), `role="dialog"` + `aria-modal`, the close button,
+the optional `footer`, and focus return through `triggerRef`:
+
+```tsx
+<Dialog
+  title={t('bulkDelete.title')}
+  onClose={() => setOpen(false)}
+  footer={<button className="btn-danger" onClick={handleBulkDelete}>{t('actions.confirmDelete')}</button>}
+  size="sm"
+  testId="bulk-delete-dialog"
+  triggerRef={deleteTriggerRef}
+>
+  {t('bulkDelete.body', { count: selected.length })}
+</Dialog>
+```
+
+For single-item deletes, the inline pattern (§6.1) stays preferred. `aria-modal` without
+`role="dialog"` on the same element is an ESLint error (`no-restricted-syntax`), which is
+why every modal goes through `Dialog`.
 
 ### 6.3 Delete error handling
 
@@ -514,14 +692,12 @@ const handleDelete = async () => {
 
 ```tsx
 if (isLoading) {
-  return <p role="status" style={{ padding: 'var(--space-8)', color: 'var(--color-text-muted)' }}>
-    {t('loading')}
-  </p>;
+  return <EmptyState variant="loading" label={t('loading')} testId="needs-loading" />;
 }
 ```
 
-This is the minimal implementation. For a richer experience, a spinner or skeleton
-screen is preferred (see §7.3).
+`EmptyState` owns the `role="status"` region, so no hand-written `<p role="status">` and no
+inline padding. For a richer experience a skeleton screen is preferred (§7.3).
 
 ### 7.2 Button loading state
 
@@ -558,72 +734,69 @@ Hardcoded timeouts that pretend an async task succeeded are a blocking bug.
 
 ## 8. Status Badges
 
-All entity status badges use the same shared function. Extract this to
-`frontend/src/utils/statusBadge.ts` (to-do — currently duplicated in
-`NeedList.tsx`, `RequirementList.tsx`, etc.).
+Status badge styling is **not** implemented per list anymore. There is exactly one
+component and one variant map:
 
-### 8.1 Standard `getStatusBadgeStyle`
+| Piece | Location | Role |
+|-------|----------|------|
+| `<StatusBadge status testId? label? badgeVariant?>` | `frontend/src/components/shared/StatusBadge.tsx` | the component every list and detail view renders |
+| `<Badge variant? testId? dataStatus? title? ariaLabel?>` | `frontend/src/components/shared/Badge.tsx` | the shared primitive (geometry + colour channel) |
+| `resolveBadgeVariant(status, badgeVariant?)` | `frontend/src/utils/statusBadge.ts` | status → variant |
+| `getBadgeVariantStyle(variant)` | `frontend/src/utils/statusBadge.ts` | variant → token pair (the single colour map) |
 
-```ts
-// frontend/src/utils/statusBadge.ts
-export function getStatusBadgeStyle(status: string): React.CSSProperties {
-  const base: React.CSSProperties = {
-    borderRadius: 'var(--radius-full)',
-    fontSize: 'var(--font-size-sm)',
-    padding: '2px 8px',
-    fontWeight: 500,
-    whiteSpace: 'nowrap',
-  };
-  switch (status) {
-    case 'approved':
-      return { ...base, background: 'var(--color-badge-approved)', color: 'var(--color-badge-approved-text)' };
-    case 'review':
-      return { ...base, background: 'var(--color-badge-review)', color: 'var(--color-badge-review-text)' };
-    case 'rejected':
-    case 'deprecated':
-      return { ...base, background: 'var(--color-badge-danger)', color: 'var(--color-badge-danger-text)' };
-    default: // draft, new, etc.
-      return { ...base, background: 'var(--color-badge-draft)', color: 'var(--color-badge-draft-text)' };
-  }
-}
+```tsx
+<StatusBadge status={item.status} testId="need-status-badge" />
 ```
 
-### 8.2 Required tokens in `tokens.css`
+The visible text is the **translated** workflow label (`getWorkflowStatusLabel`, #2116);
+the raw state travels as `data-status`, so assert on `data-status` and never on the
+rendered string.
 
-The following tokens MUST be added to `tokens.css` (dark and light variants):
+### 8.1 The five variants
 
-| Token (dark default)           | Value (dark)              | Value (light)            |
-|--------------------------------|---------------------------|--------------------------|
-| `--color-badge-review`         | `rgba(59, 130, 246, 0.2)` | `rgba(59, 130, 246, 0.12)` |
-| `--color-badge-review-text`    | `#93c5fd`                 | `#1d4ed8`                |
-| `--color-badge-danger`         | `rgba(239, 68, 68, 0.2)`  | `rgba(220, 38, 38, 0.12)` |
-| `--color-badge-danger-text`    | `#fca5a5`                 | `#b91c1c`                |
+`getBadgeVariantStyle` maps a variant to one token pair and nothing else — a status must
+render identically in every list and detail view:
 
-**DO NOT** use hardcoded hex values like `#bee3f8`, `#2c5282`, `#fed7d7`, `#9b2c2c` in
-badge styles — they break dark mode. All badge colors MUST go through CSS variables.
+| Variant   | Background token              | Text token                   | States (see `STATUS_VARIANT_MAP`) |
+|-----------|-------------------------------|------------------------------|-----------------------------------|
+| `success` | `--color-badge-success-bg`    | `--color-badge-success-text` | approved, active, done, passed, resolved, implemented, verified, mitigated, freigegeben |
+| `info`    | `--color-badge-info-bg`       | `--color-badge-info-text`    | proposed, review, in_review, in_progress, monitored, submitted, under_review, ready |
+| `warning` | `--color-badge-warning-bg`    | `--color-badge-warning-text` | suspect, partial, outdated, archived, archiviert, blocked, skipped |
+| `danger`  | `--color-badge-danger-bg`     | `--color-badge-danger-text`  | rejected, deprecated, failed, wontfix, superseded |
+| `neutral` | `--color-badge-neutral-bg`    | `--color-badge-neutral-text` | draft, entwurf, open, identified, accepted, closed, not_run, *unknown* |
 
-### 8.3 Status semantic meanings
+Do **not** add a per-domain colour table: `components/Goals/goal-workflow.ts` uses the
+variant as a semantic classifier, so a second table would silently reclassify workflow
+states. Domain colouring goes through the explicit `badgeVariant` argument at the call site.
 
-| Status        | Color class  | Meaning                          |
-|---------------|--------------|----------------------------------|
-| `draft`       | badge-draft  | Work in progress, not reviewed   |
-| `review`      | badge-review | Under formal review              |
-| `approved`    | badge-approved | Signed off                     |
-| `rejected`    | badge-danger | Rejected; see linked decision    |
-| `deprecated`  | badge-danger | Superseded; do not use           |
+### 8.2 Tokens
 
-### 8.4 Type badges (Requirements only)
+All badge tokens already exist in `tokens.css` for every theme (dark, light, bauhaus,
+nordic, sepia) — there is nothing to add:
 
-Requirement type badges use solid colored backgrounds with white text:
+```
+--color-badge-{success,info,warning,danger,neutral}-bg
+--color-badge-{success,info,warning,danger,neutral}-text
+```
 
-| Type    | Color token / value             |
-|---------|---------------------------------|
-| `StReq` | `#6B7280` (gray)                |
-| `SyReq` | `#10B981` (emerald)             |
-| `SWReq` | `#8B5CF6` (violet)              |
-| `HWReq` | `#F59E0B` (amber)               |
+**DO NOT** hardcode hex values or a literal `color: 'white'` in a badge — both break
+themes, and both are lint errors. Text on a solid semantic fill uses the
+`--color-on-*` tokens (§11.1).
 
-These values should be moved to CSS tokens in a future cleanup.
+### 8.3 Geometry
+
+Badge geometry (box model, radius, font size) comes from `BADGE_BASE_STYLE`
+(`frontend/src/utils/badgeBase.ts`), shared with `<VersionBadge>` and `<LevelBadge>`, so
+every badge in one row is the same physical size. Do not re-declare radius or font size at
+a call site.
+
+### 8.4 Level and type chips
+
+`<LevelBadge>` (`frontend/src/components/shared/LevelBadge.tsx`) is deliberately
+**neutral**: a level (L0–L4) is not a state, and a coloured level chip reads as an approval
+to anyone who learned the status palette. Requirement types (`StReq`, `SyReq`, `SWReq`,
+`HWReq`) are rendered as translated labels through `frontend/src/utils/enumLabels.ts`
+(`reqType.*`), not as coloured badges.
 
 ---
 
@@ -634,12 +807,13 @@ Use these classes — do not recreate button styles with inline styles.
 
 ### 9.1 Button hierarchy
 
-| Class          | Use case                                      | Color              |
-|----------------|-----------------------------------------------|--------------------|
-| `btn-primary`  | Primary confirm action (Save, Create, Submit) | `--color-primary`  |
-| `btn-secondary`| Secondary action (View Diff, CSV Import)      | Bordered, no fill  |
-| `btn-danger`   | Irreversible destructive action (Delete)      | `--color-danger`   |
-| `btn-ghost`    | Cancel, dismiss, low-emphasis action          | No border, subtle  |
+| Class          | Use case                                      | Colour                        |
+|----------------|-----------------------------------------------|-------------------------------|
+| `btn-primary`  | Primary confirm action (Save, Create, Submit) | `--color-primary` fill, `--color-on-primary` label |
+| `btn-secondary`| Secondary action (View Diff, CSV Import)      | bordered, no fill             |
+| `btn-danger`   | Irreversible destructive action (Delete)      | `--color-danger` border, `--color-danger-text` label, fills on hover |
+| `btn-ghost`    | Cancel, dismiss, low-emphasis action          | no border, subtle             |
+| `btn-icon`     | Icon-only control (§9.4)                      | square `--btn-h-md`, `--color-text-muted` |
 
 ### 9.2 Button placement in forms
 
@@ -654,110 +828,161 @@ Use these classes — do not recreate button styles with inline styles.
 
 ### 9.3 Disabled state
 
-- Disabled buttons use `opacity: 0.6` and `cursor: not-allowed`.
+- Disabled buttons render at `opacity: 0.55` with `cursor: not-allowed` — the shared
+  rules in `global.css` own that, so never restate it.
 - Add a `title` tooltip to disabled buttons explaining why they are disabled when the
   reason is not self-evident.
 
 ### 9.4 Icon-only buttons
 
-Icon-only buttons (delete × in list items, toolbar icons) MUST have a `title` attribute
-for screen readers:
+Icon-only controls use the shared `.btn-icon` class (`global.css`, issue #1099): square,
+`--btn-h-md` (36 px, clearing WCAG 2.2 SC 2.5.8's 24 px minimum), `--radius-btn`,
+colour + hover/active feedback included. Do **not** build one with an inline style.
 
 ```tsx
 <button
+  type="button"
+  className="btn-icon"
   data-testid="need-delete-btn"
-  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
+  aria-label={t('actions.delete')}   // accessible name is part of the contract
   title={t('actions.delete')}
-  style={{
-    background: 'none', border: 'none', color: 'var(--color-danger)',
-    cursor: 'pointer', fontSize: 'var(--font-size-base)', fontWeight: 700,
-  }}
+  onClick={(e) => { e.stopPropagation(); onDelete(item.id); }}
 >
-  ×
+  <Trash2 size={16} aria-hidden="true" />
 </button>
 ```
+
+An icon-only button has no text content, so it MUST carry an accessible name
+(`aria-label`, `aria-labelledby` or a visually-hidden label) plus a `title` when the
+meaning is not obvious. The icon itself is 16–20 px in `currentColor` — never an emoji.
 
 ---
 
 ## 10. Feedback / Toast Notifications
 
-ReqFlow does not yet have a shared Toast/Snackbar component. Until one is built,
-use the inline error pattern (§5) for errors and the inline status text pattern for
-async feedback.
+A shared transient-notification primitive **exists**: `useToast()` +
+`<Toast>` in `frontend/src/components/shared/Toast/`. Errors still prefer the inline
+pattern (§5) because they must stay on screen; the toast is for confirmations.
 
-### 10.1 Async derivation status (interim pattern)
+### 10.1 `useToast()` + `<Toast>` (the standard)
 
-Until a global toast provider is available, show async task status inline below the
-triggering button:
+`useToast` owns the timer and its cleanup (UI-51); `<Toast>` owns the rendering and the
+accessibility behaviour (A11Y-10). Every toast lives in the view that raised it — this is
+deliberately **not** a global notification centre, so there is no provider, no portal and
+no prop-drilling contract to satisfy.
+
+```tsx
+import { useToast } from '../shared/Toast/useToast';
+import { Toast } from '../shared/Toast/Toast';
+
+const toast = useToast();                       // { message, show, clear, pause, resume }
+
+// after a successful mutation
+toast.show(t('adr.created'));
+
+// when a modal opens and the page toast must not linger
+toast.clear();
+
+<Toast controller={toast} testId="adr-create-toast" className={styles.toast} role="status" />
+```
+
+Contract, as implemented:
+
+| Piece | Behaviour |
+|-------|-----------|
+| `TOAST_DISMISS_MS` | `3000` ms canonical auto-dismiss delay (three of the four replaced page-local implementations already used it) |
+| `show(message)` | shows the message and (re)starts the timer; a new message cancels the pending one |
+| `clear()` | hides the message and cancels the pending timer |
+| `pause()` / `resume()` | WCAG 2.2 SC 2.2.1 "Timing Adjustable": `Toast` pauses on `mouseenter`/`focus` and resumes with the remaining time on `mouseleave`/`blur`, so a reader is never raced by the dismiss |
+| visible text | `controller.message`; the component owns no i18n keys |
+| dismiss control | a `btn btn-icon` button with `data-testid="<testId>-dismiss"` and `aria-label={t('banners.dismiss')}`; `.btn-icon` gives it the 36 px square target, clearing SC 2.5.8's 24 px minimum |
+| `role` | `"status"` (default) or `"alert"`; the role sits on the toast wrapper, not on the inner text |
+| `testId` | required, and kept byte-identical to the previous page-local testid so E2E assertions survive the migration |
+| `className` | optional, for the consumer's own surface/spacing class — the module only guarantees the message/dismiss row |
+
+Do not re-implement a page-local `useState<string | null>` + `window.setTimeout` toast: the
+uncleaned timers and the three different delays were exactly the finding behind UI-51.
+
+### 10.2 Inline status instead of a toast
+
+Long-running work stays inline: show the progress next to the triggering control (and see
+§7.4 — never fake completion with `setTimeout`). A toast is for the *result* of a completed
+action, not for the fact that one started.
 
 ```tsx
 {derivationStatus && (
   <p
     role="status"
-    style={{
-      marginTop: 'var(--space-2)',
-      fontSize: 'var(--font-size-sm)',
-      color: derivationStatus.isError ? 'var(--color-danger)' : 'var(--color-text-muted)',
-    }}
+    className={derivationStatus.isError ? styles.statusError : styles.statusMuted}
   >
     {derivationStatus.message}
   </p>
 )}
 ```
 
-### 10.2 Future Toast component contract
+```css
+/* <Component>.module.css */
+.statusMuted { margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.statusError { margin-top: var(--space-2); font-size: var(--font-size-sm); color: var(--color-danger-text); }
+```
 
-When a shared `<Toast>` component is added, it MUST:
+### 10.3 Success feedback
 
-- Be rendered in a portal above all other content (top-right or bottom-right corner)
-- Support severity levels: `success` | `error` | `warning` | `info`
-- Auto-dismiss after 5 s (success/info) or require explicit dismiss (error/warning)
-- Use these tokens for backgrounds:
-
-| Severity  | Background token         | Text                |
-|-----------|--------------------------|---------------------|
-| `success` | `--color-success`        | `white`             |
-| `error`   | `--color-danger`         | `white`             |
-| `warning` | `--color-warning`        | `white`             |
-| `info`    | `--color-primary`        | `white`             |
-
-- Expose a context hook: `const { toast } = useToast();` so any component can call
-  `toast.success(t('needs.saved'))` without prop-drilling.
-- Replace all `alert()` calls with `toast.error(msg)` when the component is available.
-
-### 10.3 Success feedback (current interim)
-
-Until the Toast component exists, a successful save does not need a visual confirmation
-beyond the version badge incrementing (which is already visible in the form header).
-Do **not** add a separate `alert('Saved!')` call — the absence of an error is sufficient
-feedback for non-destructive operations.
+A successful save needs a one-line confirmation. Use `toast.show(...)` (§10.1) — the ADR
+create flow (`AdrEditors`, `adr-create-toast`) is the reference call site. **Never**
+`alert('Saved!')`: `alert()` is forbidden outright (§5).
 
 ---
 
 ## 11. Design Tokens Reference
 
-All tokens are defined in `frontend/src/styles/tokens.css`. Dark is the default theme;
-light is activated by `data-theme="light"` on `<html>`.
+All tokens are defined in `frontend/src/styles/tokens.css`. Dark is the default theme and
+lives on bare `:root` (so it also applies before `ThemeContext` writes `data-theme`). The
+other themes are `:root[data-theme="light"]`, `"bauhaus"`, `"nordic"` (plus
+`[data-theme-mode="light"]`) and `"sepia"`.
 
-### 11.1 Colors
+Tokens are two-layered: `--palette-*` primitives, then semantic names that map onto them.
+**Always reference the semantic token** below — never a palette primitive, never a hex
+literal.
 
-| Token                       | Dark value            | Light value           | Usage                         |
-|-----------------------------|-----------------------|-----------------------|-------------------------------|
-| `--color-primary`           | `#6366f1`             | `#4f46e5`             | Primary accent, active states |
-| `--color-primary-dark`      | `#4f46e5`             | `#4338ca`             | Hover state for primary       |
-| `--color-surface`           | `#0f172a`             | `#f8fafc`             | Page / card background        |
-| `--color-surface-raised`    | `#1e293b`             | `#ffffff`             | Elevated card, form header    |
-| `--color-border`            | `#334155`             | `#cbd5e1`             | Input borders, dividers       |
-| `--color-border-hover`      | `#475569`             | `#94a3b8`             | Hover state for borders       |
-| `--color-text`              | `#f8fafc`             | `#0f172a`             | Primary text                  |
-| `--color-text-muted`        | `#94a3b8`             | `#475569`             | Secondary text, labels        |
-| `--color-success`           | `#10b981`             | `#059669`             | Success indicators            |
-| `--color-warning`           | `#f59e0b`             | `#b45309`             | Warning indicators            |
-| `--color-danger`            | `#ef4444`             | `#dc2626`             | Errors, delete actions        |
-| `--color-badge-draft`       | `rgba(255,255,255,.1)` | `rgba(15,23,42,.08)` | Draft badge background        |
-| `--color-badge-draft-text`  | `#cbd5e1`             | `#334155`             | Draft badge text              |
-| `--color-badge-approved`    | `rgba(16,185,129,.2)` | `rgba(5,150,105,.15)` | Approved badge background     |
-| `--color-badge-approved-text`| `#34d399`            | `#047857`             | Approved badge text           |
+### 11.1 Colors (semantic → primitive, dark default)
+
+| Token                        | Maps to (dark)              | Usage                                   |
+|------------------------------|-----------------------------|-----------------------------------------|
+| `--color-primary`            | `--palette-indigo-600`      | primary **fill** (white text on it)     |
+| `--color-primary-text`       | `--palette-indigo-400`      | primary **as text** (AA on surface)     |
+| `--color-primary-dark`       | `--palette-indigo-700`      | hover for primary fills                 |
+| `--color-surface`            | `--palette-slate-900`       | page background                         |
+| `--color-surface-raised`     | `--palette-slate-800`       | elevated card, form header              |
+| `--color-card-active-bg`     | `--palette-indigo-500-a15`  | selected list row / active card         |
+| `--color-border`             | `--palette-slate-700`       | input borders, dividers                 |
+| `--color-border-hover`       | `--palette-slate-600`       | hover for borders                       |
+| `--color-text`               | `--palette-slate-50`        | primary text                            |
+| `--color-text-muted`         | `--palette-slate-400`       | secondary text, labels                  |
+| `--color-success`            | `--palette-emerald-500`     | success **fill/accent**                 |
+| `--color-warning`            | `--palette-amber-500`       | warning **fill/accent**                 |
+| `--color-warning-text`       | `--palette-amber-500`       | warning **as text** (AA)                |
+| `--color-danger`             | `--palette-red-500`         | error **border/icon accent**            |
+| `--color-danger-text`        | `--palette-red-300`         | error **as text** (AA on both surfaces) |
+| `--color-danger-dark`        | `--palette-red-600`         | danger hover/active                     |
+| `--color-focus`              | `--palette-indigo-400`      | focus ring                              |
+| `--color-on-primary`         | `--palette-white`           | text on a solid primary fill            |
+| `--color-on-success`         | `--palette-black`           | text on a solid success fill            |
+| `--color-on-warning`         | `--palette-black`           | text on a solid warning fill            |
+| `--color-on-danger`          | `--palette-black`           | text on a solid danger fill             |
+
+Two rules follow from the contrast work (#1258/#1280, enforced by
+`src/test/theme-contrast.test.ts`):
+
+- `--color-primary`, `--color-danger` and `--color-warning` are tuned as **fills and
+  accents**. As *text* they miss WCAG AA in at least one theme — use the matching
+  `*-text` token.
+- Text on a solid semantic background uses the `--color-on-*` token, never `white`: on
+  dark's `--color-success` / `--color-warning` / `--color-danger`, white measures
+  2.54:1 / 2.15:1 / 3.76:1 while black measures 8.29:1 / 9.78:1 / 5.58:1.
+
+Badge colours are covered in §8.2.
+
 
 ### 11.2 Spacing (4 px scale)
 
@@ -767,35 +992,53 @@ light is activated by `data-theme="light"` on `<html>`.
 | `--space-2`  | 0.5 rem  |
 | `--space-3`  | 0.75 rem |
 | `--space-4`  | 1 rem    |
+| `--space-5`  | 1.25 rem |
 | `--space-6`  | 1.5 rem  |
 | `--space-8`  | 2 rem    |
 
-`--space-5` is not defined — skip from `--space-4` to `--space-6`.
+There is no `--space-7`: the scale skips from `--space-6` to `--space-8`.
 
 ### 11.3 Typography
 
-| Token               | Value                                          |
-|---------------------|------------------------------------------------|
-| `--font-sans`       | `'Outfit', 'Inter', system-ui, sans-serif`     |
-| `--font-size-sm`    | 0.875 rem (14 px)                              |
-| `--font-size-base`  | 1 rem (16 px)                                  |
-| `--font-size-lg`    | 1.125 rem (18 px)                              |
-| `--font-size-xl`    | 1.25 rem (20 px)                               |
-| `--font-size-2xl`   | 1.5 rem (24 px)                                |
+| Token               | Value                                                    |
+|---------------------|----------------------------------------------------------|
+| `--font-sans`       | `"IBM Plex Sans", system-ui, -apple-system, sans-serif`   |
+| `--font-mono`       | `"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace` |
+| `--font-cond`       | `"IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif` |
+| `--font-size-xs`    | 0.75 rem (12 px)                                         |
+| `--font-size-sm`    | 0.875 rem (14 px)                                        |
+| `--font-size-base`  | 1 rem (16 px)                                            |
+| `--font-size-md`    | 1.0625 rem (17 px)                                       |
+| `--font-size-lg`    | 1.125 rem (18 px)                                        |
+| `--font-size-xl`    | 1.25 rem (20 px)                                         |
+| `--font-size-2xl`   | 1.5 rem (24 px)                                          |
+| `--font-size-3xl`   | 1.875 rem (30 px) — the single `<h1>` of a `PageHeader`  |
 
-**`--font-size-xs` does NOT exist.** Use the literal `'0.75rem'` for 12 px text
-(e.g. UID badges, captions). Do not reference `var(--font-size-xs)`.
+`--font-size-xs` **is** defined — use `var(--font-size-xs)` for 12 px text (UID badges,
+captions, meta lines), not the literal `0.75rem`. The same block carries the typographic
+rhythm (`--leading-tight/normal/relaxed`, `--tracking-*`, `--measure`) and the weight scale
+(`--weight-regular` 400, `--weight-medium` 500, `--weight-semibold` 600).
 
-### 11.4 Borders and shadows
+### 11.4 Borders, radii, shadows and control geometry
 
-| Token           | Value                                                       |
-|-----------------|-------------------------------------------------------------|
-| `--radius-sm`   | 6 px                                                        |
-| `--radius-md`   | 12 px                                                        |
-| `--radius-lg`   | 16 px                                                        |
-| `--radius-full` | 9999 px (pills, badges)                                     |
-| `--shadow-sm`   | Subtle box shadow for list items                            |
-| `--shadow-card` | Heavier shadow for form panels and hovered/active cards     |
+| Token                  | Value                                                   |
+|------------------------|---------------------------------------------------------|
+| `--radius-sm`          | 6 px                                                    |
+| `--radius-md`          | 12 px                                                   |
+| `--radius-btn`         | `var(--radius-sm)` — the one button radius              |
+| `--radius-lg`          | 16 px                                                   |
+| `--radius-full`        | 9999 px (pills, badges)                                 |
+| `--shadow-sm`          | subtle box shadow for list items                        |
+| `--shadow-md`          | medium elevation                                        |
+| `--shadow-card`        | heavier shadow for form panels and hovered/active cards |
+| `--shadow-glow`        | accent glow, used sparingly                             |
+| `--btn-h-xs`           | 24 px — icon buttons (WCAG 2.2 SC 2.5.8 minimum target) |
+| `--btn-h-sm`           | 32 px                                                   |
+| `--btn-h-md`           | 36 px — the default text-button height                  |
+| `--btn-h-lg`           | 44 px                                                   |
+
+Controls share `--control-border-width` (1 px), `--control-font-size`
+(`var(--font-size-sm)`) and `--control-focus-ring` (`2px solid var(--color-focus)`).
 
 ### 11.5 Transitions
 

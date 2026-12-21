@@ -78,10 +78,15 @@ export function LayoutFlowEditor({
 
   return (
     <section className={styles.layoutEditor} data-testid="attribute-layout-editor">
-      <h3 className={styles.layoutHeading}>{t("attributes.layout.title")}</h3>
+      {/* Issue #2583: this block renders directly under the route's only <h1>
+          (the layout editor sits above the section list), so its own title is
+          an <h2> and the two group headings below it move <h4> -> <h3> in the
+          same change — otherwise the outline would jump h2 -> h4. The classes
+          (and therefore the typography) are untouched. */}
+      <h2 className={styles.layoutHeading}>{t("attributes.layout.title")}</h2>
 
       <div className={styles.flowBlock}>
-        <h4 className={styles.flowHeading}>{t("attributes.layout.sectionFlow")}</h4>
+        <h3 className={styles.flowHeading}>{t("attributes.layout.sectionFlow")}</h3>
         <ol className={styles.flowList} data-testid="section-flow-list">
           {normalizedSectionFlow.map((token, index) => (
             <li
@@ -175,7 +180,7 @@ export function LayoutFlowEditor({
         };
         return (
           <div key={name} className={styles.flowBlock} data-testid={`attribute-flow-${name}`}>
-            <h4 className={styles.flowHeading}>{t(`sections.${name}`, { defaultValue: name })}</h4>
+            <h3 className={styles.flowHeading}>{t(`sections.${name}`, { defaultValue: name })}</h3>
             <ol className={styles.flowList}>
               {tokens.map((token, index) => (
                 <li

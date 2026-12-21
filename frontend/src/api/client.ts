@@ -16,7 +16,9 @@
  *   the unauthorized notification fires at most once per session.
  * - On 403 → throws ForbiddenError (permission error, no logout — REQ-051).
  * - On 429 → a bounded retry that honours ``Retry-After`` (GitHub #2169),
- *   then the normal typed error instead of a silently dropped write.
+ *   then the normal typed error instead of a silently dropped write. When that
+ *   budget is exhausted the call additionally reports through the rate-limit
+ *   bus so the shell can tell the user (Issue #2578).
  * - Accepts/sends JSON; sends Accept-Language from i18n.
  */
 
@@ -28,6 +30,7 @@ import {
   UnprocessableEntityError,
   parseApiErrorBody,
 } from "./errors";
+import { emitRateLimit } from "./rate-limit-bus";
 
 // ---------------------------------------------------------------------------
 // CSRF helpers (REQ-052)
@@ -583,6 +586,24 @@ async function apiFetch<T>(
     rateLimitState.waitMs += delayMs;
     await sleep(delayMs);
     response = await fetchOnce();
+  }
+
+  // Issue #2578: the loop above is bounded on purpose, so a sustained throttle
+  // ends HERE with the answer still 429. Thrown as the typed error below, that
+  // answer is invisible on a page which only renders from settled data: the
+  // route keeps showing "Laden…" and the user gets neither a message nor a way
+  // to retry, which is precisely the reported defect (24 sibling GETs refused,
+  // every affected page stuck). Report the exhausted budget once per logical
+  // call so the shell-level notice can explain it and offer a retry.
+  //
+  // Intermediate retries deliberately report NOTHING: a call that recovered on
+  // its second attempt must not flash a warning at the user. The bus is
+  // framework-free because this module sits below React (see rate-limit-bus.ts).
+  if (response.status === 429) {
+    emitRateLimit({
+      retryAfterMs: parseRetryAfterMs(response.headers?.get?.("retry-after")),
+      url: path,
+    });
   }
 
   // 401 → not authenticated. Before giving up, try a silent single-flight
