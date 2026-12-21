@@ -16,6 +16,7 @@ from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
     extend_schema,
+    extend_schema_view,
     set_override,
 )
 from rest_framework import serializers, status, viewsets
@@ -30,9 +31,17 @@ from application.base import (
     ValidationError,
 )
 from application.interview_service import InterviewService
+from rest_api.mixins.etag import ETagMixin
 from rest_api.mixins.free_text_sanitization import FreeTextSanitizationMixin
+from rest_api.mixins.workflow_transitions import WorkflowTransitionsMixin
 from rest_api.query_params import parse_uuid_param
 from rest_api.serializers import InvalidEnumValue, build_error_response
+from rest_api.serializers_diagram import (
+    WorkflowHistoryEntrySerializer,
+    WorkflowTransitionRequestSerializer,
+    WorkflowTransitionResultSerializer,
+    WorkflowTransitionsResponseSerializer,
+)
 from rest_api.views import (
     _service_error_response,
     detect_lang,
@@ -356,20 +365,84 @@ _INTERVIEW_LIST_RESPONSE = InterviewSessionListResponseSerializer()
 set_override(_INTERVIEW_LIST_RESPONSE, "many", False)
 
 
-class InterviewViewSet(FreeTextSanitizationMixin, viewsets.ViewSet):
-    """ViewSet for /api/v1/interviews/ -- start/list/get/state/answer/grounding/formalize/chat.
+@extend_schema_view(
+    # ``transitions`` serves GET and POST from one action (issue #2592), so each
+    # verb needs its own response shape. Same shared serializers the Diagram and
+    # Icd ViewSets publish — the contract is the mixin's, not this ViewSet's.
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the interview session's workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access to the session."),
+                404: OpenApiResponse(description="Interview session not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated interview workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: WorkflowTransitionResultSerializer,
+                400: OpenApiResponse(
+                    description="target_state missing, edge not allowed, or malformed revision assertion."
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Interview session not found."),
+                409: OpenApiResponse(description="Stale workflow revision (expected_version)."),
+            },
+        ),
+    ),
+    workflow_history=extend_schema(
+        summary="Read the interview session's workflow audit trail",
+        responses={
+            200: WorkflowHistoryEntrySerializer(many=True),
+            403: OpenApiResponse(description="No access to the session."),
+            404: OpenApiResponse(description="Interview session not found."),
+        },
+    ),
+)
+class InterviewViewSet(
+    WorkflowTransitionsMixin,
+    ETagMixin,
+    FreeTextSanitizationMixin,
+    viewsets.ViewSet,
+):
+    """ViewSet for /api/v1/interviews/ -- start/list/get/state/answer/grounding/formalize/chat
+    plus the generic workflow lifecycle (``transitions/``, ``workflow-history/``).
 
     Not a BaseEntityViewSet subclass: InterviewSession is not a generic
-    Artifact-backed entity (no serializer, no workflow, no soft-delete), so
-    the shared CRUD scaffolding would add nothing here -- same reasoning as
-    SearchViewSet, which is also a plain viewsets.ViewSet wrapping a single
-    ApplicationService. Malformed-UUID-400 is already handled per-action via
-    ``parse_uuid_param`` (see state()/answer()/... below), which is why this
-    class does not additionally need BaseEntityViewSet's
+    Artifact-backed entity (no serializer, no soft-delete), so the shared CRUD
+    scaffolding would add nothing here -- same reasoning as SearchViewSet,
+    which is also a plain viewsets.ViewSet wrapping a single ApplicationService.
+    Malformed-UUID-400 is already handled per-action via ``parse_uuid_param``
+    (see state()/answer()/... below), which is why this class does not
+    additionally need BaseEntityViewSet's
     ``uuid_url_kwargs``/``initial()`` mechanism -- routing a PATCH/DELETE onto
     a stub that raises NotImplementedError (as inheriting BaseEntityViewSet
     verbatim would) is exactly the fix #235 regression class, and this
     ViewSet genuinely has no update/destroy semantics.
+
+    Issue #2592: the session *is* workflow-tracked (``interview_default``), so
+    the two generic workflow actions are mixed in directly instead of bolted on
+    per action:
+
+    * ``WorkflowTransitionsMixin`` -- ``GET|POST /interviews/{id}/transitions/``
+      plus ``GET …/workflow-history/``. (Its ``reactivate/`` route is dropped
+      below: a session has no soft-delete flag to undo.) The mixin carries no
+      BaseEntityViewSet assumption: it reads ``self.workflow_item_type``, calls
+      the ``_resolve_workflow_target`` hook implemented below and translates the
+      engine's errors. The one dependency it *does* have is
+      ``resolve_expected_version`` (the ``If-Match``/``expected_version``
+      precondition, CR-08), which lives in ``ETagMixin`` -- hence that is mixed
+      in as well rather than re-implemented.
+    * ``_resolve_workflow_target`` returns ``(session.id, session.workspace_id)``:
+      the session id *is* the engine's ``item_id`` (see
+      ``application/interview_session_service``), so the translation is exactly
+      that -- no second lookup path and no second transition logic. The gates
+      (roles, ``change_reason``, signature) come from the engine via
+      ``WorkflowFacade``, unchanged.
 
     SA-20: ``FreeTextSanitizationMixin`` *is* composed in on its own --
     answer()'s ``value`` and chat()'s ``message`` are free-form, persisted
@@ -381,6 +454,42 @@ class InterviewViewSet(FreeTextSanitizationMixin, viewsets.ViewSet):
     """
 
     free_text_extra_fields = ("value", "message")
+
+    #: Engine namespace this ViewSet's rows are keyed by
+    #: (``workflow/item_types.py`` -> ``("Interview", "interview_default")``).
+    #: Read by ``WorkflowTransitionsMixin``.
+    workflow_item_type = "Interview"
+
+    def _resolve_workflow_target(self, pk: str, ctx: Any) -> tuple[UUID, UUID]:
+        """Return ``(item_id, workspace_id)`` for the session identified by *pk*.
+
+        The mixin's contract: ``NotFoundError`` / ``PermissionDeniedError`` for
+        missing or inaccessible rows, ``ValueError`` for a malformed pk. All
+        three already come out of the service layer unchanged
+        (``InterviewService.get`` -> ``_get_session``: tenant-scoped lookup, so
+        a foreign-tenant id is a 404 rather than an existence oracle), and the
+        mixin maps them exactly like it does for every artifact type.
+        """
+        session = InterviewService().get(ctx, UUID(pk))
+        return session.id, session.workspace_id
+
+    #: ``WorkflowTransitionsMixin.reactivate`` is a real generic action (it
+    #: delegates to ``WorkflowFacade().reactivate``), not a stub — but for an
+    #: interview session it is structurally dead: it is the inverse of the
+    #: *soft delete* every artifact has, and a session has no such flag (it is
+    #: process state, not a reviewable artifact; a multi-mode session has no
+    #: backing ``Artifact`` at all). The route could therefore only ever answer
+    #: 400 from inside the engine's "item has no backing artifact" branch.
+    #:
+    #: Same treatment MainGoal got in #2214: unpublish it for THIS ViewSet only
+    #: (#2298 pattern), keeping the action wired so the runtime contract — and
+    #: every other workflow entity's published ``reactivate/`` — stays exactly
+    #: as it is.
+    @extend_schema(exclude=True)
+    @action(detail=True, methods=["post"], url_path="reactivate")
+    def reactivate(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """POST /api/v1/interviews/{id}/reactivate/ — structurally dead, see above."""
+        return super().reactivate(request, pk, **kwargs)
 
     @extend_schema(
         summary="Start an interview session",

@@ -53,19 +53,19 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
 | REST-`path()`-Routen (§5.2) | 187 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
-| ViewSet-`@action`-Decorator-Stellen | 141 | `@action(...)` in `backend/rest_api/**` |
-| Materialisierte `@action`-Routen (§5.4) | 182 | Decorators × Router-Präfix |
-| ... davon in einer Basisklasse deklariert | 47 | Vererbungs-Abschluss |
+| ViewSet-`@action`-Decorator-Stellen | 142 | `@action(...)` in `backend/rest_api/**` |
+| Materialisierte `@action`-Routen (§5.4) | 185 | Decorators × Router-Präfix |
+| ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 51 | `tool-manifest.json` |
-| MCP-Tools | 375 | `tool-manifest.json` |
+| MCP-Tools | 377 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
 
 Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
 ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
-deshalb stehen beide Zahlen hier — 141 Stellen bedeuten nicht 141 Routen.
+deshalb stehen beide Zahlen hier — 142 Stellen bedeuten nicht 142 Routen.
 
 ### 2.1 Die drei Routen-Körbe der Shell
 
@@ -147,7 +147,7 @@ Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 | **Icd** | `icd_default` | ja | ja | `/api/v1/icds/` | `icd` (10) | Vertragsrevisionen + Parameter |
 | **GlossaryTerm** | `glossary_term_default` | ja | ja | `/api/v1/glossary/` | `glossary` (9) | referenziert über versionsgebundene Tokens |
 | **ChangeRequest** | `ccb_approval` | ja | ja | `/api/v1/change-requests/` | `change_request` (12) | CCB-Freigabe-Workflow |
-| **Interview** | `interview_default` | nein | n/a | `/api/v1/interviews/` | `interview` (11) | strukturierte Elicitation-Sitzungen |
+| **Interview** | `interview_default` | nein | n/a | `/api/v1/interviews/` | `interview` (13) | strukturierte Elicitation-Sitzungen |
 | **Milestone** | — | nein | n/a | `/api/v1/milestones/` | `milestone` (7) | geplantes Review; Hard-Delete |
 | **TraceLink** | — | nein | n/a | `/api/v1/trace-links/` | `traceability` (9) | 20 eingebaute Typen, mandantenerweiterbar |
 | **Baseline** | — | nein | n/a | `/api/v1/baselines/` | `baseline` (8) | Scopes document / project / global |
@@ -299,7 +299,7 @@ Dateien mit "(kein Test)".
 
 | ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
 |----|----------|-------------|------|------------|----------|-------------------|
-| `IV-01` | **Interviews** | Geführte Elicitation-Sitzungen (einzel- oder mehrartefaktig), Zug um Zug gesteuert: answer, chat, state, grounding, propose, set_target, formalize und abandon. | `/api/v1/interviews/`, `/api/v1/interviews/{pk}/answer/`, `/api/v1/interviews/{pk}/chat/`, `/api/v1/interviews/{pk}/state/`, `/api/v1/interviews/{pk}/grounding/`, `/api/v1/interviews/{pk}/propose/`, `/api/v1/interviews/{pk}/set_target/`, `/api/v1/interviews/{pk}/formalize/`, `/api/v1/interviews/{pk}/abandon/`, `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` | `interview` (11) | `/interviews`, `/interviews/:id` | `backend/rest_api/tests/test_interview_views.py`, `backend/application/tests/test_interview_service.py`, `backend/mcp_server/tests/test_interview_tool_group.py` |
+| `IV-01` | **Interviews** | Geführte Elicitation-Sitzungen (einzel- oder mehrartefaktig), Zug um Zug gesteuert: answer, chat, state, grounding, propose, set_target, formalize und abandon. | `/api/v1/interviews/`, `/api/v1/interviews/{pk}/answer/`, `/api/v1/interviews/{pk}/chat/`, `/api/v1/interviews/{pk}/state/`, `/api/v1/interviews/{pk}/grounding/`, `/api/v1/interviews/{pk}/propose/`, `/api/v1/interviews/{pk}/set_target/`, `/api/v1/interviews/{pk}/formalize/`, `/api/v1/interviews/{pk}/abandon/`, `/api/v1/interviews/by-artifact/(?P<artifact_id>[^/.]+)/` | `interview` (13) | `/interviews`, `/interviews/:id` | `backend/rest_api/tests/test_interview_views.py`, `backend/application/tests/test_interview_service.py`, `backend/mcp_server/tests/test_interview_tool_group.py` |
 
 ### A15 · Import & Export
 
@@ -689,8 +689,11 @@ Allocation-View (`OP-05`).
 | `/api/v1/interviews/{pk}/formalize/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/grounding/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/propose/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/reactivate/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/set_target/` | `InterviewViewSet` | `post` | `InterviewViewSet` |
 | `/api/v1/interviews/{pk}/state/` | `InterviewViewSet` | `get` | `InterviewViewSet` |
+| `/api/v1/interviews/{pk}/transitions/` | `InterviewViewSet` | `get,post` | `WorkflowTransitionsMixin` |
+| `/api/v1/interviews/{pk}/workflow-history/` | `InterviewViewSet` | `get` | `WorkflowTransitionsMixin` |
 | `/api/v1/issues/{pk}/diff/` | `IssueViewSet` | `get` | `IssueViewSet` |
 | `/api/v1/issues/{pk}/reactivate/` | `IssueViewSet` | `post` | `WorkflowTransitionsMixin` |
 | `/api/v1/issues/{pk}/transitions/` | `IssueViewSet` | `get,post` | `WorkflowTransitionsMixin` |
@@ -817,7 +820,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `goal` | 9 | `goal.create`, `goal.create_version`, `goal.list_versions`, `goal.outdate`, `goal.query`, `goal.reactivate`, `goal.read`, `goal.transition`, `goal.update` |
 | `group` | 6 | `group.add_member`, `group.create`, `group.list`, `group.members`, `group.move_member`, `group.remove_member` |
 | `icd` | 10 | `icd.create`, `icd.delete`, `icd.outdate`, `icd.parameter_create`, `icd.parameter_delete`, `icd.parameter_update`, `icd.query`, `icd.reactivate`, `icd.read`, `icd.update` |
-| `interview` | 11 | `interview.abandon`, `interview.answer`, `interview.chat`, `interview.formalize`, `interview.get`, `interview.get_state`, `interview.grounding_context`, `interview.list`, `interview.propose`, `interview.set_target`, `interview.start` |
+| `interview` | 13 | `interview.abandon`, `interview.answer`, `interview.chat`, `interview.formalize`, `interview.get`, `interview.get_state`, `interview.grounding_context`, `interview.list`, `interview.propose`, `interview.set_target`, `interview.start`, `interview.transition`, `interview.transitions` |
 | `issue` | 6 | `issue.create`, `issue.outdate`, `issue.query`, `issue.reactivate`, `issue.read`, `issue.update` |
 | `link_type` | 6 | `link_type.create`, `link_type.delete`, `link_type.get`, `link_type.list`, `link_type.reset`, `link_type.update` |
 | `main_goal` | 6 | `main_goal.approve`, `main_goal.create_manual`, `main_goal.generate`, `main_goal.list_versions`, `main_goal.query`, `main_goal.read` |
@@ -881,7 +884,7 @@ Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
 gehalten wird.
 
 1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
-   materialisiert 182 Routen aus 141 Decorator-Stellen, davon 47 in einer Basisklasse
+   materialisiert 185 Routen aus 142 Decorator-Stellen, davon 49 in einer Basisklasse
    deklariert. Die Vererbung wird nur über die Klassen von
    `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
    fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält

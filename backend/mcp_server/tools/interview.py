@@ -18,12 +18,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from application.base import NotFoundError, ValidationError
+from application.base import (
+    NotFoundError,
+    OptimisticLockError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from application.interview_proposal_errors import ProposalValidationError
 from application.interview_service import InterviewService
 from mcp_server.tools.base import (
     BaseToolGroup,
     ToolResult,
+    optional_int,
     require_param,
     require_uuid,
     resolve_engine_status,
@@ -74,6 +80,9 @@ class InterviewToolGroup(BaseToolGroup):
         "interview.abandon": "_handle_abandon",
         "interview.propose": "_handle_propose",
         "interview.chat": "_handle_chat",
+        # Issue #2592: the standard workflow surface every tracked type has.
+        "interview.transitions": "_handle_transitions",
+        "interview.transition": "_handle_transition",
     }
 
     _TOOL_SCHEMAS = [
@@ -362,6 +371,80 @@ class InterviewToolGroup(BaseToolGroup):
                     },
                 },
                 "required": ["session_id"],
+            },
+        },
+        {
+            "name": "interview.transitions",
+            "description": (
+                "Read an interview session's current workflow state and every "
+                "transition allowed from it (read-only). Returns current_state, "
+                "the workflow version to echo back as expected_version, the full "
+                "states list and allowed_transitions[] with the EFFECTIVE "
+                "change-reason and signature gates. The MCP twin of "
+                "GET /api/v1/interviews/{id}/transitions/ and the same contract "
+                "as artifact.transitions; call this before "
+                "interview.transition instead of guessing state names."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": {
+                        "type": "string",
+                        "description": "UUID of the interview session.",
+                    },
+                },
+                "required": ["session_id"],
+            },
+        },
+        {
+            "name": "interview.transition",
+            "description": (
+                "Move ONE interview session into a workflow state (write, "
+                "audited) -- the same engine every artifact uses, including the "
+                "role, change-reason and signature gates (no second, "
+                "interview-specific transition path). Returns previous_state, "
+                "new_state and the post-transition workflow version. Discover "
+                "the legal targets with interview.transitions. Distinct from "
+                "interview.abandon, which is the domain action for the "
+                "'abandoned' edge."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "session_id": {
+                        "type": "string",
+                        "description": "UUID of the interview session.",
+                    },
+                    "target_state": {
+                        "type": "string",
+                        "description": (
+                            "Target state name as declared in the workspace's "
+                            "'interview_default' workflow graph."
+                        ),
+                    },
+                    "change_reason": {
+                        "type": "string",
+                        "description": (
+                            "Reason recorded on the transition; required when "
+                            "the workspace preset or the transition demands one."
+                        ),
+                    },
+                    "credential": {
+                        "type": "string",
+                        "description": (
+                            "Password/TOTP token for a signature-gated transition."
+                        ),
+                    },
+                    "expected_version": {
+                        "type": "integer",
+                        "description": (
+                            "Optional last-seen workflow version (from "
+                            "interview.transitions). A stale value is refused as "
+                            "CONFLICT instead of overwriting a concurrent change."
+                        ),
+                    },
+                },
+                "required": ["session_id", "target_state"],
             },
         },
     ]
@@ -662,6 +745,71 @@ class InterviewToolGroup(BaseToolGroup):
             entity_id=session_id,
             tool_name="interview.chat",
             api_key=api_key,
+        )
+        return ToolResult.ok(result)
+
+    def _handle_transitions(
+        self, *, params: dict[str, Any], auth_context, api_key: str
+    ) -> ToolResult:
+        """Read the session's workflow state + allowed transitions (#2592).
+
+        Read-only, so no ``write_mcp_audit`` (REQ-L2-MC-012: reads create no
+        audit row). Same payload contract as ``artifact.transitions``; the
+        identity translation lives in the service, not here.
+        """
+        session_id = require_uuid(params, "session_id")
+        try:
+            result = self._service.available_transitions(auth_context, session_id)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        return ToolResult.ok(result)
+
+    def _handle_transition(
+        self, *, params: dict[str, Any], auth_context, api_key: str
+    ) -> ToolResult:
+        """Perform one gated workflow transition on a session (#2592).
+
+        Delegates to ``InterviewService.transition`` -- the same
+        ``WorkflowFacade`` path REST's ``POST .../transitions/`` uses, so the
+        gates (role, change_reason, signature) and the error codes cannot
+        drift between the transports.
+        """
+        session_id = require_uuid(params, "session_id")
+        target_state = str(require_param(params, "target_state"))
+        change_reason = params.get("change_reason") or ""
+        credential = params.get("credential") or ""
+        expected_version = optional_int(params, "expected_version")
+
+        try:
+            result = self._service.transition(
+                auth_context,
+                session_id,
+                target_state,
+                change_reason=change_reason,
+                credential=credential,
+                expected_version=expected_version,
+            )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except OptimisticLockError as exc:
+            return ToolResult.error("CONFLICT", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+        write_mcp_audit(
+            ctx=auth_context,
+            operation="transition",
+            entity_type="InterviewSession",
+            entity_id=session_id,
+            tool_name="interview.transition",
+            api_key=api_key,
+            details={
+                "target_state": target_state,
+                "previous_state": result.get("previous_state"),
+                "new_state": result.get("new_state"),
+            },
         )
         return ToolResult.ok(result)
 

@@ -157,6 +157,11 @@ const ENUM_LABEL_KEYS: Record<EnumDomain, Record<string, string>> = {
     archived: "workflowStatus.archived",
     deprecated: "workflowStatus.deprecated",
     deleted: "workflowStatus.deleted",
+    // Issue #2592: the interview lifecycle's terminal states. Without these the
+    // badge/transition menu fell back to the English humanized form
+    // ("Completed"/"Abandoned") in a German UI.
+    completed: "workflowStatus.completed",
+    abandoned: "workflowStatus.abandoned",
   },
 };
 

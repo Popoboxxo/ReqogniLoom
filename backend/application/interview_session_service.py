@@ -28,6 +28,62 @@ from workflow import state_reader
 # not change observable logging behaviour.
 logger = logging.getLogger("application.interview_service")
 
+#: Workflow item type key every interview session is tracked under
+#: (``workflow/item_types.py`` -> ``("Interview", "interview_default")``).
+#: Spelled once here so the session service, the REST facade and the MCP tool
+#: group cannot drift into different spellings of the same engine namespace.
+INTERVIEW_WORKFLOW_ITEM_TYPE = "Interview"
+
+
+def _register_session_workflow_state(ctx, session: InterviewSession, workspace_id: UUID) -> None:
+    """Seed the session's ``WorkflowItemState`` (issue #2592, step 1).
+
+    Before this, ``start()`` created the session and left the engine row to the
+    first ``transition`` call, so ``state_reader.current_state("Interview", id)``
+    returned ``None`` for every fresh session and every reader fell back to the
+    preset's initial state — a *guess*, not a fact. Audit/Reporting could not
+    tell "in_progress" from "never initialised", which is exactly what the issue
+    reports.
+
+    Mirrors the lazy-init pattern the engine itself uses
+    (``workflow/services.py`` ``outdate()`` -> ``StateLifecycleManager
+    .ensure_item_state``): ``initial_state_for()`` resolves the state the
+    engine's own graph starts in (including the ``proposed`` seeding for an
+    agent principal, which ``interview_default`` intentionally never declares),
+    and ``ensure_item_state`` is idempotent and race-safe, so a replayed or
+    concurrent call can never reset an existing state or lose the insert race.
+
+    Runs inside ``start()``'s ``@atomic_transaction``, so "session exists,
+    state missing" can no longer be *committed*: the only tolerated failure is
+    an unprovisioned workflow definition (the workspace has no
+    ``interview_default`` row at all, where there is genuinely nothing to seed —
+    that is the documented legacy path every reader already falls back for).
+    Any other error (DB failure, broken definition document) aborts the whole
+    transaction, so the session is not created either.
+    """
+    from workflow.definition_store import WorkflowDefinitionError
+    from workflow.lifecycle_manager import StateLifecycleManager, WorkflowStateError
+    from workflow.services import initial_state_for
+
+    try:
+        initial_state = initial_state_for(ctx, INTERVIEW_WORKFLOW_ITEM_TYPE, workspace_id)
+        StateLifecycleManager().ensure_item_state(
+            session.id, INTERVIEW_WORKFLOW_ITEM_TYPE, workspace_id, initial_state
+        )
+    except (WorkflowDefinitionError, WorkflowStateError):
+        # No provisioned "interview_default" definition for this workspace.
+        # Best-effort by contract (same exception set the pre-#2592
+        # initialize_workflow_states path swallowed): readers resolve the
+        # preset's initial state instead, and ``ensure_item_state`` seeds the
+        # row as soon as the definition exists.
+        logger.warning(
+            "InterviewService: no Interview workflow definition for "
+            "workspace=%s -- session=%s starts without a WorkflowItemState",
+            workspace_id,
+            session.id,
+        )
+
+
 class InterviewSessionMixin:
     """Session CRUD/state machine; mixed into :class:`InterviewService`."""
 
@@ -137,35 +193,21 @@ class InterviewSessionMixin:
         # artifact_type=None) and there is no single backing Artifact yet
         # -- but the "Interview" workflow item_type is the same state
         # machine for both kinds (state_reader.current_state("Interview",
-        # session.id) does not care about session_kind), and
-        # initialize_workflow_states needs neither artifact_type nor a
-        # backing Artifact. Datenmodell-Konsolidierung Task 12: a
-        # multi-mode session used to record its completion directly on the
-        # (now-dropped) `status` column with no engine tracking at
-        # all -- that was the only record of completion, and dropping
-        # the column would have made it unrecoverable. Registering here,
-        # same best-effort try/except convention as the single-mode
-        # branch below, closes that gap instead of accepting it.
+        # session.id) does not care about session_kind), and the state
+        # seeding needs neither artifact_type nor a backing Artifact.
+        # Datenmodell-Konsolidierung Task 12: a multi-mode session used to
+        # record its completion directly on the (now-dropped) `status`
+        # column with no engine tracking at all -- that was the only record
+        # of completion, and dropping the column would have made it
+        # unrecoverable. ``_register_session_workflow_state`` (issue #2592)
+        # seeds the row here, in the same transaction as the session.
         session = InterviewSession.objects.create(
             workspace_id=workspace_id,
             artifact_type=None,
             session_kind=session_kind,
             collected_fields=(seed_context or {}),
         )
-        try:
-            from workflow.services import initialize_workflow_states
-
-            initialize_workflow_states(
-                item_ids=[session.id],
-                item_type="Interview",
-                workspace_id=workspace_id,
-                ctx=ctx,
-            )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug(
-                "InterviewService: workflow init skipped for multi-mode "
-                "session=%s", session.id
-            )
+        _register_session_workflow_state(ctx, session, workspace_id)
         return session
 
     @staticmethod
@@ -181,16 +223,16 @@ class InterviewSessionMixin:
         2026-08-20 UI-visibility fix: register with the workflow engine so
         the session is discoverable/transitionable the same way every
         other tracked entity is (workspace-defaults 'interview_default'
-        preset, see workflow/definition_store.py). Best-effort -- a
-        missing/misconfigured definition must not block session creation
-        (mirrors *_service.py's workflow-init try/except convention, e.g.
-        RequirementService.create_requirement).
+        preset, see workflow/definition_store.py). Issue #2592: the state is
+        seeded in the same transaction as the session (see
+        ``_register_session_workflow_state``) instead of being left to the
+        first transition, so ``current_state("Interview", id)`` is never
+        ``None`` for a session whose workspace has the definition.
         """
         # Fail fast if the protocol config is missing/broken rather than
         # creating a session that can never progress past get_state.
         get_protocol(ctx, artifact_type, workspace_id)
         from persistence.models import Artifact
-        from workflow.services import initialize_workflow_states
 
         artifact = Artifact.objects.create(
             tenant_id=ctx.tenant_id,
@@ -205,17 +247,7 @@ class InterviewSessionMixin:
             session_kind=session_kind,
             collected_fields=(seed_context or {}),
         )
-        try:
-            initialize_workflow_states(
-                item_ids=[session.id],
-                item_type="Interview",
-                workspace_id=workspace_id,
-                ctx=ctx,
-            )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug(
-                "InterviewService: workflow init skipped for session=%s", session.id
-            )
+        _register_session_workflow_state(ctx, session, workspace_id)
         return session
 
     def _get_session(self, ctx, session_id: UUID) -> InterviewSession:
@@ -249,6 +281,139 @@ class InterviewSessionMixin:
             or state_reader.initial_state("Interview")
         )
         return session
+
+    def available_transitions(self, ctx, session_id: UUID) -> dict[str, Any]:
+        """Return the session's workflow state and the moves allowed from it.
+
+        Issue #2592, step 2/3: the interview session is a first-class workflow
+        item (``("Interview", "interview_default")``), so its lifecycle must be
+        readable and drivable through the same engine seam every other tracked
+        type uses — not only as a side effect of ``formalize()``/``abandon()``.
+
+        The payload mirrors ``GET .../transitions/`` on every other entity and
+        ``artifact.transitions`` on MCP (``WorkflowTransitionsMixin`` /
+        ``ArtifactLifecycleService.available_transitions``): the same keys, the
+        same effective change-reason/signature gates, no interview-specific
+        variant. Read-only; the role gates live in the engine and only fire on
+        the write path, exactly like the generic routes.
+
+        Args:
+            ctx:        Resolved caller identity.
+            session_id: UUID of the interview session (``InterviewSession.id``,
+                        which is also the engine's ``item_id``).
+
+        Returns:
+            ``{session_id, item_type, current_state, version, states,
+            allowed_transitions[]}``.
+
+        Raises:
+            NotFoundError: No such session in the caller's tenant.
+        """
+        from application.preset_policy_service import get_preset_policy_service
+        from application.workflow_facade import WorkflowFacade
+
+        session = self._get_session(ctx, session_id)
+        available = WorkflowFacade().get_available_transitions(
+            item_id=session.id,
+            ctx=ctx,
+            item_type=INTERVIEW_WORKFLOW_ITEM_TYPE,
+            workspace_id=session.workspace_id,
+        )
+        # REQ-169: report the EFFECTIVE gate (per-transition flag OR workspace
+        # preset policy) exactly like the generic routes, so a client collects
+        # a change reason precisely when the engine will demand one.
+        preset_requires = get_preset_policy_service().is_change_reason_required(
+            str(session.workspace_id)
+        )
+        return {
+            "session_id": str(session.id),
+            "item_type": INTERVIEW_WORKFLOW_ITEM_TYPE,
+            "current_state": available.current_state,
+            "version": state_reader.workflow_version(
+                session.id,
+                INTERVIEW_WORKFLOW_ITEM_TYPE,
+                session.workspace_id,
+                tenant_id=ctx.tenant_id,
+            ),
+            "states": list(available.states),
+            "allowed_transitions": [
+                {
+                    "target_state": transition.to_state,
+                    "requires_change_reason": (
+                        transition.requires_change_reason or preset_requires
+                    ),
+                    "signature_gate": transition.signature_gate,
+                }
+                for transition in available.transitions
+            ],
+        }
+
+    def transition(
+        self,
+        ctx,
+        session_id: UUID,
+        target_state: str,
+        *,
+        change_reason: str = "",
+        credential: str = "",
+        expected_version: int | None = None,
+    ) -> dict[str, Any]:
+        """Perform one gated workflow transition on an interview session.
+
+        Issue #2592: the *only* transition path besides the two domain actions
+        (``formalize()``'s completion and ``abandon()``), and it is the same
+        one they use — ``WorkflowFacade.transition`` -> ``workflow.services
+        .transition``. No second state machine: the workspace's own graph
+        decides whether the edge exists, and the preset/transition role gates,
+        the change-reason policy and the signature gate all run inside the
+        engine (the facade forwards them unchanged).
+
+        What this wrapper adds is the identity translation: interview sessions
+        have no ``Artifact`` dispatch in ``persistence.artifact_backing``, so
+        the facade's item-level write gate resolves ``None`` (workspace-wide
+        rule only). A single-mode session *does* own a backing Artifact, so its
+        per-artifact rule set is enforced here — the same read/``none`` verdict
+        every other entity gets on its write path (#1716).
+
+        Raises:
+            NotFoundError:         No such session (§item-level ``none`` rule).
+            PermissionDeniedError: Role gate refusal, or a read-only item rule.
+            ValidationError:       Unknown edge / change-reason policy refusal.
+            OptimisticLockError:   A concurrent transition won the race (409).
+        """
+        from application.workflow_facade import WorkflowFacade
+
+        session = self._get_session(ctx, session_id)
+        self._assert_item_write_permission(
+            ctx, session.artifact_id, workspace_id=session.workspace_id
+        )
+        previous_state = state_reader.current_state(
+            INTERVIEW_WORKFLOW_ITEM_TYPE, session.id
+        )
+        result = WorkflowFacade().transition(
+            item_id=session.id,
+            target_state=target_state,
+            change_reason=change_reason,
+            ctx=ctx,
+            credential=credential,
+            item_type=INTERVIEW_WORKFLOW_ITEM_TYPE,
+            workspace_id=session.workspace_id,
+            expected_version=expected_version,
+        )
+        return {
+            "session_id": str(session.id),
+            "item_type": INTERVIEW_WORKFLOW_ITEM_TYPE,
+            "previous_state": previous_state,
+            "new_state": result.new_state,
+            # M3 parity with the REST route and artifact.transition: the
+            # revision to send back as ``expected_version`` on the next call.
+            "version": state_reader.workflow_version(
+                session.id,
+                INTERVIEW_WORKFLOW_ITEM_TYPE,
+                session.workspace_id,
+                tenant_id=ctx.tenant_id,
+            ),
+        }
 
     def _current_phase_and_missing(self, ctx, session: InterviewSession):
         protocol = get_protocol(ctx, session.artifact_type, session.workspace_id)

@@ -31,7 +31,7 @@ import { useTranslation } from "react-i18next";
 import { ChevronDown, AlertCircle, Loader2 } from "lucide-react";
 import {
   workflowTransitionsApi,
-  type WorkflowArtifactType,
+  type TransitionArtifactType,
   type WorkflowAllowedTransition,
   type WorkflowTransitionsResponse,
 } from "../../api/workflow-transitions";
@@ -43,7 +43,7 @@ import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
 export interface WorkflowStatusEditorProps {
   /** Artifact type — selects the backend transitions endpoint. */
-  artifactType: WorkflowArtifactType;
+  artifactType: TransitionArtifactType;
   /** UUID of the artifact whose lifecycle is edited. */
   artifactId: string;
   /**

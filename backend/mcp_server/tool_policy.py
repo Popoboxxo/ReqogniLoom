@@ -681,12 +681,21 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "interview.grounding_context",
             "interview.set_target",
             "interview.start",
+            # Issue #2592: the generic single-transition tool. Misspelt/"new"
+            # names default to WRITE anyway (fail-closed), but listing it keeps
+            # the policy registry the single readable source of the group's
+            # read/write split.
+            "interview.transition",
         ),
         read_only=frozenset({
             "interview.get",
             "interview.get_state",
             "interview.list",
             "interview.propose",
+            # Issue #2592: the generic transitions read — a READ operation, so
+            # it must not require the write role (same classification as
+            # artifact.transitions).
+            "interview.transitions",
         }),
     ),
     _GroupSpec(

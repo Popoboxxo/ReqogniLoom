@@ -1,9 +1,9 @@
 """REQ-165/REQ-166 — Backfill missing WorkflowItemState rows for entities.
 
 Idempotent maintenance command that seeds a WorkflowItemState for every existing
-Adr / Risk / Issue / ChangeRequest / TestCase row that lacks one, at the
-definition's initial state. Complements ``provision_workflow_definitions`` —
-run that first so a definition exists.
+Adr / Risk / Issue / ChangeRequest / TestCase / InterviewSession row that lacks
+one, at the definition's initial state. Complements
+``provision_workflow_definitions`` — run that first so a definition exists.
 
 Datenmodell-Konsolidierung Task 12: this command used to seed at the row's
 own ``status`` column value (mapped onto the definition's valid states;
@@ -27,7 +27,7 @@ from __future__ import annotations
 from django.core.management.base import BaseCommand
 
 from application.models import Adr, ChangeRequest, Issue, Risk
-from persistence.models import TestCase
+from persistence.models import InterviewSession, TestCase
 from persistence.tenancy import TenantContext
 from workflow.definition_store import WorkflowDefinitionError
 from workflow.lifecycle_manager import StateLifecycleManager
@@ -68,13 +68,19 @@ class Command(BaseCommand):
         scanned = 0
 
         # Application models carry workspace_id + tenant_id directly.
+        #
+        # ``unscoped`` on purpose (same reason the TestCase pass below uses it):
+        # this is a maintenance sweep across tenants, each row is seeded under
+        # its own tenant by ``_seed``, and the tenant-scoped ``objects`` manager
+        # raises ``TenantContextNotSetError`` outside a request — which made the
+        # documented CLI invocation (no tenant in scope) unrunnable.
         for model, item_type in (
             (Adr, "Adr"),
             (Risk, "Risk"),
             (Issue, "Issue"),
             (ChangeRequest, "ChangeRequest"),
         ):
-            qs = model.objects.all()
+            qs = model.unscoped.all()
             if workspace_id:
                 qs = qs.filter(workspace_id=workspace_id)
             for row in qs:
@@ -87,6 +93,30 @@ class Command(BaseCommand):
                     tenant_id=row.tenant_id,
                 ):
                     created += 1
+
+        # Issue #2592: interview sessions are workflow-tracked
+        # (``("Interview", "interview_default")``) but are not ``Artifact``-backed
+        # rows, so they were missing from this backfill. A session created before
+        # ``start()`` seeded the engine state — or while its workspace had no
+        # ``interview_default`` definition — otherwise reports a *fallback* state
+        # forever (``state_reader.initial_state``), which is exactly the
+        # "in_progress vs never initialised" ambiguity the issue is about.
+        # ``unscoped`` for the same reason as the TestCase pass below: the scan
+        # spans tenants and ``_seed`` arms each row's own tenant before it
+        # touches the engine.
+        session_qs = InterviewSession.unscoped.all()
+        if workspace_id:
+            session_qs = session_qs.filter(workspace_id=workspace_id)
+        for session in session_qs:
+            scanned += 1
+            if self._seed(
+                lifecycle,
+                item_id=session.id,
+                item_type="Interview",
+                workspace_id=session.workspace_id,
+                tenant_id=session.tenant_id,
+            ):
+                created += 1
 
         # TestCase is scoped via its backing artifact's workspace.
         tc_qs = TestCase.unscoped.select_related("artifact").all()

@@ -236,6 +236,10 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "interview.get": (("session_id", "interview"),),
     "interview.get_state": (("session_id", "interview"),),
     "interview.propose": (("session_id", "interview"),),
+    # Issue #2592: the generic workflow pair, scoped to the session's own
+    # workspace like every other id-addressed interview tool above.
+    "interview.transitions": (("session_id", "interview"),),
+    "interview.transition": (("session_id", "interview"),),
     "issue.read": (("id", "issue"),),
     "needs.get_traces": (("id", "need"),),
     "needs.read": (("id", "need"),),

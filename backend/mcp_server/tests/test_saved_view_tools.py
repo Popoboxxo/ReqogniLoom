@@ -136,8 +136,8 @@ def test_manifest_catalogue_is_50_prefixes_and_366_tools() -> None:
     # (336 -> 358), #2214 wave 3 added eight write tools (358 -> 366),
     # #2329 added the TestPlan group (375 -> 382) and AUD-043 removed the six
     # duplicate ``delete`` tools plus the TestPlan ``delete`` spelling
-    # (382 -> 375).
-    assert manifest["tool_count"] == 375
+    # (382 -> 375); #2592 added the two interview workflow tools (375 -> 377).
+    assert manifest["tool_count"] == 377
     assert len({tool["prefix"] for tool in manifest["tools"]}) == 51
     assert "saved_view" in {tool["prefix"] for tool in manifest["tools"]}
 

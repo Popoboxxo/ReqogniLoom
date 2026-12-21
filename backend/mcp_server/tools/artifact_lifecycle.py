@@ -317,16 +317,15 @@ ARTIFACT_LIFECYCLE_SCHEMAS: list[dict[str, Any]] = [
 
 
 def _optional_int(params: dict[str, Any], name: str) -> int | None:
-    """Return ``int(params[name])`` or ``None``; non-integers are a caller error."""
-    raw = params.get(name)
-    if raw is None or raw == "":
-        return None
-    try:
-        return int(raw)
-    except (TypeError, ValueError):
-        from mcp_server.tools.base import ParameterError
+    """Return ``int(params[name])`` or ``None``; non-integers are a caller error.
 
-        raise ParameterError(f"Parameter '{name}' must be an integer.") from None
+    Kept as the module-private name its five call sites already use; the parser
+    itself lives in ``mcp_server.tools.base.optional_int`` so a second
+    transition-style tool group cannot grow a third copy.
+    """
+    from mcp_server.tools.base import optional_int
+
+    return optional_int(params, name)
 
 
 class ArtifactLifecycleHandlers:
