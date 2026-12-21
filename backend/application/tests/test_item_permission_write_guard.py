@@ -485,5 +485,12 @@ def test_transition_paths_are_gated_by_the_item_rule(
             workspace_id=workspace.id,
         )
 
-    with pytest.raises(PermissionDeniedError):
-        outdate(row.id, "Requirement", workspace.id, ctx)
+    # outdate() is a module-level engine helper (no ServiceBase wrapper), so
+    # the tenant context is the caller's job — arm it exactly like the MCP
+    # handler's middleware does.
+    TenantContext.set_tenant(tenant.id)
+    try:
+        with pytest.raises(PermissionDeniedError):
+            outdate(row.id, "Requirement", workspace.id, ctx)
+    finally:
+        TenantContext.clear_tenant()

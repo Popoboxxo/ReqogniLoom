@@ -202,6 +202,25 @@ BUILTIN_ATTRIBUTES: dict[str, tuple[dict[str, Any], ...]] = {
         _attribute("uid", "text"),
         *_system_attributes(),
     ),
+    # #2577 (audit): the two types the table page already shipped. The list is
+    # only the pre-definition fallback; the resolved workspace definition stays
+    # authoritative.
+    "ChangeRequest": (
+        _attribute("title", "text"),
+        _attribute("description", "textarea"),
+        _attribute("impact_assessment", "textarea"),
+        _attribute("change_reason", "textarea"),
+        *_system_attributes(),
+    ),
+    "TestPlan": (
+        _attribute("uid", "text"),
+        _attribute("title", "text"),
+        _attribute("description", "textarea"),
+        _attribute("entry_criteria", "textarea"),
+        _attribute("exit_criteria", "textarea"),
+        _attribute("risk_class", "enum"),
+        *_system_attributes(),
+    ),
 }
 
 #: Attributes whose value lives on the Artifact row, not on the entity.
