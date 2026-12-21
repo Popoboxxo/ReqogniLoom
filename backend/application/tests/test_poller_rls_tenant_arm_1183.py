@@ -58,6 +58,21 @@ from persistence.tenancy import TenantContext
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+
+@pytest.fixture(autouse=True)
+def _isolated_reclaim_counter():
+    """Keep the reclaim counter out of every other test of the session.
+
+    #2588 added a cache-backed reclaim counter; this module produces reclaims
+    (stale claims) and the counter is process-global, so it would otherwise leak
+    into later ``/health/ready`` assertions.
+    """
+    from application import event_bus_metrics
+
+    event_bus_metrics.reset_reclaim_counter()
+    yield
+    event_bus_metrics.reset_reclaim_counter()
+
 _IS_POSTGRES = connection.vendor == "postgresql"
 _pg_only = pytest.mark.skipif(not _IS_POSTGRES, reason="PostgreSQL-only assertion")
 
@@ -228,6 +243,51 @@ def test_publish_with_unresolvable_workspace_is_rejected_by_the_fk(settings):
     with pytest.raises(IntegrityError):
         with transaction.atomic():
             get_event_bus().publish(event)
+
+
+def test_dlq_replay_resets_the_retry_and_reclaim_budget():
+    """#2588: a replayed event must start with a *fresh* budget.
+
+    A DLQ row by definition carries an exhausted budget. Re-inserting it with
+    the counters intact would have the next poll cycle dead-letter it again
+    without a single new attempt, so a replay would be indistinguishable from a
+    no-op.
+    """
+    from application.dlq_service import DlqService
+    from application.event_bus import MAX_RECLAIMS, MAX_RETRIES
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+    tenant, workspace = _seed_tenant_workspace("a4-replay-budget")
+    dlq_row = DomainEventDLQ.objects.create(
+        event_id=uuid.uuid4(),
+        event_type=_PROBE_EVENT_TYPE,
+        workspace_id=workspace.id,
+        tenant_id=tenant.id,
+        entity_id=uuid.uuid4(),
+        payload={},
+        error_message="max retries exceeded after repeated stale-claim reclaim",
+        retry_count=MAX_RETRIES,
+    )
+    ctx = AuthContext(
+        user_id=None,
+        tenant_id=tenant.id,
+        active_roles=("admin",),
+        auth_method=AuthMethod.API_KEY,
+    )
+
+    try:
+        DlqService().replay_dlq_event(
+            ctx, dlq_row.event_id, workspace_id=workspace.id
+        )
+    finally:
+        _clear_context()
+
+    replayed = DomainEventOutbox.objects.get(event_id=dlq_row.event_id)
+    assert replayed.retry_count == 0, "replay kept the exhausted publish budget"
+    assert replayed.reclaim_count == 0, "replay kept the exhausted reclaim budget"
+    assert replayed.reclaim_count < MAX_RECLAIMS
+    assert replayed.published is False
+    assert replayed.claimed_at is None
 
 
 def test_dlq_replay_stamps_the_request_tenant():

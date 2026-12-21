@@ -105,6 +105,17 @@ export interface WorkflowAllowedTransition {
   target_state: string;
   requires_change_reason: boolean;
   signature_gate: boolean;
+  /**
+   * #2503: false when the CCB separation-of-duties rule will refuse this move
+   * for the current actor (e.g. the requestor opening `approved`/`rejected`).
+   * The entry is still listed — the move exists, it is just not this actor's —
+   * so the UI can explain the refusal instead of hiding the action or letting
+   * the click answer 403. Optional: the field is additive and older servers
+   * omit it.
+   */
+  allowed?: boolean;
+  /** Machine-readable reason for `allowed: false`, e.g. `separation_of_duties`. */
+  reason?: string | null;
 }
 
 /** Response of GET /{resource}/{id}/transitions/. */

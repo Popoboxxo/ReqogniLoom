@@ -178,6 +178,17 @@ export function RequirementArtifactForm({
         onSave={async (values) => {
           const patch = formValuesToRequirementPatch(values);
           patch.custom_fields = customFields ?? requirement.custom_fields ?? {};
+          // Issue #2590: the values are seeded from the loaded row, so an
+          // untouched `acceptance_criteria_items` echoes straight back into the
+          // PATCH. The backend now ignores an empty list next to a non-empty
+          // text (that is the guard that stops the data loss), but sending the
+          // unchanged list at all is noise the API has to disambiguate — and a
+          // *stale* non-empty echo would overwrite a concurrent criteria edit.
+          // Only send the list when the user actually changed it.
+          const loadedItems = JSON.stringify(requirement.acceptance_criteria_items ?? []);
+          if (JSON.stringify(values.acceptance_criteria_items ?? []) === loadedItems) {
+            delete patch.acceptance_criteria_items;
+          }
           // GH-868 / bundle #923: make the write conditional on the revision the
           // form was opened with. `requirement` comes from the detail GET, so its
           // `version` is the tag the server issued for this exact state; a

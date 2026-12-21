@@ -184,3 +184,48 @@ SLI/SLO-Definition und validiert die Basis nach Messbeginn.
 
 **Nicht in diesem Slice:** keine Code-Änderung, keine neue Dependency, kein Exporter, keine Alert-
 Regel, kein Runbook, kein Commit/Push. Diese Datei ist der einzige geänderte Pfad.
+
+## 6. Nachtrag 2026-12-21 — Issue #2588: ein Reclaim ist kein Retry
+
+Dieser Abschnitt korrigiert **eine** Aussage des obigen Katalogs und ergänzt ein Signal. Alle
+Zeilenangaben oben beziehen sich weiterhin auf `f60697d`; sie werden hier bewusst **nicht**
+nachgezogen (eigene Doku-Aufgabe), sondern nur dort widerlegt, wo #2588 sie fachlich überholt.
+
+**Überholt:** §1, Negativbefund „Kein … Retry-Count-SLI" ist für den Reclaim-Teil nicht mehr
+zutreffend, und §1/§2 lasen `retry_count` als *einen* Zähler für zwei verschiedene Dinge.
+
+**Was falsch war.** `_claim_event` erhöhte bei einem abgelaufenen Claim-Lease `retry_count`
+(`backend/application/event_bus.py`, vormals `:899-903`), und `_process_one` schickte die Zeile bei
+`retry_count >= MAX_RETRIES` ohne Dispatch in die DLQ (vormals `:1118-1127`). Ein Reclaim bedeutet
+aber nur: der Worker ist zwischen Claim-Commit und Write-back gestorben (Celery-Hard-Limit 220 s <
+Claim-Lease 300 s, OOM, SIGKILL beim Deploy). Das Event selbst wurde nie als fehlerhaft beobachtet.
+Fünf solcher Worker-Tode — bei 300 s Lease also ~25 Minuten Restart-Sturm — begruben damit ein
+lieferfähiges Event; im Vorfall #2588 waren es 272 Zeilen mit `retry_count 5` und der Meldung
+`max retries exceeded after repeated stale-claim reclaim`. Weil der Text nur den *letzten* Übergang
+beschreibt, war aus der DLQ nicht ablesbar, wie viele dieser Einheiten echte Publish-Fehler waren.
+
+**Was jetzt gilt.**
+
+| Aspekt | Neu |
+|---|---|
+| Zähler | `DomainEventOutbox.reclaim_count` (Migration `application/0043`), **Streak**: `_finalize_failure` setzt ihn auf 0, sobald ein Versuch ein Ergebnis meldet |
+| Budget | `MAX_RECLAIMS = 20` (`backend/application/event_bus.py`), eigenes Budget neben `MAX_RETRIES = 5` |
+| Poison-Schutz | unverändert endlich: der Streak wird mit dem Claim committet (übersteht den auslösenden Crash) und erreicht nach 20 × 300 s ≈ 100 min die DLQ, ohne einen weiteren Dispatch |
+| DLQ-Text | nennt beide Budgets und sagt explizit, dass kein Dispatch je fehlschlug (`… no dispatch of this event was ever observed to fail`) |
+| Sichtbarkeit | WARNING pro Reclaim (Streak, Budgets) + Cache-Zähler `outbox:reclaim:count` → `/health/ready` `advisory.outbox_reclaims` / `advisory.outbox_reclaim_window_seconds` (gleiches Decay-Fenster wie der Unbound-Zähler) |
+| DLQ-Replay | `DlqService.replay_dlq_event` und der neue Operator-Pfad setzen **beide** Budgets auf 0 |
+
+**Neues Signal (EXISTIERT):** `outbox:reclaim:count` —
+`backend/application/event_bus_metrics.py` (`record_reclaim` / `reclaim_count`), geschrieben in
+`_claim_event`, gelesen von `backend/reqogniloom/health.py` (`_advisory_outbox_reclaims`).
+Tests: `backend/application/tests/test_event_bus.py` (`TestPollAndDispatchClaim`),
+`backend/reqogniloom/tests/test_health_outbox_reclaims_2588.py`.
+
+**Altlast (272 Zeilen).** Kein automatisches Massen-Löschen. Operator-Pfad:
+`manage.py requeue_outbox_dlq --tenant <uuid> [--workspace <uuid>] [--event-type <Typ>] [--limit N]`
+— Dry-Run per Default, `--apply` requeued mit frischem Budget, idempotent (zweiter Lauf: „No DLQ
+events matched."). Test:
+`backend/application/tests/test_requeue_outbox_dlq_command.py`. Replay ist für die betroffenen
+Subscriber sicher: der Artifact-Index-Projektor liest den aktuellen Zeilenzustand, ein
+`*Updated`-Event kann also keinen alten Inhalt wiederherstellen; ein Event ohne lesbare Zeile wird
+mit WARNING übersprungen (`backend/application/artifact_index_projector.py`, `_skip_unreadable_row`).

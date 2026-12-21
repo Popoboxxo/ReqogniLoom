@@ -83,12 +83,38 @@ def test_every_factory_slot_passes_static_validation():
     `interview.protocol.multi` (3) validated as `invalid`, which trained
     operators to ignore the Stage-1 signal. Adding a new default prompt
     without its data-variable declaration now fails here first.
+
+    #2503/#2504 extend the guard to the two codes that made those slots
+    useless: a prompt rule edited into a new `{placeholder}` must fail here,
+    naming slot + code, instead of rendering literally in production.
     """
-    from application.prompt_validation_service import validate_prompt_template_static
+    from application.prompt_validation_service import (
+        PROMPT_SLOT_VAR_MISMATCH,
+        PROMPT_UNKNOWN_VAR,
+        validate_prompt_template_static,
+    )
 
     broken = []
+    undeclared = []
     for name, spec in get_prompt_slots().items():
         result = validate_prompt_template_static(spec.default_content, name)
         if not result["valid"]:
             broken.append((name, result["counts"], result["unknown_placeholders"]))
+        for finding in result["findings"]:
+            if finding["code"] in (PROMPT_UNKNOWN_VAR, PROMPT_SLOT_VAR_MISMATCH):
+                undeclared.append((name, finding["code"], finding.get("variable")))
     assert not broken, f"factory prompt slots fail static validation: {broken}"
+    assert not undeclared, (
+        "factory prompt slots reference variables no slot supplies: "
+        f"{undeclared}"
+    )
+    # The slot the #2577 audit broke, pinned by name: these five are exactly the
+    # arguments `capture_service._build_prompt` renders. A rule edit that adds
+    # a sixth placeholder must land here, not in a 5x PROMPT_UNKNOWN_VAR report.
+    assert set(get_slot_data_variables("capture.extract")) == {
+        "create_types",
+        "update_types",
+        "field_contract",
+        "existing_artifacts",
+        "message_text",
+    }

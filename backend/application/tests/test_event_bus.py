@@ -15,7 +15,9 @@ Coverage:
   - dispatch_to_subscribers: calls each subscriber, logs-and-continues on failure
     (graceful degradation REQ-L3-DEB-008), timeout warning logged
   - poll_and_dispatch: claims, dispatches outside the claim TX (SA-04), marks
-    records published, moves to DLQ after MAX_RETRIES
+    records published, moves to DLQ after MAX_RETRIES real publish failures and
+    after MAX_RECLAIMS consecutive stale-claim reclaims (issue #2588: a lost
+    worker has its own budget and never consumes the publish retry budget)
   - poll_and_dispatch monitoring log volume (REQ-069, #1389): the three
     original INFO lines on a state change, DEBUG only for an unchanged idle
     cycle, orphan notice stays at WARNING, and the cache-backed queue gauges
@@ -36,16 +38,32 @@ from django.utils import timezone
 from application import event_bus_metrics
 from application.event_bus import (
     CLAIM_TIMEOUT_SECONDS,
+    MAX_RECLAIMS,
     MAX_RETRIES,
     DomainEvent,
     DomainEventBus,
     SubscriberRegistry,
+    _claim_event,
     _reset_poll_observation_state,
     get_event_bus,
     poll_and_dispatch,
 )
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _isolated_reclaim_counter():
+    """Keep the reclaim counter out of every other test of the session.
+
+    The counter lives in the process-global cache, not in the (rolled back) test
+    database, so a stale-claim test here would leak a number into later
+    ``/health/ready`` assertions elsewhere (``reqogniloom/tests/test_health.py``
+    expects a clean warning list). Reset it on both sides.
+    """
+    event_bus_metrics.reset_reclaim_counter()
+    yield
+    event_bus_metrics.reset_reclaim_counter()
 
 
 # ---------------------------------------------------------------------------
@@ -675,37 +693,129 @@ class TestPollAndDispatchClaim:
         row.refresh_from_db()
         assert row.published is True
 
-    def test_stale_claim_increments_retry_count(self):
-        """A reclaim must count toward MAX_RETRIES on its own (F5).
+    def test_stale_claim_does_not_consume_publish_retry_budget(self):
+        """A reclaim is a lost worker, not a publish failure (#2588).
 
-        Without this, a dispatch that reliably kills the worker before
-        _finalize_failure ever runs would be redelivered every
-        CLAIM_TIMEOUT_SECONDS forever, never reaching MAX_RETRIES/the DLQ.
+        The pre-#2588 code charged it to ``retry_count``, so five interrupted
+        workers (a deploy, a restart storm) dead-lettered a perfectly
+        deliverable event with ``retry_count == MAX_RETRIES``.
         """
         bus = get_event_bus()
         stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
         row = _make_outbox_row(claimed_at=stale, retry_count=1)
 
         with patch.object(bus, "dispatch_to_subscribers", return_value=[]):
+            processed = poll_and_dispatch()
+
+        assert processed == 1
+        row.refresh_from_db()
+        assert row.published is True
+        assert row.retry_count == 1, (
+            "a reclaim consumed the publish-failure budget — a worker death is "
+            "not an event failure"
+        )
+        assert row.reclaim_count == 1
+
+    def test_stale_claim_increments_the_lost_worker_streak(self):
+        """The reclaim streak is committed with the claim (#2588).
+
+        It has to survive the very crash that produced it, which is why it is
+        written in the claim transaction rather than afterwards.
+        """
+        bus = get_event_bus()
+        stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
+        row = _make_outbox_row(claimed_at=stale)
+
+        with patch.object(bus, "dispatch_to_subscribers", return_value=[]):
             poll_and_dispatch()
 
         row.refresh_from_db()
-        # Reclaim bumped it to 2, then the successful dispatch below released
-        # the claim without touching retry_count again.
-        assert row.retry_count == 2
+        assert row.reclaim_count == 1
+        assert row.retry_count == 0
+
+    def test_six_consecutive_reclaims_never_reach_the_dlq(self):
+        """A reclaimed claim must not be mistaken for a poison message (#2588).
+
+        Six lost workers in a row are still far below the lost-worker budget, so
+        the row stays in the outbox with an untouched publish budget — the
+        behaviour that failed for the 272 rows in the issue.
+        """
+        from application.models import DomainEventDLQ, DomainEventOutbox
+
+        stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
+        row = _make_outbox_row()
+
+        for expected_streak in range(1, 7):
+            # Simulate a worker that claims and then dies: the claim is left
+            # behind and ages past the lease.
+            DomainEventOutbox.objects.filter(pk=row.pk).update(claimed_at=stale)
+            claimed = _claim_event(row.pk)
+            assert claimed is not None
+            assert claimed.reclaim_count == expected_streak
+            assert claimed.retry_count == 0, (
+                "the publish retry budget was consumed by a lost worker"
+            )
+
+        assert DomainEventOutbox.objects.filter(pk=row.pk).exists()
+        assert not DomainEventDLQ.objects.filter(event_id=row.event_id).exists()
+
+    def test_reclaim_is_logged_at_warning_and_counted(self, caplog):
+        """Repeated reclaims must be visible, not silent (#2588)."""
+        bus = get_event_bus()
+        event_bus_metrics.reset_reclaim_counter()
+        stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
+        _make_outbox_row(claimed_at=stale)
+
+        with (
+            caplog.at_level(logging.WARNING, logger="application.event_bus"),
+            patch.object(bus, "dispatch_to_subscribers", return_value=[]),
+        ):
+            poll_and_dispatch()
+
+        assert any(
+            "reclaimed outbox event" in record.getMessage()
+            and "Lost-worker streak" in record.getMessage()
+            for record in caplog.records
+        ), "a reclaim produced no operator-visible warning"
+        assert event_bus_metrics.reclaim_count() >= 1, (
+            "the reclaim was not counted for /health/ready"
+        )
+
+    def test_a_completed_attempt_ends_the_lost_worker_streak(self):
+        """Any attempt that produces an outcome resets the streak (#2588).
+
+        Otherwise a row reclaimed once a week would drift into the DLQ over a
+        year despite being delivered in between.
+        """
+        bus = get_event_bus()
+        stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
+        row = _make_outbox_row(claimed_at=stale, reclaim_count=4)
+
+        with patch.object(bus, "dispatch_to_subscribers", return_value=["boom"]):
+            poll_and_dispatch()
+
+        row.refresh_from_db()
+        assert row.retry_count == 1
+        assert row.reclaim_count == 0, (
+            "the lost-worker streak survived an attempt that actually reported "
+            "an outcome"
+        )
+        assert row.claimed_at is None
 
     def test_repeatedly_reclaimed_row_reaches_dlq_without_dispatch(self):
-        """F5: a row whose worker dies on every attempt (reclaimed forever,
-        never reaching _finalize_failure) must still hit MAX_RETRIES and land
-        in the DLQ instead of being dispatched into the same worker-killing
-        path again.
+        """A row whose worker dies on every attempt is still eventually DLQ'd.
+
+        This is the poison-message guard #2588 preserves: the lost-worker
+        budget is finite and committed with each claim, so a dispatch that
+        reliably kills its worker cannot be redelivered forever.
         """
         from application.models import DomainEventDLQ, DomainEventOutbox
 
         bus = get_event_bus()
         stale = timezone.now() - timedelta(seconds=CLAIM_TIMEOUT_SECONDS + 60)
-        # One reclaim short of the limit: the claim below pushes it over.
-        row = _make_outbox_row(claimed_at=stale, retry_count=MAX_RETRIES - 1)
+        # One reclaim short of the lost-worker limit: the claim below pushes it
+        # over.
+        row = _make_outbox_row(claimed_at=stale, reclaim_count=MAX_RECLAIMS - 1)
 
         with patch.object(bus, "dispatch_to_subscribers") as mock_dispatch:
             processed = poll_and_dispatch()
@@ -714,7 +824,13 @@ class TestPollAndDispatchClaim:
         assert processed == 0
         assert not DomainEventOutbox.objects.filter(pk=row.pk).exists()
         dlq = DomainEventDLQ.objects.get(event_id=row.event_id)
-        assert dlq.retry_count == MAX_RETRIES
+        assert dlq.retry_count == 0, (
+            "the reclaim budget must not be reported as publish retries"
+        )
+        assert "repeated stale-claim reclaim" in dlq.error_message
+        assert "no dispatch of this event was ever observed to fail" in (
+            dlq.error_message
+        )
 
     @pytest.mark.django_db(transaction=True)
     def test_claim_is_committed_before_dispatch(self):
@@ -789,6 +905,32 @@ class TestPollAndDispatchClaim:
 
 class TestPollAndDispatchDlq:
     """REQ-021, REQ-L3-DEB-007, SA-05."""
+
+    def test_event_moved_to_dlq_after_five_real_publish_failures(self):
+        """The publish-failure budget is unchanged by #2588.
+
+        Five attempts whose dispatch *reports an error* still dead-letter the
+        event — that is the poison-message path the DLQ exists for, and the
+        reclaim fix must not weaken it.
+        """
+        from application.models import DomainEventDLQ, DomainEventOutbox
+
+        bus = get_event_bus()
+        row = _make_outbox_row()
+
+        with patch.object(bus, "dispatch_to_subscribers", return_value=["boom"]):
+            for attempt in range(1, MAX_RETRIES + 1):
+                poll_and_dispatch()
+                still_queued = DomainEventOutbox.objects.filter(pk=row.pk).exists()
+                assert still_queued is (attempt < MAX_RETRIES), (
+                    f"event left the outbox after {attempt} real publish "
+                    "failure(s), before the configured maximum"
+                )
+
+        dlq = DomainEventDLQ.objects.get(event_id=row.event_id)
+        assert dlq.retry_count == MAX_RETRIES
+        assert "boom" in dlq.error_message
+        assert "stale-claim reclaim" not in dlq.error_message
 
     def test_event_moved_to_dlq_after_max_retries(self):
         from application.models import DomainEventDLQ, DomainEventOutbox

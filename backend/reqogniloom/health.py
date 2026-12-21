@@ -32,8 +32,9 @@ reports ``complete=false`` plus ``qdrant_artifact_collections_inspected``
 instead of degrading the status — #2587),
 ``csrf_cookie_secure_matches_auth``,
 ``outbox_unbound_publishes``,
-``outbox_pending`` / ``outbox_dlq`` queue gauges, workflow-definition warnings)
-never affect the status code: they appear only
+``outbox_pending`` / ``outbox_dlq`` queue gauges, ``outbox_reclaims`` (issue
+#2588: stale-claim reclaims — lost workers, not publish failures), workflow-
+definition warnings) never affect the status code: they appear only
 in ``warnings``/``advisory`` and escalate an otherwise-healthy response to
 ``status:"warning"`` (still HTTP 200). They are never a ``checks`` entry and
 never produce ``degraded``/503.
@@ -1235,6 +1236,77 @@ def _advisory_outbox_queue_depths(
         )
 
 
+def _advisory_outbox_reclaims(
+    advisory: dict[str, str],
+    warnings: list[str],
+) -> None:
+    """Advisory: stale-claim reclaims — outbox workers that died mid-dispatch.
+
+    Issue #2588. A reclaim happens when a worker commits its claim on an outbox
+    row and then dies before writing the outcome back (Celery hard-limit kill,
+    OOM, SIGKILL during a deploy). The event was **not** observed to fail: it is
+    redelivered and charged to its own, much larger budget
+    (``application.event_bus.MAX_RECLAIMS``), so a reclaim is not a publish
+    failure and must never be read as one.
+
+    It is still worth surfacing: a single reclaim is one WARNING line in the
+    poller, but a *series* of them means the worker is being killed repeatedly
+    and either the payloads or the deployment are to blame. Before #2588 these
+    were indistinguishable from real publish failures and quietly consumed the
+    DLQ budget, which is how 272 deliverable events ended up dead-lettered with
+    a message that read like a poison-message verdict.
+
+    The count is bounded by the same decay window as the unbound-publish counter
+    (``OUTBOX_UNBOUND_COUNTER_TTL``), so a one-off deploy clears the signal by
+    itself. Advisory (HTTP 200): delivery still happens, so a repeated series
+    escalates ``ok`` to ``warning`` and never causes degraded/503. The number
+    is published even while zero so an operator can read a clean value; the
+    warning entry is reserved for ``RECLAIM_ADVISORY_THRESHOLD`` or more, i.e.
+    the "repeated" case the poller's per-reclaim WARNING cannot summarise.
+    """
+    try:
+        from application.event_bus_metrics import (
+            RECLAIM_ADVISORY_THRESHOLD,
+            counter_window_seconds,
+            reclaim_count,
+        )
+
+        reclaims = reclaim_count()
+        reclaim_window = counter_window_seconds()
+    except Exception as exc:  # noqa: BLE001 - health check must never crash
+        logger.warning("Health check: outbox-reclaim counter failed - %s", exc)
+        warnings.append("outbox-reclaim counter unavailable")
+    else:
+        advisory["outbox_reclaims"] = str(reclaims)
+        advisory["outbox_reclaim_window_seconds"] = str(reclaim_window)
+        if reclaims >= RECLAIM_ADVISORY_THRESHOLD:
+            logger.warning(
+                "Health check: %d outbox claim(s) expired without a written "
+                "outcome within the last %d s — a worker died mid-dispatch "
+                "that many times (restart storm, OOM or hard-limit kills); "
+                "these events were redelivered, not failed",
+                reclaims,
+                reclaim_window,
+            )
+            warnings.append(
+                f"{reclaims} outbox claim(s) expired without a written outcome "
+                f"within the last {reclaim_window} s (metric outbox_reclaims, "
+                "window outbox_reclaim_window_seconds), at or above the "
+                f"repeated-reclaim threshold of {RECLAIM_ADVISORY_THRESHOLD}. A "
+                "reclaim means the "
+                "worker died between claiming an event and writing its result "
+                "back — the event itself was never observed to fail, and it is "
+                "retried on its own budget (application.event_bus.MAX_RECLAIMS) "
+                "rather than the publish-failure budget. Repeated reclaims "
+                "point at worker instability (crash loop, OOM, Celery hard time "
+                "limit, deployments that SIGKILL in-flight tasks), not at a "
+                "poison event. Only a row whose claim expires MAX_RECLAIMS "
+                "times in a row is dead-lettered, with an error message that "
+                "says so explicitly. The count is bounded by the window and "
+                "clears by itself; it is NOT a running total."
+            )
+
+
 def _advisory_vector_backend(
     advisory: dict[str, str],
     warnings: list[str],
@@ -1539,6 +1611,7 @@ def _collect_advisory(
     _advisory_llm_provider_env(advisory, warnings)
     _advisory_outbox_unbound_publishes(advisory, warnings)
     _advisory_outbox_queue_depths(advisory, warnings)
+    _advisory_outbox_reclaims(advisory, warnings)
     artifact_backend_active = _advisory_vector_backend(advisory, warnings)
     _advisory_qdrant_api_key(advisory, warnings, verbose=verbose)
     _advisory_qdrant_artifact_index(

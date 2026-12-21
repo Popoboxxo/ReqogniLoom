@@ -103,6 +103,22 @@ OUTBOX_BACKLOG_KEY = "outbox:queue:backlog"
 #: Cache key of the dead-letter-queue depth gauge.
 OUTBOX_DLQ_KEY = "outbox:queue:dlq"
 
+#: Cache key of the stale-claim reclaim counter (issue #2588): how many outbox
+#: claims expired without a written outcome in the current decay window, i.e.
+#: how many worker deaths the poller had to recover from. A single occurrence is
+#: one log line; a series of them is an operator signal (a restart storm, a
+#: dispatch that keeps hitting the Celery hard limit) and the reason this is
+#: surfaced by ``/health/ready`` as ``outbox_reclaims``.
+RECLAIM_TOTAL_KEY = "outbox:reclaim:count"
+
+#: How many reclaims in the window count as "repeated" for the readiness
+#: advisory (issue #2588). One reclaim is a worker that died — normal enough for
+#: a deploy, and already visible as a poller WARNING. A *series* is the operator
+#: signal (crash loop, OOM, hard-limit kills), and only that escalates the
+#: readiness ``status`` to ``warning``. Keeping the threshold above one also
+#: keeps a single reclaimed event from moving the whole endpoint's status.
+RECLAIM_ADVISORY_THRESHOLD = 3
+
 #: TTL of the queue-depth gauges, in seconds (#1389). The poller refreshes
 #: them every beat tick (~5 s), so a stopped poller's values expire within
 #: this window and the readiness payload reports ``unknown`` instead of a
@@ -374,6 +390,46 @@ def queue_depths() -> tuple[int | None, int | None]:
         return None, None
 
 
+def record_reclaim(event_type: str) -> int:
+    """Count one stale-claim reclaim (a lost worker) and return the new count.
+
+    Issue #2588: a claim whose lease expired before its worker wrote an outcome
+    back is not a publish failure — nobody observed the event failing — but it
+    is exactly the kind of infrastructure event an operator must be able to see:
+    ten of them in an hour is a restart storm or a dispatch that keeps hitting
+    the Celery hard limit. Bounded by the same decay window as the
+    unbound-publish counter, so a one-off deploy clears the signal by itself
+    instead of turning into a permanent warning.
+
+    Never raises: ``0`` means "the cache is unavailable", not "no reclaims".
+    """
+    count = _bump(RECLAIM_TOTAL_KEY, f"outbox-reclaim ({event_type})")
+    return 0 if count is None else count
+
+
+def reclaim_count() -> int:
+    """Return the number of stale-claim reclaims in the current decay window."""
+    try:
+        return int(cache.get(RECLAIM_TOTAL_KEY) or 0)
+    except Exception:  # noqa: BLE001 - a cache outage reads as "no reclaims"
+        logger.debug(
+            "application.event_bus_metrics: could not read the reclaim counter",
+            exc_info=True,
+        )
+        return 0
+
+
+def reset_reclaim_counter() -> None:
+    """Clear the reclaim counter (test helper)."""
+    try:
+        cache.delete(RECLAIM_TOTAL_KEY)
+    except Exception:  # noqa: BLE001 - best-effort, mirrors the read path
+        logger.debug(
+            "application.event_bus_metrics: could not reset the reclaim counter",
+            exc_info=True,
+        )
+
+
 def mark_unbound_publish_reported() -> bool:
     """Return ``True`` exactly once per process, until the state is reset.
 
@@ -425,6 +481,8 @@ __all__ = [
     "OUTBOX_BACKLOG_KEY",
     "OUTBOX_DLQ_KEY",
     "QUEUE_GAUGE_TTL_SECONDS",
+    "RECLAIM_ADVISORY_THRESHOLD",
+    "RECLAIM_TOTAL_KEY",
     "TOTAL_KEY",
     "TYPE_KEY_PREFIX",
     "TYPE_REGISTRY_KEY",
@@ -433,7 +491,10 @@ __all__ = [
     "increment_unbound_publish",
     "mark_unbound_publish_reported",
     "queue_depths",
+    "reclaim_count",
     "record_queue_depths",
+    "record_reclaim",
+    "reset_reclaim_counter",
     "reset_unbound_publish_counters",
     "reset_unbound_publish_state",
     "unbound_publish_count",

@@ -24,3 +24,30 @@ scenarios:
     assert:
       - {type: contains, value: "Danke, passt so."}
       - {type: contains, value: "Propose NOTHING"}
+  # #2503: a reversal must reach the model as "ChangeRequest first", not as an
+  # update. The assertions pin the discrimination, not the model's answer.
+  - name: reversal-is-a-change-request-not-an-update
+    data:
+      create_types: "Requirement, ChangeRequest"
+      update_types: "Requirement"
+      field_contract: "- Requirement: title (string, required)"
+      existing_artifacts: "[]"
+      message_text: "Wir haben uns umentschieden: es reichen drei Schlafzimmer, das vierte wird Arbeitszimmer."
+    assert:
+      - {type: contains, value: "es reichen drei Schlafzimmer"}
+      - {type: contains, value: "is NEVER an update"}
+      - {type: contains, value: "ChangeRequest is additional, never a replacement"}
+  # #2504: a first-person wish stays a StakeholderNeed until the message states
+  # a verifiable obligation.
+  - name: first-person-wish-stays-a-stakeholder-need
+    data:
+      create_types: "Requirement, StakeholderNeed"
+      update_types: "Requirement"
+      field_contract: "- StakeholderNeed: title (string, required)"
+      existing_artifacts: "[]"
+      message_text: "Ich will ein Gästezimmer, das wäre schön."
+    assert:
+      - {type: contains, value: "Ich will ein Gästezimmer"}
+      - {type: contains, value: "StakeholderNeed comes FIRST"}
+      - {type: contains, value: "a verifiable obligation"}
+      - {type: contains, value: "a bare wish is not a Requirement"}

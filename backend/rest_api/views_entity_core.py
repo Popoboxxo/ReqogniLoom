@@ -1523,7 +1523,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # Persisted through the same service method the dedicated
             # ``/acceptance-criteria/`` endpoint uses, so the 201 cannot claim
             # a list that was never stored.
-            if "acceptance_criteria_items" in data:
+            # #2590: an empty list next to a non-empty ``acceptance_criteria``
+            # text is ignored — it would wipe the criterion that text seeded.
+            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
                 item = self._persist_acceptance_criteria(
                     item,
                     data["acceptance_criteria_items"],
@@ -1655,7 +1657,10 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # ``RequirementService.set_acceptance_criteria`` instead of being
             # dropped by the serializer, and the response is re-read so it
             # carries what is actually stored.
-            if "acceptance_criteria_items" in data:
+            # #2590: an empty list next to a non-empty ``acceptance_criteria``
+            # text is ignored — it would wipe the criterion that text seeded
+            # (the edit form echoes the loaded `[]` back with the edited text).
+            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
                 item = self._persist_acceptance_criteria(
                     item,
                     data["acceptance_criteria_items"],
@@ -1701,6 +1706,29 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return self._svc().get_requirement(UUID(pk), get_auth_context(request)).level
         except Exception:  # noqa: BLE001 — the guard refuses anyway
             return None
+
+    @staticmethod
+    def _criteria_list_is_informative(data: dict[str, Any]) -> bool:
+        """Whether a payload-supplied ``acceptance_criteria_items`` should be applied.
+
+        Issue #2590: the serializer accepts two representations of the same
+        field and the REST precedence is "structured wins" (#2012) — but only
+        when the structured list actually says something. A client that echoes
+        the *loaded* row back (the requirement edit form spreads the whole
+        object into its values) sends ``acceptance_criteria_items: []`` next to
+        its edited ``acceptance_criteria`` text. Applying that empty list after
+        ``update_requirement`` had seeded the text's single criterion wiped the
+        text again: HTTP 200, ``version + 1``, value gone.
+
+        So an empty list next to a non-empty text carries no information and is
+        ignored. An empty list on its own still clears the list (the explicit
+        "remove every criterion" request), and a non-empty list still wins over
+        the text — no other precedence changes.
+        """
+        if data.get("acceptance_criteria_items"):
+            return True
+        text = data.get("acceptance_criteria")
+        return not (isinstance(text, str) and text.strip())
 
     def _persist_acceptance_criteria(
         self,

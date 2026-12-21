@@ -432,7 +432,11 @@ class WorkflowTransitionsMixin:
 
         GET  → ``{current_state, version, states, allowed_transitions[]}`` — the
                moves allowed from the current state, plus the item's workflow
-               revision. Drives a transition-aware UI.
+               revision. Drives a transition-aware UI. Since #2503 every entry
+               also carries ``allowed``/``reason``: a move the CCB
+               separation-of-duties rule refuses is still listed, as
+               ``allowed: false`` with ``reason: "separation_of_duties"``,
+               instead of costing the client a 403 round trip to discover it.
 
         POST → body ``{target_state, change_reason?, credential?,
                expected_version?}``; performs the transition through the
@@ -511,6 +515,18 @@ class WorkflowTransitionsMixin:
             preset_requires = get_preset_policy_service().is_change_reason_required(
                 str(workspace_id)
             )
+            # #2503: the same prediction the MCP twin reports. Asking the gate
+            # means the advertised answer cannot drift from the 403 a refused
+            # decision produces (``separation_of_duties``) -- for a user and an
+            # API-key/agent principal alike, and including the admin override.
+            from application.change_impact_gate import predict_separation_of_duties
+
+            blocked = predict_separation_of_duties(
+                item_type=self.workflow_item_type,
+                item_id=item_id,
+                to_states=[t.to_state for t in avail.transitions],
+                actor=ctx,
+            )
             return Response(
                 {
                     "current_state": avail.current_state,
@@ -530,6 +546,12 @@ class WorkflowTransitionsMixin:
                                 t.requires_change_reason or preset_requires
                             ),
                             "signature_gate": t.signature_gate,
+                            # #2503 (additive, always present): ``allowed`` is
+                            # False only when the separation-of-duties rule will
+                            # refuse this move; ``reason`` names why. Removing
+                            # the entry instead would hide that the edge exists.
+                            "allowed": t.to_state not in blocked,
+                            "reason": blocked.get(t.to_state),
                         }
                         for t in avail.transitions
                     ],
