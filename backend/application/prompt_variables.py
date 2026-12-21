@@ -211,6 +211,31 @@ PROMPT_VARIABLE_DEFAULTS: dict[str, PromptVariableSpec] = {
         "multi-artifact interview prompt (one line per type).",
     ),
     "user_message": _data("user_message", "The user's latest interview message."),
+    # #2577: capture.extract and the rendered multi-artifact protocol declared
+    # these data variables without a catalog entry, which failed the
+    # "declared data variable must be registered" guard.
+    "create_types": _data(
+        "create_types", "Comma-separated artifact types the capture extractor may create."
+    ),
+    "update_types": _data(
+        "update_types", "Comma-separated artifact types the capture extractor may update."
+    ),
+    "field_contract": _data(
+        "field_contract", "Rendered writable-field contract per artifact type."
+    ),
+    "existing_artifacts": _data(
+        "existing_artifacts", "Fenced list of existing artifacts (id, version, title)."
+    ),
+    "message_text": _data(
+        "message_text", "The captured user message, fenced as untrusted data."
+    ),
+    "transcript": _data(
+        "transcript", "Rendered interview transcript for the multi-artifact protocol."
+    ),
+    "available_link_types": _data(
+        "available_link_types",
+        "Rendered link-type catalogue for the multi-artifact protocol.",
+    ),
     "memory_context": _data(
         "memory_context",
         "Rendered workspace/user memory context (memory plan Task 6); empty when none.",

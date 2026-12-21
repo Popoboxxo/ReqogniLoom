@@ -41,6 +41,13 @@ def _artifact_id_for_entity(item_type: str, entity_id: UUID) -> UUID | None:
     applies a workspace-wide rule; only the artifact-scoped half is skipped.
     """
     from persistence.artifact_backing import model_for
+    from persistence.tenancy import TenantContext as DbTenantContext
+
+    # Unit tests exercise the facade with a mocked _set_tenant_context; a DB
+    # query here would fail before the gate (which is a no-op without a
+    # tenant) could answer. No tenant context means no tenant-scoped rule.
+    if not DbTenantContext.is_set():
+        return None
 
     try:
         model = model_for(item_type)

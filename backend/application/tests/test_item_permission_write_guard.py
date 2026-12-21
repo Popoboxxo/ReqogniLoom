@@ -465,8 +465,20 @@ def test_transition_paths_are_gated_by_the_item_rule(
     hatch. All four used to bypass the item-level rule while PATCH/DELETE
     correctly refused.
     """
-    row = _create_row("Requirement", tenant, workspace)
-    _grant(tenant, workspace, member, row.artifact, ITEM_PERMISSION_READ)
+    # The lifecycle service addresses artifacts by their PascalCase
+    # ``Artifact.artifact_type``; ``_create_row`` stores the lower-case CRUD
+    # label the other tests use, so build this row explicitly.
+    TenantContext.set_tenant(tenant.id)
+    try:
+        artifact = Artifact.objects.create(
+            tenant=tenant, workspace=workspace, artifact_type="Requirement"
+        )
+        row = Requirement.objects.create(
+            tenant=tenant, artifact=artifact, workspace=workspace, title="Req"
+        )
+    finally:
+        TenantContext.clear_tenant()
+    _grant(tenant, workspace, member, artifact, ITEM_PERMISSION_READ)
 
     with pytest.raises(PermissionDeniedError):
         ArtifactLifecycleService().transition(row.artifact_id, "approved", ctx)

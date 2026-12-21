@@ -25,10 +25,15 @@ _MEMORY_CONTEXT_SECTION = (
 # background for the model, never content for the compressed bundle. The
 # explicit "do not include" wording keeps the compressor's lossless contract
 # intact (it must not merge foreign facts into the export).
+# ``bundle_compression`` is a MEMORY_HARD_OFF slot, so the memory block itself
+# is always blanked. The guardrail sentence still belongs in the prompt (and is
+# asserted by the promptfoo case), but it must not reference the placeholder --
+# that made the factory default fail its own PROMPT_HARDOFF_VIOLATION check
+# (#2577).
 _BUNDLE_MEMORY_CONTEXT_SECTION = (
     "\n\nBackground memory from earlier sessions -- for your situational "
     "awareness ONLY. Do NOT include, quote or paraphrase any of it in the "
-    "compressed bundle:\n{memory_context}"
+    "compressed bundle."
 )
 
 # SysEng 2.0 N5 (test.derive_from_requirement) prompt. Hardcoded rather than a
@@ -109,13 +114,7 @@ Source bundle (Markdown):
 {bundle_markdown}
 
 Return only the compressed bundle content, nothing else.
-"""
-
-# ``bundle_compression`` is a MEMORY_HARD_OFF slot (see prompt_slots.py):
-# feeding retrieved memory back into the re-compressor would re-compress it
-# into the bundle. The shared memory section must therefore not be appended --
-# it rendered as "" anyway and made the factory default fail the
-# PROMPT_HARDOFF_VIOLATION static check (#2577).
+""" + _BUNDLE_MEMORY_CONTEXT_SECTION
 
 # Issue #18 (scope A, 2026-11-10): optional summary of one search result page.
 # Registered here for the same reason as the templates above -- this module's

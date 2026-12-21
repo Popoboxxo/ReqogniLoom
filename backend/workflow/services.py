@@ -601,6 +601,10 @@ def assert_agent_may_not_delete_proposed_artifact(
 
 def _item_artifact_id(item_id: UUID, item_type: str) -> UUID | None:
     """Backing Artifact id for an entity id, or ``None`` for unknown types."""
+    from persistence.tenancy import TenantContext
+
+    if not TenantContext.is_set():
+        return None
     try:
         model = model_for(item_type)
     except Exception:  # noqa: BLE001 — an unknown type is not a permission decision
