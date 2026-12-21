@@ -132,7 +132,7 @@ export function WorkspaceAdminSection(): JSX.Element {
     <>
       {/* System Health dashboard — infra status + recent audit log */}
       <section className={styles.card} data-testid="system-health-section">
-        <h3 className={styles.heading}>{t("systemHealth.title", "System Health")}</h3>
+        <h2 className={styles.heading}>{t("systemHealth.title", "System Health")}</h2>
         <p className={styles.sectionHint}>
           {t(
             "systemHealth.sectionHint",
@@ -153,7 +153,7 @@ export function WorkspaceAdminSection(): JSX.Element {
 
       {/* Tri-Label Overview — read-only DE/EN TraceLink-type reference (UMSETZUNGSPLAN_SYSENG_2.0.md §1.3) */}
       <section className={styles.card} data-testid="tri-label-overview-section">
-        <h3 className={styles.heading}>{t("triLabelOverview.title", "Tri-Label Overview")}</h3>
+        <h2 className={styles.heading}>{t("triLabelOverview.title", "Tri-Label Overview")}</h2>
         <p className={styles.sectionHint}>
           {t(
             "triLabelOverview.sectionHint",
@@ -180,9 +180,9 @@ export function WorkspaceAdminSection(): JSX.Element {
 
       {/* Workspace Administration (REQ-L1-042) */}
       <section className={styles.card} data-testid="lifecycle-section">
-        <h3 className={styles.heading}>
+        <h2 className={styles.heading}>
           {t("settings.lifecycleSection", "Workspace Administration")}
-        </h3>
+        </h2>
 
         {activeWorkspace.is_active !== false && (
           <button
@@ -205,6 +205,16 @@ export function WorkspaceAdminSection(): JSX.Element {
 
         {activeWorkspace.is_active !== false && (
           <div className={styles.cloneRow}>
+            {/* Issue #2579: `placeholder="Sandbox-Name"` was the field's only
+                hint — an input without a programmatic label leaves a screen
+                reader with an unlabelled text box. The shared
+                `.visually-hidden` utility (global.css) is used instead of a
+                local class so the label inherits the #2228 fixed-position
+                behaviour: an absolutely positioned 1px box inside this flex
+                row must contribute no document overflow. */}
+            <label htmlFor="clone-workspace-name" className="visually-hidden">
+              {t("settings.cloneNameLabel")}
+            </label>
             <input
               id="clone-workspace-name"
               type="text"
@@ -302,7 +312,15 @@ export function WorkspaceAdminSection(): JSX.Element {
             <p className={styles.deletePrompt}>
               {t("settings.deleteCaptchaPrompt", { name: activeWorkspace.name })}
             </p>
+            {/* Issue #2579 follow-up: the same defect class as the two fields
+                the issue names — a placeholder-only text box. The prompt above
+                explains WHAT to type but does not name the field, and it is
+                invisible to the accessible-name computation. */}
+            <label htmlFor="delete-workspace-confirmation" className="visually-hidden">
+              {t("settings.deleteConfirmationLabel")}
+            </label>
             <input
+              id="delete-workspace-confirmation"
               data-testid="delete-confirmation-input"
               type="text"
               value={deleteConfirmation}

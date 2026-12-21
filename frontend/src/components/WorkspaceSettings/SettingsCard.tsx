@@ -1,7 +1,12 @@
 /**
- * SettingsCard — the `<section class="card">` + `<h3 class="heading">` shell
+ * SettingsCard — the `<section class="card">` + `<h2 class="heading">` shell
  * shared by the eight blocks of the WorkspaceSettings page (frontend
  * code-health plan §2 A4b, 2026-12-07).
+ *
+ * Issue #2583: the heading is an `<h2>`, not an `<h3>`. These cards are the
+ * top level of the route (the only `<h1>` is the page header), so an `<h3>`
+ * skipped a level in the outline. The class is unchanged, so the typography is
+ * unchanged — this is a semantics-only change.
  *
  * HONEST SCOPE — derived from the real call sites, not from the plan's wording
  * -------------------------------------------------------------------------
@@ -42,9 +47,9 @@ export interface SettingsCardProps {
 export function SettingsCard({ title, headingId, children }: SettingsCardProps): JSX.Element {
   return (
     <section className={styles.card}>
-      <h3 id={headingId} className={styles.heading}>
+      <h2 id={headingId} className={styles.heading}>
         {title}
-      </h3>
+      </h2>
       {children}
     </section>
   );

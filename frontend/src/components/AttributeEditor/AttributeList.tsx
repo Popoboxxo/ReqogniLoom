@@ -308,7 +308,7 @@ export function AttributeList({
                   }}
                 />
               ) : (
-                <h3>{t(`sections.${section}`, { defaultValue: section })}</h3>
+                <h2>{t(`sections.${section}`, { defaultValue: section })}</h2>
               )}
               <span className={styles.badges}>
                 <button

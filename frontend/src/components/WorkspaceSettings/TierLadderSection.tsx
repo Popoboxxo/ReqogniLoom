@@ -270,7 +270,7 @@ export function TierLadderSection({
 
   return (
     <section className={styles.section} data-testid="tier-ladder">
-      <h3 className={styles.heading}>{t("tiers.title")}</h3>
+      <h2 className={styles.heading}>{t("tiers.title")}</h2>
       <p className={styles.hint}>{t("tiers.hint")}</p>
 
       {readOnly && (
@@ -429,7 +429,9 @@ export function TierLadderSection({
           {/* Quick start: the three-position ladder, applied to the draft so a
               mistaken click is still undoable by not saving. */}
           <div className={styles.threeNames} data-testid="tier-three-names">
-            <h4 className={styles.subheading}>{t("tiers.threeNames.title")}</h4>
+            {/* Issue #2583: nested inside the card's <h2> now, so <h3> — the
+                <h4> skipped a level. */}
+            <h3 className={styles.subheading}>{t("tiers.threeNames.title")}</h3>
             <p className={styles.hint}>{t("tiers.threeNames.hint")}</p>
             <div className={styles.threeNamesRow}>
               {(["erste", "dazwischen", "letzte"] as const).map((key) => (

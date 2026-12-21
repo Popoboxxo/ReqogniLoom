@@ -265,6 +265,28 @@ const WRAPPING_LABEL_RULES: ReadonlyArray<{
     selector: ".radioLabel",
     controls: "attribute-import-dialog-on-collision-*",
   },
+  // --- #2580: the table/list select checkboxes that were still 13x13. These
+  // are the "net control" failures #1394's first sweep missed because the
+  // glyph had no wrapping label at all (or a label with no floor), so the
+  // input itself was the measured target.
+  {
+    route: "/requirements, /architecture, /adrs, … (shared artifact table)",
+    file: "components/shared/ArtifactTable/ArtifactTable.module.css",
+    selector: ".checkboxLabel",
+    controls: "artifact-table-select-all, row-select-*",
+  },
+  {
+    route: "/test-runs (create picker)",
+    file: "components/TestRuns/TestRunsList.module.css",
+    selector: ".selectAllLabel",
+    controls: "testrun-create-testcases-select-all",
+  },
+  {
+    route: "/metrics (widget config)",
+    file: "components/MetricsDashboard/MetricsDashboard.module.css",
+    selector: ".widgetConfigItem",
+    controls: "metrics-widget-toggle-*",
+  },
 ];
 
 /** Modules whose label rule carries the floor (see the table above). */
@@ -332,6 +354,54 @@ describe("radio/checkbox hit targets meet WCAG 2.2 SC 2.5.8 (issue #1394)", () =
 
     expect(declaredFloor(rule, "min-height")).toBeGreaterThanOrEqual(HIT_TARGET_MIN_PX);
     expect(rule).not.toMatch(/var\(--space-5\)/);
+  });
+
+  /**
+   * Issue #2580: the three table/list select-checkbox surfaces. A floor on a
+   * class no element carries is dead CSS that keeps this suite green while the
+   * 13px target comes back, so the markup half is pinned next to the CSS half
+   * (the CSS half is the table-driven assertion above).
+   */
+  it("wraps the artifact table's select checkboxes in the floored label (#2580)", () => {
+    const tsx = readSource("components/shared/ArtifactTable/ArtifactTable.tsx");
+
+    // Both boxes — the header's select-all and each row's select — go through
+    // the floored label rather than sitting bare in the cell. Sliced on the
+    // label marker instead of matched with a "within N characters" regex: the
+    // attribute block in between is long and would silently outgrow any window.
+    const labelBlocks = tsx.split("<label className={styles.checkboxLabel}>").slice(1);
+    expect(labelBlocks).toHaveLength(2);
+    for (const block of labelBlocks) {
+      const labelBody = block.slice(0, block.indexOf("</label>"));
+      expect(labelBody).toContain('type="checkbox"');
+    }
+
+    // The label's 24px box replaces the cell's vertical padding; without that
+    // swap each table row would grow by ~11px (the #2580 "no layout shift"
+    // requirement).
+    const cell = rulesFor(
+      readSource("components/shared/ArtifactTable/ArtifactTable.module.css"),
+      ".checkboxCell"
+    );
+    expect(cell).toMatch(/padding:\s*0\s+var\(--space-2\)/);
+  });
+
+  it("keeps the table/list checkbox glyph at its native size (#2580)", () => {
+    // The floor lives on the label in all three surfaces; no rule may size the
+    // input itself (a 24px checkbox is a different design, not this fix).
+    const modules = [
+      "components/shared/ArtifactTable/ArtifactTable.module.css",
+      "components/TestRuns/TestRunsList.module.css",
+      "components/MetricsDashboard/MetricsDashboard.module.css",
+    ];
+    for (const file of modules) {
+      for (const rule of parseRules(readSource(file))) {
+        if (!/(^|[\s>+~,(])input\b/.test(rule.selector)) continue;
+        expect(rule.body, `${file} ${rule.selector}`).not.toMatch(
+          /(^|;)\s*(min-)?(width|height)\s*:/
+        );
+      }
+    }
   });
 });
 

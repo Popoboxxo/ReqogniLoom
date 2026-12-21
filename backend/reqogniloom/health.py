@@ -26,8 +26,10 @@ when the connecting role cannot see past RLS),
 posture; the matching ``memory.W003`` warning TEXT stays unconditional because
 it is the operator signal a plain ``/health/`` poll must carry — that trade-off
 is deliberate, see ``_collect_advisory``), ``qdrant_artifact_points`` /
-``qdrant_sparse_ready`` (published only while the artifact backend actually is
-Qdrant),
+``qdrant_sparse_ready`` / ``qdrant_artifact_index_complete`` (published only
+while the artifact backend actually is Qdrant; a bounded, rotating probe window
+reports ``complete=false`` plus ``qdrant_artifact_collections_inspected``
+instead of degrading the status — #2587),
 ``csrf_cookie_secure_matches_auth``,
 ``outbox_unbound_publishes``,
 ``outbox_pending`` / ``outbox_dlq`` queue gauges, workflow-definition warnings)
@@ -45,7 +47,6 @@ from __future__ import annotations
 import datetime as _dt
 import email.utils as _email_utils
 import logging
-import math
 import threading
 import time
 from collections.abc import Callable
@@ -542,15 +543,15 @@ def _artifact_collection_suffix() -> str:
 
 #: TTL (seconds) of the cached Qdrant artifact-index probe result. Matches the
 #: compose healthcheck's ``interval: 30s``, so a probe loop costs at most one
-#: Qdrant round trip per interval and worker instead of the ``1 + 2N``
-#: authenticated calls *per request*. That matters because ``/health/`` is
-#: unauthenticated and the backend port is published: without a cache any
-#: anonymous caller can amplify one HTTP request into a fan-out against the
-#: shared store (and into as many 5 s hangs as it can open sockets for).
+#: bounded Qdrant fan-out per interval and worker instead of one per request.
+#: That matters because ``/health/`` is unauthenticated and the backend port is
+#: published: without a cache any anonymous caller can amplify one HTTP request
+#: into a fan-out against the shared store (and into as many 5 s hangs as it can
+#: open sockets for).
 QDRANT_ARTIFACT_PROBE_TTL_SECONDS = 30.0
 
 #: Hard wall-clock ceiling for ONE probe run, across every call. The per-call
-#: ``DEFAULT_QDRANT_TIMEOUT`` (5 s) multiplied by ``1 + 2N`` collections outlives
+#: ``DEFAULT_QDRANT_TIMEOUT`` (5 s) multiplied by ``1 + N`` collections outlives
 #: Gunicorn's ``--timeout 30`` and takes the worker down with it, so each step
 #: only gets what is left of this budget instead of its own 5 s. The client is
 #: also built with this timeout, which bounds a call that starts just under the
@@ -558,6 +559,16 @@ QDRANT_ARTIFACT_PROBE_TTL_SECONDS = 30.0
 #: kwarg in qdrant-client 1.19.1, so the client-level value is the only bound
 #: there); worst case is therefore the deadline plus one client timeout.
 QDRANT_ARTIFACT_PROBE_DEADLINE_SECONDS = 2.0
+
+#: Upper bound on how many artifact collections ONE probe run inspects (#2587).
+#: Before this cap each run issued ``count`` *and* ``get_collection`` for every
+#: collection of the instance; on a store with hundreds of tenant/workspace
+#: collections the 2 s deadline was therefore always exhausted, every run raised,
+#: and ``/health/`` sat in a permanent ``warning`` state with no point count at
+#: all. A bounded window keeps one run inside the deadline; the window rotates
+#: (see ``_artifact_probe_offset``), so the whole instance is still covered over
+#: consecutive TTL intervals.
+QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN = 64
 
 #: ``(monotonic_at, payload, error_text)``. ``payload`` and ``error_text`` are
 #: mutually exclusive. Caching the *failure* too keeps a flapping or partitioned
@@ -572,32 +583,43 @@ _artifact_probe_lock = threading.Lock()
 
 #: Consecutive observations of a provisioned-but-empty artifact family. One zero
 #: is not evidence: ``ensure_artifact_collection`` creates the collection before
-#: the backfill upserts into it, and an approximate (``exact=False``) count can
-#: lag a fresh write. The "holds no points" warning therefore waits for the
-#: second consecutive zero ("two-strike") instead of firing per request.
+#: the backfill upserts into it, and the approximate ``points_count`` can lag a
+#: fresh write. The "holds no points" warning therefore waits for the second
+#: consecutive zero ("two-strike") instead of firing per request. Only a
+#: *complete* run counts as an observation; an incomplete (deadline-truncated)
+#: run that saw no points is silence, not a zero.
 _artifact_zero_streak = 0
+
+#: Rotating start offset into the sorted artifact-collection name list (#2587).
+#: Module state on purpose: it survives the TTL cache reset and is advanced by
+#: every run, so ``QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN`` successive
+#: runs walk the whole instance instead of re-inspecting the same first window.
+#: It advances by the number of collections a run actually inspected, never by
+#: the window size, so a deadline-truncated run skips nothing.
+_artifact_probe_offset = 0
 
 
 def _reset_artifact_probe_cache() -> None:
-    """Drop the cached artifact-index probe result (tests; manual re-probe)."""
-    global _artifact_probe_cache, _artifact_zero_streak
+    """Drop the cached probe result, the zero streak and the rotation cursor."""
+    global _artifact_probe_cache, _artifact_probe_offset, _artifact_zero_streak
     with _artifact_probe_lock:
         _artifact_probe_cache = None
+        _artifact_probe_offset = 0
         _artifact_zero_streak = 0
 
 
-def _artifact_probe_guard(deadline: float) -> int:
-    """Guard the probe deadline; return the per-call budget in whole seconds.
+def _artifact_probe_guard(deadline: float) -> None:
+    """Refuse to start another Qdrant request once the deadline has expired.
 
-    Call it before every Qdrant request: an exhausted deadline raises, so the
-    run aborts instead of starting another call. The returned value is only
-    usable for ``count`` — ``qdrant-client`` 1.19.1 rejects a ``timeout`` kwarg
-    on ``get_collections``/``get_collection`` outright (they assert it is
-    empty), so those two are bounded by the client-level timeout alone.
+    Call it before every Qdrant request. What an exhausted deadline *means* is
+    the caller's decision, which is the whole point of #2587: the listing call
+    raises (real unreachability), while a later step inside the inspection loop
+    turns into a partial result instead.
 
-    The value is an ``int`` on purpose: the gRPC count path writes it into a
-    protobuf ``timeout`` field, which rejects a float. Anything under one
-    second becomes ``1``; the client-level timeout still caps that call.
+    Nothing is returned: ``qdrant-client`` 1.19.1 rejects a per-call ``timeout``
+    kwarg on ``get_collections``/``get_collection`` outright (they assert it is
+    empty), so the client-level timeout built by :func:`_artifact_probe_client`
+    is the only per-call bound.
 
     Raises:
         TimeoutError: The deadline is already exhausted.
@@ -608,7 +630,6 @@ def _artifact_probe_guard(deadline: float) -> int:
             "the Qdrant artifact-index probe exceeded its "
             f"{QDRANT_ARTIFACT_PROBE_DEADLINE_SECONDS:g}s deadline"
         )
-    return max(1, math.ceil(remaining))
 
 
 def _artifact_probe_client(config: Any) -> Any:
@@ -635,13 +656,41 @@ def _artifact_probe_client(config: Any) -> Any:
 
 
 def _probe_artifact_index_once() -> dict[str, str]:
-    """Run the artifact-index probe exactly once (deadline-bounded).
+    """Run the artifact-index probe exactly once (deadline- and size-bounded).
 
     Callers go through :func:`_qdrant_artifact_index_stats`, which adds the TTL
-    cache and single-flight guard. Raises on any Qdrant/config error so the
-    caller can turn it into an advisory warning.
+    cache and single-flight guard.
+
+    One Qdrant request per inspected collection (#2587): ``get_collection``
+    already carries both the point count and the sparse-vector config, so the
+    former ``count`` + ``get_collection`` pair per collection is gone — the
+    fan-out is ``1 + N`` instead of ``1 + 2N``. A run inspects at most
+    :data:`QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN` collections, taken
+    from a rotating window over the sorted name list (module state
+    ``_artifact_probe_offset``), so the whole instance is covered over
+    consecutive TTL intervals instead of never.
+
+    An exhausted deadline *after* the listing succeeded is not an error: the run
+    returns its partial result with ``complete="false"`` and
+    ``sparse_ready="unknown"``. Raising there was the #2587 bug — on a store
+    with many collections every run tripped the deadline, so ``/health/``
+    reported a permanent ``warning`` and published no point count at all. Only a
+    failure of the listing itself, or a deadline that expired before the first
+    collection result, still raises: that is real unreachability and must warn.
+
+    Returns:
+        ``{"collections": "<inspected>", "total_collections": "<available>",
+        "points": "<n>", "sparse_ready": "true"|"false"|"unknown",
+        "complete": "true"|"false", "zero_streak": "<n>"}`` — all values are
+        strings because this dict is a cached, JSON-bound payload. ``collections``
+        is the number of collections this run inspected, which equals
+        ``total_collections`` only on a complete run.
+
+    Raises:
+        Exception: Any Qdrant client/config error raised by the listing call, or
+            by the first collection request.
     """
-    global _artifact_zero_streak
+    global _artifact_probe_offset, _artifact_zero_streak
 
     from application.artifact_vector_store import (
         SPARSE_VECTOR_NAME,
@@ -656,38 +705,77 @@ def _probe_artifact_index_once() -> dict[str, str]:
     client = _artifact_probe_client(config)
     try:
         suffix = _artifact_collection_suffix()
-        # Budget guard only: get_collections() takes no timeout kwarg, so the
-        # client-level timeout is what bounds this request.
+        # The listing is the one call whose failure stays fatal for the run: with
+        # no name list there is nothing to report partially. It takes no timeout
+        # kwarg, so the client-level timeout is what bounds this request.
         _artifact_probe_guard(deadline)
         collections = (
             getattr(client.get_collections(), "collections", None) or []
         )
-        names = [
+        names = sorted(
             name
             for name in (getattr(collection, "name", None) for collection in collections)
             if isinstance(name, str) and name.endswith(suffix)
-        ]
-        total = 0
-        sparse_ready = bool(names)
-        for name in names:
-            counted = getattr(
-                client.count(
-                    collection_name=name,
-                    exact=False,
-                    timeout=_artifact_probe_guard(deadline),
-                ),
-                "count",
-                0,
-            )
-            total += int(counted or 0)
-            _artifact_probe_guard(deadline)
-            info = client.get_collection(collection_name=name)
+        )
+        available = len(names)
+        window_size = min(available, QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN)
+        start = _artifact_probe_offset % available if available else 0
+        window = [names[(start + index) % available] for index in range(window_size)]
+
+        total_points = 0
+        inspected = 0
+        sparse_missing = False
+        # A window that does not cover every collection is a deliberate partial
+        # look, and the payload has to say so: the cap truncates it no less than
+        # an expired deadline does. The loop below only ever downgrades this.
+        complete = window_size >= available
+        for name in window:
+            try:
+                _artifact_probe_guard(deadline)
+            except TimeoutError:
+                if inspected == 0:
+                    # Nothing was read yet: an exhausted budget before the first
+                    # result is unavailability, not a partial answer.
+                    raise
+                complete = False
+                break
+            try:
+                info = client.get_collection(collection_name=name)
+            except Exception as exc:  # noqa: BLE001 - a mid-run failure is partial
+                if inspected == 0:
+                    raise
+                # One unreadable collection must not void the numbers already
+                # collected, and must not turn the whole probe into a warning.
+                logger.debug(
+                    "Health check: Qdrant artifact probe stopped at %s - %s",
+                    name,
+                    exc,
+                )
+                complete = False
+                break
             params = getattr(getattr(info, "config", None), "params", None)
             sparse_vectors = getattr(params, "sparse_vectors", None) or {}
             if SPARSE_VECTOR_NAME not in sparse_vectors:
-                sparse_ready = False
-        _artifact_zero_streak = _artifact_zero_streak + 1 if total == 0 else 0
-        if total == 0 and _artifact_zero_streak >= 2:
+                sparse_missing = True
+            # ``points_count`` is the collection's approximate point count and is
+            # ``None`` while Qdrant has none for it (fresh, or still indexing).
+            # Treat it as 0 and read the value as "approximate/uncertain" — the
+            # same contract the replaced ``count(exact=False)`` call had.
+            total_points += int(getattr(info, "points_count", None) or 0)
+            inspected += 1
+
+        # Advance the rotation cursor by what was actually inspected, never by
+        # the window size: a truncated run must not skip the rest of its window.
+        if available:
+            _artifact_probe_offset = (start + inspected) % available
+
+        if total_points > 0:
+            _artifact_zero_streak = 0
+        elif complete:
+            _artifact_zero_streak += 1
+        # An incomplete run that saw zero points is not evidence either way, so
+        # the streak is left untouched rather than reset or incremented.
+        if complete and total_points == 0 and _artifact_zero_streak >= 2:
             # Logged here, inside the cached probe run, not in the per-request
             # payload builder: ``/health/`` is unauthenticated, so a log line
             # emitted per request would let an anonymous caller drive log volume.
@@ -697,10 +785,21 @@ def _probe_artifact_index_once() -> dict[str, str]:
                 "Health check: the Qdrant artifact store holds no points — "
                 "semantic search will answer 'no results'"
             )
+
+        if not complete:
+            sparse_ready = "unknown"
+        elif inspected and not sparse_missing:
+            sparse_ready = "true"
+        else:
+            # ``false`` also covers "nothing provisioned yet", which under this
+            # opt-in means the rollout order was ignored.
+            sparse_ready = "false"
         return {
-            "collections": str(len(names)),
-            "points": str(total),
-            "sparse_ready": "true" if sparse_ready else "false",
+            "collections": str(inspected),
+            "total_collections": str(available),
+            "points": str(total_points),
+            "sparse_ready": sparse_ready,
+            "complete": "true" if complete else "false",
             # Internal: drives the two-strike rule for the "holds no points"
             # warning. Not published in the payload.
             "zero_streak": str(_artifact_zero_streak),
@@ -727,7 +826,7 @@ def _artifact_probe_from_cache(
 
 
 def _qdrant_artifact_index_stats() -> dict[str, str]:
-    """Point/sparse summary of every ``..._artifacts_v2`` collection (T-A2-9).
+    """Point/sparse summary of the ``..._artifacts_v2`` collections (T-A2-9).
 
     The Qdrant artifact store is the search corpus as soon as the artifact port
     runs there, and an empty (or half-backfilled) collection answers semantic
@@ -738,26 +837,35 @@ def _qdrant_artifact_index_stats() -> dict[str, str]:
 
     The result is cached for :data:`QDRANT_ARTIFACT_PROBE_TTL_SECONDS` and the
     miss path is single-flighted, so this endpoint cannot be used to fan
-    requests out against the store; each run is bounded by
+    requests out against the store. Each run costs one ``get_collections`` plus
+    one ``get_collection`` per inspected collection, inspects at most
+    :data:`QDRANT_ARTIFACT_PROBE_MAX_COLLECTIONS_PER_RUN` of them from a rotating
+    window (#2587), and is bounded by
     :data:`QDRANT_ARTIFACT_PROBE_DEADLINE_SECONDS`. A failure is cached too and
-    surfaces as an advisory warning, never as a readiness failure.
+    surfaces as an advisory warning, never as a readiness failure; a run that
+    merely ran out of budget returns a partial result instead.
 
     Returns:
-        ``{"collections": "<n>", "points": "<n>", "sparse_ready": "true"|"false",
-        "zero_streak": "<n>"}``.
+        ``{"collections": "<inspected>", "total_collections": "<available>",
+        "points": "<n>", "sparse_ready": "true"|"false"|"unknown",
+        "complete": "true"|"false", "zero_streak": "<n>"}``.
         Deliberately aggregate: collection names embed tenant and workspace ids,
         so the unauthenticated endpoint gets counts only. ``points`` is an
-        approximate count (``exact=False``: it reads the index metadata instead
-        of scanning the points) and is summed over the whole *instance* — all
-        tenants and workspaces, not just one run's target. ``sparse_ready`` is
-        ``true`` only when at least one v2 collection exists *and* every one of
-        them declares the ``bm25`` sparse vector the hybrid RRF query needs;
-        ``false`` also covers "nothing provisioned yet", which under this opt-in
-        means the rollout order was ignored. ``zero_streak`` is internal.
+        approximate count (read from the collection metadata, not by scanning the
+        points) and is summed over the whole *instance* — all tenants and
+        workspaces, not just one run's target. ``collections`` is how many were
+        inspected in this run and equals ``total_collections`` only when
+        ``complete`` is ``"true"``. ``sparse_ready`` is ``true`` only when at
+        least one v2 collection was inspected *and* every inspected one declares
+        the ``bm25`` sparse vector the hybrid RRF query needs; ``false`` also
+        covers "nothing provisioned yet", which under this opt-in means the
+        rollout order was ignored; ``unknown`` means the run did not finish, so
+        the question is open — not a defect. ``zero_streak`` is internal.
 
     Raises:
-        Exception: Any Qdrant client/config error. The caller classifies it as an
-            advisory warning — health must never crash on its own probe.
+        Exception: Any Qdrant client/config error that made the run unusable.
+            The caller classifies it as an advisory warning — health must never
+            crash on its own probe.
     """
     global _artifact_probe_cache
 
@@ -1261,7 +1369,7 @@ def _advisory_qdrant_artifact_index(
     # corpus. An empty one answers "no results" instead of erroring, which looks
     # like a healthy corpus with no match — so the documented rollout rule
     # (backfill with ``failed: 0`` BEFORE the switch) is unverifiable from the
-    # outside without these two numbers. Published ONLY while the artifact
+    # outside without these numbers. Published ONLY while the artifact
     # backend actually is Qdrant, so a default (pgvector) deployment keeps a
     # byte-identical payload; NOT verbose-gated, unlike the key posture, because
     # the values are aggregate counts that name no tenant, workspace or
@@ -1279,11 +1387,32 @@ def _advisory_qdrant_artifact_index(
             # The payload still carries the advisory on every response.
             warnings.append("qdrant artifact index probe failed")
         else:
+            inspected = artifact_index.get("collections", "0")
             advisory["qdrant_artifact_points"] = (
-                f"collections={artifact_index['collections']},"
-                f"points={artifact_index['points']}"
+                f"collections={inspected},"
+                f"points={artifact_index.get('points', '0')}"
             )
-            advisory["qdrant_sparse_ready"] = artifact_index["sparse_ready"]
+            advisory["qdrant_sparse_ready"] = artifact_index.get(
+                "sparse_ready", "unknown"
+            )
+            # #2587: a bounded/rotating probe window can end before every
+            # collection was inspected. That is reported, never warned about:
+            # the probe is deliberately partial on a large store, so a warning
+            # here would pin ``/health/`` to ``status: "warning"`` forever — the
+            # exact bug this flag replaces. A ``complete: "false"`` run says
+            # "these numbers are a window, not the instance" and leaves the
+            # status untouched; only a probe that could not run at all (the
+            # ``except`` branch above) stays a warning, because that is real
+            # unreachability.
+            complete = artifact_index.get("complete", "true") != "false"
+            advisory["qdrant_artifact_index_complete"] = (
+                "true" if complete else "false"
+            )
+            if not complete:
+                available = artifact_index.get("total_collections", inspected)
+                advisory["qdrant_artifact_collections_inspected"] = (
+                    f"{inspected}/{available}"
+                )
             # Two-strike (see ``_probe_artifact_index_once``): a family that was
             # *just* provisioned is legitimately empty for one interval, so a
             # single zero is not evidence. The warning itself is NOT
@@ -1291,7 +1420,11 @@ def _advisory_qdrant_artifact_index(
             # ``warnings`` list. It is appended, not logged: the log line is
             # emitted once per probe run inside the cached computation.
             zero_streak = int(artifact_index.get("zero_streak", "0") or 0)
-            if artifact_index["points"] == "0" and zero_streak >= 2:
+            if (
+                complete
+                and artifact_index.get("points", "0") == "0"
+                and zero_streak >= 2
+            ):
                 warnings.append(
                     "qdrant_artifact_points=0: the Qdrant artifact store holds "
                     "no points — semantic search will answer 'no results'"

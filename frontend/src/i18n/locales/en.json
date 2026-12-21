@@ -21,6 +21,7 @@
     "title": "Backup & Restore (Disaster Recovery)",
     "hint": "Instance-level backups. A restore overwrites current data — the confirmation text is required.",
     "reasonPlaceholder": "Reason (optional)",
+    "reasonLabel": "Reason",
     "backupTypeLabel": "Backup type",
     "typeFull": "full",
     "typePartial": "partial",
@@ -253,6 +254,12 @@
     "workspaceTitle": "Workspace Banner",
     "levelLabel": "Level",
     "messageLabel": "Message (Markdown)"
+  },
+  "rateLimit": {
+    "title": "Too many requests",
+    "message": "The server rejected requests because too many were sent at once. Some parts of this page may not have finished loading.",
+    "retry": "Try again",
+    "dismiss": "Dismiss"
   },
   "triLabelOverview": {
     "title": "Tri-Label Overview",
@@ -1585,6 +1592,8 @@
     "permissionConfigHint": "The workspace's role→capability permission matrix and whether it mirrors the global default or has been overridden.",
     "overrideMatrix": "Override matrix…",
     "cloneNamePlaceholder": "Sandbox Name",
+    "cloneNameLabel": "Sandbox name",
+    "deleteConfirmationLabel": "Workspace name to confirm",
     "createSandbox": "Create Sandbox",
     "cloningSandbox": "Cloning…",
     "saved": "Saved.",

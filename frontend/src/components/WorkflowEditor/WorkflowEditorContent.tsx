@@ -48,6 +48,8 @@ import { StatusBar } from "./StatusBar";
 import { StateDialog } from "./StateDialog";
 import { TransitionDialog, type TransitionDraft } from "./TransitionDialog";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { useToast } from "../shared/Toast/useToast";
+import { Toast } from "../shared/Toast/Toast";
 import styles from "./WorkflowEditor.module.css";
 
 type DialogState =
@@ -110,7 +112,6 @@ export function WorkflowEditorContent(props: WorkflowEditorContentProps): JSX.El
       };
 
   const [selection, setSelection] = useState<Selection>({ kind: "none" });
-  const [toast, setToast] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [dialog, setDialog] = useState<DialogState>({ kind: "none" });
 
@@ -133,33 +134,32 @@ export function WorkflowEditorContent(props: WorkflowEditorContentProps): JSX.El
     previousWorkspaceRef.current = workspaceId ? { id: workspaceId, preset } : null;
   }, [isGlobal, activeWorkspace?.id, activeWorkspace?.preset, queryClient]);
 
-  // UI-38: the toast auto-dismiss timers were fire-and-forget window.setTimeout
-  // calls with no cleanup — if the component unmounted (route change) before
-  // the timer fired, setToast(null) ran on an unmounted component. Track the
-  // pending timer so it can be cleared on unmount or superseded by a newer
-  // toast.
-  const toastTimerRef = useRef<number | null>(null);
-
-  const clearToastTimer = useCallback((): void => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = null;
-    }
-  }, []);
+  // Issue #2585: the last hand-rolled page-local toast. It used to be a
+  // `useState<string | null>` plus its own `window.setTimeout` bookkeeping
+  // (UI-38 tracked the un-cleared timer half). The shared `useToast` primitive
+  // owns the timer, cancels it on re-show and unmount, and brings the A11Y-10
+  // pause-on-hover/focus + manual dismiss behaviour with it.
+  //
+  // The clipboard toasts used to dismiss after 2000 ms. That per-call override
+  // is deliberately NOT carried over: `useToast` exposes one canonical delay
+  // (`TOAST_DISMISS_MS`, 3000 ms) by design — "one canonical dismiss delay for
+  // every page" is the primitive's stated contract, and threading a per-call
+  // duration through `show()` would make the dismiss timer depend on the last
+  // arbitrary argument. 3000 ms stays well inside "long enough to read a
+  // one-line confirmation", so the visible behaviour is a slightly longer
+  // clipboard confirmation, not a different one.
+  const toast = useToast();
+  // `show` is a stable callback (its own deps are stable), so destructuring it
+  // keeps `flashToast` — and therefore the graph mutations' `onPropagated`
+  // prop — referentially stable across renders.
+  const showToast = toast.show;
 
   const flashToast = useCallback(
-    (message: string, durationMs = 3000): void => {
-      clearToastTimer();
-      setToast(message);
-      toastTimerRef.current = window.setTimeout(() => {
-        setToast(null);
-        toastTimerRef.current = null;
-      }, durationMs);
+    (message: string): void => {
+      showToast(message);
     },
-    [clearToastTimer]
+    [showToast]
   );
-
-  useEffect(() => clearToastTimer, [clearToastTimer]);
 
   const handlePropagated = useCallback(
     (count: number): void => {
@@ -212,8 +212,8 @@ export function WorkflowEditorContent(props: WorkflowEditorContentProps): JSX.El
     const text = toMermaid(graph);
     void navigator.clipboard
       ?.writeText(text)
-      .then(() => flashToast(t("workflow.toast.copiedMermaid"), 2000))
-      .catch(() => flashToast(t("workflow.toast.clipboardError"), 2000));
+      .then(() => flashToast(t("workflow.toast.copiedMermaid")))
+      .catch(() => flashToast(t("workflow.toast.clipboardError")));
   }, [graph, t, flashToast]);
 
   const toggleEditMode = useCallback((): void => {
@@ -393,11 +393,11 @@ export function WorkflowEditorContent(props: WorkflowEditorContentProps): JSX.El
       <StatusBar graph={graph} editMode={editMode} />
 
       {/* Page-level toast — hidden while a modal is open (the dialog shows its
-          own inline error). */}
-      {toast && dialog.kind === "none" && (
-        <div className={styles.statusBar} role="status" data-testid="workflow-toast">
-          {toast}
-        </div>
+          own inline error). Issue #2585: rendered through the shared <Toast>
+          primitive; `dialog.kind === "none"` is the original gate and stays
+          here because it is a page concern, not a toast concern. */}
+      {dialog.kind === "none" && (
+        <Toast controller={toast} testId="workflow-toast" className={styles.statusBar} />
       )}
       {editMode && mutations.error && dialog.kind === "none" && (
         <div

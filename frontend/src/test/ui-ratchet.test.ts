@@ -80,16 +80,46 @@ function stripBlockComments(text: string): string {
 }
 
 /**
+ * Remove `//` line comments — including the TRAILING form that follows code on
+ * the same line (issue #2585).
+ *
+ * The previous revision of `countNonCommentOccurrences` only skipped a line
+ * whose *trimmed* content starts with `//`. That misses the codebase's dominant
+ * comment style, `group: NavGroupId; // issue #317 — section grouping`, and the
+ * hex scanner then read the issue number after `//` as a hex color literal
+ * (digits are valid hex characters, so `#317` is a perfect match for
+ * `#[0-9a-fA-F]{3,8}`). Exactly one counted occurrence was such a false
+ * positive (`SidebarNavigation.tsx`).
+ *
+ * HEURISTIC, deliberately not a parser: `//` is a comment start UNLESS the
+ * character in front of it is `:` — `://` is a URL scheme inside a string
+ * literal (`"https://…"`), which must not be cut, or a real hex value later on
+ * that line would silently stop being counted. That single exception is what
+ * the issue asked for; a full string/regex/template tracker would be a parser,
+ * and this file's other scanners are line-based on purpose.
+ *
+ * Known limits, all of which can only ever leave a comment counted (never
+ * invent one): a `//` inside a non-URL string literal, e.g. a path
+ * `"a//b"`, is treated as a comment; a real comment introduced directly by a
+ * colon (`key: // note`) is not stripped. Neither shape exists in the scanned
+ * tree today.
+ */
+function stripLineComments(text: string): string {
+  return text.replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+/**
  * Count `pattern` matches in `text`, skipping comments — mirroring
  * `_count_orm_lines` in `backend/rest_api/tests/test_architecture.py`,
  * which skips lines whose trimmed content starts with `#`. Block comments
  * (including JSX-style `{/* ... *\/}`) are stripped first via
- * `stripBlockComments`; what remains is scanned line by line, skipping any
- * line that is itself a `//` line comment.
+ * `stripBlockComments`, then `//` line comments (leading AND trailing) via
+ * `stripLineComments`; what remains is scanned line by line, skipping any line
+ * that is itself a `//` line comment.
  */
 function countNonCommentOccurrences(text: string, pattern: RegExp): number {
   let count = 0;
-  for (const line of stripBlockComments(text).split("\n")) {
+  for (const line of stripLineComments(stripBlockComments(text)).split("\n")) {
     const trimmed = line.trim();
     if (trimmed.startsWith("//")) {
       continue;
@@ -914,46 +944,38 @@ const STYLE_BRACE_BASELINE = 3;
 // rose-100's ~8.6%) and keeps the light-theme banner text
 // (`var(--color-danger)` = red-600) at 4.83:1 contrast, passing WCAG AA's
 // 4.5:1 minimum; rose-100 drops that same pairing to 3.66:1, failing AA.
+// Contrast-audit follow-up (#140/#161 blast-radius analysis, 2026-08-28):
+// `workspace-tree.tsx`'s L2 level badge (`#06B6D4`, checkpoint 1's only
+// remaining migratable `.tsx` hex literal) moved onto a new
+// `--color-level-l2` token backed by a new `--palette-cyan-500` primitive
+// (exact value, no hue change — see tokens.css's own comment for why this
+// was previously left as raw hex). That is why the count dropped 18 -> 17 in
+// that change; the file contributes 0 today.
+//
 // `GraphEdge.tsx`'s "containment" edge color (`#64748b`) was re-verified
 // per this checkpoint's task brief rather than assumed unmigratable: still
 // no `--palette-*` primitive close enough without visually colliding with
 // the "association" edge's slate-600 (both slate-600 and the next-closest
 // candidate, gray-600, render as near-identical grays, ~12.1-12.3% distant
 // either way) — checkpoint 2's original judgment holds, left as raw hex.
-// `SidebarNavigation.tsx`'s single counted "occurrence" was investigated
-// and found to be a scanner false positive, not a real color: line 58 is
-// `group: NavGroupId; // issue #317 — section grouping`, a trailing `//`
-// comment *after* code on the same line. `countNonCommentOccurrences` only
-// skips a line when it *starts* with `//` (see its docstring's own
-// documented history of comment-related false positives, e.g. the
-// 2026-08-19 JSX-comment fix above) — a trailing same-line comment isn't
-// covered by that check, so `#317` matches the hex pattern. No hex color
-// exists anywhere in this file; left untouched (rewording the comment
-// purely to dodge the regex was rejected as out of scope for a color
-// migration checkpoint and inconsistent with this codebase's established
-// "issue #NNN" comment convention used everywhere else). `CanvasEditor.tsx`
-// (15, checkpoint 2) and `workspace-tree.tsx` (1, checkpoint 1) are
-// unchanged, still out of scope per those checkpoints' findings.
-// Re-measured (same script as above): 4 files / 18 occurrences — the lowest
-// this checkpoint could reach given the 3 genuinely unmigratable/
-// false-positive cases above; every other target file dropped to 0. This
-// closes out the plan's `.tsx` scope. Baseline lowered in the same change
-// per the ratchet rule above.
-//
-// Contrast-audit follow-up (#140/#161 blast-radius analysis, 2026-08-28):
-// `workspace-tree.tsx`'s L2 level badge (`#06B6D4`, checkpoint 1's only
-// remaining migratable `.tsx` hex literal) moved onto a new
-// `--color-level-l2` token backed by a new `--palette-cyan-500` primitive
-// (exact value, no hue change — see tokens.css's own comment for why this
-// was previously left as raw hex). Re-measured (same script as above): 3
-// files / 17 occurrences — `CanvasEditor.tsx` (15, still genuinely
-// unmigratable, Fabric.js/`<input type="color">`) and `GraphEdge.tsx` (1,
-// still no collision-free primitive match) and `SidebarNavigation.tsx` (1,
-// still the `#317` issue-number false positive) are unchanged. Baseline
-// lowered in the same change per the ratchet rule above.
+// Issue #2585 corrected the two stale claims in this paragraph: the file is
+// `components/DiagramGraphEditor/GraphEdge.tsx` (the `DiagramView/` path named
+// here no longer exists — the graph editor was moved out of it), and the
+// `SidebarNavigation.tsx` "occurrence" is gone rather than tolerated: it was
+// never a color, it was the issue number in `group: NavGroupId; // issue #317`
+// — a TRAILING `//` comment, which `countNonCommentOccurrences` used to skip
+// only when the line *started* with `//`. The scanner now strips trailing line
+// comments too (see `stripLineComments`), so that false positive is fixed at
+// the cause and the baseline drops with it. `CanvasEditor.tsx` (13, was 15 —
+// two of its swatches have since moved onto tokens) remains genuinely
+// unmigratable (Fabric.js/`<input type="color">`). `workspace-tree.tsx` (1,
+// checkpoint 1) is unchanged.
+// Re-measured with the corrected scanner over `src/**/*.tsx` (excluding tests):
+// 2 files / 14 occurrences — `GraphEdge.tsx` (1) and `CanvasEditor.tsx` (13).
+// Baseline lowered in the same change per the ratchet rule above.
 const HEX_LITERAL_PATTERN = /#[0-9a-fA-F]{3,8}/g;
-const HEX_LITERAL_OCCURRENCE_BASELINE = 17;
-const HEX_LITERAL_FILE_BASELINE = 3;
+const HEX_LITERAL_OCCURRENCE_BASELINE = 14;
+const HEX_LITERAL_FILE_BASELINE = 2;
 
 // --- (b.1) Hex color literals in .css / .module.css files (project-wide) ---
 //
@@ -1195,15 +1217,22 @@ const LEVEL_COLOR_RAMP_BASELINE = 0;
 // primitive is now `shared/Toast/useToast`, which owns the timing and cancels
 // the pending timer on re-show and on unmount.
 //
-// Two call sites still hold their own state and are counted here:
-// `audit-dashboard.tsx` (its timer *is* cleaned up via a `useEffect`, so it
-// leaks nothing — pure duplication) and `WorkflowEditorPage.tsx` (tracked
-// separately as UI-38, the actual leak). Both were left alone in this pass
-// only because they were being edited concurrently in the same worktree;
-// migrating them is a mechanical `useToast()` swap. Lower the baseline in the
-// same change that migrates one.
+// Issue #2585 migrated the last `.tsx` call site, so the count is now 0:
+// `WorkflowEditor/WorkflowEditorContent.tsx` — the actual UI-38 leak, because it
+// kept its own `toastTimerRef`/`clearToastTimer` bookkeeping — now renders
+// `<Toast controller={useToast()}>` like every other consumer.
+//
+// Scope note, measured not assumed: this scanner only walks `components/**/*.tsx`.
+// The other hand-written toast the audit named (`audit-dashboard`) keeps its
+// state in a `.ts` hook (`Audit/use-audit-actions.ts`, `const [toast, setToast]`
+// at line 82), which this gate has never seen and which is therefore not counted
+// here — it is a `.ts` migration, not part of this ceiling.
+//
+// A "0" ceiling is the end state for this gate: there is no legitimate reason
+// for a new page-local toast, so a reappearance must fail rather than fit into
+// a budget.
 const LOCAL_TOAST_STATE_PATTERN = /const \[toast, setToast\]/g;
-const LOCAL_TOAST_BASELINE = 2;
+const LOCAL_TOAST_BASELINE = 0;
 
 // --- (f) Duplicated primary-button fill (UI-50) ----------------------------
 //
@@ -1219,12 +1248,22 @@ const LOCAL_TOAST_BASELINE = 2;
 // zero-target: it stops the count from growing while the migration happens
 // file by file. Lower the constant whenever a module drops one.
 //
-// Etappe 7 (2026-09-23) contributes ZERO to this counter, so the baseline is
-// UNCHANGED. Every new primary fill the branch adds is declared with the
-// `background-color` long-hand — the documented precedent
+// Etappe 7 (2026-09-23) contributed ZERO to the shorthand counter, so the
+// baseline stayed UNCHANGED. Every new primary fill that branch added is
+// declared with the `background-color` long-hand — the documented precedent
 // (`BaselinesView.module.css`, `ArchitectureEditors.module.css`,
-// `ApiKeysSection.module.css`) — and `PRIMARY_FILL_PATTERN` matches the
-// `background` shorthand only, so the long-hand stays invisible to this gate.
+// `ApiKeysSection.module.css`) — and `PRIMARY_FILL_PATTERN` matched the
+// `background` shorthand only, so the long-hand stayed invisible to this gate.
+//
+// Issue #2582 closed exactly that blind spot: a gate that counts only one of
+// two interchangeable spellings cannot see half of the duplication it exists to
+// measure, which is why the long-hand had become the de-facto escape hatch
+// ("declare it the other way and the ratchet stays quiet"). The pattern now
+// matches `background:` AND `background-color:` — same rendered fill, same
+// defect, so the same counter. The baseline therefore had to be re-measured
+// rather than inherited: the shorthand-only 23 plus 34 long-hand declarations
+// is 57, measured with this file's own scanner (comment-stripped, over
+// `components/**/*.css`). Shorthand-only measurement, for the record: 23.
 //
 // Correction (post-batch-3 review): batch 3 raised this ceiling 29 -> 36,
 // asserting the true pre-branch value was 35. That was a mismeasurement — it
@@ -1240,25 +1279,26 @@ const LOCAL_TOAST_BASELINE = 2;
 // in `SystemSettings/EnforcementModePanel.module.css` and one in
 // `UserProfileSettings/ProfileSection.module.css`. Same rendered fill (each was
 // a solid fill with no competing `background` declaration), zero counter
-// movement. The ceiling is back at the measured 29 and no ratchet is raised.
+// movement at the time — under #2582's both-forms pattern all seven are visible
+// and counted, which is the point.
 //
 // #1490 (system-settings button standard): the two ad-hoc primary fills in
 // `SystemSettings/BannerSection.module.css` and
 // `SystemSettings/MemoryVisualizationSection.module.css` were replaced by
-// `btn-primary`, so the ceiling drops 29 -> 26. Re-measured with this file's
-// own scanner over the branch tree: 26. That is TWO removals below the frozen
-// 29 but THREE below it net, because the frozen 29 was itself stale by one —
-// `origin/main` measures 28 with the same scanner. Measured, not inferred:
-// never raise this constant, and re-measure rather than subtracting.
+// `btn-primary`, so the shorthand ceiling dropped 29 -> 26. That removal is
+// part of the 57 measured above.
 //
 // #1762/M8: deleting the stacked inspector shell's stylesheet removed three
-// shorthand primary fills — its pin
-// button (pressed state), the collapsed expand button (hover) and the resize
-// handle (hover). Re-measured with this file's own scanner over the branch
-// tree: 23. Lowered 26 -> 23 in the same PR (spec §8.3 "Baseline-Einträge sind
-// kein Archiv").
-const PRIMARY_FILL_PATTERN = /background:\s*var\(--color-primary\)\s*;/g;
-const PRIMARY_FILL_BASELINE = 23;
+// shorthand primary fills — its pin button (pressed state), the collapsed
+// expand button (hover) and the resize handle (hover). Also folded into the
+// re-measurement.
+//
+// #2582: measure, never infer — the 57 above is the scanner's own output on
+// this branch, and this constant must be re-derived the same way whenever a
+// module drops a fill (spec §8.3 "Baseline-Einträge sind kein Archiv"). Never
+// raise it, and never lower it by subtraction.
+const PRIMARY_FILL_PATTERN = /background(-color)?\s*:\s*var\(--color-primary\)\s*;/g;
+const PRIMARY_FILL_BASELINE = 57;
 
 describe("UI concept ratchet (Task 7.4)", () => {
   it("does not add new inline style={{ usages beyond the frozen baseline", () => {
@@ -1354,6 +1394,33 @@ describe("UI concept ratchet (Task 7.4)", () => {
     expect(total).toBeLessThanOrEqual(PRIMARY_FILL_BASELINE);
   });
 
+  it("counts the background-color long-hand exactly like the shorthand (#2582)", () => {
+    // Fixture, deliberately not the tree: a tree-only measurement goes green
+    // the moment every long-hand fill happens to be migrated, which would let
+    // a future "simplify back to the shorthand regex" pass unnoticed. The
+    // long-hand is the escape hatch #2582 closed, so the gate must prove it
+    // recognises it.
+    const fixture = [
+      ".a { background: var(--color-primary); }",
+      ".b { background-color: var(--color-primary); }",
+      // Different token — not the primary fill.
+      // A different, real token — not the primary fill. (It must exist in
+      // tokens.css: `design-tokens.test.ts` scans even fixture strings and
+      // comments for token references.)
+      ".c { background: var(--color-danger); }",
+      // The token is an argument, not the whole value: no `;` follows it.
+      ".d { background: linear-gradient(var(--color-primary), var(--color-primary)); }",
+      // A different background property that merely starts with "background".
+      ".e { background-image: var(--color-primary); }",
+      // Commented out — the caller strips block comments first, as the test above does.
+      "/* .f { background-color: var(--color-primary); } */",
+    ].join("\n");
+    const cleaned = fixture.replace(/\/\*[\s\S]*?\*\//g, "");
+
+    // `.a` (shorthand) + `.b` (long-hand), and nothing else.
+    expect(countOccurrences(cleaned, PRIMARY_FILL_PATTERN)).toBe(2);
+  });
+
   it("does not exceed the frozen status-badge-implementation baseline", () => {
     const existing = KNOWN_STATUS_BADGE_IMPLEMENTATIONS.filter((f) => {
       try {
@@ -1383,5 +1450,37 @@ describe("UI concept ratchet (Task 7.4)", () => {
       total += countNonCommentOccurrences(readFileSync(file, "utf-8"), LEVEL_COLOR_RAMP_PATTERN);
     }
     expect(total).toBeLessThanOrEqual(LEVEL_COLOR_RAMP_BASELINE);
+  });
+});
+
+/**
+ * Issue #2585: the comment scanner is the difference between a real hex leak
+ * and an issue number, so it gets its own fixture cases. Both directions
+ * matter — over-skipping would hide a genuine raw color, under-skipping is the
+ * false positive that produced the `#317` entry in the hex baseline.
+ */
+describe("comment scanner excludes issue numbers but keeps real colors (#2585)", () => {
+  const pattern = /#[0-9a-fA-F]{3,8}/g;
+
+  it("ignores a trailing // comment after code", () => {
+    const source = "  group: NavGroupId; // issue #317 — section grouping";
+    expect(countNonCommentOccurrences(source, pattern)).toBe(0);
+  });
+
+  it("still counts a real color that sits before a trailing comment", () => {
+    const source = '  "#1f2937", // slate (default stroke)';
+    expect(countNonCommentOccurrences(source, pattern)).toBe(1);
+  });
+
+  it("does not cut a URL at its scheme separator", () => {
+    // `://` is not a comment start; cutting there would silently drop the hex
+    // value behind it from every count in this file.
+    const source = 'const docs = "https://example.com/x"; const c = "#abcdef";';
+    expect(countNonCommentOccurrences(source, pattern)).toBe(1);
+  });
+
+  it("still ignores a whole-line comment and a block comment", () => {
+    const source = ["// #123 is an issue", "/* #456 too */", 'const c = "#123456";'].join("\n");
+    expect(countNonCommentOccurrences(source, pattern)).toBe(1);
   });
 });

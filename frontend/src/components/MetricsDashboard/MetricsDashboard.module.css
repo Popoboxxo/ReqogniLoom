@@ -285,6 +285,12 @@
   font-size: var(--font-size-sm);
   color: var(--color-text);
   cursor: pointer;
+  /* Issue #2580 (WCAG 2.2 SC 2.5.8): the label is the click target for the
+     checkbox inside it, so it carries the 24x24 floor. `.widgetConfigCheckbox`
+     stays a plain accent-color rule — sizing the glyph is explicitly not the
+     fix (see `form-control-hit-targets.test.ts`). */
+  min-width: var(--space-6);
+  min-height: var(--space-6);
 }
 
 .widgetConfigCheckbox {

@@ -160,8 +160,10 @@ function CsvDropZone({
     <section className={styles.card}>
       {/* Drop zone / file picker. The input is a sibling of the zone, not a
           child: a focusable control inside a role="button" container is a
-          nested-interactive violation and leaves the input without a name. */}
-      <h3 className={styles.cardTitle}>{t("import.selectFile", "Select CSV File")}</h3>
+          nested-interactive violation and leaves the input without a name.
+          Issue #2583: this card is a top-level block of the route (only the
+          page header owns an <h1>), so its title is an <h2>. */}
+      <h2 className={styles.cardTitle}>{t("import.selectFile", "Select CSV File")}</h2>
       <input
         ref={fileInputRef}
         type="file"
@@ -206,7 +208,7 @@ function CsvPreviewPanel({ preview }: CsvPreviewPanelProps): JSX.Element {
   const { t } = useTranslation();
   return (
     <section data-testid="csv-preview" className={styles.card}>
-      <h3 className={styles.cardTitle}>{t("import.previewTitle")}</h3>
+      <h2 className={styles.cardTitle}>{t("import.previewTitle")}</h2>
 
       {preview.parseError ? (
         <p data-testid="csv-preview-parse-error" role="alert" className={styles.failText}>
@@ -949,7 +951,7 @@ export function CsvImport(): JSX.Element {
 
       {/* Entity type selector */}
       <section className={styles.card}>
-        <h3 className={styles.cardTitle}>{t("import.entityType", "Entity Type")}</h3>
+        <h2 className={styles.cardTitle}>{t("import.entityType", "Entity Type")}</h2>
         <EntityTypeRadioGroup
           name="entityType"
           options={ENTITY_TYPES}

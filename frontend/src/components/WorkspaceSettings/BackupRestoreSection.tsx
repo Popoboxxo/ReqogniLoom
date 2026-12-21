@@ -114,9 +114,13 @@ export function BackupRestoreSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="backup-restore-section">
-      <h3 className={styles.heading}>
+      {/* Issue #2583: the section heading is the top level of its own card —
+          the route above it owns the only <h1>, so the card title is an <h2>
+          (an <h1> → <h3> jump skips a level). The class, and therefore the
+          typography, is unchanged. */}
+      <h2 className={styles.heading}>
         {t("adminOps.title", "Backup & Restore (Disaster Recovery)")}
-      </h3>
+      </h2>
       <p className={styles.hint}>
         {t(
           "adminOps.hint",
@@ -126,7 +130,15 @@ export function BackupRestoreSection(): JSX.Element {
 
       {/* Create backup */}
       <div className={styles.createRow}>
+        {/* Issue #2579: the reason field carried only a placeholder, which is a
+            hint, not a name — WCAG 4.1.2 / 3.3.2 want a programmatic label, and
+            the placeholder vanishes as soon as the field has content. Labelled
+            exactly like the `backup-type-select` below it. */}
+        <label htmlFor="backup-reason-input" className={styles.visuallyHidden}>
+          {t("adminOps.reasonLabel")}
+        </label>
         <input
+          id="backup-reason-input"
           data-testid="backup-reason-input"
           type="text"
           value={reason}

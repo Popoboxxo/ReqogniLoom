@@ -116,7 +116,7 @@ export function MismatchReviewTable(): JSX.Element {
       id="mismatch-review-card"
       data-testid="mismatch-review-section"
     >
-      <h3 className={styles.heading}>{t("systemSettings.mismatchReview.heading")}</h3>
+      <h2 className={styles.heading}>{t("systemSettings.mismatchReview.heading")}</h2>
 
       {/* Filters */}
       <div className={styles.filters}>

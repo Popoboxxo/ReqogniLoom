@@ -71,7 +71,7 @@ export function MemoryManagementSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="memory-management-section">
-      <h3>{t("systemSettings.memory.heading")}</h3>
+      <h2>{t("systemSettings.memory.heading")}</h2>
       <p className={styles.hint}>{t("systemSettings.memory.hint")}</p>
 
       {isAnyDegraded && (

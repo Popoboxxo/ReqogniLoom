@@ -134,7 +134,7 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="workspace-banner-section">
-        <h3 className={styles.heading}>{t("banners.workspaceTitle", "Workspace Banner")}</h3>
+        <h2 className={styles.heading}>{t("banners.workspaceTitle", "Workspace Banner")}</h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -142,7 +142,7 @@ export function WorkspaceBannerSection({ workspaceId, onDirtyChange }: Props): J
 
   return (
     <section className={styles.section} data-testid="workspace-banner-section">
-      <h3 className={styles.heading}>{t("banners.workspaceTitle", "Workspace Banner")}</h3>
+      <h2 className={styles.heading}>{t("banners.workspaceTitle", "Workspace Banner")}</h2>
 
       {loadError && (
         <div role="alert" className={styles.error} data-testid="workspace-banner-load-error">

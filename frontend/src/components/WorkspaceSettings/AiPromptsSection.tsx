@@ -280,9 +280,9 @@ export function AiPromptsSection({
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="prompt-template-section">
-        <h3 className={styles.heading}>
+        <h2 className={styles.heading}>
           {t("settings.promptTemplates.title", "AI Prompt Templates")}
-        </h3>
+        </h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -290,9 +290,9 @@ export function AiPromptsSection({
 
   return (
     <section className={styles.section} data-testid="prompt-template-section">
-      <h3 className={styles.heading}>
+      <h2 className={styles.heading}>
         {t("settings.promptTemplates.title", "AI Prompt Templates")}
-      </h3>
+      </h2>
       <p className={styles.hint}>
         {t(
           "settings.promptTemplates.description",

@@ -175,7 +175,7 @@ export function ThemeManagementSection(): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="theme-management-section">
-      <h3>{t("systemSettings.themes.heading")}</h3>
+      <h2>{t("systemSettings.themes.heading")}</h2>
       <p className={styles.hint}>{t("systemSettings.themes.hint")}</p>
       {error && (
         <p role="alert" data-testid="theme-management-error" className={styles.error}>

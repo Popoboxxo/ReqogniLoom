@@ -145,7 +145,7 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
   if (isLoading) {
     return (
       <section className={styles.section} data-testid="memory-settings-section">
-        <h3 className={styles.heading}>{t("settings.memory.title", "AI Memory")}</h3>
+        <h2 className={styles.heading}>{t("settings.memory.title", "AI Memory")}</h2>
         <p>{t("loading", "Loading...")}</p>
       </section>
     );
@@ -153,7 +153,7 @@ export function MemorySettingsSection({ workspaceId }: Props): JSX.Element {
 
   return (
     <section className={styles.section} data-testid="memory-settings-section">
-      <h3 className={styles.heading}>{t("settings.memory.title", "AI Memory")}</h3>
+      <h2 className={styles.heading}>{t("settings.memory.title", "AI Memory")}</h2>
       <p className={styles.description}>
         {t(
           "settings.memory.description",

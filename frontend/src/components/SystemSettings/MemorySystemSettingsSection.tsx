@@ -333,7 +333,7 @@ export function MemorySystemSettingsSection({
 
   return (
     <section className={styles.section} data-testid="memory-system-settings-section">
-      <h3>{t("systemSettings.memorySettings.heading")}</h3>
+      <h2>{t("systemSettings.memorySettings.heading")}</h2>
       <p className={styles.hint}>{t("systemSettings.memorySettings.hint")}</p>
 
       <label className={styles.field}>

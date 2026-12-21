@@ -363,7 +363,7 @@ export function PermissionsSection({ workspaceId }: PermissionsSectionProps): JS
 
   return (
     <section className={styles.section} data-testid="permissions-section">
-      <h3 className={styles.heading}>{t("permissions.title", "Item Permissions")}</h3>
+      <h2 className={styles.heading}>{t("permissions.title", "Item Permissions")}</h2>
       <p className={styles.hint}>
         {t(
           "permissions.hint",
@@ -373,9 +373,11 @@ export function PermissionsSection({ workspaceId }: PermissionsSectionProps): JS
 
       {/* Workspace members roster — suspend/reactivate role actions (Task 13) */}
       <div data-testid="workspace-members-section" className={styles.membersSection}>
-        <h4 className={styles.membersHeading}>
+        {/* Issue #2583: one level below the card's <h2> — as an <h4> this
+            skipped a level once the card title became an <h2>. */}
+        <h3 className={styles.membersHeading}>
           {t("permissions.members.title", "Workspace Members")}
-        </h4>
+        </h3>
 
         {membersError && (
           <p role="alert" data-testid="workspace-members-error" className={styles.membersError}>

@@ -820,7 +820,9 @@ function LinkTypeGroupSection({
       className={styles.groupSection}
     >
       <header className={styles.groupHeader}>
-        <h3 className={styles.groupTitle}>{getLinkTypeLabel(linkType)}</h3>
+        {/* Issue #2583: the link-type groups are the top level of this route's
+            list pane (the only <h1> is the page header), so <h2>. */}
+        <h2 className={styles.groupTitle}>{getLinkTypeLabel(linkType)}</h2>
         <span className={styles.groupCount} data-testid="tracelink-group-count">
           {links.length < totalCount ? `${links.length} / ${totalCount}` : links.length}
         </span>
@@ -935,7 +937,7 @@ function ImpactDetailPanel({
   const hasArtifacts = artifacts.length > 0;
   return (
     <section data-testid="impact-panel" className={styles.impactPanel}>
-      <h3 className={styles.impactTitle}>{t("traceability.impactTitle")}</h3>
+      <h2 className={styles.impactTitle}>{t("traceability.impactTitle")}</h2>
       <p className={styles.impactHint}>
         {t(
           "traceability.impactHint",

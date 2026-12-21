@@ -217,7 +217,7 @@ export function WorkflowPermissionsSection({
     <>
       {/* ---------------- Card 1: Workflow Configuration ---------------- */}
       <section className={styles.card} data-testid="workflow-config-section">
-        <h3 className={styles.heading}>{t("settings.workflowConfig", "Workflow Configuration")}</h3>
+        <h2 className={styles.heading}>{t("settings.workflowConfig", "Workflow Configuration")}</h2>
         <p className={styles.hint}>
           {t(
             "settings.workflowConfigHint",
@@ -285,9 +285,9 @@ export function WorkflowPermissionsSection({
 
       {/* ---------------- Card 2: Permission Configuration ---------------- */}
       <section className={styles.card} data-testid="permission-config-section">
-        <h3 className={styles.heading}>
+        <h2 className={styles.heading}>
           {t("settings.permissionConfig", "Permission Configuration")}
-        </h3>
+        </h2>
         <p className={styles.hint}>
           {t(
             "settings.permissionConfigHint",

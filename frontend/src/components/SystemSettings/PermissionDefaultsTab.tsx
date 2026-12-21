@@ -77,7 +77,7 @@ function GlobalPermissionMatrixCard(): JSX.Element {
 
   return (
     <section className={styles.card} data-testid="global-permission-matrix-section">
-      <h3 className={styles.heading}>{t("systemSettings.permissionDefaults.globalMatrixTitle")}</h3>
+      <h2 className={styles.heading}>{t("systemSettings.permissionDefaults.globalMatrixTitle")}</h2>
       <p className={styles.hint}>{t("systemSettings.permissionDefaults.globalMatrixHint")}</p>
       {loading ? (
         <p className={styles.loadingText}>…</p>

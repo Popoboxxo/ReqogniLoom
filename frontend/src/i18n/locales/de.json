@@ -21,6 +21,7 @@
     "title": "Sicherung & Wiederherstellung (Disaster Recovery)",
     "hint": "Instanzweite Sicherungen. Eine Wiederherstellung überschreibt die aktuellen Daten — der Bestätigungstext ist erforderlich.",
     "reasonPlaceholder": "Grund (optional)",
+    "reasonLabel": "Grund",
     "backupTypeLabel": "Backup-Typ",
     "typeFull": "vollständig",
     "typePartial": "partiell",
@@ -253,6 +254,12 @@
     "workspaceTitle": "Workspace-Banner",
     "levelLabel": "Stufe",
     "messageLabel": "Nachricht (Markdown)"
+  },
+  "rateLimit": {
+    "title": "Zu viele Anfragen",
+    "message": "Der Server hat Anfragen abgelehnt, weil zu viele gleichzeitig gesendet wurden. Teile dieser Seite konnten deshalb nicht vollständig geladen werden.",
+    "retry": "Erneut versuchen",
+    "dismiss": "Schließen"
   },
   "triLabelOverview": {
     "title": "Tri-Label-Übersicht",
@@ -1585,6 +1592,8 @@
     "permissionConfigHint": "Die Rollen→Fähigkeiten-Berechtigungsmatrix dieses Workspaces und ob sie dem globalen Standard entspricht oder überschrieben wurde.",
     "overrideMatrix": "Matrix überschreiben…",
     "cloneNamePlaceholder": "Sandbox-Name",
+    "cloneNameLabel": "Name der Sandbox",
+    "deleteConfirmationLabel": "Workspace-Name zur Bestätigung",
     "createSandbox": "Sandbox erstellen",
     "cloningSandbox": "Erstelle Sandbox…",
     "saved": "Gespeichert.",
