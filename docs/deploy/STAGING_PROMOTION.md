@@ -1,7 +1,10 @@
 # Staging Deployment & Same-Digest Production Promotion
 
-**Status: BESTÄTIGT** (S5.2 WP-3, OPS-010 + OPS-007 production half)  
-**Workflow:** `.github/workflows/deploy-staging.yml`  
+**Status: DEAKTIVIERT** (2026-12-21) — der Workflow `.github/workflows/deploy-staging.yml`
+wurde entfernt, weil keine Staging-/Production-Hosts und keine SSH-Secrets/Variables
+konfiguriert sind; jeder Release-Lauf endete bis dahin im Job `deploy-staging` mit
+`STAGING_SSH_KEY not configured`. Das Dokument bleibt als Referenz für eine spätere
+Wiederaktivierung erhalten (Git-Historie des Workflows: Commit vor der Entfernung).  
 **Deployment model:** Docker Compose on isolated hosts (this repo's model — not Kubernetes)
 
 ## 1. Problem this closes

@@ -69,7 +69,6 @@ INVENTORY = {
     "client-artifacts-check.yml": "Check - Client Artifacts",
     "client-smoke.yml": "Check - Client Smoke (DRAFT)",
     "dependency-audit-extended.yml": "Check - Dependency Audit (Extended)",
-    "deploy-staging.yml": "Ops - Deploy & Promote",
     "docker-publish.yml": "Release - Docker Images (GHCR)",
     "pages.yml": "Docs - GitHub Pages",
     "playwright.yml": "Check - Playwright E2E",
