@@ -177,7 +177,17 @@ class DlqService:
             snapshot_error_message = dlq_row.error_message
             snapshot_retry_count = dlq_row.retry_count
 
-            # Re-insert into the outbox with a fresh retry budget.
+            # Re-insert into the outbox with a fresh budget.
+            #
+            # Both budgets are reset (issue #2588): an event that sits in the
+            # DLQ carries an exhausted one by definition, so replaying it with
+            # the counters intact would put it straight back into the DLQ on the
+            # next poll cycle without a single new attempt. ``reclaim_count`` is
+            # reset for the same reason on the lost-worker budget — a replay is
+            # a new delivery sequence, and the prior attempts are still recorded
+            # in the DLQ row's error message (which names the exhausted budget
+            # and its count) and in the audit entry below, with the historical
+            # ``retry_count`` carried in ``previous_retry_count``.
             #
             # #1183 / A4: stamp the tenant anchor. The caller is an admin whose
             # ``ctx.tenant_id`` was just verified against this ``workspace_id``
@@ -193,6 +203,7 @@ class DlqService:
                 payload=snapshot_payload,
                 published=False,
                 retry_count=0,
+                reclaim_count=0,
                 tenant_id=ctx.tenant_id,
             )
 

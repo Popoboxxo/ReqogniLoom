@@ -195,6 +195,17 @@ class DomainEventOutbox(models.Model):
     published_at = models.DateTimeField(null=True, blank=True)
     published = models.BooleanField(default=False)
     retry_count = models.IntegerField(default=0)
+    #: Issue #2588. Consecutive *lost workers* on this row — a claim whose
+    #: lease expired before the worker wrote an outcome back. Deliberately a
+    #: separate counter from :attr:`retry_count`: a reclaim is evidence that the
+    #: worker died, **not** that the event failed to publish (the outbox is
+    #: at-least-once, so the redelivery is the mechanism working as designed).
+    #: Sharing one budget meant five worker deaths — a restart storm, a Celery
+    #: hard-limit kill, a deploy — quietly moved a perfectly deliverable event
+    #: into the DLQ with ``retry_count`` at ``MAX_RETRIES``. Reset to 0 by
+    #: :func:`application.event_bus._finalize_failure`, i.e. it counts a
+    #: *streak*: any attempt that actually produced an outcome ends it.
+    reclaim_count = models.IntegerField(default=0, db_default=0)
     #: SA-04. Set by ``poll_and_dispatch`` in a short claim transaction that
     #: commits *before* the (potentially slow, network-bound) subscriber
     #: dispatch runs, so the row lock is not held across external I/O. While

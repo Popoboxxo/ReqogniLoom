@@ -64,6 +64,7 @@ class DomainEventOutboxAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
         "published",
         "published_at",
         "retry_count",
+        "reclaim_count",
         "workspace_id",
         "created_at",
     )
@@ -79,6 +80,10 @@ class DomainEventOutboxAdmin(TenantScopedAdminMixin, admin.ModelAdmin):
         "published_at",
         "published",
         "retry_count",
+        # Issue #2588: the lost-worker streak is dispatch bookkeeping like
+        # retry_count — an admin who edits it would change what the poller
+        # does next, so it is display-only here too.
+        "reclaim_count",
         "created_at",
     )
 

@@ -10,7 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - feat(shell): a throttled API answer is now visible instead of silent (#2578) — `api/client.ts` reports an exhausted 429 retry budget through a framework-free bus, and a shell-level dismissible notice names the cause and offers "retry" (which invalidates the active queries). Previously every affected route kept showing "Laden…" with no message and no way out.
 
+### Changed
+- chore(capture): the extractor's classification rules are unambiguous (#2503, #2504) — a reversal/withdrawal is "never an update" (it is a ChangeRequest plus the artifact that carries the new state), and a first-person wish stays a StakeholderNeed unless the same message states a verifiable obligation. Both are pinned by prompt-content assertions; the reported hit rates still need a fresh measurement, because #2577 fixed the undeclared placeholders that made the prompt ineffective when they were measured.
+- feat(workflow): the transitions surface predicts the "separation of duties" refusal (#2503) — `GET …/transitions/` (REST and the MCP twin) now carries `allowed`/`reason` per transition, reusing the existing gate function instead of a copy, so a requestor sees why their own change request cannot be decided instead of burning a 403.
+
 ### Fixed
+- fix(api): a `PATCH`/`POST /requirements/` that sends `acceptance_criteria` text together with the echoed empty `acceptance_criteria_items: []` no longer discards the text (#2590) — the edit form now omits an unchanged criteria list, and the server ignores an empty list next to a non-empty text while an empty list on its own still clears it.
+- fix(outbox): a stale-claim reclaim no longer burns the publish retry budget (#2588) — `reclaim_count` (migration `application.0043`) tracks lost workers on its own budget (`MAX_RECLAIMS=20`), so a restart storm can no longer bury a healthy event in the DLQ after five reaps; the poison-message guard stays in place, `/health/ready` reports `outbox_reclaims`, and `manage.py requeue_outbox_dlq` drains the backlog idempotently (dry-run by default).
 - fix(a11y): the placeholder-only inputs on `/system-settings` carry a programmatic label (#2579), including the delete-confirmation field of the same route.
 - fix(a11y): the table/list select checkboxes meet WCAG 2.2 SC 2.5.8 (#2580) — the 24×24 floor moved onto a wrapping label while the 13 px glyph and the table row height stay unchanged.
 - fix(a11y): the heading outline of `/`, `/traceability`, `/import`, `/settings`, `/system-settings` and `/attributes` no longer jumps h1→h3 (#2583) — section headings are `h2`, the nested levels were pulled along, and a new outline test pins "no skipped level" per file.

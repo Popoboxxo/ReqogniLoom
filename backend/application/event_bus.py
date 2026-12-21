@@ -837,7 +837,41 @@ def mark_subscriber_processed(subscriber: str, event_id: Any) -> bool:
 # OutboxPoller (worker entry point — called by Celery or Django-Q task)
 # ---------------------------------------------------------------------------
 
+#: Publish-failure budget: how many attempts whose dispatch actually produced
+#: an error (:func:`_finalize_failure`) an event may accumulate before it is
+#: dead-lettered. Unchanged by issue #2588 — this budget means "this event keeps
+#: failing to publish", which is the poison-message signal the DLQ is for.
 MAX_RETRIES: int = 5
+
+#: Lost-worker budget (issue #2588): how many *consecutive* expired claim leases
+#: (see :func:`_claim_event`) an event may accumulate before the reclaim path
+#: gives up on it.
+#:
+#: A reclaim is not a publish failure: it says the worker died between
+#: committing its claim and writing an outcome back (Celery hard-limit kill,
+#: OOM, SIGKILL during a deploy), so nobody ever observed the event failing.
+#: Charging that to :data:`MAX_RETRIES` meant five such deaths — roughly 25
+#: minutes of restarts, since a lease only expires every
+#: :data:`CLAIM_TIMEOUT_SECONDS` — moved a perfectly deliverable event into the
+#: DLQ with a message that reads like a poison message (issue #2588: 272 such
+#: rows). The two conditions therefore have separate budgets.
+#:
+#: Why this does not resurrect the poison-message livelock F5 closed (the
+#: reason the reclaim used to be counted at all): the budget is still *finite
+#: and durable*. The increment is committed together with the claim
+#: (:func:`_claim_event`) so it survives the very crash that caused it, which
+#: is what an in-memory counter or a "just retry" could not do. A row that
+#: kills its worker on every single dispatch raises the streak once per
+#: :data:`CLAIM_TIMEOUT_SECONDS` and reaches this limit after
+#: ``MAX_RECLAIMS * CLAIM_TIMEOUT_SECONDS`` ≈ 100 minutes, then lands in the
+#: DLQ without another dispatch. The guard is only *looser* for rows whose
+#: attempts sometimes succeed: :func:`_finalize_failure` resets the streak, so
+#: an event that is reclaimed after a successful attempt starts again at zero.
+#: 20 is chosen to absorb a restart storm (a rolling deploy that interrupts the
+#: in-flight row tens of times) while still bounding a genuine worker-killer to
+#: about 100 minutes rather than never.
+MAX_RECLAIMS: int = 20
+
 POLL_BATCH_SIZE: int = 100
 
 #: How long a ``claimed_at`` stamp is honoured before a peer worker may take the
@@ -887,20 +921,43 @@ def _claim_event(pk: Any) -> DomainEventOutbox | None:
             # concurrent worker — all "someone else has it", all skip.
             return None
 
-        # F5: a non-null claimed_at here means this row survived its
+        # Issue #2588: a non-null claimed_at here means this row survived its
         # reclaim-cutoff filter above, i.e. this is a *reclaim* of an
-        # abandoned claim, not a first attempt. If the worker that held the
-        # previous claim died before reaching _finalize_failure (OOM, a
-        # Celery hard-limit kill), retry_count never got incremented and the
-        # row would otherwise be redelivered every CLAIM_TIMEOUT_SECONDS
-        # forever, never reaching MAX_RETRIES/the DLQ. Count the reclaim
-        # itself as a retry, committed now so it survives the very crash
-        # that caused it.
+        # abandoned claim, not a first attempt. The previous worker committed
+        # its claim and then died before reaching _finalize_failure (OOM, a
+        # Celery hard-limit kill, SIGKILL during a deploy), so no outcome was
+        # ever written — but the row must still be bounded, otherwise a
+        # dispatch that reliably kills the worker would be redelivered every
+        # CLAIM_TIMEOUT_SECONDS forever.
+        #
+        # The bound is a *separate* budget (reclaim_count), committed now so it
+        # survives the very crash that caused it, and it counts a *streak*:
+        # _finalize_failure resets it after any attempt that produced an
+        # outcome. Counting it as a publish failure instead (the pre-#2588
+        # behaviour) let five worker deaths — a deploy, not a broken event —
+        # DLQ a healthy event; see MAX_RECLAIMS for why this stays finite.
         is_reclaim = record.claimed_at is not None
         record.claimed_at = timezone.now()
         if is_reclaim:
-            record.retry_count += 1
-            record.save(update_fields=["claimed_at", "retry_count"])
+            record.reclaim_count += 1
+            record.save(update_fields=["claimed_at", "reclaim_count"])
+            logger.warning(
+                "DomainEventBus: reclaimed outbox event %s (type=%s) — its "
+                "claim lease expired after %d s without a written outcome, so "
+                "the previous worker died mid-dispatch. Lost-worker streak "
+                "%d/%d; publish retries %d/%d",
+                record.event_id,
+                record.event_type,
+                CLAIM_TIMEOUT_SECONDS,
+                record.reclaim_count,
+                MAX_RECLAIMS,
+                record.retry_count,
+                MAX_RETRIES,
+            )
+            # Cache-backed counter, surfaced by /health/ready as
+            # outbox_reclaims: a single lost worker is a log line, a series of
+            # them is an operator signal (restart storm, hard-limit kills).
+            event_bus_metrics.record_reclaim(record.event_type)
         else:
             record.save(update_fields=["claimed_at"])
         return record
@@ -975,7 +1032,13 @@ def _move_to_dlq(record: DomainEventOutbox, error_message: str) -> None:
 
 
 def _finalize_failure(pk: Any, error_message: str) -> None:
-    """Record a failed dispatch: bump retry_count, release the claim, maybe DLQ."""
+    """Record a failed dispatch: bump retry_count, release the claim, maybe DLQ.
+
+    ``reclaim_count`` is reset here (issue #2588): this attempt *did* produce an
+    outcome — the worker survived the dispatch and a subscriber reported an
+    error — so the lost-worker streak is over. Only consecutive claims that
+    expire without any written outcome accumulate toward :data:`MAX_RECLAIMS`.
+    """
     with transaction.atomic():
         record = (
             DomainEventOutbox.objects
@@ -987,7 +1050,8 @@ def _finalize_failure(pk: Any, error_message: str) -> None:
             return  # DLQ'd or deleted by a peer worker in the meantime.
         record.retry_count += 1
         record.claimed_at = None
-        record.save(update_fields=["retry_count", "claimed_at"])
+        record.reclaim_count = 0
+        record.save(update_fields=["retry_count", "claimed_at", "reclaim_count"])
 
     if record.retry_count < MAX_RETRIES:
         logger.warning(
@@ -1115,16 +1179,26 @@ def _process_one(pk: Any, bus: DomainEventBus) -> int:
     if record is None:
         return 0
 
-    if record.retry_count >= MAX_RETRIES:
-        # F5: a reclaim (see _claim_event) already pushed this row's
-        # retry_count over the limit — a prior worker died mid-dispatch
-        # without ever reaching _finalize_failure. Route straight to the
-        # DLQ instead of dispatching it into the same worker-killing path
-        # again.
-        _move_to_dlq(
-            record,
-            "max retries exceeded after repeated stale-claim reclaim",
-        )
+    if record.retry_count >= MAX_RETRIES or record.reclaim_count >= MAX_RECLAIMS:
+        # Two distinct reasons to stop dispatching this row, kept distinct in
+        # the DLQ message because they mean different things to an operator
+        # (issue #2588: the old code reported every one of them as a reclaim,
+        # so 272 rows read like poison messages when most were worker deaths).
+        if record.retry_count >= MAX_RETRIES:
+            reason = (
+                "max retries exceeded: %d publish attempt(s) reported an error"
+                % record.retry_count
+            )
+        else:
+            reason = (
+                "max retries exceeded after repeated stale-claim reclaim: the "
+                "claim lease expired on %d consecutive dispatch attempts "
+                "(publish retry_count=%d/%d), i.e. the worker died between "
+                "claiming this event and writing its outcome — no dispatch of "
+                "this event was ever observed to fail"
+                % (record.reclaim_count, record.retry_count, MAX_RETRIES)
+            )
+        _move_to_dlq(record, reason)
         return 0
 
     domain_event = DomainEvent(
@@ -1274,6 +1348,15 @@ def poll_and_dispatch(batch_size: int = POLL_BATCH_SIZE) -> int:
     therefore still at-least-once and subscribers must still be idempotent
     (REQ-072).
 
+    A reclaim is charged to its own budget (``reclaim_count``, issue #2588), not
+    to the publish-failure budget: the event has not been observed to fail, only
+    the worker that was carrying it died. A row whose claim expires
+    ``MAX_RECLAIMS`` times *in a row* is still dead-lettered — the streak is
+    committed with each claim, so a dispatch that reliably kills its worker
+    cannot loop forever — but a restart storm or a deploy no longer buries an
+    otherwise deliverable event after five interruptions. Each reclaim is logged
+    at WARNING and counted (``outbox_reclaims`` on ``/health/ready``).
+
     Tenant arming (#1183 / A4): while ``RLS_AS_ENFORCED`` is off (the ship
     default) this method is byte-for-byte the previous behaviour — plain ORM
     candidate listing and no tenant context. With the flag on, candidates come
@@ -1349,6 +1432,8 @@ def poll_and_dispatch(batch_size: int = POLL_BATCH_SIZE) -> int:
 __all__ = [
     "DEFAULT_DISPATCH_NUDGE_INTERVAL_SECONDS",
     "DEFAULT_UNBOUND_WARN_SUMMARY_INTERVAL",
+    "MAX_RECLAIMS",
+    "MAX_RETRIES",
     "OUTBOX_DISPATCH_NUDGE_KEY",
     "SUBSCRIBER_DEDUP_TTL_SECONDS",
     "UNBOUND_PUBLISH_WARNING",
