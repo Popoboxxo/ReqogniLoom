@@ -289,9 +289,9 @@ def _clean_item_type(item_type: Any) -> str:
         raise ValidationError("'item_type' is required")
     if item_type not in TABLE_ITEM_TYPES:
         raise ValidationError(
-            f"Unknown item_type {item_type!r}: the table covers the eight "
-            "artifact types Requirement, StakeholderNeed, ArchitectureElement, "
-            "TestCase, Adr, Risk, Issue and GlossaryTerm"
+            f"Unknown item_type {item_type!r}: the table covers the artifact "
+            "types Requirement, StakeholderNeed, ArchitectureElement, TestCase, "
+            "Adr, Risk, Issue, GlossaryTerm, ChangeRequest and TestPlan"
         )
     return item_type
 

@@ -102,7 +102,10 @@ __all__ = [
 
 #: ``item_type`` (the ``Artifact.artifact_type`` string) -> ``ENTITY_SPECS`` key.
 #: Goal/MainGoal/Document are deliberately absent (plan O8: lineage versioning /
-#: their own entity).
+#: their own entity). ChangeRequest and TestPlan were added by the 2026-12-20
+#: system audit: the table page had already shipped them
+#: (``ArtifactTableView.tsx``), but the backend still rejected the type with
+#: ``400 Unknown item_type``.
 TABLE_ITEM_TYPES: dict[str, str] = {
     "Requirement": "requirement",
     "StakeholderNeed": "need",
@@ -112,6 +115,8 @@ TABLE_ITEM_TYPES: dict[str, str] = {
     "Risk": "risk",
     "Issue": "issue",
     "GlossaryTerm": "glossary",
+    "ChangeRequest": "change_request",
+    "TestPlan": "test_plan",
 }
 
 #: Operator table per attribute type (spec §3.1) in canonical CEL spelling.
