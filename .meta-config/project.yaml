@@ -84,9 +84,11 @@ systems-engineering:
     Gepflegtes Funktionsinventar docs/FEATURE_CATALOG.md (generiert, nicht handeditieren;
     Drift-Gate scripts/tests/test_feature_catalog_drift.py in CI; neu erzeugen mit
     `python3 scripts/generate_feature_catalog.py --write`).
-    Projektstand VERSION 1.9.0-beta.12; jüngster Release-Report RELEASE_v1.9.0-beta.12.md
+    Projektstand VERSION 1.9.0-beta.15; jüngster Release-Report RELEASE_v1.9.0-beta.15.md
     (für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt der Report). Konsolidierter Audit-Stand
-    docs/REAUDIT_2026-09-03.md; 15 CI-Workflows unter .github/workflows/ (ci, playwright
+    docs/audit/2026-12-20-system-audit.md (+ 6 Domänenberichte); P0/P1-Fixes in PR #2576
+    gemergt, die bewusst zurückgestellten Befunde sind dort dokumentiert. 15 CI-Workflows unter
+    .github/workflows/ (ci, playwright
     mit 4 Shards, docker-publish, version-drift-check, client-artifacts-check, client-smoke,
     pages, publish-marketplace, publish-mcp-registry, publish-npm, release-client-artifacts,
     dependency-audit-extended, deploy-staging, android [non-required PR-Gate], android-release
@@ -325,7 +327,7 @@ variables:
       echo)`, `Dependency Audit (npm + pip-audit)`) und werden nicht umbenannt.
       Drift-Gate: scripts/tests/test_workflow_naming.py (CI-Job agent-templates-test).
     - Release-Namenskonvention (GitHub-Releases): Release-Titel == Tag exakt (`{tag}`,
-      z. B. `v1.9.0-beta.12`); Tag-Format `v<semver>`, das `v` existiert nur im Tag
+      z. B. `v1.9.0-beta.15`); Tag-Format `v<semver>`, das `v` existiert nur im Tag
       (`VERSION` trägt keins). Suffixe `alpha`/`beta`/`rc` müssen als Pre-Release
       veröffentlicht werden, stabile Releases nicht. Deklarative Quelle:
       `conventions.release.github_release` in `.meta-config/project.yaml` (Suffix-Liste
@@ -344,6 +346,20 @@ variables:
     - AI-Long-Term-Memory: MemoryEntry pro Workspace/Tenant, Embeddings via pgvector
       (optional Honcho/Qdrant), Digest/Search/Ask-Endpoints
     - Audit-Log auf Operationsebene inkl. Finding-Waivern
+    - Item-Level-Permissions (read/write/none) werden an JEDEM Write-/Transition-Seam
+      durchgesetzt (`_assert_item_write_permission`: ArtifactLifecycleService.apply_transition,
+      WorkflowFacade.transition, workflow.services.outdate sowie Update/Delete von
+      StakeholderNeed/Document/WorkItem) — Statuswechsel umgeht eine `none`-Regel nicht
+    - Artifact-Table (ArtifactTableView, Saved Views, Table-View-State) deckt 10 Typen ab,
+      inkl. ChangeRequest und TestPlan (TABLE_ITEM_TYPES in application/table_filter_dsl.py)
+    - Installer schreiben Secret-Configs (Antigravity `mcp_config.json`) und deren Backups
+      ausschließlich mit Modus 0600
+    - Jeder Fabrik-Prompt-Slot muss `validate_prompt_template_static` bestehen (30/30 valide;
+      Gate: backend/application/tests/test_prompt_slots_registry.py)
+    - DOMAIN_MODEL.md listet die 20 echten Link-Typen; Drift-Gate gegen BUILTIN_LINK_TYPES
+      (scripts/tests/test_client_plugin_parity.py)
+    - Dialoge sind während laufender Mutationen vollständig nicht-dismissible
+      (`dismissible={!isSaving}` in den Dialog-Primitives)
     - V-Modell-Traceability L0-L4 (Stakeholder Needs → System Req → Subsystems → Components → Presentation)
   CODE_CONVENTIONS: '- Python (PEP 8, Typings, Docstrings für public API) - TypeScript
     (ESLint 10, Prettier, strict mode, functional Components + Hooks) - Django-Layer:
@@ -464,12 +480,12 @@ variables:
     Seed: `docker compose -f deploy/docker-compose.yml --project-directory . exec backend python manage.py migrate && python manage.py seed_demo`.
     Demo-Credentials: Username `admin`; Passwort gibt `seed_demo` am Laufzeit-Ende aus (Override per Env-Var `DEMO_ADMIN_PASSWORD`; Tenant "demo", Workspace "Demo Workspace").
   VERSION_DIST_BEHAVIOUR: |
-    1. VERSION-Datei erhöhen — SemVer-Schema inkl. Prerelease-Suffix (aktuelles Format: 1.9.0-beta.11), KEIN "v"-Präfix in der Datei (Präfix nur im Git-Tag, siehe Schritt 6: v1.9.0-beta.11). Root-VERSION-Datei ist Single Source of Truth für backend/reqogniloom/version.py (Fallback wenn APP_VERSION-ENV fehlt); CI-Gate: .github/workflows/version-drift-check.yml + scripts/check-version-drift.sh.
+    1. VERSION-Datei erhöhen — SemVer-Schema inkl. Prerelease-Suffix (aktuelles Format: 1.9.0-beta.15), KEIN "v"-Präfix in der Datei (Präfix nur im Git-Tag, siehe Schritt 6: v1.9.0-beta.15). Root-VERSION-Datei ist Single Source of Truth für backend/reqogniloom/version.py (Fallback wenn APP_VERSION-ENV fehlt); CI-Gate: .github/workflows/version-drift-check.yml + scripts/check-version-drift.sh.
     2. frontend/package.json "version"-Feld SYNCHRON auf denselben Wert wie VERSION setzen — beide Dateien müssen exakt übereinstimmen, keine getrennten Versionsstände.
     3. CHANGELOG.md aktualisieren (Englisch, externe Doku) — Eintrag `## [<version>] — <YYYY-MM-DD>` mit Added/Fixed/Changed.
     4. Release-/Testplan-Bericht unter docs/se/reports/ schreiben (Deutsch, interne Doku): RELEASE_<version>.md und TESTPLAN_<version>.md (Naming-Muster siehe docs/se/reports/).
     5. Release-Build via scripts/build.sh (bzw. make build) — NICHT nacktes docker compose build. scripts/build.sh berechnet APP_VERSION=$(cat VERSION), GIT_COMMIT_SHA=$(git rev-parse HEAD) und BUILD_TIME=$(date -u ...) und übergibt sie als Build-Args an `docker compose -f deploy/docker-compose.yml --project-directory . build`. Ein nacktes docker compose build lässt APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME auf "unknown" — GET /api/v1/version/ liefert dann keine echten Werte.
-    6. git tag v<version> (z.B. v1.9.0-beta.11) und Tag pushen — der Tag-Push ist der Release-Trigger für ZWEI voneinander unabhängige Pipelines: .github/workflows/docker-publish.yml publiziert die Server-Images nach GHCR, .github/workflows/android-release.yml baut Debug- und Release-APK (`gradle :app:assembleDebug :app:assembleRelease -PappVersion=<version>` in android/) und hängt den signierten Release-APK an das GitHub-Release des Tags. VORAUSSETZUNG für den Android-Teil: VERSION muss exakt dem Tag ohne "v"-Präfix entsprechen (der Job bricht sonst mit "bump VERSION before tagging" ab, DEV-07) UND alle vier Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD müssen im Repository hinterlegt sein — fehlen sie, schlägt der Job absichtlich fehl (Signatur-Gate gegen 03:7F:47:FC…) und das Release bleibt unvollständig. ZWEITE VORAUSSETZUNG: das `release`-Environment muss die Schutzregel `required_reviewers` tragen — der `release-apks`-Job deklariert `environment: release` und fährt vor jedem Write einen fail-closed Preflight, der ohne diese Regel abbricht (gleicher Mechanismus wie das `staging`-Gate in docker-publish.yml). Ein Tag-Push released den APK deshalb NICHT mehr automatisch: er wartet auf ein freigegebenes Deployment im `release`-Environment. Die vier Secrets UND die Reviewer-Regel sind beide Voraussetzungen; wer die Schutzregel löscht, bekommt einen fehlschlagenden Job statt einer stillen Publikation.
+    6. git tag v<version> (z.B. v1.9.0-beta.15) und Tag pushen — der Tag-Push ist der Release-Trigger für ZWEI voneinander unabhängige Pipelines: .github/workflows/docker-publish.yml publiziert die Server-Images nach GHCR, .github/workflows/android-release.yml baut Debug- und Release-APK (`gradle :app:assembleDebug :app:assembleRelease -PappVersion=<version>` in android/) und hängt den signierten Release-APK an das GitHub-Release des Tags. VORAUSSETZUNG für den Android-Teil: VERSION muss exakt dem Tag ohne "v"-Präfix entsprechen (der Job bricht sonst mit "bump VERSION before tagging" ab, DEV-07) UND alle vier Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD müssen im Repository hinterlegt sein — fehlen sie, schlägt der Job absichtlich fehl (Signatur-Gate gegen 03:7F:47:FC…) und das Release bleibt unvollständig. ZWEITE VORAUSSETZUNG: das `release`-Environment muss die Schutzregel `required_reviewers` tragen — der `release-apks`-Job deklariert `environment: release` und fährt vor jedem Write einen fail-closed Preflight, der ohne diese Regel abbricht (gleicher Mechanismus wie das `staging`-Gate in docker-publish.yml). Ein Tag-Push released den APK deshalb NICHT mehr automatisch: er wartet auf ein freigegebenes Deployment im `release`-Environment. Die vier Secrets UND die Reviewer-Regel sind beide Voraussetzungen; wer die Schutzregel löscht, bekommt einen fehlschlagenden Job statt einer stillen Publikation.
     7. Verifikation nach dem Tag-Push: beide CI-Läufe (docker-publish, android-release) grün — docker-publish erst nach Freigabe des `staging`-Deployments, android-release erst nach Freigabe des `release`-Deployments (ein Tag-Push allein released keinen APK); am GitHub-Release des Tags hängt `reqogniloom-android-<version>-release.apk` (signiert), der Debug-APK liegt nur als CI-Artifact vor; GET /api/v1/version/ liefert APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME. Client-Publishing (npm, Marketplace, MCP-Registry, Client-Artefakte) ist NICHT Teil des Tag-Push-Pfads — es bleibt manuell per `workflow_dispatch` (`enable_publish=false`).
     8. `docker compose -f deploy/docker-compose.yml --project-directory . push` (optional, Self-Hosted-First)
     Stand VERSION 1.9.0-beta.15: 105 E2E-Spec-Dateien unter e2e/tests/ (4 CI-Shards), MCP-Katalog 375 Tools in 51 Gruppen. Die Dateizahlen der Unit-Test-Suiten (Backend `test_*.py` unter backend/, Frontend `*.test.ts`/`*.test.tsx` unter frontend/src/) stehen bewusst NICHT hier: sie sind volatil — jeder PR, der eine Testdatei hinzufügt, würde die Angabe still veralten lassen — und werden bei Bedarf gemessen, Single Source of Truth ist `python3 scripts/generate_doc_counts.py` (Schlüssel `backend_test_files`/`frontend_test_files`, am HEAD gemessen). Release-Reports liegen unter docs/se/reports/ — der jüngste ist RELEASE_v1.9.0-beta.15.md, davor RELEASE_v1.9.0-beta.12.md, RELEASE_v1.9.0-beta.8.md, RELEASE_v1.9.0-beta.6.md und RELEASE_v1.9.0-beta.1.md sowie (bis beta.18) RELEASE_v1.8.0-beta.x.md; für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt ein Report. Anzahl der pytest-/Playwright-Testfälle ist ebenfalls bewusst NICHT hier hinterlegt — sie nur per Testlauf ermitteln (`make test-backend`, `make test-frontend`, `npm run test:e2e` in e2e/), CI-Zahlen stehen im jeweiligen Release-Report.
