@@ -240,6 +240,53 @@ describe("RequirementArtifactForm", () => {
     expect(patch).not.toHaveProperty("baseline_drift");
   });
 
+  it("does not send an unchanged acceptance_criteria_items list (#2590)", async () => {
+    // The form seeds its values from the loaded row, so an untouched
+    // `acceptance_criteria_items` echoed straight back into the PATCH. Sent
+    // next to an edited `acceptance_criteria` text that was the reported data
+    // loss (#2590: PATCH 200, version+1, text gone). The list is not a form
+    // field here — only a separate criteria editor changes it — so an
+    // unchanged echo never has to be sent.
+    vi.mocked(requirementsApi.update).mockResolvedValue(REQUIREMENT);
+    render(
+      <RequirementArtifactForm
+        requirement={
+          Object.assign({}, FULL_REQUIREMENT_GET_PAYLOAD, {
+            acceptance_criteria_items: [],
+          }) as never
+        }
+        onSaved={vi.fn()}
+        onDeleted={vi.fn()}
+      />
+    );
+    await userEvent.click(await screen.findByTestId("artifact-form-save"));
+    await waitFor(() => expect(requirementsApi.update).toHaveBeenCalled());
+    const patch = vi.mocked(requirementsApi.update).mock.calls[0][1] as Record<string, unknown>;
+    expect(patch).not.toHaveProperty("acceptance_criteria_items");
+  });
+
+  it("does not send an unchanged NON-empty acceptance_criteria_items list either (#2590)", async () => {
+    // A stale non-empty echo would overwrite a concurrent criteria edit with
+    // the list this form was opened with, so the rule is "unchanged ⇒ omit",
+    // not "empty ⇒ omit".
+    vi.mocked(requirementsApi.update).mockResolvedValue(REQUIREMENT);
+    render(
+      <RequirementArtifactForm
+        requirement={
+          Object.assign({}, FULL_REQUIREMENT_GET_PAYLOAD, {
+            acceptance_criteria_items: [{ text: "Kriterium 1", fulfilled: false }],
+          }) as never
+        }
+        onSaved={vi.fn()}
+        onDeleted={vi.fn()}
+      />
+    );
+    await userEvent.click(await screen.findByTestId("artifact-form-save"));
+    await waitFor(() => expect(requirementsApi.update).toHaveBeenCalled());
+    const patch = vi.mocked(requirementsApi.update).mock.calls[0][1] as Record<string, unknown>;
+    expect(patch).not.toHaveProperty("acceptance_criteria_items");
+  });
+
   it("renders the classification and change-control sections", async () => {
     render(
       <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />

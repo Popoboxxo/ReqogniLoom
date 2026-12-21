@@ -223,3 +223,83 @@ def test_create_persists_acceptance_criteria_items(authed_client, workspace):
     assert response.status_code == 201, response.content
     assert len(response.json()["acceptance_criteria_items"]) == 2
     assert len(_stored_items(response.json()["id"])) == 2
+
+
+# --- #2590: an empty list must not erase the text it arrives with ------------
+
+
+def test_empty_items_list_next_to_text_does_not_discard_the_text(authed_client, workspace):
+    """#2590: the edit form echoes the loaded `[]` together with the edited text.
+
+    ``PATCH {"acceptance_criteria": "...", "acceptance_criteria_items": []}``
+    used to answer 200 with ``version + 1`` and store an empty criteria list —
+    the text the same request carried was seeded and then wiped by the empty
+    list. The text has to win that combination; a list that says nothing cannot
+    overrule a value that does.
+    """
+    requirement = _create(authed_client, workspace.id)
+
+    response = authed_client.patch(
+        f"/api/v1/requirements/{requirement['id']}/",
+        {
+            "acceptance_criteria": "Nur Text A",
+            "acceptance_criteria_items": [],
+            "change_reason": "#2590 text survives the empty-list echo",
+        },
+        format="json",
+    )
+
+    assert response.status_code == 200, response.content
+    body = response.json()
+    assert body["acceptance_criteria"] == "Nur Text A"
+    assert [item["text"] for item in body["acceptance_criteria_items"]] == ["Nur Text A"]
+
+    # ...and it is persisted, not merely echoed back in the PATCH response.
+    stored = authed_client.get(f"/api/v1/requirements/{requirement['id']}/").json()
+    assert stored["acceptance_criteria"] == "Nur Text A"
+    assert [item["text"] for item in stored["acceptance_criteria_items"]] == ["Nur Text A"]
+
+
+def test_create_with_text_and_empty_items_keeps_the_text(authed_client, workspace):
+    """#2590 on the create path: the same combination, same precedence."""
+    response = authed_client.post(
+        "/api/v1/requirements/",
+        {
+            "workspace_id": str(workspace.id),
+            "title": "Auth",
+            "acceptance_criteria": "Nur Text B",
+            "acceptance_criteria_items": [],
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201, response.content
+    body = response.json()
+    assert body["acceptance_criteria"] == "Nur Text B"
+    assert [item["text"] for item in body["acceptance_criteria_items"]] == ["Nur Text B"]
+
+
+def test_an_empty_items_list_alone_still_clears_the_list(authed_client, workspace):
+    """#2590 must not take away the explicit "remove every criterion" request.
+
+    Only the *empty list next to a non-empty text* is ignored. An empty list on
+    its own remains the way to clear the list and its mirror.
+    """
+    requirement = _create(authed_client, workspace.id)
+    seeded = authed_client.patch(
+        f"/api/v1/requirements/{requirement['id']}/",
+        {"acceptance_criteria_items": _TWO_ITEMS, "change_reason": "seed"},
+        format="json",
+    )
+    assert seeded.status_code == 200, seeded.content
+
+    cleared = authed_client.patch(
+        f"/api/v1/requirements/{requirement['id']}/",
+        {"acceptance_criteria_items": [], "change_reason": "clear the list"},
+        format="json",
+    )
+
+    assert cleared.status_code == 200, cleared.content
+    body = cleared.json()
+    assert body["acceptance_criteria_items"] == []
+    assert body["acceptance_criteria"] == ""
