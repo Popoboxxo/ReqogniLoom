@@ -30,7 +30,7 @@ below.
    requirement/architecture IDs); refine with `risk.update` as assessment matures, and `risk.read`
    fetches a single risk by ID when you already know which one you're revisiting. Risk-to-entity
    linking for the primary threatened element is driven by fields on the risk itself; use
-   `traceability.create_link` directly (link_type `traces` — the generic, unrestricted association;
+   `traceability.create_link` directly (link_type `references` — the generic, unrestricted association;
    ReqogniLoom has no dedicated `related-to`/`conflicts-with` link type) when a risk needs an
    additional relationship beyond that primary one, and record the nature of the relationship in
    the risk's own description. `risk.outdate` is for a risk record created in
