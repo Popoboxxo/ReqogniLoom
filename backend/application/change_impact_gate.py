@@ -29,6 +29,7 @@ req_id  : REQ-216
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -114,7 +115,7 @@ def _actor_roles(actor: Any) -> tuple[str, ...]:
     return tuple(roles or ())
 
 
-def _separation_of_duties(
+def separation_of_duties(
     cr: ChangeRequest, *, to_state: str, actor: Any
 ) -> GateVerdict | None:
     """Enforce the existing CCB SoD rule (requestor must not decide).
@@ -123,6 +124,10 @@ def _separation_of_duties(
     (same feature gate, same decision-state scope, same admin override for an
     assigned reviewer). Kept here so ``/transitions/`` and the other generic
     routes cannot bypass it.
+
+    Public since #2503: the *transition preview*
+    (``predict_separation_of_duties``) must ask this very rule instead of
+    restating it, otherwise the advertised reason and the refusal drift apart.
     """
     if (to_state or "").strip().lower() not in CCB_DECISION_STATES:
         return None
@@ -163,6 +168,74 @@ def _separation_of_duties(
                 details={"reason": "separation_of_duties"},
             )
     return None
+
+
+def predict_separation_of_duties(
+    *,
+    item_type: str,
+    item_id: Any,
+    to_states: Iterable[str],
+    actor: Any,
+) -> dict[str, str]:
+    """#2503: which of *to_states* the SoD rule will refuse, and why.
+
+    The transition surface must not make a client spend a call to learn
+    something it can be told up front: take a CCB decision as the requestor and
+    ``ChangeRequestService.transition_status`` answers **403**
+    (``details.reason == "separation_of_duties"``, see the gate at
+    :func:`separation_of_duties`). This asks the SAME rule instead of restating
+    it, so the advertised answer cannot drift from the refusal — the
+    ``approval_workflows`` rigor gate and the admin override for an assigned
+    reviewer included.
+
+    Deliberately reports the refused state instead of dropping it: a client has
+    to see that the decision exists and *why* it is not available to this actor,
+    otherwise the workflow looks as if the edge were missing from the graph.
+
+    Only ``ChangeRequest`` carries the columns the rule reads; every other
+    artifact type answers ``{}`` ("nothing predicted").
+
+    Scope note: the rule is gated on ``approval_workflows`` (extended tier),
+    exactly like ``ChangeRequestService._enforce_separation_of_duties``. On a
+    hand-configured workspace where ``approval_workflows`` is on but
+    ``structured_change_impact`` is off, the CR's own ``/transition/`` route
+    still refuses this move while the generic ``/transitions/`` POST would not
+    re-check it (``evaluate_change_impact_gate`` returns early when the impact
+    feature is off). The preview follows the *rule*, not one route: announcing
+    ``allowed`` for a move the CCB rule forbids is the worse error, and the
+    stock tiers never diverge (``extended`` enables both).
+
+    Args:
+        item_type: Type of the item the transitions belong to.
+        item_id: The ENTITY id — the ``ChangeRequest`` primary key, not the
+            backing ``Artifact`` id (the rule reads ``requestor_id`` and
+            ``assigned_reviewer_id`` off the entity row).
+        to_states: Candidate target states of the transition surface.
+        actor: ``AuthContext`` or ``TransitionRequest``; both carriers are read
+            by :func:`_actor_roles`, so a user and an API-key/agent principal
+            are treated exactly like the refusal treats them.
+
+    Returns:
+        ``{target_state: reason}`` for every state the rule refuses. A state
+        missing from the mapping is not blocked by separation of duties.
+    """
+    if item_type != "ChangeRequest":
+        return {}
+    # Not a ``get_object_or_404``: the transition list is a read, and an id
+    # with no ChangeRequest row behind it simply has nothing to predict
+    # (``evaluate_change_impact_gate`` treats a missing CR the same way).
+    cr = ChangeRequest.objects.filter(id=item_id).first()
+    if cr is None:
+        return {}
+
+    blocked: dict[str, str] = {}
+    for to_state in to_states:
+        verdict = separation_of_duties(cr, to_state=to_state, actor=actor)
+        if verdict is not None:
+            blocked[str(to_state)] = str(
+                verdict.details.get("reason") or verdict.code
+            )
+    return blocked
 
 
 def evaluate_change_impact_gate(
@@ -218,7 +291,7 @@ def evaluate_change_impact_gate(
 
     # (a) roles/separation of duties first — an unauthorised caller gets a
     # permission denial, never an impact code (spec §4.5).
-    sod = _separation_of_duties(cr, to_state=to_state, actor=actor)
+    sod = separation_of_duties(cr, to_state=to_state, actor=actor)
     if sod is not None:
         return sod
 
@@ -362,4 +435,6 @@ __all__ = [
     "EC_ROLE_DENIED",
     "GateVerdict",
     "evaluate_change_impact_gate",
+    "predict_separation_of_duties",
+    "separation_of_duties",
 ]

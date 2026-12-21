@@ -495,6 +495,13 @@ class CaptureService(ServiceBase):
         if not proposals:
             return self._result([], skipped, request_id)
 
+        # #2502 (suggestion 3): name proposals that are missing a required
+        # field NOW, at the point where the client can still act on them. The
+        # accept path would otherwise refuse them with a bare "invalid fields
+        # for 'Risk': 'probability'" after a round trip. Advisory only: nothing
+        # is dropped, no code is invented (see ``_required_field_warnings``).
+        warnings = self._required_field_warnings(ctx, workspace_id, proposals)
+
         # 12. Receipts ----------------------------------------------------
         created, raced = self._persist(
             ctx,
@@ -518,7 +525,7 @@ class CaptureService(ServiceBase):
             skipped["duplicate"] += 1
             created = []
             return self._result([], skipped, request_id)
-        return self._result(created, skipped, request_id)
+        return self._result(created, skipped, request_id, warnings)
 
     # ------------------------------------------------------------------
     # Gates
@@ -1200,13 +1207,79 @@ class CaptureService(ServiceBase):
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _result(created: list[UUID], skipped: dict[str, int], request_id: str) -> dict:
-        """Build the contract response (spec §4.3)."""
-        return {
+    def _required_field_warnings(
+        ctx: AuthContext,
+        workspace_id: UUID,
+        proposals: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """#2502 (suggestion 3): name proposals that lack a required field.
+
+        Reuses the ONE required-field derivation the proposal gate already
+        owns (``interview_multi_formalize_service.
+        collect_missing_required_fields``, which reads
+        ``attribute_contract_service.artifact_field_contract``), so this
+        warning and a later refusal cannot disagree.
+
+        Advisory, not a gate: the proposal is still parked in the inbox and no
+        error code is introduced. Only CREATE proposals are checked — an
+        ``update`` is a partial write by contract, so reporting the create
+        signature's required fields against it would be noise.
+
+        Note the deliberate asymmetry to the prompt's ``*`` marker: that marker
+        is the workspace *attribute definition's* ``required`` flag
+        (``_field_hints``), while this list also counts a create parameter
+        without a default (e.g. ``Risk.probability``). The warning set is
+        therefore a superset of the starred set — a field can be unstarred and
+        still break the accept. Both sources are the same one derivation.
+        """
+        from application.interview_multi_formalize_service import (
+            collect_missing_required_fields,
+        )
+
+        # ``collect_missing_required_fields`` speaks the proposal wire shape
+        # ("type"); a reconciled proposal keeps "artifact_type". Map instead of
+        # teaching either side a second spelling.
+        wire = [
+            {"type": proposal["artifact_type"], "fields": proposal["fields"]}
+            for proposal in proposals
+            if proposal["operation"] == Suggestion.Operation.CREATE
+        ]
+        if not wire:
+            return []
+        return [
+            {
+                "artifact_type": entry["artifact_type"],
+                "fields": entry["fields"],
+                "reason": "missing_required_fields",
+            }
+            for entry in collect_missing_required_fields(ctx, workspace_id, wire)
+        ]
+
+    @staticmethod
+    def _result(
+        created: list[UUID],
+        skipped: dict[str, int],
+        request_id: str,
+        warnings: list[dict[str, Any]] | None = None,
+    ) -> dict:
+        """Build the contract response (spec §4.3).
+
+        ``warnings`` is additive (#2502): the key appears only when there is
+        something to warn about, so every response that has nothing to say
+        keeps the previous shape and a client that ignores the key is
+        unaffected. This follows the existing precedent on the create
+        transports (#1178: ``create_requirement``'s
+        ``duplicate_title_warning`` is mirrored into an additive ``warnings``
+        list) — a warning is never an error code and never blocks.
+        """
+        payload: dict[str, Any] = {
             "created": [str(item) for item in created],
             "skipped": skipped,
             "request_id": request_id,
         }
+        if warnings:
+            payload["warnings"] = list(warnings)
+        return payload
 
 
 def models_q_open_or_recent_rejected(now):

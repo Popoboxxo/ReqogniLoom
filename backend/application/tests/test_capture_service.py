@@ -972,7 +972,7 @@ def test_prompt_marks_required_fields_with_a_star(env, monkeypatch):
 
 @pytest.mark.django_db
 def test_prompt_pins_classification_and_field_rules(env, monkeypatch):
-    """#2502/#2503/#2505: base types and the writable contract stay honest."""
+    """#2502/#2503/#2504/#2505: base types and the writable contract stay honest."""
     provider = _use_provider(monkeypatch, _requirement_answer("A", "B"))
 
     _capture(env)
@@ -985,3 +985,63 @@ def test_prompt_pins_classification_and_field_rules(env, monkeypatch):
     # Read-only fields never go into "fields" -- the contract is the list.
     assert "Never put ids, status, level, parent_id, version" in prompt
     assert "the writable contract above is the complete list" in prompt
+
+    # #2503: "update" is same-intent refinement only. The old wording
+    # ("extends or corrects") let a reversal be filed as an update and lose
+    # its ChangeRequest; the discriminator must not be tidied away again.
+    assert "extends or corrects" not in prompt
+    assert "is NEVER an update" in prompt
+    assert 'operation "update" against the listed artifact' in prompt
+    # #2504: a wish becomes a Requirement only on a verifiable obligation --
+    # the four German markers are the contract, not an example list.
+    assert "a verifiable obligation" in prompt
+    assert '"muss", "darf nicht", "höchstens", "innerhalb von"' in prompt
+    assert "a bare wish is not a Requirement" in prompt
+
+
+# ---------------------------------------------------------------------------
+# #2502 (suggestion 3) - missing required fields are a warning, not a refusal
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_missing_required_fields_are_reported_as_a_non_blocking_warning(
+    env, monkeypatch
+):
+    """An incomplete proposal is flagged at capture time, not refused at accept.
+
+    The suggestion is still created (``created`` is non-empty) and no error code
+    is introduced: ``warnings`` only names what the accept path would reject
+    anyway ("invalid fields for 'Risk': 'probability'"), so the client can fix
+    it before spending a decide call.
+    """
+    answer = (
+        "```json\n"
+        '[{"operation": "create", "type": "Risk", '
+        '"fields": {"title": "Nur der Titel ist da"}, '
+        '"rationale": "risk stated without its rating"}]\n'
+        "```"
+    )
+    _use_provider(monkeypatch, answer)
+
+    result = _capture(env)
+
+    assert result["created"], "the incomplete proposal must still be captured"
+    warnings = result["warnings"]
+    assert len(warnings) == 1, warnings
+    entry = warnings[0]
+    assert entry["artifact_type"] == "Risk"
+    assert entry["reason"] == "missing_required_fields"
+    # ``probability``/``impact`` are create parameters without a default, so the
+    # contract marks them required even for a workspace with no tuned
+    # attribute definition -- a deterministic expectation.
+    assert set(entry["fields"]) == {"probability", "impact"}
+
+
+def test_the_result_keeps_its_shape_when_there_is_nothing_to_warn_about():
+    """The key is additive only when used: existing clients see no change."""
+    payload = CaptureService._result([], {"duplicate": 0}, "request-1")
+
+    assert set(payload) == {"created", "skipped", "request_id"}
+
+

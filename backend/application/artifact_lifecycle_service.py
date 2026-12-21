@@ -176,6 +176,11 @@ class ArtifactLifecycleService(ServiceBase):
         ``current_state``, the workflow ``version`` a caller echoes back as
         ``expected_version``, the full ``states`` list and every
         ``allowed_transitions`` entry with its effective gates.
+
+        #2503: each entry additionally carries ``allowed``/``reason`` — an
+        entrance the CCB separation-of-duties rule would refuse is reported as
+        ``allowed: false`` with its reason instead of being silently absent, so
+        the caller learns that the move exists *and* why it is not theirs.
         """
         target = self.resolve(artifact_id, ctx, item_type=item_type)
         self._assert_item_read_permission(
@@ -193,6 +198,18 @@ class ArtifactLifecycleService(ServiceBase):
         preset_requires = get_preset_policy_service().is_change_reason_required(
             str(target.workspace_id)
         )
+        # #2503: predict the CCB separation-of-duties refusal instead of letting
+        # the client discover it via a 403. Imported locally like every other
+        # Layer-2 import in this method; the rule itself is NOT re-implemented
+        # here -- ``predict_separation_of_duties`` asks the gate.
+        from application.change_impact_gate import predict_separation_of_duties
+
+        blocked = predict_separation_of_duties(
+            item_type=target.item_type,
+            item_id=target.entity_id,
+            to_states=[transition.to_state for transition in available.transitions],
+            actor=ctx,
+        )
         return {
             "artifact_id": str(target.artifact_id),
             "item_type": target.item_type,
@@ -209,6 +226,13 @@ class ArtifactLifecycleService(ServiceBase):
                         transition.requires_change_reason or preset_requires
                     ),
                     "signature_gate": transition.signature_gate,
+                    # #2503 (additive): ``allowed`` is False only for a move the
+                    # separation-of-duties rule will refuse, and ``reason`` names
+                    # why. Both keys are always present so a client never has to
+                    # branch on their existence. Dropping the entry instead would
+                    # hide that the decision exists.
+                    "allowed": transition.to_state not in blocked,
+                    "reason": blocked.get(transition.to_state),
                 }
                 for transition in available.transitions
             ],
