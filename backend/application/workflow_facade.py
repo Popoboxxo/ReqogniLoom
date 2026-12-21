@@ -32,6 +32,27 @@ from application.base import PermissionDeniedError, ServiceBase, ValidationError
 from application.preset_policy_service import get_preset_policy_service
 
 
+def _artifact_id_for_entity(item_type: str, entity_id: UUID) -> UUID | None:
+    """Return the backing Artifact id for an entity id, or ``None``.
+
+    The facade speaks entity ids (``Requirement.id``), while the item-level
+    permission rule addresses the backing ``Artifact``. Unknown types and rows
+    that have no artifact yet keep returning ``None`` so the caller still
+    applies a workspace-wide rule; only the artifact-scoped half is skipped.
+    """
+    from persistence.artifact_backing import model_for
+
+    try:
+        model = model_for(item_type)
+    except Exception:  # noqa: BLE001 — an unknown type is not a permission decision
+        return None
+    return (
+        model.objects.filter(id=entity_id)
+        .values_list("artifact_id", flat=True)
+        .first()
+    )
+
+
 def global_graph_payload(
     obj: Any,
     *,
@@ -192,6 +213,15 @@ class WorkflowFacade(ServiceBase):
 
         item_uuid = UUID(str(item_id))
         ws_uuid = UUID(str(workspace_id))
+
+        # Issue #2577 (system audit 2026-12-20): the facade is the ONE seam that
+        # REST `.../transitions/`, MCP `review.approve` and the bulk-transition
+        # caller all reach. The item-level WRITE rule therefore has to be
+        # enforced here; the read gate inside `_resolve_workflow_target` is not
+        # a write gate, so a read-only item rule used to permit a transition.
+        self._assert_item_write_permission(
+            ctx, _artifact_id_for_entity(item_type, item_uuid), workspace_id=ws_uuid
+        )
 
         # REQ-L3-WF-004: change_reason check via PresetPolicyService (IF-AS-INT-008)
         self._check_change_reason(str(ws_uuid), change_reason)

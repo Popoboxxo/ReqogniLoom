@@ -337,6 +337,13 @@ class StakeholderNeedService(ServiceBase):
         assert_expected_version(
             need, expected_version, entity_type="StakeholderNeed"
         )
+        # Issue #2577 (system audit 2026-12-20): ``get`` already enforces the
+        # item-level READ rule; update/delete are writes and must enforce the
+        # WRITE rule too, or a ``none`` rule hides the row but does not protect
+        # it from a caller that knows the UUID.
+        self._assert_item_write_permission(
+            ctx, need.artifact_id, workspace_id=need.artifact.workspace_id
+        )
 
         if self.preset_policy_service:
             if self.preset_policy_service.is_change_reason_required(str(need.artifact.workspace_id)):
@@ -430,6 +437,10 @@ class StakeholderNeedService(ServiceBase):
             )
         except StakeholderNeed.DoesNotExist:
             raise NotFoundError(f"StakeholderNeed {need_id} not found.")
+
+        self._assert_item_write_permission(
+            ctx, need.artifact_id, workspace_id=need.artifact.workspace_id
+        )
 
         if self.preset_policy_service:
             if self.preset_policy_service.is_change_reason_required(str(need.artifact.workspace_id)):

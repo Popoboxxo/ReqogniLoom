@@ -599,6 +599,19 @@ def assert_agent_may_not_delete_proposed_artifact(
         assert_agent_may_not_remove_proposal(ctx, state.current_state)
 
 
+def _item_artifact_id(item_id: UUID, item_type: str) -> UUID | None:
+    """Backing Artifact id for an entity id, or ``None`` for unknown types."""
+    try:
+        model = model_for(item_type)
+    except Exception:  # noqa: BLE001 — an unknown type is not a permission decision
+        return None
+    return (
+        model.objects.filter(id=item_id)
+        .values_list("artifact_id", flat=True)
+        .first()
+    )
+
+
 def outdate(
     item_id: UUID | str,
     item_type: str,
@@ -679,6 +692,16 @@ def outdate(
     """
     item_id_uuid = UUID(str(item_id))
     workspace_uuid = UUID(str(workspace_id))
+
+    # Issue #2577 (system audit 2026-12-20): soft-delete is a write. The
+    # recovery path (`reactivate`) already enforces the item-level write rule;
+    # the hiding path must not be weaker, or a caller holding only `read`
+    # could remove an artifact it cannot restore.
+    from application.base import ServiceBase
+
+    ServiceBase._assert_item_write_permission(
+        ctx, _item_artifact_id(item_id_uuid, item_type), workspace_id=workspace_uuid
+    )
 
     lifecycle = _get_lifecycle()
     state = lifecycle.get_item_state(item_id_uuid, item_type, workspace_uuid)

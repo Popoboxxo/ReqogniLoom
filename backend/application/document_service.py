@@ -591,6 +591,12 @@ class DocumentService(ServiceBase):
         if document is None:
             raise NotFoundError(f"Document {document_id} not found")
 
+        # Issue #2577 (system audit 2026-12-20): item-level write rule — the
+        # read path already honours it; update must too.
+        self._assert_item_write_permission(
+            ctx, document.artifact_id, workspace_id=document.workspace_id
+        )
+
         # F-3 before the version compare (ADR-026 F-3 ordering).
         self._assert_fields_writable(document, supplied)
         assert_expected_version(document, expected_version, entity_type="Document")
@@ -1114,6 +1120,10 @@ class DocumentService(ServiceBase):
         self._assert_write_permission(ctx)
 
         document = self.get_document(document_id, ctx)
+        # Issue #2577 (system audit 2026-12-20): item-level write rule.
+        self._assert_item_write_permission(
+            ctx, document.artifact_id, workspace_id=document.workspace_id
+        )
         if not (change_reason or "").strip():
             from application.preset_policy_service import get_preset_policy_service
 

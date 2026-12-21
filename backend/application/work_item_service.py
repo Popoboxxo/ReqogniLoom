@@ -648,6 +648,12 @@ class WorkItemService(ServiceBase):
             raise NotFoundError(f"Work item {item_id} not found")
         assert_expected_version(item, expected_version, entity_type="WorkItem")
 
+        # Issue #2577 (system audit 2026-12-20): item-level write rule — the
+        # read path already honours it; update must too.
+        self._assert_item_write_permission(
+            ctx, item.artifact_id, workspace_id=item.workspace_id
+        )
+
         if (
             blocked_reason is not None
             and not blocked_reason.strip()
@@ -1208,6 +1214,11 @@ class WorkItemService(ServiceBase):
         if item is None:
             raise NotFoundError(f"Work item {item_id} not found")
         assert_expected_version(item, expected_version, entity_type="WorkItem")
+
+        # Issue #2577 (system audit 2026-12-20): item-level write rule.
+        self._assert_item_write_permission(
+            ctx, item.artifact_id, workspace_id=item.workspace_id
+        )
 
         if not (change_reason or "").strip() and (
             get_preset_policy_service().is_change_reason_required(

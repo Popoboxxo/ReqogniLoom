@@ -286,6 +286,14 @@ class ArtifactLifecycleService(ServiceBase):
         Shared with :meth:`application.bulk_update_service.BulkUpdateService.bulk_transition`
         so the single and batch paths cannot diverge.
         """
+        # Issue #2577 (system audit 2026-12-20): bulk_transition reaches this
+        # method directly, so the item-level write rule has to live here as
+        # well as in ``transition`` above. Without it a caller holding only
+        # ``read`` (or ``none``) could move any artifact through the batch
+        # endpoint while PATCH/DELETE correctly refused.
+        self._assert_item_write_permission(
+            ctx, target.artifact_id, workspace_id=target.workspace_id
+        )
         if target.item_type == "Document":
             from application.document_service import DocumentService
 
