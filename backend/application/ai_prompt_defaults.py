@@ -109,7 +109,13 @@ Source bundle (Markdown):
 {bundle_markdown}
 
 Return only the compressed bundle content, nothing else.
-""" + _BUNDLE_MEMORY_CONTEXT_SECTION
+"""
+
+# ``bundle_compression`` is a MEMORY_HARD_OFF slot (see prompt_slots.py):
+# feeding retrieved memory back into the re-compressor would re-compress it
+# into the bundle. The shared memory section must therefore not be appended --
+# it rendered as "" anyway and made the factory default fail the
+# PROMPT_HARDOFF_VIOLATION static check (#2577).
 
 # Issue #18 (scope A, 2026-11-10): optional summary of one search result page.
 # Registered here for the same reason as the templates above -- this module's
