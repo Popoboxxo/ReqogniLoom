@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.12",
-  "tool_count": 375,
+  "generated_from": "reqogniloom==1.9.0-beta.15",
+  "tool_count": 377,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -5698,6 +5698,59 @@
         },
         "required": [
           "workspace_id"
+        ]
+      }
+    },
+    {
+      "name": "interview.transition",
+      "prefix": "interview",
+      "is_write": true,
+      "description": "Move ONE interview session into a workflow state (write, audited) -- the same engine every artifact uses, including the role, change-reason and signature gates (no second, interview-specific transition path). Returns previous_state, new_state and the post-transition workflow version. Discover the legal targets with interview.transitions. Distinct from interview.abandon, which is the domain action for the 'abandoned' edge.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "UUID of the interview session."
+          },
+          "target_state": {
+            "type": "string",
+            "description": "Target state name as declared in the workspace's 'interview_default' workflow graph."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Reason recorded on the transition; required when the workspace preset or the transition demands one."
+          },
+          "credential": {
+            "type": "string",
+            "description": "Password/TOTP token for a signature-gated transition."
+          },
+          "expected_version": {
+            "type": "integer",
+            "description": "Optional last-seen workflow version (from interview.transitions). A stale value is refused as CONFLICT instead of overwriting a concurrent change."
+          }
+        },
+        "required": [
+          "session_id",
+          "target_state"
+        ]
+      }
+    },
+    {
+      "name": "interview.transitions",
+      "prefix": "interview",
+      "is_write": false,
+      "description": "Read an interview session's current workflow state and every transition allowed from it (read-only). Returns current_state, the workflow version to echo back as expected_version, the full states list and allowed_transitions[] with the EFFECTIVE change-reason and signature gates. The MCP twin of GET /api/v1/interviews/{id}/transitions/ and the same contract as artifact.transitions; call this before interview.transition instead of guessing state names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "description": "UUID of the interview session."
+          }
+        },
+        "required": [
+          "session_id"
         ]
       }
     },

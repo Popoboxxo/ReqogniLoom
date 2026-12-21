@@ -55,6 +55,27 @@ def optional_uuid(params: dict[str, Any], name: str) -> UUID | None:
         raise ParameterError(f"Parameter '{name}' is not a valid UUID: '{val}'")
 
 
+def optional_int(params: dict[str, Any], name: str) -> int | None:
+    """Return ``int(params[name])``, or ``None`` when absent/empty.
+
+    The one parser for the optional integer parameters every transition-style
+    tool carries (``expected_version``, ``page``, ``page_size``, ...). A body
+    value arrives as whatever the client sent — a JSON number *or* a string —
+    and ``"3" != 3`` would make the engine's compare fail forever, so the
+    coercion happens here (mirrors ``optional_uuid``).
+
+    Raises:
+        ParameterError: The value is present but not an integer.
+    """
+    val = params.get(name)
+    if val is None or val == "":
+        return None
+    try:
+        return int(val)
+    except (TypeError, ValueError):
+        raise ParameterError(f"Parameter '{name}' must be an integer.") from None
+
+
 def require_uuid(params: dict[str, Any], name: str) -> UUID:
     """Return UUID from params[name] or raise ParameterError."""
     val = params.get(name)
@@ -925,6 +946,7 @@ __all__ = [
     "artifact_custom_fields",
     "mcp_audit_handoff",
     "map_tool_exception",
+    "optional_int",
     "optional_uuid",
     "parse_pagination",
     "reject_unknown_params",

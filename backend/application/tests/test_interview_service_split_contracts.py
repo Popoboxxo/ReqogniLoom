@@ -74,6 +74,9 @@ EXPECTED_METHODS = frozenset({
     "_write_single_artifact", "abandon", "answer", "formalize",
     "generate_chat_turn", "get", "get_state", "grounding_context",
     "list_sessions", "propose", "provenance_session_id", "set_target", "start",
+    # Issue #2592: interview sessions became drivable through the standard
+    # workflow surface — the read/write pair every other tracked type has.
+    "available_transitions", "transition",
 })
 
 

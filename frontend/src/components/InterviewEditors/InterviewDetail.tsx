@@ -1,13 +1,20 @@
 /**
  * ARCH-L1-001 ReactFrontend — InterviewDetail (plan Task 6).
  *
- * Right-panel detail view for a selected interview session: status badge
- * (workflow mirror -- no `<WorkflowStatusEditor/>` here, the interview's
- * only two meaningful transitions are the domain actions Formalize/Abandon
- * below, not a free-form state picker), missing-field checklist, the
+ * Right-panel detail view for a selected interview session: the workflow status
+ * editor (`<WorkflowStatusEditor/>`, issue #2592), missing-field checklist, the
  * existing chat pane (`InterviewChatPane`) and artifact pane
- * (`InterviewArtifactPane`, formalize), plus a new Abandon action -- the
+ * (`InterviewArtifactPane`, formalize), plus the Abandon action -- the
  * `interview.abandon` REST/MCP tool this plan added had no UI consumer yet.
+ *
+ * #2592: until the interview ViewSet mixed in `WorkflowTransitionsMixin` the
+ * only lifecycle surface here was the badge plus Abandon, so `interview_default`
+ * had states nobody could reach and the list showed a status nobody could set.
+ * The badge stays (it renders from the row's own `status`, immediately, while
+ * the editor is still fetching) and the editor adds the engine's
+ * `allowed_transitions` next to it. The Abandon button keeps its confirm step:
+ * it is the domain action for the same `abandoned` edge, so it stays as the
+ * discoverable shortcut, not as a second state machine.
  */
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +23,7 @@ import { interviewsApi, interviewSessionId } from "../../api/interviews";
 import { StatusBadge } from "../shared/StatusBadge";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
+import { WorkflowStatusEditor } from "../WorkflowStatusEditor";
 import { InterviewChatPane } from "../InterviewWidget/InterviewChatPane";
 import { InterviewArtifactPane } from "../InterviewWidget/InterviewArtifactPane";
 import styles from "./InterviewDetail.module.css";
@@ -136,6 +144,22 @@ export function InterviewDetail({
         <p role="alert" data-testid="interview-abandon-error" className={styles.abandonError}>
           {abandonError}
         </p>
+      )}
+
+      {/* #2592: the engine's own transition menu. `currentStatus` seeds the
+          badge label until the transitions GET resolves, and
+          `onTransitionComplete` refetches the list so the row/badge upstream
+          cannot keep showing the state the session just left. */}
+      {sessionId && (
+        <div className={styles.section} data-testid="interview-workflow-status">
+          <h3 className={styles.sectionTitle}>{t("interviews.status")}</h3>
+          <WorkflowStatusEditor
+            artifactType="interview"
+            artifactId={sessionId}
+            currentStatus={current.status}
+            onTransitionComplete={() => onChanged()}
+          />
+        </div>
       )}
 
       {/* Single-mode protocol gap checklist. A multi-kind session has no

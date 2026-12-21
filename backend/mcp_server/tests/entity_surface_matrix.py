@@ -1310,6 +1310,11 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "interview.propose": (("GET", "/api/v1/interviews/{id}/propose/"),),
     "interview.set_target": (("POST", "/api/v1/interviews/{id}/set_target/"),),
     "interview.start": (("POST", "/api/v1/interviews/"),),
+    # Issue #2592: the generic workflow pair. Both name the same REST action
+    # route — `GET` reads the allowed transitions, `POST` performs one — so the
+    # twin is the route, not two different routes.
+    "interview.transition": (("POST", "/api/v1/interviews/{id}/transitions/"),),
+    "interview.transitions": (("GET", "/api/v1/interviews/{id}/transitions/"),),
     "issue.create": (("POST", "/api/v1/issues/"),),
     "issue.outdate": (("DELETE", "/api/v1/issues/{id}/"),),
     "issue.query": (("GET", "/api/v1/issues/"),),

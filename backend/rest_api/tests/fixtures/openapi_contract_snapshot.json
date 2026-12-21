@@ -4661,6 +4661,57 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/interviews/{id}/transitions/",
+      "operationId": "interviews_transitions_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/interviews/{id}/transitions/",
+      "operationId": "interviews_transitions_create",
+      "requestContentTypes": [
+        "application/json"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/interviews/{id}/workflow-history/",
+      "operationId": "interviews_workflow_history_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/issues/",
       "operationId": "issues_list",
       "requestContentTypes": [],

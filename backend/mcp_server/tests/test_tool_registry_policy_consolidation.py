@@ -117,7 +117,10 @@ def test_write_tool_names_are_pinned() -> None:
     # change_request; goal writes are fail-closed, not catalogued) and the
     # generic group no longer publishes TestPlan's delete spelling either:
     # 211 -> 205.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 205
+    # #2592 added the `interview.transition` write (the generic
+    # single-transition tool, same engine path as `artifact.transition`):
+    # 205 -> 206.
+    assert len(registry._WRITE_TOOL_PREFIXES) == 206
 
 
 def test_read_only_tool_names_are_pinned() -> None:
@@ -131,7 +134,9 @@ def test_read_only_tool_names_are_pinned() -> None:
     # 112 after the #2214 glossary/saved_view batch; +1 for the audit.se_audit
     # correction (it was classified write by the fail-closed default); +3 for
     # AUD-034, which reclassified context.related, traceability.coverage and
-    # traceability.vcrm from the fail-closed WRITE default to reads.
-    assert len(registry._READ_ONLY_TOOL_NAMES) == 116
+    # traceability.vcrm from the fail-closed WRITE default to reads; +1 for
+    # #2592's `interview.transitions` (the generic transitions read, classified
+    # like `artifact.transitions` rather than by the fail-closed WRITE default).
+    assert len(registry._READ_ONLY_TOOL_NAMES) == 117
     assert "audit.se_audit" in registry._READ_ONLY_TOOL_NAMES
     assert "audit.se_audit" not in registry._WRITE_TOOL_PREFIXES

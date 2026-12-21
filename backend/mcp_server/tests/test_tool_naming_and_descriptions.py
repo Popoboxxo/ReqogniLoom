@@ -93,8 +93,9 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # the #2214 wave-3 batch (six workspace configuration + two accept tools),
     # #2334's nine REST-DELETE parity aliases (366 -> 375), #2329's seven
     # TestPlan tools (375 -> 382) and AUD-043's removal of the six duplicate
-    # ``delete`` tools plus the TestPlan ``delete`` spelling (382 -> 375).
-    assert len(published) == 375
+    # ``delete`` tools plus the TestPlan ``delete`` spelling (382 -> 375) and
+    # #2592's interview workflow pair (375 -> 377).
+    assert len(published) == 377
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

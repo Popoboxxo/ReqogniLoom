@@ -504,7 +504,9 @@
     "outdated": "Veraltet",
     "archived": "Archiviert",
     "deprecated": "Abgekündigt",
-    "deleted": "Gelöscht"
+    "deleted": "Gelöscht",
+    "completed": "Abgeschlossen",
+    "abandoned": "Abgebrochen"
   },
   "admin": {
     "attributeVisibility": "Attributkonfiguration",
@@ -3657,6 +3659,7 @@
     "emptyDescription": "Ein Interview führt dich im Dialog statt per leerem Formular zu einem neuen Artefakt.",
     "selectInterview": "Interview-Sitzung auswählen",
     "detailTitle": "Interview",
+    "status": "Status",
     "missingFields": "Noch offen",
     "chat": "Gespräch",
     "abandon": "Abbrechen",

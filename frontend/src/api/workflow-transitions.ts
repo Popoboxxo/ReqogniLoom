@@ -80,6 +80,15 @@ export type WorkflowArtifactType =
 export type DocumentWorkflowArtifactType = "document" | "work-item";
 
 /**
+ * Issue #2592: the interview session is workflow-tracked (`interview_default`)
+ * and served by `InterviewViewSet`, which mixes in the same
+ * `WorkflowTransitionsMixin`. It is a transition-only member — a session is
+ * *process* state, not a reviewable artifact, so it must not appear in the
+ * reviews queue (`WorkflowArtifactType`) or in the status-filtered list helper.
+ */
+export type InterviewWorkflowArtifactType = "interview";
+
+/**
  * Every artifact type the generic transition helpers below can address.
  *
  * Note for callers of `listByStatus`: the widened members are transition-only.
@@ -87,17 +96,19 @@ export type DocumentWorkflowArtifactType = "document" | "work-item";
  * silently return unfiltered rows — hence the narrow
  * `StatusFilterableArtifactType` parameter on that one helper.
  */
-export type TransitionArtifactType = WorkflowArtifactType | DocumentWorkflowArtifactType;
+export type TransitionArtifactType =
+  WorkflowArtifactType | DocumentWorkflowArtifactType | InterviewWorkflowArtifactType;
 
 /**
  * Types whose list endpoint filters by `?status=` server-side (status-mirror
  * column). Document/WorkItem expose `status` as a row field and their lists
- * ignore `?status=`, so a status-filtered query against them must be a
- * *compile* error rather than a silently unfiltered result.
+ * ignore `?status=`; an interview row has no `title` at all. A status-filtered
+ * query against any of them must be a *compile* error rather than a silently
+ * unfiltered result.
  */
 export type StatusFilterableArtifactType = Exclude<
   TransitionArtifactType,
-  DocumentWorkflowArtifactType
+  DocumentWorkflowArtifactType | InterviewWorkflowArtifactType
 >;
 
 /** A single allowed transition from the current state. */
@@ -236,6 +247,9 @@ const RESOURCE_PATH: Record<TransitionArtifactType, string> = {
   // #2448: router registration (backend/rest_api/urls.py) —
   // TestPlanViewSet → "test-plans" (WorkflowTransitionsMixin included).
   "test-plan": "test-plans",
+  // Issue #2592: InterviewViewSet → "interviews" (WorkflowTransitionsMixin
+  // included; the session id is the engine's item_id).
+  interview: "interviews",
 };
 
 const transitionsPath = (type: TransitionArtifactType, id: UUID): string =>

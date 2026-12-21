@@ -504,7 +504,9 @@
     "outdated": "Outdated",
     "archived": "Archived",
     "deprecated": "Deprecated",
-    "deleted": "Deleted"
+    "deleted": "Deleted",
+    "completed": "Completed",
+    "abandoned": "Abandoned"
   },
   "admin": {
     "attributeVisibility": "Attribute Configuration",
@@ -3657,6 +3659,7 @@
     "emptyDescription": "An interview walks you through a dialogue instead of a blank form to create a new artifact.",
     "selectInterview": "Select an interview session",
     "detailTitle": "Interview",
+    "status": "Status",
     "missingFields": "Still missing",
     "chat": "Conversation",
     "abandon": "Abandon",

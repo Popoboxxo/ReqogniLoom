@@ -322,8 +322,8 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # REST-DELETE parity aliases (366 -> 375), #2329 added the seven TestPlan
     # tools (375 -> 382) and AUD-043 removed the six duplicate ``delete`` tools
     # plus the TestPlan ``delete`` spelling retired by the generic group
-    # (382 -> 375).
-    assert len(raw_names) == len(published) == 375
+    # (382 -> 375), #2592 added the two interview workflow tools (375 -> 377).
+    assert len(raw_names) == len(published) == 377
 
 
 # ---------------------------------------------------------------------------

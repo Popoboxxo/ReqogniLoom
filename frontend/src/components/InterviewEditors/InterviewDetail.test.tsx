@@ -189,7 +189,9 @@ describe("InterviewDetail — multi-kind session", () => {
 
     expect(await screen.findByTestId("interview-missing-fields")).toHaveTextContent("title");
     expect(screen.getByTestId("interview-artifact-formalize")).toBeInTheDocument();
-    // No propose() polling for a single session.
-    expect(apiClient.get).not.toHaveBeenCalled();
+    // No propose() polling for a single session. (#2592: the workflow status
+    // editor legitimately fetches `/transitions/`, so the assertion names the
+    // propose route instead of "no GET at all".)
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining("/propose/"));
   });
 });
