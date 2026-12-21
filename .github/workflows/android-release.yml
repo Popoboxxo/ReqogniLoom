@@ -67,8 +67,7 @@ jobs:
 
     steps:
       # Fail closed when the `release` environment is unprotected, mirroring
-      # docker-publish.yml's staging preflight and deploy-staging.yml's
-      # production preflight (same mechanism, no new one). Without this the gate
+      # docker-publish.yml's staging preflight (same mechanism, no new one). Without this the gate
       # would silently vanish on any clone whose settings were not configured.
       - name: Preflight - release requires reviewers
         env:
