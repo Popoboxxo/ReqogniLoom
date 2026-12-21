@@ -297,6 +297,24 @@ export default function BaselinesView(): JSX.Element {
   }
 
   if (state.error) {
+    // #2577 (audit): in the minimal preset the backend deliberately answers
+    // 404 for /baselines/. Rendering that as "the API endpoint does not exist"
+    // with a Reload button tells the user the app is broken. Name the real
+    // reason instead — the feature belongs to standard/extended.
+    if (activeWorkspace?.preset === "minimal") {
+      return (
+        <div data-testid="baselines-view">
+          <PageHeader title={t("nav.baselines")} />
+          <div
+            role="status"
+            data-testid="baselines-preset-unavailable"
+            className={styles.errorPanel}
+          >
+            <p className={styles.errorText}>{t("baselines.presetUnavailable")}</p>
+          </div>
+        </div>
+      );
+    }
     return (
       <div data-testid="baselines-view">
         <PageHeader title={t("nav.baselines")} />

@@ -52,6 +52,7 @@ export function AttributeImportDialog({
       onClose={onClose}
       testId="attribute-import-dialog"
       closeOnBackdropClick={!submitting}
+      dismissible={!submitting}
       footer={
         <>
           <button

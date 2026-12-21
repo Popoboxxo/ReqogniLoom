@@ -84,6 +84,13 @@ export interface DialogProps {
   triggerRef?: RefObject<HTMLElement | null>;
   /** Default `true`. Set to false for dialogs that must not be dismissed accidentally. */
   closeOnBackdropClick?: boolean;
+  /**
+   * Default `true`. When `false`, NOTHING dismisses the dialog (Escape, the
+   * close button, the backdrop and the mobile swipe are all disabled) until
+   * the caller turns it back on — the contract an in-flight mutation needs,
+   * so its error can still render where the user is looking (#2577).
+   */
+  dismissible?: boolean;
   /** Default `true`. */
   showCloseButton?: boolean;
   testId?: string;
@@ -100,6 +107,7 @@ export function Dialog({
   initialFocusRef,
   triggerRef,
   closeOnBackdropClick = true,
+  dismissible = true,
   showCloseButton = true,
   testId = "dialog",
 }: DialogProps): JSX.Element | null {
@@ -111,7 +119,10 @@ export function Dialog({
 
   useFocusTrap({
     containerRef: panelRef,
-    onEscape: onClose,
+    // #2577: a non-dismissible dialog must not close on Escape either; the
+    // old `closeOnBackdropClick` gate only covered the backdrop while Escape
+    // and the × button still closed it.
+    onEscape: dismissible ? onClose : undefined,
     initialFocusRef,
     triggerRef,
   });
@@ -125,7 +136,7 @@ export function Dialog({
   useSheetViewport(panelRef);
   const swipeHandlers = useSwipeToDismiss({
     onDismiss: onClose,
-    enabled: closeOnBackdropClick,
+    enabled: dismissible && closeOnBackdropClick,
   });
 
   // While a modal is open the page behind it must not scroll away under
@@ -154,9 +165,9 @@ export function Dialog({
       // cleanup put it; the close itself is unaffected (the handler still
       // runs, only the focus/selection side effect is cancelled).
       event.preventDefault();
-      if (closeOnBackdropClick) onClose();
+      if (dismissible && closeOnBackdropClick) onClose();
     },
-    [closeOnBackdropClick, onClose]
+    [closeOnBackdropClick, dismissible, onClose]
   );
 
   // Guard for non-browser rendering (SSR, tooling) — there is no body to
@@ -200,7 +211,7 @@ export function Dialog({
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          {showCloseButton && (
+          {showCloseButton && dismissible && (
             <button
               type="button"
               className={`btn-icon ${styles.close}`}

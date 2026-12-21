@@ -117,6 +117,7 @@ export function AttributeCreateDialog({
       onClose={onClose}
       testId="attribute-create-dialog"
       closeOnBackdropClick={!submitting}
+      dismissible={!submitting}
       footer={
         <>
           {/* issue #954: these had no class at all, so they fell back to the

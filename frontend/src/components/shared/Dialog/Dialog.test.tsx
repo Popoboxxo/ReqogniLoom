@@ -39,9 +39,11 @@ import { useFocusTrap, getFocusableElements } from "./use-focus-trap";
 function DialogHost({
   onClose,
   closeOnBackdropClick,
+  dismissible,
 }: {
   onClose?: () => void;
   closeOnBackdropClick?: boolean;
+  dismissible?: boolean;
 }): JSX.Element {
   const [open, setOpen] = useState(false);
   return (
@@ -57,6 +59,7 @@ function DialogHost({
           title="Legende"
           description="Was die Farben bedeuten"
           closeOnBackdropClick={closeOnBackdropClick}
+          dismissible={dismissible}
           onClose={() => {
             setOpen(false);
             onClose?.();
@@ -258,6 +261,23 @@ describe("<Dialog> — UI concept ch. 12.8", () => {
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("a non-dismissible dialog ignores Escape, the close button and the backdrop (#2577)", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<DialogHost onClose={onClose} dismissible={false} />);
+    await user.click(screen.getByTestId("trigger"));
+
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // The × button is not rendered at all while the dialog is locked.
+    expect(screen.queryByTestId("dialog-close")).not.toBeInTheDocument();
+
+    fireEvent.mouseDown(screen.getByTestId("dialog-overlay"));
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("returns focus to the triggering element on close", async () => {
