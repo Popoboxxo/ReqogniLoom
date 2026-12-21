@@ -39,11 +39,14 @@ Design notes
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Optional
 
 from se_metrics.types import MetricsResult
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Calculation scope vocabulary
@@ -308,6 +311,13 @@ def select_values(
         try:
             values[key] = spec.value(result)
         except Exception:  # noqa: BLE001 - a single metric must not break the read
+            # #2577 (audit): a broken extractor used to be indistinguishable
+            # from "no data" (both yield None). Keep the degradation, but say
+            # so once per read so an operator can find the defect.
+            logger.warning(
+                "SE metric extractor failed; reporting None", exc_info=True,
+                extra={"metric_key": key},
+            )
             values[key] = None
     return values
 

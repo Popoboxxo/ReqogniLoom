@@ -104,6 +104,7 @@ export function AddMemoryFactDialog({
       onClose={onClose}
       size="sm"
       testId="memory-add-fact-dialog"
+      dismissible={!isSaving}
       footer={
         <div className={styles.dialogFooter}>
           <button

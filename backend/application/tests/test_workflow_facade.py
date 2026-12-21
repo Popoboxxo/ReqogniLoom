@@ -76,6 +76,9 @@ class TestTransition:
             patch(
                 "application.workflow_facade.WorkflowFacade._check_transition_roles"
             ),
+            # #2577: these are static tests; the DB-backed item gate is mocked.
+            patch("application.workflow_facade._artifact_id_for_entity", return_value=None),
+            patch.object(facade, "_assert_item_write_permission"),
             patch("workflow.services.transition", return_value=tr) as mock_wf,
             patch("application.workflow_facade.transaction") as mock_tx,
             patch.object(facade, "_audit"),
@@ -104,6 +107,8 @@ class TestTransition:
             patch("application.workflow_facade.TenantContext"),
             patch("application.workflow_facade.WorkflowFacade._check_change_reason"),
             patch("application.workflow_facade.WorkflowFacade._check_transition_roles"),
+            patch("application.workflow_facade._artifact_id_for_entity", return_value=None),
+            patch.object(facade, "_assert_item_write_permission"),
             patch("workflow.services.transition", return_value=tr),
             patch("application.workflow_facade.transaction") as mock_tx,
             patch.object(facade, "_audit") as mock_audit,
@@ -132,6 +137,8 @@ class TestTransition:
             patch("application.workflow_facade.TenantContext"),
             patch("application.workflow_facade.WorkflowFacade._check_change_reason"),
             patch("application.workflow_facade.WorkflowFacade._check_transition_roles"),
+            patch("application.workflow_facade._artifact_id_for_entity", return_value=None),
+            patch.object(facade, "_assert_item_write_permission"),
             patch("workflow.services.transition", return_value=tr),
             patch("application.workflow_facade.transaction") as mock_tx,
             patch.object(facade, "_audit"),

@@ -109,18 +109,34 @@ def test_registered_but_unsupplied_variable_is_slot_mismatch():
     assert result["unknown_placeholders"] == ["need_title"]
 
 
-def test_hard_off_memory_reference_is_detected_on_the_factory_default():
-    """Regression (issue #2264): the shipped bundle_compression body violates
-    its own HARD_OFF contract by referencing {memory_context}."""
-    factory = get_prompt_slots()["bundle_compression"].default_content
-    assert "{memory_context}" in factory
-
-    result = validate_prompt_template_static(factory, "bundle_compression")
+def test_hard_off_memory_reference_is_detected_on_an_injected_body():
+    """The #2264 rule still fires when a body references memory on a HARD_OFF
+    slot; the factory default itself was cleaned in #2577 (it used to append
+    the shared memory section, which the resolver then blanked)."""
+    result = validate_prompt_template_static(
+        "You are an assistant. Your task: compress the source.\n"
+        "Context: {memory_context}\n"
+        "Input: {bundle_markdown}\n"
+        "Return only the compressed text.",
+        "bundle_compression",
+    )
 
     assert result["valid"] is False
     assert PROMPT_HARDOFF_VIOLATION in _codes(result)
     violation = _findings(result, PROMPT_HARDOFF_VIOLATION)[0]
     assert violation["variable"] == "memory_context"
+    assert result["hard_off"] is True
+
+
+def test_hard_off_factory_default_no_longer_references_memory() -> None:
+    """#2577: the shipped bundle_compression body must pass its own contract."""
+    factory = get_prompt_slots()["bundle_compression"].default_content
+    assert "{memory_context}" not in factory
+
+    result = validate_prompt_template_static(factory, "bundle_compression")
+
+    assert result["valid"] is True
+    assert PROMPT_HARDOFF_VIOLATION not in _codes(result)
     assert result["hard_off"] is True
 
 

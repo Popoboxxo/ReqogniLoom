@@ -232,3 +232,46 @@ def test_agents_e2e_spec_count() -> None:
         _line(AGENTS, "Playwright/Chromium E2E-Tests"),
         r"E2E-Tests \((\d+) Spec-Dateien",
     ) == (COUNTS["e2e_specs"],)
+
+
+def test_agent_templates_readme_quotes_the_live_manifest() -> None:
+    """#2577 (audit): the shipped template README named 314 tools/50 prefixes.
+
+    The figure sits outside the guarded claim inventory, so it drifted three
+    betas behind the manifest every generator reads from.
+    """
+    import json
+
+    repo_root = Path(__file__).resolve().parents[2]
+    manifest = json.loads(
+        (repo_root / "docs" / "agent-templates" / "tool-manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    tools = manifest["tools"]
+    prefixes = len({tool["name"].split(".", 1)[0] for tool in tools})
+    text = (repo_root / "docs" / "agent-templates" / "README.md").read_text(
+        encoding="utf-8"
+    )
+    assert f"{manifest['tool_count']} tools, {prefixes} prefixes" in text, (
+        "docs/agent-templates/README.md must quote the live manifest counts "
+        f"({manifest['tool_count']} tools, {prefixes} prefixes)"
+    )
+
+
+def test_project_yaml_stand_version_matches_version_file() -> None:
+    """#2577 (audit): the "Stand VERSION" prose in project.yaml drifted.
+
+    At beta.15 it still said beta.12, and nothing checked it. The file is the
+    release process's own summary, so it must follow VERSION exactly.
+    """
+    repo_root = Path(__file__).resolve().parents[2]
+    version = (repo_root / "VERSION").read_text(encoding="utf-8").strip()
+    text = (repo_root / ".meta-config" / "project.yaml").read_text(encoding="utf-8")
+    claims = [
+        claim.rstrip(".")
+        for claim in re.findall(r"Stand VERSION ([0-9][0-9A-Za-z.\-]*)", text)
+    ]
+    assert claims, "project.yaml no longer declares a 'Stand VERSION'"
+    stale = [claim for claim in claims if claim != version]
+    assert not stale, f"project.yaml says Stand VERSION {stale}, VERSION is {version}"

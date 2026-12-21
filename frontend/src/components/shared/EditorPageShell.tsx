@@ -172,6 +172,7 @@ export function EditorPageShell({
       onClose={onClose}
       testId={testId}
       initialFocusRef={initialFocusRef}
+      dismissible={!isSaving}
       footer={
         <>
           <button

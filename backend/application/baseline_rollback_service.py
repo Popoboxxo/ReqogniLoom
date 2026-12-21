@@ -109,6 +109,7 @@ from auth_tenancy.context import AuthContext, AuthMethod
 from baseline.restorable_fields import RESTORABLE_FIELDS
 from baseline.state_capture import capture_states
 from baseline.types import DeltaIndexTuple
+from persistence.transactions import atomic_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -640,6 +641,7 @@ class BaselineRollbackService(ServiceBase):
     # request
     # ------------------------------------------------------------------
 
+    @atomic_transaction
     def request(
         self,
         baseline_id: UUID,

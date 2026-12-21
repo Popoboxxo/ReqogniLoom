@@ -121,6 +121,7 @@ export function AttributeCatalogDialog({
       onClose={onClose}
       testId="attribute-catalog-dialog"
       closeOnBackdropClick={!submitting}
+      dismissible={!submitting}
       footer={
         <>
           <button

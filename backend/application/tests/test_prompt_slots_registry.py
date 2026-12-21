@@ -74,3 +74,21 @@ def test_hard_off_slots_never_declare_memory():
         assert "memory_context" not in spec.data_variables, name
         assert not set(MEMORY_DATA_VARIABLES) & set(spec.data_variables), name
 
+
+
+def test_every_factory_slot_passes_static_validation():
+    """#2577 (audit): no shipped factory body may fail its own slot contract.
+
+    Before this guard `capture.extract` (5 undeclared placeholders) and
+    `interview.protocol.multi` (3) validated as `invalid`, which trained
+    operators to ignore the Stage-1 signal. Adding a new default prompt
+    without its data-variable declaration now fails here first.
+    """
+    from application.prompt_validation_service import validate_prompt_template_static
+
+    broken = []
+    for name, spec in get_prompt_slots().items():
+        result = validate_prompt_template_static(spec.default_content, name)
+        if not result["valid"]:
+            broken.append((name, result["counts"], result["unknown_placeholders"]))
+    assert not broken, f"factory prompt slots fail static validation: {broken}"

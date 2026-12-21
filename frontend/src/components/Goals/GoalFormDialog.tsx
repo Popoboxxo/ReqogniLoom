@@ -106,6 +106,7 @@ export function GoalFormDialog({
       title={dialogTitle}
       onClose={onClose}
       testId="goal-form-dialog"
+      dismissible={!isSubmitting}
       initialFocusRef={titleInputRef}
       triggerRef={triggerRef}
       footer={

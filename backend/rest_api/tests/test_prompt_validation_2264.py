@@ -105,13 +105,29 @@ def test_validate_reports_empty_body(pv_rest_ctx):
 
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.django_db
-def test_validate_detects_the_factory_bundle_compression_violation(pv_rest_ctx):
-    """Regression (issue #2264): the shipped factory default is flagged."""
+def test_validate_accepts_the_factory_bundle_compression_default(pv_rest_ctx):
+    """#2577: the shipped factory default no longer violates its HARD_OFF contract.
+
+    The detection itself is still pinned by the injected-body case below.
+    """
     resp = _client().post(f"{_BASE}bundle_compression/validate/", {}, format="json")
     assert resp.status_code == 200, resp.content
     body = resp.json()
     assert body["source"] == "factory"
-    assert PROMPT_HARDOFF_VIOLATION in _codes(body)
+    assert PROMPT_HARDOFF_VIOLATION not in _codes(body)
+
+
+@override_settings(**_JWT_OVERRIDES)
+@pytest.mark.django_db
+def test_validate_still_flags_a_memory_reference_on_a_hard_off_slot(pv_rest_ctx):
+    """Regression (issue #2264): an injected body that references memory is flagged."""
+    resp = _client().post(
+        f"{_BASE}bundle_compression/validate/",
+        {"content": "Compress this. Context: {memory_context}\n{unknown_thing}"},
+        format="json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert PROMPT_HARDOFF_VIOLATION in _codes(resp.json())
 
 
 @override_settings(**_JWT_OVERRIDES)

@@ -100,6 +100,12 @@ INTERVIEW_PROTOCOL_DATA_VARIABLES: tuple[str, ...] = (
     # declared here because every ``interview.protocol.*`` slot shares this
     # data-variable set and the unknown-placeholder report reads it per slot.
     "field_contracts",
+    # #2577: ``interview.protocol.multi`` is rendered (not just parsed) and
+    # addresses these three blocks. The per-type YAML protocols never render,
+    # so declaring them there is inert — same reasoning as ``field_contracts``.
+    "transcript",
+    "available_link_types",
+    "user_message",
     *MEMORY_DATA_VARIABLES,
 )
 
@@ -220,6 +226,15 @@ _DATA_VARIABLES_BY_SLOT: dict[str, tuple[str, ...]] = {
     # memory_context -- feeding retrieved memory back into the extractor that
     # writes memory is a feedback loop, not context.
     "memory.extract": ("interaction_text", "artifact_context", "language"),
+    # #2577: the extractor's five render arguments were never declared, so the
+    # shipped factory default validated as `invalid` (5× PROMPT_UNKNOWN_VAR).
+    "capture.extract": (
+        "create_types",
+        "update_types",
+        "field_contract",
+        "existing_artifacts",
+        "message_text",
+    ),
 }
 
 

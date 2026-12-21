@@ -25,25 +25,39 @@ reserved for Presentation. V-Modell chain: L0 Stakeholder Needs -> L1 System Req
 L2 Subsystems -> L3 Components -> L4 Presentation. Never invent an ID yourself — the relevant
 `create` tool assigns it; read it back from the tool response.
 
-## 15 Trace-Link-Typen
-The real `LinkType` enum (`backend/traceability/types.py`) has 15 members — not the 8 an earlier
-taxonomy draft assumed (GitHub #404). Use the exact lower-case, kebab-case string values
-below with `traceability.create_link`/`traceability.query` — anything else is rejected with a 400:
+## Trace-Link-Typen (20)
+Quelle ist `BUILTIN_LINK_TYPES` (`backend/link_types/builtin.py`); die Liste hier ist per Drift-Test
+(`scripts/tests/test_client_plugin_parity.py`) dagegen abgesichert. Verwende exakt diese
+lower-case, kebab-case Schlüssel mit `traceability.create_link`/`traceability.query` — jeder andere
+Wert wird mit einem 400 (`Unknown link type`) abgelehnt. `*` bedeutet „jeder Artefakttyp“.
 
-`parent-child` (generic same-type hierarchy edge), `derives-from` (this Requirement/Need was
-derived from a higher-level Requirement/Need — V-Modell level transitions use this), `satisfies`
-(an architecture element or requirement fulfills a stakeholder need), `verifies` (a TestCase's
-passing result is evidence a Requirement/ArchitectureElement is satisfied), `implements` (an
-architecture element realizes a requirement), `refines` (same-type elaboration:
-Requirement->Requirement or ArchitectureElement->ArchitectureElement), `documents` (a Diagram
-documents another artifact), `realizes` and `traces` (deliberately generic/unrestricted
-associations — reach for `traces` for a non-committal cross-reference no other type fits),
-`copy-of` (same-type duplicate marker), `allocated-to` (a Requirement is allocated to an
-ArchitectureElement), `uses-term` (links an artifact to a Glossary term), `decides` (an ADR
-decision link — ADR -> ArchitectureElement; also the link ReqogniLoom auto-creates from a new ADR
-to the ADR it supersedes, see below), `decomposes` (the hierarchy edge
-`RequirementService.decompose()`/`derive_requirement()` creates), `diagram-ref`
-(reconciler-owned only — never create/update this one through manual TraceLink CRUD).
+| Schlüssel | Bedeutung (DE) | Erlaubte Paare |
+|---|---|---|
+| `derives-from` | Ableitung | 5 Paare (u. a. Requirement→Requirement, Requirement→StakeholderNeed, StakeholderNeed→Requirement, …) |
+| `decomposes` | Zerlegung | Requirement→Requirement, ArchitectureElement→ArchitectureElement, Document→WorkItem, WorkItem→WorkItem |
+| `refines` | Verfeinerung | Requirement→Requirement |
+| `satisfies` | Erfüllung | Requirement→Goal, StakeholderNeed→Goal, Requirement→ArchitectureElement |
+| `performs` | Funktionszuordnung | ArchitectureElement→ArchitectureElement:function |
+| `realizes` | Realisierung | Requirement→Goal |
+| `allocated-to` | Zuweisung | Requirement→ArchitectureElement |
+| `grouped-in` | Gruppenzugehörigkeit | Requirement→Group |
+| `verifies` | Verifikation | TestCase→Requirement, TestCase→ArchitectureElement |
+| `validates` | Validierung | TestCase→StakeholderNeed |
+| `decides` | Entscheidung | Adr→* |
+| `mitigates` | Risikominderung | Risk→Requirement, Risk→ArchitectureElement |
+| `blocks` | Blockade | Issue→* |
+| `resolves` | Lösung | *→Issue |
+| `threatens` | Bedrohung | Risk→* |
+| `documented-in` | Dokumentation | 8 Paare (u. a. Requirement→Document, StakeholderNeed→Document, ArchitectureElement→Document, …) |
+| `evidences` | Beleg | 9 Paare (u. a. Document:conclusion→Requirement, Document:conclusion→ArchitectureElement, Document:conclusion→StakeholderNeed, …) |
+| `depends-on` | Abhängigkeit | WorkItem→WorkItem |
+| `references` | Verweis | 17 Paare (u. a. *→GlossaryTerm, *→Diagram, *→Icd, …) |
+| `diagram-ref` | Diagrammbezug | Diagram→* |
+
+Abgeschaffte Schlüssel (nur noch für Bestandsdaten, **nicht** für neue Links): `parent-child`,
+`implements`, `documents`, `traces`, `uses-term`, `copy-of`. Sie werden beim Lesen auf
+`derives-from`/`allocated-to`/`references` abgebildet; neue Aufrufe mit diesen Werten schlagen fehl.
+`satisfies`, `refines` und `realizes` sind dagegen wieder aktive Built-ins mit engeren Paaren.
 
 **No `conflicts-with`/`supersedes` link type exists.** An earlier taxonomy draft assumed both;
 the `LinkType` enum was deliberately never extended with them (explicit product decision, see

@@ -169,9 +169,26 @@ servers = data.setdefault("mcpServers", {})
 if not isinstance(servers, dict):
     sys.exit(f"error: {path}: 'mcpServers' is not an object; refusing to overwrite")
 servers.update(patch["mcpServers"])
-with open(path, "w", encoding="utf-8") as handle:
-    json.dump(data, handle, indent=2)
-    handle.write("\n")
+# #2577 (audit): the payload can carry the resolved API key (Antigravity), so
+# the file must never be created world/group-readable. Write a 0600 temp file
+# and rename it into place; the old `open(path, "w")` inherited the umask
+# (typically 0644/0664) and leaked the key.
+import tempfile
+
+directory = os.path.dirname(os.path.abspath(path)) or "."
+fd, tmp_path = tempfile.mkstemp(prefix=".mcp-", dir=directory)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(data, handle, indent=2)
+        handle.write("\n")
+    os.chmod(tmp_path, 0o600)
+    os.replace(tmp_path, path)
+except BaseException:
+    try:
+        os.unlink(tmp_path)
+    except FileNotFoundError:
+        pass
+    raise
 PY
 }
 
@@ -499,7 +516,14 @@ install_antigravity() {
   local key_value
   key_value="$(resolve_key_value)"
   if [ "$DRY_RUN" -eq 0 ]; then mkdir -p "$dir"; fi
-  backup_file "$file"
+  # #2577 (audit): the config embeds the resolved API key, so its backup must
+  # not keep a world/group-readable mode. `backup_file` copies the existing
+  # mode; chmod the copy it just created.
+  local backup
+  backup="$(backup_file "$file" | sed -n 's/^backup: //p')"
+  if [ -n "$backup" ] && [ -e "$backup" ]; then
+    run chmod 600 "$backup"
+  fi
   local payload
   payload=$(cat <<JSON
 {

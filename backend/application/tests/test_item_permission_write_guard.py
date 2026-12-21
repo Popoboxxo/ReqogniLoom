@@ -26,13 +26,17 @@ import pytest
 
 from application.adr_service import AdrService
 from application.architecture_service import ArchitectureService
+from application.artifact_lifecycle_service import ArtifactLifecycleService
 from application.base import NotFoundError, PermissionDeniedError
 from application.change_request_service import ChangeRequestService
+from application.document_service import DocumentService
 from application.glossary_service import GlossaryService
 from application.issue_service import IssueService
 from application.requirement_service import RequirementService
 from application.risk_service import RiskService
+from application.stakeholder_need_service import StakeholderNeedService
 from application.test_service import TestService
+from application.workflow_facade import WorkflowFacade
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import (
     ITEM_PERMISSION_NONE,
@@ -44,6 +48,7 @@ from auth_tenancy.services.item_permission import ItemPermissionService
 from auth_tenancy.services.permission_cache import PermissionCache
 from persistence.models import (
     Adr,
+    Document,
     ArchitectureElement,
     Artifact,
     ChangeRequest,
@@ -51,12 +56,14 @@ from persistence.models import (
     Issue,
     Requirement,
     Risk,
+    StakeholderNeed,
     Tenant,
     TestCase,
     User,
     Workspace,
 )
 from persistence.tenancy import TenantContext
+from workflow.services import outdate
 
 _ARTIFACT_TYPE = {
     "Requirement": "requirement",
@@ -67,6 +74,8 @@ _ARTIFACT_TYPE = {
     "TestCase": "test_case",
     "GlossaryTerm": "glossary_term",
     "ChangeRequest": "change_request",
+    "StakeholderNeed": "stakeholder_need",
+    "Document": "document",
 }
 
 
@@ -160,6 +169,14 @@ def _create_row(kind: str, tenant: Tenant, workspace: Workspace):
             return ChangeRequest.objects.create(
                 **common, workspace_id=workspace.id, title="CR"
             )
+        if kind == "StakeholderNeed":
+            return StakeholderNeed.objects.create(
+                **common, workspace=workspace, title="Need"
+            )
+        if kind == "Document":
+            return Document.objects.create(
+                **common, workspace=workspace, title="Doc", kind="Spec"
+            )
         raise AssertionError(f"unknown kind {kind}")
     finally:
         TenantContext.clear_tenant()
@@ -223,6 +240,14 @@ _CALLERS: dict[str, tuple[Callable, Callable]] = {
             row.id, ctx, title="changed"
         ),
         lambda row, ctx: ChangeRequestService().delete_change_request(row.id, ctx),
+    ),
+    "StakeholderNeed": (
+        lambda row, ctx: StakeholderNeedService().update(ctx, row.id, title="changed"),
+        lambda row, ctx: StakeholderNeedService().delete(ctx, row.id),
+    ),
+    "Document": (
+        lambda row, ctx: DocumentService().update_document(row.id, ctx, title="changed"),
+        lambda row, ctx: DocumentService().delete_document(row.id, ctx),
     ),
 }
 
@@ -426,3 +451,58 @@ def test_rest_requirement_patch_and_delete_are_blocked():
     assert patch_none.status_code == 404, patch_none.content
     delete_none = client.delete(f"/api/v1/requirements/{row.id}/")
     assert delete_none.status_code == 404, delete_none.content
+
+
+@pytest.mark.django_db
+def test_transition_paths_are_gated_by_the_item_rule(
+    tenant, workspace, member, ctx
+):
+    """#2577: a read-only item rule must block every transition seam.
+
+    ``ArtifactLifecycleService.transition`` is the single-artifact path,
+    ``apply_transition`` is what ``bulk_transition`` calls, ``WorkflowFacade``
+    is the REST/MCP/review seam, and ``outdate`` is the soft-delete escape
+    hatch. All four used to bypass the item-level rule while PATCH/DELETE
+    correctly refused.
+    """
+    # The lifecycle service addresses artifacts by their PascalCase
+    # ``Artifact.artifact_type``; ``_create_row`` stores the lower-case CRUD
+    # label the other tests use, so build this row explicitly.
+    TenantContext.set_tenant(tenant.id)
+    try:
+        artifact = Artifact.objects.create(
+            tenant=tenant, workspace=workspace, artifact_type="Requirement"
+        )
+        row = Requirement.objects.create(
+            tenant=tenant, artifact=artifact, workspace=workspace, title="Req"
+        )
+    finally:
+        TenantContext.clear_tenant()
+    _grant(tenant, workspace, member, artifact, ITEM_PERMISSION_READ)
+
+    with pytest.raises(PermissionDeniedError):
+        ArtifactLifecycleService().transition(row.artifact_id, "approved", ctx)
+
+    target = ArtifactLifecycleService().resolve(row.artifact_id, ctx)
+    with pytest.raises(PermissionDeniedError):
+        ArtifactLifecycleService().apply_transition(target, "approved", ctx)
+
+    with pytest.raises(PermissionDeniedError):
+        WorkflowFacade().transition(
+            row.id,
+            "approved",
+            "",
+            ctx,
+            item_type="Requirement",
+            workspace_id=workspace.id,
+        )
+
+    # outdate() is a module-level engine helper (no ServiceBase wrapper), so
+    # the tenant context is the caller's job — arm it exactly like the MCP
+    # handler's middleware does.
+    TenantContext.set_tenant(tenant.id)
+    try:
+        with pytest.raises(PermissionDeniedError):
+            outdate(row.id, "Requirement", workspace.id, ctx)
+    finally:
+        TenantContext.clear_tenant()

@@ -988,7 +988,8 @@
       "notApproved": "Änderungsantrag ist nicht freigegeben.",
       "alreadyApplied": "Rollback wurde bereits ausgeführt.",
       "tooLarge": "Zu viele Artefakte ({{count}}, höchstens {{max}})."
-    }
+    },
+    "presetUnavailable": "Baselines sind im Preset „minimal“ nicht verfügbar. Wechsle das Workspace-Preset auf „standard“ oder „extended“, um Baselines zu nutzen."
   },
   "milestone": {
     "title": "Meilensteine",

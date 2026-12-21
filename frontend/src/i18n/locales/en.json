@@ -988,7 +988,8 @@
       "notApproved": "Change request is not approved.",
       "alreadyApplied": "Rollback has already been applied.",
       "tooLarge": "Too many artifacts ({{count}}, at most {{max}})."
-    }
+    },
+    "presetUnavailable": "Baselines are not available in the “minimal” preset. Switch the workspace preset to “standard” or “extended” to use them."
   },
   "milestone": {
     "title": "Milestones",
