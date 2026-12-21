@@ -1,0 +1,542 @@
+{
+  "routes": [
+    {
+      "route": "/",
+      "title": "Workspace-Auswahl · ReqogniLoom",
+      "heading": "Workspace-Auswahl",
+      "bodyChars": 42771,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 1446,
+      "consoleErrors": []
+    },
+    {
+      "route": "/requirements",
+      "title": "Anforderungen · ReqogniLoom",
+      "heading": "Anforderungen",
+      "bodyChars": 3328,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 356,
+      "consoleErrors": []
+    },
+    {
+      "route": "/architecture",
+      "title": "Architektur · ReqogniLoom",
+      "heading": "Architektur",
+      "bodyChars": 295,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 56,
+      "consoleErrors": []
+    },
+    {
+      "route": "/needs",
+      "title": "Bedarfe · ReqogniLoom",
+      "heading": "Bedarfe",
+      "bodyChars": 1887,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 151,
+      "consoleErrors": []
+    },
+    {
+      "route": "/adrs",
+      "title": "ADRs · ReqogniLoom",
+      "heading": "ADRs",
+      "bodyChars": 600,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 120,
+      "consoleErrors": []
+    },
+    {
+      "route": "/risks",
+      "title": "Risiken · ReqogniLoom",
+      "heading": "Risiken",
+      "bodyChars": 169,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 56,
+      "consoleErrors": []
+    },
+    {
+      "route": "/issues",
+      "title": "Probleme · ReqogniLoom",
+      "heading": "Probleme",
+      "bodyChars": 249,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 47,
+      "consoleErrors": []
+    },
+    {
+      "route": "/testcases",
+      "title": "Testfälle · ReqogniLoom",
+      "heading": "Testfälle",
+      "bodyChars": 843,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 240,
+      "consoleErrors": []
+    },
+    {
+      "route": "/test-plans",
+      "title": "Testpläne · ReqogniLoom",
+      "heading": "Testpläne",
+      "bodyChars": 849,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 63,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+      ]
+    },
+    {
+      "route": "/test-runs",
+      "title": "Testläufe · ReqogniLoom",
+      "heading": "Testläufe",
+      "bodyChars": 1045,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 93,
+      "consoleErrors": []
+    },
+    {
+      "route": "/traceability",
+      "title": "Traceability · ReqogniLoom",
+      "heading": "Traceability",
+      "bodyChars": 1411,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 93,
+      "consoleErrors": []
+    },
+    {
+      "route": "/connections",
+      "title": "Verbindungen · ReqogniLoom",
+      "heading": "Verbindungen",
+      "bodyChars": 26382,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 2571,
+      "consoleErrors": []
+    },
+    {
+      "route": "/impact",
+      "title": "Auswirkungsanalyse · ReqogniLoom",
+      "heading": "Auswirkungsanalyse",
+      "bodyChars": 82,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 36,
+      "consoleErrors": []
+    },
+    {
+      "route": "/icds",
+      "title": "ICDs · ReqogniLoom",
+      "heading": "Schnittstellen-Kontrolldokumente (ICDs)",
+      "bodyChars": 292,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 43,
+      "consoleErrors": []
+    },
+    {
+      "route": "/diagrams",
+      "title": "Diagramme · ReqogniLoom",
+      "heading": "Diagramme",
+      "bodyChars": 292,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 43,
+      "consoleErrors": []
+    },
+    {
+      "route": "/documents",
+      "title": "Dokumente · ReqogniLoom",
+      "heading": "Dokumente",
+      "bodyChars": 339,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 47,
+      "consoleErrors": []
+    },
+    {
+      "route": "/glossary",
+      "title": "ReqogniLoom",
+      "heading": "",
+      "bodyChars": 31,
+      "inert": 0,
+      "ariaBusy": 1,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 2,
+      "consoleErrors": []
+    },
+    {
+      "route": "/goals",
+      "title": "Ziele · ReqogniLoom",
+      "heading": "Ziele",
+      "bodyChars": 500,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 60,
+      "consoleErrors": []
+    },
+    {
+      "route": "/change-requests",
+      "title": "Änderungsanträge · ReqogniLoom",
+      "heading": "Änderungsanträge",
+      "bodyChars": 872,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 64,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "Failed to load resource: the server responded with a status of 400 (Bad Request)"
+      ]
+    },
+    {
+      "route": "/baselines",
+      "title": "Baselines · ReqogniLoom",
+      "heading": "Baselines",
+      "bodyChars": 68,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 33,
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "route": "/reviews",
+      "title": "Freigaben · ReqogniLoom",
+      "heading": "Freigaben",
+      "bodyChars": 358,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 48,
+      "consoleErrors": []
+    },
+    {
+      "route": "/metrics",
+      "title": "SE-Metriken · ReqogniLoom",
+      "heading": "SE-Prozess-Metriken",
+      "bodyChars": 996,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 76,
+      "consoleErrors": []
+    },
+    {
+      "route": "/audit",
+      "title": "SE-Auditor · ReqogniLoom",
+      "heading": "SE-Auditor",
+      "bodyChars": 686,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 49,
+      "consoleErrors": []
+    },
+    {
+      "route": "/inbox",
+      "title": "Freigaben · ReqogniLoom",
+      "heading": "Freigaben",
+      "bodyChars": 391,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 46,
+      "consoleErrors": []
+    },
+    {
+      "route": "/suggestions",
+      "title": "Freigaben · ReqogniLoom",
+      "heading": "Freigaben",
+      "bodyChars": 391,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 46,
+      "consoleErrors": []
+    },
+    {
+      "route": "/interviews",
+      "title": "Interviews · ReqogniLoom",
+      "heading": "Interviews",
+      "bodyChars": 206,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 43,
+      "consoleErrors": []
+    },
+    {
+      "route": "/memory",
+      "title": "Gedächtnis · ReqogniLoom",
+      "heading": "Gedächtnis",
+      "bodyChars": 637,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 51,
+      "consoleErrors": []
+    },
+    {
+      "route": "/workflows",
+      "title": "Workflows · ReqogniLoom",
+      "heading": "Workflow-Editor",
+      "bodyChars": 953,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 105,
+      "consoleErrors": []
+    },
+    {
+      "route": "/attributes",
+      "title": "Attribut-Katalog · ReqogniLoom",
+      "heading": "Attribut-Katalog",
+      "bodyChars": 3435,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 350,
+      "consoleErrors": []
+    },
+    {
+      "route": "/import",
+      "title": "Import · ReqogniLoom",
+      "heading": "CSV-Import",
+      "bodyChars": 515,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 51,
+      "consoleErrors": []
+    },
+    {
+      "route": "/data-transfer",
+      "title": "Datenübernahme · ReqogniLoom",
+      "heading": "Datenübernahme",
+      "bodyChars": 857,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 46,
+      "consoleErrors": []
+    },
+    {
+      "route": "/settings",
+      "title": "Workspace-Einstellungen · ReqogniLoom",
+      "heading": "Workspace-Einstellungen",
+      "bodyChars": 2583,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 122,
+      "consoleErrors": []
+    },
+    {
+      "route": "/system-settings",
+      "title": "System-Einstellungen · ReqogniLoom",
+      "heading": "System-Einstellungen",
+      "bodyChars": 1372,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 88,
+      "consoleErrors": []
+    },
+    {
+      "route": "/user-management",
+      "title": "Benutzerverwaltung · ReqogniLoom",
+      "heading": "Benutzerverwaltung",
+      "bodyChars": 2753,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 130,
+      "consoleErrors": []
+    },
+    {
+      "route": "/profile",
+      "title": "Profil · ReqogniLoom",
+      "heading": "Profil",
+      "bodyChars": 20804,
+      "inert": 0,
+      "ariaBusy": 0,
+      "loadingHints": 0,
+      "dialogsOpen": 0,
+      "testids": 732,
+      "consoleErrors": []
+    }
+  ],
+  "dialogs": [
+    {
+      "route": "/requirements",
+      "trigger": "create-req-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/architecture",
+      "trigger": "create-arch-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/needs",
+      "trigger": "create-need-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/risks",
+      "trigger": "create-risk-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/issues",
+      "trigger": "create-issue-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/testcases",
+      "trigger": "create-tc-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/adrs",
+      "trigger": "create-adr-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/baselines",
+      "trigger": "create-baseline-btn",
+      "opened": false,
+      "roleDialog": false,
+      "focusInside": false,
+      "escapeClosed": false,
+      "error": "trigger not found",
+      "consoleErrors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "route": "/diagrams",
+      "trigger": "create-diagram-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    },
+    {
+      "route": "/icds",
+      "trigger": "create-icd-btn",
+      "opened": true,
+      "roleDialog": true,
+      "focusInside": true,
+      "escapeClosed": true,
+      "error": null,
+      "consoleErrors": []
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
