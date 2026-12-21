@@ -9,7 +9,7 @@
     "Verified by scripts/image_pin_registry.py (offline half) and scripts/tests/test_image_pin_registry.py."
   ],
   "version": "1.9.0-beta.15",
-  "unpublished_version": null,
+  "unpublished_version": "1.9.0-beta.16",
   "images": {
     "reqogniloom-backend": "sha256:976226aa498d006b24512963b9bb10a46eec0d2593cd3677a46325f88ec60d26",
     "reqogniloom-frontend": "sha256:958b1dd400c4485dddb13946e8da8c9f8da43f06ab8556c18457d580b7382995"

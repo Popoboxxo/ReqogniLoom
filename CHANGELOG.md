@@ -7,7 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.16] — 2026-12-21
+
 ### Added
+- feat(workflow): interviews are first-class workflow items (#2592) — a session had the `interview_default` graph but could not move through it: transitions only happened as a side effect of formalize/abandon, there was no transitions surface in REST, MCP or the UI, and the engine state was not guaranteed at start. `start()` now registers the state in the session transaction, `GET|POST /interviews/{id}/transitions/` and `…/workflow-history/` reuse the generic workflow machinery, MCP gains `interview.transitions`/`interview.transition` (375 → 377 tools), and the detail pane renders the workflow status editor. The backfill covers interviews now, and its four application-model passes no longer run through the tenant-scoped manager (they raised `TenantContextNotSetError` outside a request).
 - feat(shell): a throttled API answer is now visible instead of silent (#2578) — `api/client.ts` reports an exhausted 429 retry budget through a framework-free bus, and a shell-level dismissible notice names the cause and offers "retry" (which invalidates the active queries). Previously every affected route kept showing "Laden…" with no message and no way out.
 
 ### Changed
