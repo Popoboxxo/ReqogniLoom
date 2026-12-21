@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import subprocess
 from pathlib import Path
 
@@ -80,3 +81,19 @@ def test_missing_key_is_rejected_without_writing(tmp_path: Path) -> None:
     assert result.returncode != 0
     assert "MY_KEY is not set" in result.stderr
     assert not config_path(tmp_path).exists()
+
+
+def test_config_and_backup_are_user_only(tmp_path: Path) -> None:
+    """#2577 (audit): the config embeds the API key, so neither it nor its
+    backup may be group/world-readable."""
+    first = _run(tmp_path)
+    assert first.returncode == 0, first.stderr
+    assert stat.S_IMODE(config_path(tmp_path).stat().st_mode) == 0o600
+
+    # A second run backs up the existing config before merging.
+    second = _run(tmp_path)
+    assert second.returncode == 0, second.stderr
+    backups = list(config_path(tmp_path).parent.glob("mcp_config.json.bak-*"))
+    assert backups, "expected a backup of the existing config"
+    for backup in backups:
+        assert stat.S_IMODE(backup.stat().st_mode) == 0o600, backup
