@@ -43,6 +43,7 @@ from rest_api.tests.reaction_rules_probes import (
 )
 from rest_api.tests.reaction_rules_write_paths import (
     BLIND_SPOTS,
+    COMMAND_CTX_EXCEPTIONS,
     CONNECTED,
     EXCEPTIONS,
     PENDING_TASKS,
@@ -395,11 +396,14 @@ _CTX_CALLS = frozenset(
 
 
 def test_every_manager_caller_passes_the_context() -> None:
-    """Operator commands are the listed exception (spec 4.1)."""
+    """Only the explicit management-command exceptions run without ``ctx``."""
     missing = []
     for path in _BACKEND.rglob("*.py"):
-        parts = path.relative_to(_BACKEND).parts
-        if {"tests", "migrations", "commands", ".venv", "venv"} & set(parts):
+        relative = path.relative_to(_BACKEND)
+        parts = relative.parts
+        if {"tests", "migrations", ".venv", "venv"} & set(parts):
+            continue
+        if relative.as_posix() in COMMAND_CTX_EXCEPTIONS:
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if _called(node) in _CTX_CALLS and not any(

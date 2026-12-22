@@ -57,6 +57,7 @@ from persistence.transactions import atomic_transaction
 from workflow import state_reader
 from application.reaction_rules.writes import (
     after_rules,
+    attribute_values,
     carried_values,
     chosen_names,
     note_write,
@@ -393,6 +394,7 @@ class MainGoalService(ServiceBase):
                 .first()
             )
             sequence_number = (last.sequence_number + 1) if last else 1
+            before = attribute_values(last) if last else {}
             try:
                 with transaction.atomic():
                     artifact = Artifact.objects.create(
@@ -418,7 +420,11 @@ class MainGoalService(ServiceBase):
                     )
                     main_goal.save()
                 note_write(
-                    ctx, main_goal, "MainGoal", {}, chosen_names({"content": content})
+                    ctx,
+                    main_goal,
+                    "MainGoal",
+                    before,
+                    chosen_names({"content": content}),
                 )
                 return main_goal
             except IntegrityError as exc:

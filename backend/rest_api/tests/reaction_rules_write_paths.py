@@ -374,6 +374,15 @@ BLIND_SPOTS: frozenset[str] = frozenset(
     }
 )
 
+#: Management commands whose manager calls legitimately have no ``AuthContext``
+#: (operator maintenance; the command sets only the tenant context per row).
+#: Every other command caller must pass ``ctx``.
+COMMAND_CTX_EXCEPTIONS: frozenset[str] = frozenset(
+    {
+        "diagram/management/commands/convert_canvas_to_node_graph.py",
+    }
+)
+
 #: Transport function (``module::Class.method``) -> task that puts its service
 #: call and the system-field write into one ``rule_write`` block.
 SYSTEM_FIELD_CALLERS: dict[str, str] = {

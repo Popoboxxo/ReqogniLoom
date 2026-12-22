@@ -20,6 +20,7 @@ from application.filter_ast import FILTER_LIMIT_EXCEEDED, FilterError
 from application.reaction_rules.capabilities import (
     RuleCapabilities,
     build_rule_capabilities,
+    fallback_attributes,
 )
 from application.reaction_rules.expression import MAX_AGGREGATIONS, parse_expression
 from application.reaction_rules.graph import (
@@ -32,7 +33,6 @@ from attribute_definitions.global_definition_store import (
     AttributeDefinitionNotFound,
     GlobalAttributeDefinitionStore,
 )
-from attribute_definitions.schema import ITEM_TYPES
 from auth_tenancy.admin_gates import is_tenant_admin
 from auth_tenancy.context import AuthContext
 from auth_tenancy.models import ROLE_ADMIN, ROLE_EDITOR
@@ -41,6 +41,7 @@ from link_types.builtin import BUILTIN_LINK_TYPES
 from link_types.catalog import resolve_catalog
 from link_types.global_store import GlobalLinkTypeDefinitionStore
 from persistence.advisory_locks import acquire_tenant_advisory_lock
+from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
 from persistence.models import ReactionRule, Workspace
 from persistence.transactions import atomic_transaction
@@ -126,7 +127,7 @@ def _check_shape(rule: ReactionRule) -> None:
         raise _invalid("'order' must be a 32-bit integer")
     if not isinstance(rule.active, bool):
         raise _invalid("'active' must be true or false")
-    if rule.item_type not in ITEM_TYPES:
+    if rule.item_type not in ARTIFACT_TYPE_MODELS:
         raise _invalid(f"Unknown item type '{rule.item_type}'")
     if not isinstance(rule.condition, str):
         raise _invalid("'condition' must be text")
@@ -447,6 +448,8 @@ class ReactionRuleService(ServiceBase):
                 attributes += service.resolve(ctx, item_type, current)["attributes"]
             except AttributeDefinitionNotFound:
                 continue
+        if not attributes:
+            attributes = fallback_attributes(item_type)
         catalog = dict(self._catalog(ctx, workspace_id))
         if workspace_id is None:
             for current in workspace_ids:
@@ -501,7 +504,7 @@ class ReactionRuleService(ServiceBase):
                     attribute
                     in self._capabilities(ctx, target, rule.workspace_id).fields
                     for target in reachable
-                    if target in ITEM_TYPES
+                    if target in ARTIFACT_TYPE_MODELS
                 ):
                     raise unknown_field(attribute, f"linked({link_type})")
         limit = getattr(settings, "REACTION_RULES_MAX_AGGREGATIONS", MAX_AGGREGATIONS)

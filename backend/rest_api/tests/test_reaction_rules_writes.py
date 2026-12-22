@@ -30,7 +30,7 @@ from mcp_server.tools.interview import InterviewToolGroup
 from mcp_server.tools.suggestion import SuggestionToolGroup
 from persistence.artifact_backing import model_for
 from persistence.errors import ValidationError
-from persistence.models import Artifact, ArtifactVersion, Requirement, Risk
+from persistence.models import Actor, Artifact, ArtifactVersion, Requirement, Risk
 from rest_api.serializers_governance import BulkUpdateErrorSerializer
 from rest_api.tests.reaction_rules_probes import (
     RULE_NAME,
@@ -548,10 +548,24 @@ def test_mcp_canvas_save_is_refused_by_a_rule(env) -> None:
 
 
 @pytest.mark.parametrize("item_type", ["Goal", "MainGoal"])
-def test_new_version_keeps_the_value_set_by_hand(env, item_type) -> None:
+def test_new_version_keeps_the_value_set_by_hand(env, item_type, outcomes) -> None:
     item = env.item(item_type)
+    owner = Actor.objects.create(
+        tenant_id=env.ctx.tenant_id,
+        kind="external",
+        display_name=f"Owner {item_type}",
+    )
+    reporter = Actor.objects.create(
+        tenant_id=env.ctx.tenant_id,
+        kind="external",
+        display_name=f"Reporter {item_type}",
+    )
     Artifact.objects.filter(id=item.artifact_id).update(
-        priority="high", manual_overrides=["priority"]
+        priority="high",
+        owner=owner,
+        reporter=reporter,
+        custom_fields={"kept": "manual", "dropped": "stale"},
+        manual_overrides=["priority", "kept"],
     )
     trigger = "title" if item_type == "Goal" else "content"
     env.rule(
@@ -559,15 +573,28 @@ def test_new_version_keeps_the_value_set_by_hand(env, item_type) -> None:
         [{**_set("priority", '"low"'), "overridable": True}],
         trigger,
     )
+    outcomes.clear()
     if item_type == "Goal":
-        answer = env.service(item_type).update(item.id, env.ctx, title="Next")
+        answer = env.service(item_type).update(
+            item.id, env.ctx, title="Next", custom_fields={}
+        )
     else:
         answer = env.service(item_type).create_manual(
             ctx=env.ctx, workspace_id=env.workspace.id, content="Next"
         )
     env.arm()
     version = model_for(item_type).objects.get(id=answer["id"]).artifact
-    assert (version.priority, version.manual_overrides) == ("high", ["priority"])
+    assert version.priority == "high"
+    assert (version.owner_id, version.reporter_id) == (owner.id, reporter.id)
+    assert version.custom_fields == {"kept": "manual"}
+    assert version.manual_overrides == ["priority", "kept"]
+    assert outcomes, "the rule engine did not run"
+    assert not [
+        warning
+        for outcome in outcomes
+        for warning in outcome.warnings
+        if warning.code == "RULE_INVALID"
+    ]
 
 
 # ---------- clearing a computed value is a change by the client ----------
@@ -635,6 +662,7 @@ def test_rest_adr_derivation_names_the_refusing_rule(env) -> None:
         },
     )
     assert response.status_code == 400, response.content
+    assert response.json()["error"]["code"] == "RULE_BLOCKED"
     assert response.json()["error"]["details"] == {"rule_name": RULE_NAME}
 
 

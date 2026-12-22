@@ -779,7 +779,8 @@ def _create_icds(
             direction="unidirectional",
             interface_type="mechanical" if i % 2 == 0 else "electrical",
             semantic_description="Auto-generierte Schnittstelle zur Verifikation",
-            created_by_id=user.id
+            created_by_id=user.id,
+            ctx=ctx,
         )
         create_icd(payload)
 

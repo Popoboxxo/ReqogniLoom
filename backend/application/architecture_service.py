@@ -412,6 +412,7 @@ class ArchitectureService(ServiceBase):
             asil_level=asil_level,
             make_or_buy=make_or_buy,
             uid=uid,
+            parent_id=parent_id,
             custom_fields=custom_fields,
         ))
         return arch_el

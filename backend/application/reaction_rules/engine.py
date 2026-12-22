@@ -36,6 +36,7 @@ from application.artifact_freeze import ArtifactFreezeLookupError, is_released
 from application.attribute_definition_service import AttributeDefinitionService
 from application.filter_ast import FilterError
 from application.reaction_rule_service import ReactionRuleService
+from application.reaction_rules.capabilities import fallback_attributes
 from application.reaction_rules.expression import (
     MAX_LINKED_ROWS,
     EvaluationError,
@@ -404,7 +405,9 @@ class _Run:
                         self.ctx, self.item_type, self.artifact.workspace_id
                     )
                 except AttributeDefinitionNotFound:
-                    definition = {"attributes": []}
+                    definition = {
+                        "attributes": fallback_attributes(self.item_type)
+                    }
         except Exception:
             logger.exception(
                 "Reaction rules could not be read for artifact %s", self.artifact.id

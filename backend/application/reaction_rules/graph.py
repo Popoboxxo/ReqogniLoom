@@ -10,7 +10,6 @@ from typing import Any
 
 from application.reaction_rules.expression import Expression, parse_expression
 from application.filter_ast import FilterError
-from attribute_definitions.schema import ITEM_TYPES
 
 Node = tuple[str, str]
 
@@ -60,6 +59,8 @@ def linked_types(
     item_type: str,
 ) -> frozenset[str]:
     """Item types reachable from *item_type* (superset from ``allowed_pairs``)."""
+    from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
+
     own, other = (
         ("source_type", "target_type")
         if direction == "outgoing"
@@ -70,7 +71,7 @@ def linked_types(
         if pair[own].split(":")[0] not in (item_type, "*"):
             continue
         target = pair[other].split(":")[0]
-        found.update(ITEM_TYPES if target == "*" else (target,))
+        found.update(ARTIFACT_TYPE_MODELS if target == "*" else (target,))
     return frozenset(found)
 
 

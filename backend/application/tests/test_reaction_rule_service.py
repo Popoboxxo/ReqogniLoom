@@ -196,6 +196,52 @@ def test_references_are_checked(env) -> None:
     ) == "RULE_UNKNOWN_FIELD"
 
 
+@pytest.mark.parametrize(
+    ("item_type", "field", "target", "expression"),
+    [
+        ("Diagram", "payload", "description", '"changed"'),
+        ("WorkItem", "next_action", "progress", "1"),
+        ("MainGoal", "content", "priority", '"high"'),
+    ],
+)
+def test_artifact_types_without_a_definition_use_the_model_columns(
+    env, item_type, field, target, expression
+) -> None:
+    rule = service.create(
+        env.boss,
+        workspace_id=env.ws_a.id,
+        key=f"{item_type}-block",
+        name="Block it",
+        item_type=item_type,
+        trigger={"kind": "attributes_changed", "fields": [field]},
+        actions=[{"type": "block", "text": "No"}],
+    )
+    assert (rule.item_type, rule.trigger["fields"]) == (item_type, [field])
+    setter = service.create(
+        env.boss,
+        workspace_id=env.ws_a.id,
+        key=f"{item_type}-set",
+        name="Set it",
+        item_type=item_type,
+        trigger={"kind": "attributes_changed", "fields": [field]},
+        actions=[
+            {"type": "set_value", "attribute": target, "expression": expression}
+        ],
+    )
+    assert setter.actions[0]["attribute"] == target
+    with pytest.raises(RuleValidationError) as excinfo:
+        service.create(
+            env.boss,
+            workspace_id=env.ws_a.id,
+            key=f"{item_type}-unknown",
+            name="Unknown",
+            item_type=item_type,
+            trigger={"kind": "attributes_changed", "fields": ["not_a_column"]},
+            actions=[{"type": "block", "text": "No"}],
+        )
+    assert excinfo.value.code == "RULE_UNKNOWN_FIELD"
+
+
 def test_aggregation_limit_counts_the_whole_rule(env) -> None:
     count = 'count(linked("mitigates","incoming"))'
     fields = _rule(env.ws_a, "a", expression=f"{count} + {count}")

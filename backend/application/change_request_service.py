@@ -1185,7 +1185,7 @@ class ChangeRequestService(ServiceBase):
                 payload={"affected_item_count": len(rows)},
             )
         )
-        self._queue_on_write_analysis(cr, ctx)
+        transaction.on_commit(lambda: self._queue_on_write_analysis(cr, ctx))
         return rows
 
     @transaction.atomic
@@ -1295,7 +1295,7 @@ class ChangeRequestService(ServiceBase):
             entity_id=row.id,
             details={"fields": changed, "change_request_id": str(cr.id)},
         )
-        self._queue_on_write_analysis(cr, ctx)
+        transaction.on_commit(lambda: self._queue_on_write_analysis(cr, ctx))
         return row
 
     def _get_affected_item_row(
