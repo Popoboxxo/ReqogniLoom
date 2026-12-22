@@ -15,12 +15,15 @@ WIDGET_FIELD_ALIASES: dict[str, dict[str, str]] = {
     "ArchitectureElement": {"parent": "parent_id"},
 }
 
+#: Item types whose only alias is a widget-internal form key, not a payload
+#: attribute (the TestCase widget attribute itself is ``steps``).
+_WIDGET_INTERNAL_ONLY: frozenset[str] = frozenset({"TestCase"})
+
 #: Aliases that name a real attribute of the artifact payload / rule language.
-#: ``TestCase.steps_data`` is deliberately absent: it is a widget-internal form
-#: key, not a payload attribute (the widget attribute itself is ``steps``).
 ATTRIBUTE_FIELD_ALIASES: dict[str, dict[str, str]] = {
-    "Risk": {"owner_user": "owner_user_id"},
-    "ArchitectureElement": {"parent": "parent_id"},
+    item_type: dict(aliases)
+    for item_type, aliases in WIDGET_FIELD_ALIASES.items()
+    if item_type not in _WIDGET_INTERNAL_ONLY
 }
 
 __all__ = ["ATTRIBUTE_FIELD_ALIASES", "WIDGET_FIELD_ALIASES"]

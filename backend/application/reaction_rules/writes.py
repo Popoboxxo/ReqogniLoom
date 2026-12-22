@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
+from django.core.exceptions import FieldDoesNotExist
 from django.db import transaction
 from django.db.models import Model
 
@@ -376,14 +377,25 @@ def _bookkeeping_names(entity: Any, artifact: Artifact) -> set[str]:
     return _BOOKKEEPING & names
 
 
-def column_field(row: Model | type[Model], name: str):
-    """The model field behind attribute *name*, honouring field aliases."""
-    model = row if isinstance(row, type) else type(row)
-    aliases = _COLUMN_ALIASES.get(model.__name__, {})
+def column_field(row: Any, name: str):
+    """The model field behind attribute *name*, honouring field aliases.
+
+    Accepts a Django model instance, a model class, or a lightweight holder
+    carrying ``_meta`` (e.g. ``runner._load``'s SimpleNamespace fallback).
+    Raises ``FieldDoesNotExist`` when there is no Django metadata at all.
+    """
+    meta = getattr(row, "_meta", None)
+    if meta is None:
+        meta = getattr(type(row), "_meta", None)
+    if meta is None:
+        raise FieldDoesNotExist(name)
+    model = getattr(meta, "model", None)
+    model_name = getattr(model, "__name__", None) or type(row).__name__
+    aliases = _COLUMN_ALIASES.get(model_name, {})
     field_name = next(
         (field for field, alias in aliases.items() if alias == name), name
     )
-    return model._meta.get_field(field_name)
+    return meta.get_field(field_name)
 
 
 def artifact_of(entity: Model) -> Artifact | None:

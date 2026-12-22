@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from unittest.mock import patch
+from uuid import UUID
 
 import pytest
 from django.db import DatabaseError, connection
@@ -12,7 +13,7 @@ from application.artifact_freeze import ArtifactFreezeLookupError, FreezeInfo
 from application.attribute_definition_service import AttributeDefinitionService
 from application.comment_service import CommentService
 from application.models import Comment
-from application.reaction_rules import engine
+from application.reaction_rules import engine, runner
 from application.reaction_rules.engine import (
     RuleBlocked,
     RuleOutcome,
@@ -20,6 +21,7 @@ from application.reaction_rules.engine import (
     apply_on_write,
     reset_override,
 )
+from application.reaction_rules.writes import WrittenItem
 from attribute_definitions._schema_vocabulary import ATTRIBUTE_DEFAULTS
 from attribute_definitions.field_validation import FieldValidationError
 from audit.models import AuditEntry
@@ -154,6 +156,38 @@ def _protocol(entity):
 
 
 # ---------- set_value ----------
+
+
+def test_status_condition_on_fallback_entity_reads_workflow_state(
+    env, monkeypatch
+) -> None:
+    """runner._load's SimpleNamespace holder has no model class of its own."""
+    artifact = Artifact.objects.create(
+        tenant=env.tenant,
+        workspace=env.workspace,
+        artifact_type="Requirement",
+    )
+    _rule(
+        env,
+        "status",
+        [{"type": "block", "text": "No"}],
+        condition='status == "draft"',
+    )
+    calls: list[tuple[str, UUID]] = []
+
+    def current_state(item_type, item_id):
+        calls.append((item_type, item_id))
+        return "draft"
+
+    monkeypatch.setattr(engine.state_reader, "current_state", current_state)
+    entity = SimpleNamespace(
+        id=artifact.id, artifact=artifact, version=None, _meta=Artifact._meta
+    )
+    written = WrittenItem(env.ctx, "Requirement", None, changed={"a"}, explicit=set())
+    written.instances = [entity]
+    with pytest.raises(RuleBlocked):
+        runner.run_rules(artifact.id, written)
+    assert calls == [("Requirement", artifact.id)]
 
 
 def test_changed_attribute_sets_dependents(env) -> None:
