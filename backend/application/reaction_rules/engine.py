@@ -68,6 +68,7 @@ RULE_FREEZE_LOOKUP_FAILED: Final = "RULE_FREEZE_LOOKUP_FAILED"
 RULE_INVALID: Final = "RULE_INVALID"
 RULE_LOOKUP_FAILED: Final = "RULE_LOOKUP_FAILED"
 RULE_NO_VALUE: Final = "RULE_NO_VALUE"
+RULE_SKIPPED_OUTDATED: Final = "RULE_SKIPPED_OUTDATED"
 RULE_SKIPPED_RELEASED: Final = "RULE_SKIPPED_RELEASED"
 RULE_WARNING: Final = "RULE_WARNING"
 RULES_DISABLED: Final = "RULES_DISABLED"
@@ -194,7 +195,8 @@ def reset_override(ctx: AuthContext, entity: Any, attribute: str) -> RuleOutcome
     The override stays in place when no value can be computed right now. The
     caller checks the write permission, as for any other write.
     """
-    item_type = entity.artifact.artifact_type
+    artifact = entity.artifact
+    item_type = artifact.artifact_type if artifact else type(entity).__name__
     run = _start(ctx, entity, item_type, "write", dry_run=False)
     return run.reset(attribute) if run else RuleOutcome()
 
@@ -203,7 +205,6 @@ def _start(
     ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
 ) -> _Run | None:
     """Return the run, or ``None`` when the rules must not be evaluated."""
-    run = _Run(ctx, entity, item_type, kind, dry_run)
     if not getattr(settings, "REACTION_RULES_ENABLED", True):
         if not dry_run and ctx.tenant_id not in _reported_disabled:
             _reported_disabled.add(ctx.tenant_id)
@@ -212,15 +213,41 @@ def _start(
                 "writes in tenant %s run without them",
                 ctx.tenant_id,
             )
-            run.protocol.append({"rule": None, "code": RULES_DISABLED})
-            run.write_protocol()
+            line = {"rule": None, "code": RULES_DISABLED}
+            _write_protocol(ctx, entity, item_type, kind, [line])
         return None
+    if entity.artifact is None:
+        return None  # a legacy row: no workspace scope, links or overrides
     ran = (_running.get() or {}).get(entity.artifact.id)
     if ran is not None and not dry_run:
         if kind in ran:
             return None
         ran.add(kind)
-    return run
+    return _Run(ctx, entity, item_type, kind, dry_run)
+
+
+def _write_protocol(
+    ctx: AuthContext,
+    entity: Any,
+    item_type: str,
+    kind: str,
+    lines: list[dict[str, Any]],
+) -> None:
+    """Record what the rules did in the item's audit trail."""
+    # Not ``audit.services.log_write``: an MCP handler suppresses that for its
+    # own duplicate entry, and this one is not a duplicate.
+    get_writer().write(
+        AuditableOperationOccurred(
+            actor=str(ctx.user_id),
+            actor_type=ctx.actor_type if ctx.actor_type in ("user", "agent") else "user",
+            op="transition" if kind == "transition" else "update",
+            entity_type=item_type,
+            entity_id=entity.id,
+            version=getattr(entity, "version", None),
+            details={"reaction_rules": lines},
+            ctx={},
+        )
+    )
 
 
 def _is_empty(value: Any) -> bool:
@@ -261,27 +288,42 @@ class _Parsed:
         return needs
 
 
-def _in_dependency_order(rules: list[_Parsed]) -> list[_Parsed]:
-    """Setters before readers; otherwise the configured order.
+def _waits_for(index: int, blockers: list[set[int]]) -> set[int]:
+    """The rule itself and every rule it waits for, directly or not."""
+    found, stack = {index}, [index]
+    while stack:
+        new = blockers[stack.pop()] - found
+        found |= new
+        stack.extend(new)
+    return found
 
-    A cycle that only runs through triggers is broken at the first rule: each
-    rule runs at most once per write either way.
+
+def _in_dependency_order(
+    rules: list[_Parsed], changed: set[str]
+) -> Iterator[_Parsed]:
+    """Yield setters before readers; otherwise the configured order.
+
+    Rules can form a cycle through their triggers. It is entered at a rule that
+    *changed* triggers, and only once nothing outside the cycle is pending
+    before it; a rule that merely waits for the cycle comes after it. *changed*
+    is read anew for every rule, so the caller may extend it meanwhile.
     """
-    pending, ordered = list(rules), []
+    pending = list(rules)
     while pending:
-        ready = (
-            rule
+        blockers = [
+            {
+                index
+                for index, other in enumerate(pending)
+                if other is not rule and rule.needs & other.values.keys()
+            }
             for rule in pending
-            if not any(
-                rule.needs & other.values.keys()
-                for other in pending
-                if other is not rule
-            )
-        )
-        chosen = next(ready, pending[0])
-        pending.remove(chosen)
-        ordered.append(chosen)
-    return ordered
+        ]
+        # Fewest waits: a free rule, or one on a cycle that waits for nothing else.
+        ranks = [
+            (len(_waits_for(index, blockers)), not rule.triggers & changed, index)
+            for index, rule in enumerate(pending)
+        ]
+        yield pending.pop(min(ranks)[2])
 
 
 class _Values(Mapping[str, Any]):
@@ -331,23 +373,21 @@ class _Run:
     def write(self, changed: set[str], explicit: set[str]) -> RuleOutcome:
         manual = changed & explicit
         with self._counted():
-            for parsed in _in_dependency_order(self._load()):
+            for parsed in _in_dependency_order(self._load(), changed):
                 self._run_write_rule(parsed, changed, manual)
         return self._finish()
 
     def reset(self, attribute: str) -> RuleOutcome:
         changed: set[str] = set()
         with self._counted():
-            rules = _in_dependency_order(self._load())
+            rules = self._load()
             setter = next((r for r in rules if attribute in r.values), None)
-            done = setter is None  # without a rule there is nothing to compute
-            for parsed in rules:
-                if parsed is setter:
-                    done = self._applies(parsed) and self._set(
-                        parsed, attribute, changed
-                    )
-                else:
-                    self._run_write_rule(parsed, changed, set())
+            done = True  # without a rule there is nothing to compute
+            if setter is not None:
+                rules.remove(setter)
+                done = self._applies(setter) and self._set(setter, attribute, changed)
+            for parsed in _in_dependency_order(rules, changed):
+                self._run_write_rule(parsed, changed, set())
         failed = any(w.code == RULE_LOOKUP_FAILED for w in self.outcome.warnings)
         if done and not failed:
             self.overrides.discard(attribute)
@@ -407,6 +447,8 @@ class _Run:
                     name = action["attribute"]
                     if name not in self.attributes:
                         raise ValueError(f"Unknown field '{name}'")
+                    if self.attributes[name]["editable"] in ("system", "workflow"):
+                        raise ValueError(f"'{name}' is managed by the server")
                     parsed.values[name] = parse_expression(
                         action["expression"], self.attributes
                     )
@@ -519,6 +561,16 @@ class _Run:
     def _is_writable(self, rule: ReactionRule) -> bool:
         """Whether computed values may be written (fail closed, spec 4.3)."""
         if self.writable is None:
+            if self.artifact.lifecycle_status == LifecycleStatus.OUTDATED:
+                # The freeze lookup reports "outdated" instead of the real
+                # state, so a released item would look writable.
+                self.writable = False
+                self._warn(
+                    rule,
+                    RULE_SKIPPED_OUTDATED,
+                    "The item is outdated; computed values stay unchanged",
+                )
+                return False
             try:
                 with transaction.atomic():
                     released = is_released(self.artifact)
@@ -605,6 +657,9 @@ class _Run:
         if fraction and isinstance(column, models.IntegerField):
             # Django would silently cut the fraction off.
             raise EvaluationError(f"'{name}' expects a whole number")
+        violation = find_free_text_violation(value) if isinstance(value, str) else None
+        if violation:
+            raise EvaluationError(f"'{name}' {violation}")
         value = column.to_python(value)
         column.run_validators(value)
         return value
@@ -737,28 +792,11 @@ class _Run:
         if not self.dry_run:
             if self.broken:
                 ReactionRule.objects.bulk_update(self.broken, ["error"])
-            self.write_protocol()
+            if self.protocol:
+                _write_protocol(
+                    self.ctx, self.entity, self.item_type, self.kind, self.protocol
+                )
         return self.outcome
-
-    def write_protocol(self) -> None:
-        """Record what the rules did in the item's audit trail."""
-        if not self.protocol:
-            return
-        actor_type = self.ctx.actor_type
-        # Not ``audit.services.log_write``: an MCP handler suppresses that for
-        # its own duplicate entry, and this one is not a duplicate.
-        get_writer().write(
-            AuditableOperationOccurred(
-                actor=str(self.ctx.user_id),
-                actor_type=actor_type if actor_type in ("user", "agent") else "user",
-                op="transition" if self.kind == "transition" else "update",
-                entity_type=self.item_type,
-                entity_id=self.entity.id,
-                version=getattr(self.entity, "version", None),
-                details={"reaction_rules": self.protocol},
-                ctx={},
-            )
-        )
 
 
 __all__ = [

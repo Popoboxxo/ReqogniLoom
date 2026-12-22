@@ -62,6 +62,7 @@ DEFINITION = {
         ),
         _attribute("title", "core", "text", required=True),
         _attribute("status", "core", "text", editable="workflow"),
+        _attribute("uid", "core", "text", editable="system"),
     ],
     "sections": [],
 }
@@ -190,6 +191,43 @@ def test_trigger_only_cycle_terminates(env) -> None:
     assert outcome.changes == {"b": 1, "a": 2}
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_block_behind_a_trigger_cycle_still_runs(env, reverse) -> None:
+    """The reader comes first in order, but waits for the whole cycle."""
+    _rule(env, "stop", [_text("block")], fields=("b",), order=0)
+    first, second = (2, 1) if reverse else (1, 2)
+    _rule(env, "one", [_set("b", "1")], fields=("a",), order=first)
+    _rule(env, "two", [_set("a", "2")], fields=("b",), order=second)
+    with pytest.raises(RuleBlocked):
+        _write(env, _item(env, a=0), explicit=())
+
+
+@pytest.mark.parametrize("order", [1, 9])
+def test_cycle_starts_at_the_triggered_rule(env, order) -> None:
+    """A block inside the cycle must not be passed over before it triggers."""
+    _rule(env, "two", [_set("a", "2"), _text("block")], fields=("b",), order=order)
+    _rule(env, "one", [_set("b", "1")], fields=("a",), order=5)
+    with pytest.raises(RuleBlocked):
+        _write(env, _item(env, a=0), explicit=())
+
+
+def test_upstream_cycle_runs_before_a_downstream_one(env) -> None:
+    _rule(env, "c1", [_set("c", "x + 1")], fields=("b", "x"), order=1)
+    _rule(env, "c2", [_set("x", "5"), _text("block")], fields=("c",), order=2)
+    _rule(env, "u1", [_set("b", "1")], fields=("a",), order=3)
+    _rule(env, "u2", [_set("a", "2")], fields=("b",), order=4)
+    with pytest.raises(RuleBlocked):
+        _write(env, _item(env, a=0, x=1), explicit=())
+
+
+@pytest.mark.parametrize("name", ["status", "uid"])
+def test_server_owned_target_makes_the_rule_invalid(env, name) -> None:
+    _rule(env, "own", [_set(name, '"approved"')])
+    outcome = _write(env, _item(env, a=1))
+    assert outcome.changes == {}
+    assert _codes(outcome) == ["RULE_INVALID"]
+
+
 @pytest.mark.parametrize(
     ("target", "expression"),
     [
@@ -198,6 +236,7 @@ def test_trigger_only_cycle_terminates(env) -> None:
         ("level", '"medium"'),
         ("title", '""'),
         ("title", "note"),
+        ("title", '"<script>alert(1)</script>"'),
     ],
 )
 def test_unusable_result_warns_and_keeps_the_value(env, target, expression) -> None:
@@ -363,6 +402,30 @@ def test_released_item_is_not_computed(env) -> None:
     check.assert_called_once_with(entity.artifact)
     assert outcome.changes == {}
     assert _codes(outcome) == ["RULE_SKIPPED_RELEASED", "RULE_WARNING"]
+
+
+def test_outdated_item_is_not_computed(env) -> None:
+    """Outdating hides the released state from the freeze lookup."""
+    _rule(env, "b", [_set("b", "a + 1")])
+    entity = _item(env, a=1)
+    entity.artifact.lifecycle_status = "outdated"
+    outcome = _write(env, entity)
+    assert outcome.changes == {}
+    assert _codes(outcome) == ["RULE_SKIPPED_OUTDATED"]
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_item_without_artifact_runs_no_rules(env, settings, monkeypatch, enabled) -> None:
+    monkeypatch.setattr(engine, "_reported_disabled", set())
+    settings.REACTION_RULES_ENABLED = enabled
+    _rule(env, "stop", [_text("block")], item_type="Risk")
+    risk = Risk.objects.create(
+        tenant=env.tenant, workspace_id=env.workspace.id, title="Bare"
+    )
+    assert apply_on_write(env.ctx, risk, "Risk", {"a"}, {"a"}) == RuleOutcome()
+    assert apply_on_transition(env.ctx, risk, "Risk", "x", "y") == RuleOutcome()
+    engine._reported_disabled.clear()  # the report itself must work, too
+    assert reset_override(env.ctx, risk, "b") == RuleOutcome()
 
 
 def test_freeze_lookup_error_never_writes(env) -> None:
