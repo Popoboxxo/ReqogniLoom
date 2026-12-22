@@ -359,6 +359,38 @@ def test_apply_restores_new_version_and_keeps_history(env):
     assert payloads[-1].get("title") == "Original"
 
 
+def test_apply_runs_no_reaction_rules(env):
+    """SPEC-reaction-rules 4.1 — recorded values come back verbatim.
+
+    ``update_requirement`` runs the rules on every other path, as the refused
+    rename at the end shows.
+    """
+    from application.reaction_rules.engine import RuleBlocked
+    from persistence.models import ReactionRule
+
+    requirement = _make_requirement(env, title="Original")
+    baseline_id = _baseline(env)
+    _rename_requirement(env, requirement, "Changed")
+    cr = _request_and_approve(env, baseline_id)
+    ReactionRule.objects.create(
+        tenant=env.tenant,
+        workspace=env.workspace,
+        key="stop",
+        name="Stop",
+        item_type="Requirement",
+        trigger={"kind": "attributes_changed", "fields": ["title"]},
+        actions=[{"type": "block", "text": "No"}],
+    )
+
+    result = BaselineRollbackService().apply(baseline_id, cr.id, env.ctx)
+
+    assert result.restored == 1
+    requirement.refresh_from_db()
+    assert requirement.title == "Original"
+    with pytest.raises(RuleBlocked):
+        _rename_requirement(env, requirement, "Again")
+
+
 # ---------------------------------------------------------------------------
 # 4 — the baseline tables are never written
 # ---------------------------------------------------------------------------

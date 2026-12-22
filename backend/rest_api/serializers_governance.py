@@ -909,7 +909,10 @@ class BulkUpdateResponseSerializer(serializers.Serializer):
 
     updated = BulkUpdateUpdatedSerializer(
         many=True,
-        help_text="Empty whenever ``errors`` is non-empty — nothing was written.",
+        help_text=(
+            "What was written. Any error but ``RULE_BLOCKED`` rolls the whole "
+            "batch back and leaves this empty."
+        ),
     )
     errors = BulkUpdateErrorSerializer(many=True)
 

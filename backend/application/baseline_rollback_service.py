@@ -105,6 +105,7 @@ from application.base import (
     ValidationError,
 )
 from application.change_request_service import ChangeRequestService
+from application.reaction_rules.writes import rules_off
 from auth_tenancy.context import AuthContext, AuthMethod
 from baseline.restorable_fields import RESTORABLE_FIELDS
 from baseline.state_capture import capture_states
@@ -1390,6 +1391,7 @@ class BaselineRollbackService(ServiceBase):
             recreate.append(entry)
         return recreate, skipped
 
+    @rules_off()
     def _recreate_links(self, links: list[dict[str, str]], ctx: AuthContext) -> int:
         """Re-insert the missing links through the manual service path (R1/R4)."""
         if not links:
@@ -1412,8 +1414,12 @@ class BaselineRollbackService(ServiceBase):
 
     # ------------------------------------------------------------------
     # Writes (R1/R4)
+    #
+    # ``rules_off``: recorded values are restored verbatim, although the
+    # services used here run the reaction rules (SPEC-reaction-rules 4.1).
     # ------------------------------------------------------------------
 
+    @rules_off()
     def _reactivate_if_outdated(self, member: _Member, ctx: AuthContext) -> bool:
         """Soft-deleted item -> active via ``WorkflowFacade.reactivate`` (R4)."""
         if member.lifecycle_status != "outdated" or not member.entity_id:
@@ -1429,6 +1435,7 @@ class BaselineRollbackService(ServiceBase):
         )
         return True
 
+    @rules_off()
     def _restore_item(
         self, member: _Member, ctx: AuthContext, change_reason: str
     ) -> tuple[bool, list[dict[str, Any]]]:

@@ -13,6 +13,7 @@ look like at revision N".
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -22,6 +23,7 @@ from django.db import transaction
 from django.db.models import Max
 
 from application.base import NotFoundError, ServiceBase
+from application.reaction_rules.writes import note_revision
 from auth_tenancy.context import AuthContext
 from link_types.catalog import normalize_artifact_type
 from persistence.models import Artifact, ArtifactVersion
@@ -119,7 +121,13 @@ def lineage_anchor_artifact_id(
     )
 
 
-def refresh_head_revision(artifact_id: UUID, ctx: AuthContext) -> None:
+def refresh_head_revision(
+    artifact_id: UUID,
+    ctx: AuthContext,
+    *,
+    fields: Mapping[str, Any] | None = None,
+    amend_revision: int | None = None,
+) -> None:
     """Bring the head revision up to date with the Artifact envelope.
 
     For writers that change ``custom_fields``/``owner``/... on the Artifact
@@ -132,6 +140,12 @@ def refresh_head_revision(artifact_id: UUID, ctx: AuthContext) -> None:
     * ``Icd``/``Diagram``: a revision is appended and the row's
       ``current_revision`` counter advances with it.
     * Everything else: a revision is appended.
+
+    Args:
+        fields: Columns of the type that changed as well. Names the type does
+            not version are ignored.
+        amend_revision: A revision the caller's own transaction has recorded.
+            If it is the head, it is completed in place instead of appending.
     """
     from baseline.state_capture import capture_envelope_fields
 
@@ -177,11 +191,14 @@ def refresh_head_revision(artifact_id: UUID, ctx: AuthContext) -> None:
         if head is None:
             return
         envelope = capture_envelope_fields(artifact_id, artifact.tenant_id)
+        for name, value in (fields or {}).items():
+            if name in head.payload:
+                envelope[name] = json_safe(value)
         if all(k in head.payload and head.payload[k] == v for k, v in envelope.items()):
             return
         payload = {**head.payload, **envelope}
 
-        if item_type in ("Goal", "MainGoal"):
+        if item_type in ("Goal", "MainGoal") or head.revision == amend_revision:
             ArtifactVersion.objects.filter(pk=head.pk).update(payload=payload)
             return
         revision = None
@@ -254,6 +271,7 @@ class ArtifactVersionService(ServiceBase):
             payload=payload,
             change_reason=change_reason,
         )
+        note_revision(artifact_id, revision)
         return revision
 
     def list_revisions(

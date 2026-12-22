@@ -16,6 +16,8 @@ which half. This service is that batch write path:
 * A single failure aborts: the enclosing transaction is rolled back, so a batch
   with one bad entry writes *nothing*, and the result names the offending entry
   by ``index`` so the client can mark the row instead of re-reading the page.
+  The one exception is an entry refused by a ``block`` reaction rule: only that
+  entry is left out (SPEC-reaction-rules 4.1).
 
 Nothing is pre-validated field by field. The typed services are the truth: they
 own the freeze gate, the change-reason policy, the syntax rules and the
@@ -41,7 +43,7 @@ Error codes are the ones the transports already publish, so REST/MCP map them
 without a second vocabulary: ``NOT_FOUND``, ``WORKSPACE_MISMATCH``,
 ``UNSUPPORTED_ARTIFACT_TYPE``, ``UNKNOWN_FIELD``, ``CONFLICT`` (stale
 ``expected_version``), ``FIELD_FROZEN``, ``WORKFLOW_FROZEN``,
-``PERMISSION_DENIED``, ``VALIDATION_ERROR``.
+``PERMISSION_DENIED``, ``RULE_BLOCKED``, ``VALIDATION_ERROR``.
 
 Bulk *transition* (Tabellenansicht plan, slice 2)
 -------------------------------------------------
@@ -96,6 +98,7 @@ from application.base import (
     WorkflowFrozenError,
 )
 from application.document_service import DocumentService
+from application.reaction_rules.engine import RuleBlocked
 from application.requirement_service import RequirementService
 from auth_tenancy.context import AuthContext
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
@@ -191,8 +194,8 @@ class BulkEntry:
 class BulkUpdateResult:
     """Outcome of :meth:`BulkUpdateService.apply`.
 
-    ``updated`` is empty whenever ``errors`` is non-empty — the transaction was
-    rolled back, so claiming a partial success would be a lie.
+    ``updated`` lists exactly what was written. Any error but ``RULE_BLOCKED``
+    rolls the whole batch back, so ``updated`` is empty then.
     """
 
     updated: tuple[Mapping[str, Any], ...]
@@ -314,6 +317,10 @@ def _entry_error(index: int, entry: Any, exc: Exception) -> dict[str, Any]:
         return _error_payload(index, artifact_id, "PERMISSION_DENIED", str(exc))
     if isinstance(exc, NotFoundError):
         return _error_payload(index, artifact_id, "NOT_FOUND", str(exc))
+    if isinstance(exc, RuleBlocked):
+        return _error_payload(
+            index, artifact_id, RuleBlocked.code, str(exc), details=exc.details
+        )
     if isinstance(exc, ValidationError):
         return _error_payload(
             index,
@@ -379,7 +386,10 @@ class BulkUpdateService(ServiceBase):
         entries: Sequence[BulkEntry],
         ctx: AuthContext,
     ) -> BulkUpdateResult:
-        """Write every entry or nothing at all.
+        """Write every entry or nothing at all, except for rule refusals.
+
+        An entry a ``block`` reaction rule refuses is left out and reported as
+        ``RULE_BLOCKED``; the other entries are still written.
 
         Args:
             workspace_id: Workspace every entry must belong to. An entry naming an
@@ -390,8 +400,8 @@ class BulkUpdateService(ServiceBase):
             ctx: Resolved AuthContext of the caller.
 
         Returns:
-            :class:`BulkUpdateResult`. ``errors`` empty means every entry was
-            written and ``updated`` carries the new versions.
+            :class:`BulkUpdateResult`. ``updated`` carries the new versions of
+            what was written; ``errors`` empty means that is every entry.
 
         Raises:
             ValidationError: The entry list is empty, longer than
@@ -456,6 +466,11 @@ class BulkUpdateService(ServiceBase):
                     expected_version=entry.expected_version,
                     **entry.fields,
                 )
+            except RuleBlocked as exc:
+                # The service's own savepoint has undone this entry; a rule
+                # refuses only the item it is about (SPEC-reaction-rules 4.1).
+                errors.append(_entry_error(index, entry, exc))
+                continue
             except Exception as exc:  # noqa: BLE001 — classified by _entry_error
                 # First failure aborts the batch: everything written so far (and
                 # the failing call's own rolled-back savepoint) is discarded by
@@ -468,7 +483,7 @@ class BulkUpdateService(ServiceBase):
                 {"artifact_id": str(item.artifact_id), "version": item.version}
             )
 
-        return BulkUpdateResult(updated=tuple(updated), errors=())
+        return BulkUpdateResult(updated=tuple(updated), errors=tuple(errors))
 
     # ------------------------------------------------------------------
     # Batch-level validation

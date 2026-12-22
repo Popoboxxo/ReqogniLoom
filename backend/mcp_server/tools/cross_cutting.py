@@ -1316,9 +1316,11 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         """artifact.bulk_update — write several artifacts in one transaction.
 
         All or nothing (R3): the service rolls the batch back on the first
-        refusal. A refusal is reported as ``CONFLICT`` with the *same* per-entry
-        ``errors[]`` payload REST answers with a 409, so an agent can tell WHICH
-        entry it has to re-read instead of retrying the whole page blindly.
+        refusal; only entries a reaction rule refuses are left out and listed in
+        ``errors`` while the others are written. A refusal is reported as
+        ``CONFLICT`` with the *same* per-entry ``errors[]`` payload REST answers
+        with a 409, so an agent can tell WHICH entry it has to re-read instead of
+        retrying the whole page blindly.
 
         The typed services write one audit entry per artifact on their own; the
         handoff suppresses those duplicates and this handler writes the MCP
@@ -1345,7 +1347,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
-        if result.errors:
+        if result.errors and not result.updated:
             return ToolResult.error(
                 "CONFLICT",
                 result.errors[0]["message"],

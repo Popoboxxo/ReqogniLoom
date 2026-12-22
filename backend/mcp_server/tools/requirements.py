@@ -44,6 +44,7 @@ from application.services import (
     ValidationError,
 )
 from application.base import ReleaseStateError, ReleaseTooLargeError
+from application.reaction_rules.writes import rule_write, sent_names
 from application.release_service import ReleaseService
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
@@ -67,6 +68,7 @@ from mcp_server.tools.base import (
     soft_delete_reason,
     soft_delete_reason_properties,
     validate_artifact_write,
+    validation_error,
     workspace_query_required,
     write_mcp_audit,
 )
@@ -1001,47 +1003,48 @@ class RequirementsToolGroup(BaseToolGroup):
             return definition_error
 
         try:
-            # Codeberg #313: create_requirement's single internal _audit()
-            # call (same entity_type+entity_id as below) is suppressed here;
-            # write_mcp_audit is the sole entry for this create.
-            with mcp_audit_handoff():
-                req = self._service.create_requirement(
-                    workspace_id=workspace_id,
-                    title=title,
+            with rule_write(sent=sent_names(params)):
+                # Codeberg #313: create_requirement's single internal _audit()
+                # call (same entity_type+entity_id as below) is suppressed here;
+                # write_mcp_audit is the sole entry for this create.
+                with mcp_audit_handoff():
+                    req = self._service.create_requirement(
+                        workspace_id=workspace_id,
+                        title=title,
+                        ctx=auth_context,
+                        description=description,
+                        acceptance_criteria=acceptance_criteria,
+                        rationale=rationale,
+                        source=source,
+                        category=category,
+                        parent_id=parent_id,
+                        type=req_type,
+                        complexity_fibonacci=complexity_fibonacci,
+                        verification_method=verification_method,
+                        custom_fields=custom_fields,
+                    )
+                # H-220: the row is persisted at this point, so record the MCP audit
+                # entry BEFORE the follow-up attribute write. If apply_system_fields
+                # fails, the handler still answers an error, but the creation must
+                # never be left unaudited (a partial write with no audit trail).
+                # MCP audit entry (REQ-L2-MC-012) with agent identity + api_key_hash
+                # + tool_name — the sole entry for this create (see above).
+                write_mcp_audit(
                     ctx=auth_context,
-                    description=description,
-                    acceptance_criteria=acceptance_criteria,
-                    rationale=rationale,
-                    source=source,
-                    category=category,
-                    parent_id=parent_id,
-                    type=req_type,
-                    complexity_fibonacci=complexity_fibonacci,
-                    verification_method=verification_method,
-                    custom_fields=custom_fields,
+                    operation="create",
+                    entity_type="Requirement",
+                    entity_id=req.id,
+                    tool_name="requirement.create",
+                    api_key=api_key,
                 )
-            # H-220: the row is persisted at this point, so record the MCP audit
-            # entry BEFORE the follow-up attribute write. If apply_system_fields
-            # fails, the handler still answers an error, but the creation must
-            # never be left unaudited (a partial write with no audit trail).
-            # MCP audit entry (REQ-L2-MC-012) with agent identity + api_key_hash
-            # + tool_name — the sole entry for this create (see above).
-            write_mcp_audit(
-                ctx=auth_context,
-                operation="create",
-                entity_type="Requirement",
-                entity_id=req.id,
-                tool_name="requirement.create",
-                api_key=api_key,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "Requirement", req, system_field_values(params), auth_context
-            )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "Requirement", req, system_field_values(params), auth_context
+                )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1117,29 +1120,30 @@ class RequirementsToolGroup(BaseToolGroup):
             if definition_error is not None:
                 return definition_error
 
-            # Codeberg #313: suppress update_requirement's single internal
-            # _audit() call for the same entity — write_mcp_audit below is
-            # the sole entry.
-            with mcp_audit_handoff():
-                req = self._service.update_requirement(
-                    requirement_id=req_id,
-                    ctx=auth_context,
-                    title=field("title"),
-                    description=field("description"),
-                    rationale=field("rationale"),
-                    source=field("source"),
-                    category=field("category"),
-                    change_reason=field("change_reason"),
-                    **se_mask_kwargs,
-                    **custom_fields_kwargs,
-                    **hierarchy_kwargs,
-                )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields("Requirement", req, system_values, auth_context)
+            with rule_write(sent=sent_names(changed_fields)):
+                # Codeberg #313: suppress update_requirement's single internal
+                # _audit() call for the same entity — write_mcp_audit below is
+                # the sole entry.
+                with mcp_audit_handoff():
+                    req = self._service.update_requirement(
+                        requirement_id=req_id,
+                        ctx=auth_context,
+                        title=field("title"),
+                        description=field("description"),
+                        rationale=field("rationale"),
+                        source=field("source"),
+                        category=field("category"),
+                        change_reason=field("change_reason"),
+                        **se_mask_kwargs,
+                        **custom_fields_kwargs,
+                        **hierarchy_kwargs,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields("Requirement", req, system_values, auth_context)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1432,7 +1436,7 @@ class RequirementsToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1661,7 +1665,7 @@ class RequirementsToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1703,7 +1707,7 @@ class RequirementsToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1746,7 +1750,7 @@ class RequirementsToolGroup(BaseToolGroup):
         except ProducerContextRequiredError as exc:
             return ToolResult.error("CONFLICT", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         return ToolResult.ok({"suggestion": suggestion})

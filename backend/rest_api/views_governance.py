@@ -150,6 +150,7 @@ from application.requirement_bundle_service import (
     RequirementBundleQueryService,
     describe_attribute_schema,
 )
+from application.reaction_rules.writes import rule_write, sent_names
 from application.requirement_update import RequirementUpdate
 from application.services import (
     AdrService,
@@ -3484,34 +3485,35 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_risk(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                probability=data.get("probability", "medium"),
-                impact=data.get("impact", "medium"),
-                ctx=ctx,
-                description=data.get("description", ""),
-                category=data.get("category", "technical"),
-                owner=data.get("owner_name", ""),
-                mitigation_strategy=data.get("mitigation_strategy", ""),
-                # Datenmodell-Konsolidierung Phase 1: a new Risk always starts
-                # at the workflow definition's initial_state. RiskSerializer.status
-                # is read-only (WorkflowStateSerializerMixin), so `data` (the
-                # validated_data) can never carry a client-supplied status, and
-                # create_risk() no longer even accepts one — a client-supplied
-                # `status` is ignored, not rejected, consistent with
-                # ADR-status-single-source.
-                detection=data.get("detection", 5),
-                owner_user_id=data.get("owner_user_id"),
-                custom_fields=data.get("custom_fields"),
-                # #1707: ``severity`` is a writable enum. Omitting it keeps the
-                # score-derived initial value (see ``create_risk``).
-                severity=data.get("severity"),
-            )
-            # Attribut v3 WS7 (#940): Risk is now inside the system-field
-            # rollout gate, so owner/reporter/priority route through the shared
-            # gateway like every other wired type.
-            self._apply_artifact_system_fields(request, "Risk", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_risk(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    probability=data.get("probability", "medium"),
+                    impact=data.get("impact", "medium"),
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    category=data.get("category", "technical"),
+                    owner=data.get("owner_name", ""),
+                    mitigation_strategy=data.get("mitigation_strategy", ""),
+                    # Datenmodell-Konsolidierung Phase 1: a new Risk always starts
+                    # at the workflow definition's initial_state. RiskSerializer.status
+                    # is read-only (WorkflowStateSerializerMixin), so `data` (the
+                    # validated_data) can never carry a client-supplied status, and
+                    # create_risk() no longer even accepts one — a client-supplied
+                    # `status` is ignored, not rejected, consistent with
+                    # ADR-status-single-source.
+                    detection=data.get("detection", 5),
+                    owner_user_id=data.get("owner_user_id"),
+                    custom_fields=data.get("custom_fields"),
+                    # #1707: ``severity`` is a writable enum. Omitting it keeps the
+                    # score-derived initial value (see ``create_risk``).
+                    severity=data.get("severity"),
+                )
+                # Attribut v3 WS7 (#940): Risk is now inside the system-field
+                # rollout gate, so owner/reporter/priority route through the shared
+                # gateway like every other wired type.
+                self._apply_artifact_system_fields(request, "Risk", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3561,35 +3563,36 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         if "custom_fields" in data:
             extra_kwargs["custom_fields"] = data["custom_fields"]
         try:
-            item = self._svc().update_risk(
-                risk_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                probability=data.get("probability"),
-                impact=data.get("impact"),
-                severity=None if severity_echoed else data.get("severity"),
-                category=data.get("category"),
-                # WS6/WS7 review (#939/#940) Blocker 1: ``RiskService`` writes
-                # this argument into the free-text ``Risk.owner_name`` column
-                # (``risk_service.update_risk``: ``risk.owner_name = owner``).
-                # The serializer's ``owner`` key is the *Actor* wire value from
-                # ``ArtifactSystemFieldsSerializerMixin`` and must never reach
-                # the CharField — passing it persisted ``str(dict)`` and dropped
-                # the client's real ``owner_name``. The Actor value is applied
-                # separately by ``_apply_artifact_system_fields`` below, exactly
-                # like the create path.
-                owner=data.get("owner_name"),
-                mitigation_strategy=data.get("mitigation_strategy"),
-                change_reason=data.get("change_reason"),
-                detection=data.get("detection"),
-                owner_user_id=data.get("owner_user_id"),
-                # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
-                # stale expected_version → OptimisticLockError → 409 CONFLICT.
-                expected_version=data.get("expected_version"),
-                **extra_kwargs,
-            )
-            self._apply_artifact_system_fields(request, "Risk", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_risk(
+                    risk_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    probability=data.get("probability"),
+                    impact=data.get("impact"),
+                    severity=None if severity_echoed else data.get("severity"),
+                    category=data.get("category"),
+                    # WS6/WS7 review (#939/#940) Blocker 1: ``RiskService`` writes
+                    # this argument into the free-text ``Risk.owner_name`` column
+                    # (``risk_service.update_risk``: ``risk.owner_name = owner``).
+                    # The serializer's ``owner`` key is the *Actor* wire value from
+                    # ``ArtifactSystemFieldsSerializerMixin`` and must never reach
+                    # the CharField — passing it persisted ``str(dict)`` and dropped
+                    # the client's real ``owner_name``. The Actor value is applied
+                    # separately by ``_apply_artifact_system_fields`` below, exactly
+                    # like the create path.
+                    owner=data.get("owner_name"),
+                    mitigation_strategy=data.get("mitigation_strategy"),
+                    change_reason=data.get("change_reason"),
+                    detection=data.get("detection"),
+                    owner_user_id=data.get("owner_user_id"),
+                    # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
+                    # stale expected_version → OptimisticLockError → 409 CONFLICT.
+                    expected_version=data.get("expected_version"),
+                    **extra_kwargs,
+                )
+                self._apply_artifact_system_fields(request, "Risk", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly

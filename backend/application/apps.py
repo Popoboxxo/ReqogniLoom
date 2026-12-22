@@ -132,6 +132,14 @@ class ApplicationConfig(AppConfig):
 
         register_active_config_provider(active_source_configs)
 
+        # Reaction rules (SPEC-reaction-rules 4.1): the artifact services report
+        # their writes to ``writes``; the engine behind it needs those services,
+        # so it is handed in here instead of being imported there (R2S-009).
+        from application.reaction_rules.runner import run_rules
+        from application.reaction_rules.writes import register_runner
+
+        register_runner(run_rules)
+
         # REQ-188: self-initialise a fresh deployment (admin + base workspace +
         # default workflow/permission definitions) on first start, replacing the
         # dedicated ``bootstrap`` compose service and the manual

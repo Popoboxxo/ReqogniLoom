@@ -155,6 +155,7 @@ from application.requirement_bundle_service import (
     RequirementBundleQueryService,
     describe_attribute_schema,
 )
+from application.reaction_rules.writes import rule_write, sent_names, track_reload
 from application.requirement_update import RequirementUpdate
 from application.services import (
     AdrService,
@@ -1484,54 +1485,55 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 raise ValidationError(
                     "Use the allocation endpoint to mark a requirement allocated."
                 )
-            item = self._svc().create_requirement(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                acceptance_criteria=data.get("acceptance_criteria", ""),
-                rationale=data.get("rationale", ""),
-                source=data.get("source", ""),
-                category=data.get("category", ""),
-                parent_id=data.get("parent_id"),
-                type=data.get("type", "SyReq"),
-                complexity_fibonacci=data.get("complexity_fibonacci"),
-                verification_method=data.get("verification_method"),
-                # ADR-005: no `level` — it is derived from `parent_id` by
-                # RequirementService.create_requirement itself.
-                uid=data.get("uid"),
-                custom_fields=data.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Requirement", item, ctx)
-            if requested_intent == "not_allocatable":
-                item = self._svc().update_requirement(
-                    requirement_id=item.id,
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_requirement(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
                     ctx=ctx,
-                    allocation_intent="not_allocatable",
+                    description=data.get("description", ""),
+                    acceptance_criteria=data.get("acceptance_criteria", ""),
+                    rationale=data.get("rationale", ""),
+                    source=data.get("source", ""),
+                    category=data.get("category", ""),
+                    parent_id=data.get("parent_id"),
+                    type=data.get("type", "SyReq"),
+                    complexity_fibonacci=data.get("complexity_fibonacci"),
+                    verification_method=data.get("verification_method"),
+                    # ADR-005: no `level` — it is derived from `parent_id` by
+                    # RequirementService.create_requirement itself.
+                    uid=data.get("uid"),
+                    custom_fields=data.get("custom_fields"),
                 )
-            # #1289: an explicit manual level override, applied after create so
-            # the derivation has already run and the override wins.
-            if data.get("level_override") is not None:
-                item = self._svc().set_manual_level(
-                    item.id,
-                    ctx,
-                    int(data["level_override"]),
-                    change_reason=data.get("change_reason"),
-                )
-            # #1609: the structured criteria list is a real write path now.
-            # Persisted through the same service method the dedicated
-            # ``/acceptance-criteria/`` endpoint uses, so the 201 cannot claim
-            # a list that was never stored.
-            # #2590: an empty list next to a non-empty ``acceptance_criteria``
-            # text is ignored — it would wipe the criterion that text seeded.
-            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
-                item = self._persist_acceptance_criteria(
-                    item,
-                    data["acceptance_criteria_items"],
-                    data.get("change_reason"),
-                    ctx,
-                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Requirement", item, ctx)
+                if requested_intent == "not_allocatable":
+                    item = self._svc().update_requirement(
+                        requirement_id=item.id,
+                        ctx=ctx,
+                        allocation_intent="not_allocatable",
+                    )
+                # #1289: an explicit manual level override, applied after create so
+                # the derivation has already run and the override wins.
+                if data.get("level_override") is not None:
+                    item = self._svc().set_manual_level(
+                        item.id,
+                        ctx,
+                        int(data["level_override"]),
+                        change_reason=data.get("change_reason"),
+                    )
+                # #1609: the structured criteria list is a real write path now.
+                # Persisted through the same service method the dedicated
+                # ``/acceptance-criteria/`` endpoint uses, so the 201 cannot claim
+                # a list that was never stored.
+                # #2590: an empty list next to a non-empty ``acceptance_criteria``
+                # text is ignored — it would wipe the criterion that text seeded.
+                if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
+                    item = self._persist_acceptance_criteria(
+                        item,
+                        data["acceptance_criteria_items"],
+                        data.get("change_reason"),
+                        ctx,
+                    )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -1636,37 +1638,38 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     current=lambda: self._svc().get_requirement(UUID(pk), ctx),
                 ),
             )
-            item = self._svc().update_requirement(
-                requirement_id=UUID(pk),
-                ctx=ctx,
-                command=command,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Requirement", item, ctx)
-            # #1289: a manual level override rides along with the update. A
-            # `null` clears it (restores the derived value); a 1..4 forces it.
-            if "level_override" in data:
-                override = data.get("level_override")
-                item = self._svc().set_manual_level(
-                    item.id,
-                    ctx,
-                    None if override is None else int(override),
-                    change_reason=data.get("change_reason"),
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_requirement(
+                    requirement_id=UUID(pk),
+                    ctx=ctx,
+                    command=command,
                 )
-            # #1609: same write path as create — the list is persisted through
-            # ``RequirementService.set_acceptance_criteria`` instead of being
-            # dropped by the serializer, and the response is re-read so it
-            # carries what is actually stored.
-            # #2590: an empty list next to a non-empty ``acceptance_criteria``
-            # text is ignored — it would wipe the criterion that text seeded
-            # (the edit form echoes the loaded `[]` back with the edited text).
-            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
-                item = self._persist_acceptance_criteria(
-                    item,
-                    data["acceptance_criteria_items"],
-                    data.get("change_reason"),
-                    ctx,
-                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Requirement", item, ctx)
+                # #1289: a manual level override rides along with the update. A
+                # `null` clears it (restores the derived value); a 1..4 forces it.
+                if "level_override" in data:
+                    override = data.get("level_override")
+                    item = self._svc().set_manual_level(
+                        item.id,
+                        ctx,
+                        None if override is None else int(override),
+                        change_reason=data.get("change_reason"),
+                    )
+                # #1609: same write path as create — the list is persisted through
+                # ``RequirementService.set_acceptance_criteria`` instead of being
+                # dropped by the serializer, and the response is re-read so it
+                # carries what is actually stored.
+                # #2590: an empty list next to a non-empty ``acceptance_criteria``
+                # text is ignored — it would wipe the criterion that text seeded
+                # (the edit form echoes the loaded `[]` back with the edited text).
+                if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
+                    item = self._persist_acceptance_criteria(
+                        item,
+                        data["acceptance_criteria_items"],
+                        data.get("change_reason"),
+                        ctx,
+                    )
         except (InvalidIfMatch, IfMatchMismatch) as exc:
             # GH-1396: a malformed header is a 400 INVALID_IF_MATCH; a header
             # whose strong tags cannot match is 412 — the body field below keeps
@@ -1753,7 +1756,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         self._svc().set_acceptance_criteria(
             item.id, ctx, criteria, change_reason=change_reason
         )
-        return self._svc().get_requirement(item.id, ctx)
+        stored = self._svc().get_requirement(item.id, ctx)
+        track_reload(stored)  # it was not written, but goes into the response
+        return stored
 
     @extend_schema(
         operation_id="requirements_acceptance_criteria_list",
@@ -4671,8 +4676,9 @@ class ArtifactBulkUpdateView(APIView):
 
     Contract
     --------
-    * **200** — every entry was written; ``{"updated": [{artifact_id, version}],
-      "errors": []}``.
+    * **200** — ``{"updated": [{artifact_id, version}], "errors": []}``: every
+      entry was written. Entries a ``block`` reaction rule refused are listed in
+      ``errors`` as ``RULE_BLOCKED``; the others are written.
     * **409** — at least one entry was refused (stale version, freeze, unknown
       field, foreign workspace, …). **Nothing** was written; the body is the same
       ``{"updated": [], "errors": [...]}`` shape, so a client can mark the row by
@@ -4691,7 +4697,9 @@ class ArtifactBulkUpdateView(APIView):
         description=(
             "Applies 1..100 per-artifact writes in a single transaction. Either "
             "every entry is written (200) or none is (409) — the errors list "
-            "names the refusing entry by index and code. Supports the artifact "
+            "names the refusing entry by index and code. Only entries refused by "
+            "a reaction rule (RULE_BLOCKED) are left out while the others are "
+            "written (200). Supports the artifact "
             "types that have their own write service: Document and Requirement."
         ),
         request=BulkUpdateRequestSerializer,
@@ -4741,7 +4749,7 @@ class ArtifactBulkUpdateView(APIView):
         except Exception as exc:  # noqa: BLE001 — mapped by _service_error_response
             return _service_error_response(exc, lang)
 
-        if result.errors:
+        if result.errors and not result.updated:
             # 409 with the same body shape as the success case: the request was
             # well-formed and authorised, it conflicted with the stored state.
             return Response(result.to_dict(), status=status.HTTP_409_CONFLICT)

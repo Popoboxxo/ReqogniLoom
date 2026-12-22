@@ -15,7 +15,6 @@ from __future__ import annotations
 #: its strict xfail parametrizations then have to pass.
 PENDING_TASKS: frozenset[str] = frozenset(
     {
-        "Task 6",
         "Task 7",
         "Task 8",
     }
@@ -146,7 +145,12 @@ _MAINTENANCE = "Operator seed, backfill or repair command; not a user write."
 _STRUCTURE = "Tree position only (parent, sort key); no defined attribute value."
 _DERIVED = "System-maintained bookkeeping, not a client-editable attribute."
 _WORKFLOW = "Workflow state write; rules run through the transition hook (Task 8)."
-_DELETE = "Soft delete or restore of the lifecycle; covered by the delete cells."
+_DELETE = "Soft delete of the lifecycle; covered by the delete cells."
+_RESTORE = (
+    "Lifecycle restore; no contract cell exists for reactivate yet. The hook and "
+    "its cell belong to Task 8."
+)
+_RULES = "Saves what the rules decided; running them again would recurse."
 _NOT_ARTIFACT = "Saves a row that is not a rule item type (the scan matches names)."
 
 
@@ -164,6 +168,8 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_each(
                 "application/reqif_import_service",
                 "ReqifImportService._apply_artifact_external_identity",
+                "ReqifImportService._apply_hierarchy.walk",
+                "ReqifImportService._apply_spec_object_values",
                 "ReqifImportService._create_spec_object",
                 "ReqifImportService._ensure_relation_link",
                 "ReqifImportService._resolve_spec_object_target",
@@ -189,6 +195,7 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        # It also calls connected services; ``writes.rules_off`` keeps those silent.
         "Baseline rollback restores recorded values verbatim (spec 4.1).",
         _each(
             "application/baseline_rollback_service",
@@ -198,6 +205,10 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         _MAINTENANCE,
         (
+            *_each(
+                "application/management/commands/audit_orphan_artifacts",
+                "Command.handle",
+            ),
             *_each(
                 "application/management/commands/migrate_se_docs",
                 "Command._apply_parents",
@@ -294,11 +305,15 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_each(
                 "application/work_item_service",
                 "WorkItemService.delete_work_item",
-                "WorkItemService.restore_work_item",
             ),
             *_each("icd/services", "delete_icd"),
         ),
     ),
+    (
+        _RESTORE,
+        _each("application/work_item_service", "WorkItemService.restore_work_item"),
+    ),
+    (_RULES, _each("application/reaction_rules/runner", "_store")),
     (
         _NOT_ARTIFACT,
         (
@@ -348,4 +363,57 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
 #: writer -> why it runs no rules of its own.
 EXCEPTIONS: dict[str, str] = {
     writer: reason for reason, writers in _EXCEPTION_GROUPS for writer in writers
+}
+
+#: Exceptions the scan cannot recognise; it only checks that they still exist.
+BLIND_SPOTS: frozenset[str] = frozenset(
+    {
+        # Assigns to ``entity``; the caller saves it.
+        "application/reqif_import_service.py::ReqifImportService._apply_spec_object_values",
+        # ``orphans.update(...)`` on a queryset variable.
+        "application/management/commands/audit_orphan_artifacts.py::Command.handle",
+    }
+)
+
+#: Transport function (``module::Class.method``) -> task that puts its service
+#: call and the system-field write into one ``rule_write`` block.
+SYSTEM_FIELD_CALLERS: dict[str, str] = {
+    "mcp_server/tools/architecture.py::ArchitectureToolGroup._handle_create": "Task 7",
+    "mcp_server/tools/architecture.py::ArchitectureToolGroup._handle_update": "Task 7",
+    "mcp_server/tools/generic.py::GenericCrudToolGroup._handle_create": "Task 6",
+    "mcp_server/tools/generic.py::GenericCrudToolGroup._handle_update": "Task 6",
+    "mcp_server/tools/goals.py::GoalToolGroup._handle_create": "Task 7",
+    "mcp_server/tools/goals.py::GoalToolGroup._handle_create_version": "Task 7",
+    "mcp_server/tools/goals.py::GoalToolGroup._handle_update": "Task 7",
+    "mcp_server/tools/icd.py::IcdToolGroup._handle_create": "Task 7",
+    "mcp_server/tools/icd.py::IcdToolGroup._handle_update": "Task 7",
+    "mcp_server/tools/needs.py::StakeholderNeedsToolGroup._handle_create": "Task 7",
+    "mcp_server/tools/needs.py::StakeholderNeedsToolGroup._handle_update": "Task 7",
+    "mcp_server/tools/requirements.py::RequirementsToolGroup._handle_create": "Task 6",
+    "mcp_server/tools/requirements.py::RequirementsToolGroup._handle_update": "Task 6",
+    "mcp_server/tools/tests.py::McpTestToolGroup._handle_create": "Task 7",
+    "mcp_server/tools/tests.py::McpTestToolGroup._handle_update": "Task 7",
+    "rest_api/icd_views.py::IcdViewSet.create": "Task 7",
+    "rest_api/icd_views.py::IcdViewSet.partial_update": "Task 7",
+    "rest_api/views_catalog.py::GlossaryTermViewSet.create": "Task 7",
+    "rest_api/views_catalog.py::GlossaryTermViewSet.partial_update": "Task 7",
+    "rest_api/views_entity_core.py::ArchitectureElementViewSet.create": "Task 7",
+    "rest_api/views_entity_core.py::ArchitectureElementViewSet.partial_update": "Task 7",
+    "rest_api/views_entity_core.py::RequirementViewSet.create": "Task 6",
+    "rest_api/views_entity_core.py::RequirementViewSet.partial_update": "Task 6",
+    "rest_api/views_entity_core.py::StakeholderNeedViewSet.create": "Task 7",
+    "rest_api/views_entity_core.py::StakeholderNeedViewSet.partial_update": "Task 7",
+    "rest_api/views_entity_core.py::TestCaseViewSet.create": "Task 7",
+    "rest_api/views_entity_core.py::TestCaseViewSet.partial_update": "Task 7",
+    "rest_api/views_governance.py::AdrViewSet.create": "Task 7",
+    "rest_api/views_governance.py::AdrViewSet.partial_update": "Task 7",
+    "rest_api/views_governance.py::ChangeRequestViewSet.create": "Task 7",
+    "rest_api/views_governance.py::ChangeRequestViewSet.partial_update": "Task 7",
+    "rest_api/views_governance.py::GoalViewSet.create": "Task 7",
+    "rest_api/views_governance.py::IssueViewSet.create": "Task 7",
+    "rest_api/views_governance.py::IssueViewSet.partial_update": "Task 7",
+    "rest_api/views_governance.py::RiskViewSet.create": "Task 6",
+    "rest_api/views_governance.py::RiskViewSet.partial_update": "Task 6",
+    "rest_api/views_governance.py::TestPlanViewSet.create": "Task 7",
+    "rest_api/views_governance.py::TestPlanViewSet.partial_update": "Task 7",
 }

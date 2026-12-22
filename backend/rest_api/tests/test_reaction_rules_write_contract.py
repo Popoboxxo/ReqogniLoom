@@ -12,16 +12,16 @@ Two halves, both measured from the write side:
 
 Scaffold: unconnected parametrizations are strict xfail until their task leaves
 ``PENDING_TASKS``. A connecting task registers one probe per cell in
-:data:`PROBES`. A create/update/transition probe installs a ``block`` rule,
-performs the call, and asserts ``RULE_BLOCKED`` and an unchanged database. A
-delete probe asserts that the recompute is enqueued before the item goes.
+``reaction_rules_probes.CELL_PROBES`` and one per writer in ``WRITER_PROBES``. A
+create/update/transition probe installs a ``block`` rule, performs the call, and
+asserts ``RULE_BLOCKED`` and an unchanged database. A delete probe asserts that
+the recompute hook is called before the item goes.
 """
 
 from __future__ import annotations
 
 import ast
 import json
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -32,16 +32,19 @@ from mcp_server.tests.entity_surface_matrix import (
     WRITE_METHODS,
 )
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
+from rest_api.tests.reaction_rules_probes import (
+    CELL_PROBES,
+    WRITER_PROBES,
+    Cell,
+    contract_env,  # noqa: F401 -- fixture of the probes
+)
 from rest_api.tests.reaction_rules_write_paths import (
+    BLIND_SPOTS,
     CONNECTED,
     EXCEPTIONS,
     PENDING_TASKS,
+    SYSTEM_FIELD_CALLERS,
 )
-
-Cell = tuple[str, str, str]  # item type, adapter, operation
-
-#: cell -> probe; filled by the connecting tasks.
-PROBES: dict[Cell, Callable[[pytest.FixtureRequest], None]] = {}
 
 _BACKEND = Path(__file__).resolve().parents[2]
 _OPEN_BASELINE = _BACKEND / "mcp_server/tests/rest_write_surface_baseline.json"
@@ -99,7 +102,12 @@ def _owner(item_type: str, operation: str) -> str:
 def _xfail_while_pending(task: str) -> list[pytest.MarkDecorator]:
     if task not in PENDING_TASKS:
         return []
-    return [pytest.mark.xfail(reason=f"connected by {task}", strict=True)]
+    # Only "not connected yet" is expected; any other error is a real failure.
+    return [
+        pytest.mark.xfail(
+            reason=f"connected by {task}", strict=True, raises=AssertionError
+        )
+    ]
 
 
 def _cells() -> list:
@@ -128,9 +136,21 @@ def _cells() -> list:
 
 @pytest.mark.parametrize("cell", _cells())
 def test_write_cell_runs_the_reaction_rules(cell: Cell, request: pytest.FixtureRequest) -> None:
-    probe = PROBES.get(cell)
+    probe = CELL_PROBES.get(cell)
     assert probe is not None, f"{cell}: not connected, no probe registered"
-    probe(request)
+    probe(request.getfixturevalue("contract_env"))
+
+
+def test_only_the_known_cells_do_not_exist() -> None:
+    """A write surface that disappears must not turn its cells into skips."""
+    skipped = {p.id for p in _cells() if any(m.name == "skip" for m in p.marks)}
+    assert skipped == {
+        "Goal-mcp-delete",
+        "MainGoal-mcp-delete",
+        "MainGoal-mcp-update",
+        "MainGoal-rest-delete",
+        "MainGoal-rest-update",
+    }
 
 
 def test_every_artifact_type_has_cells() -> None:
@@ -173,6 +193,7 @@ _SAVED_NAMES = frozenset(
         "obj",
         "entity",
         "existing",
+        "child_artifact",
     }
 )
 _QUERY_WRITES = frozenset(
@@ -229,6 +250,21 @@ def _discover_writers() -> set[str]:
     return found
 
 
+def _defined_functions(writers: frozenset[str]) -> set[str]:
+    """Those of *writers* (``module::Class.method``) that exist in the source."""
+    defined = set()
+    for writer in writers:
+        module, _, qualname = writer.partition("::")
+        body = ast.parse((_BACKEND / module).read_text(encoding="utf-8")).body
+        for part in qualname.split("."):
+            body = next((n.body for n in body if getattr(n, "name", None) == part), None)
+            if body is None:
+                break
+        else:
+            defined.add(writer)
+    return defined
+
+
 def test_every_writer_is_connected_or_a_listed_exception() -> None:
     listed = CONNECTED.keys() | EXCEPTIONS.keys()
     found = _discover_writers()
@@ -237,25 +273,69 @@ def test_every_writer_is_connected_or_a_listed_exception() -> None:
         "Unlisted artifact writers; connect them to the reaction rules or add "
         f"an exception with a reason: {sorted(found - listed)}"
     )
-    assert not listed - found, f"Stale inventory entries: {sorted(listed - found)}"
+    assert BLIND_SPOTS <= EXCEPTIONS.keys()
+    gone = (listed - found - BLIND_SPOTS) | (BLIND_SPOTS - _defined_functions(BLIND_SPOTS))
+    assert not gone, f"Stale inventory entries: {sorted(gone)}"
 
 
-@pytest.mark.parametrize(
-    "module",
-    [
-        pytest.param(module, marks=_xfail_while_pending(task), id=module)
-        for module, task in sorted(
-            {(writer.split("::")[0], task) for writer, task in CONNECTED.items()}
-        )
-    ],
-)
-def test_connected_module_reaches_the_engine(module: str) -> None:
-    tree = ast.parse((_BACKEND / module).read_text(encoding="utf-8"))
-    imported = {
-        name
-        for node in ast.walk(tree)
-        if isinstance(node, (ast.Import, ast.ImportFrom))
-        for name in (getattr(node, "module", None), *(a.name for a in node.names))
-        if name
-    }
-    assert any("reaction_rules" in name for name in imported), module
+def _writer_params(owners: dict[str, str]) -> list:
+    return [
+        pytest.param(name, marks=_xfail_while_pending(task), id=name)
+        for name, task in sorted(owners.items())
+    ]
+
+
+@pytest.mark.parametrize("writer", _writer_params(CONNECTED))
+def test_connected_writer_runs_the_reaction_rules(
+    writer: str, request: pytest.FixtureRequest
+) -> None:
+    """Each writer on its own: a module counts as connected through no other."""
+    probe = WRITER_PROBES.get(writer)
+    assert probe is not None, f"{writer}: not connected, no probe registered"
+    probe(request.getfixturevalue("contract_env"))
+
+
+# ---------------------------------------------------------------------------
+# System fields: written after the typed service, so both need one block
+# ---------------------------------------------------------------------------
+
+_SYSTEM_FIELD_WRITES = {"_apply_artifact_system_fields", "apply_system_fields"}
+
+
+def _called(node: ast.AST) -> str | None:
+    if not isinstance(node, ast.Call):
+        return None
+    return getattr(node.func, "attr", getattr(node.func, "id", None))
+
+
+def _system_field_callers() -> dict[str, bool]:
+    """Caller -> whether every call is inside a ``with rule_write(...)`` block."""
+    callers: dict[str, bool] = {}
+
+    def walk(module: str, node: ast.AST, scope: tuple[str, ...], inside: bool) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                walk(module, child, (*scope, child.name), False)
+                continue
+            if _called(child) in _SYSTEM_FIELD_WRITES:
+                name = f"{module}::{'.'.join(scope)}"
+                callers[name] = callers.get(name, True) and inside
+            opens = isinstance(child, ast.With) and any(
+                _called(item.context_expr) == "rule_write" for item in child.items
+            )
+            walk(module, child, scope, inside or opens)
+
+    for folder in ("rest_api", "mcp_server/tools"):
+        for path in (_BACKEND / folder).glob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            walk(path.relative_to(_BACKEND).as_posix(), tree, (), False)
+    return callers
+
+
+def test_every_system_field_caller_is_listed() -> None:
+    assert _system_field_callers().keys() == SYSTEM_FIELD_CALLERS.keys()
+
+
+@pytest.mark.parametrize("caller", _writer_params(SYSTEM_FIELD_CALLERS))
+def test_system_fields_share_one_block_with_the_service_write(caller: str) -> None:
+    assert _system_field_callers()[caller], caller

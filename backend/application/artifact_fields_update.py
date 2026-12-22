@@ -51,7 +51,6 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from django.db import transaction
 from django.db.models import F
 
 from application.artifact_attribute_gateway import (
@@ -68,6 +67,12 @@ from application.base import (
     ServiceBase,
     ValidationError,
     WorkflowFrozenError,
+)
+from application.reaction_rules.writes import (
+    attribute_values,
+    note_write,
+    rule_write,
+    sent_names,
 )
 from auth_tenancy.context import AuthContext
 from persistence.artifact_backing import model_for
@@ -262,7 +267,7 @@ def update_artifact_fields(
         ctx, item_type, workspace_id, {**entity_fields, **gateway_fields}
     )
 
-    with transaction.atomic():
+    with rule_write(sent=sent_names(fields)):
         # Always call the typed service, also for a gateway-only change: that is
         # what makes a successful write bump the entity version (plan O11), and
         # what makes a replayed ``expected_version`` conflict.
@@ -295,6 +300,7 @@ def update_artifact_fields(
                 AttributeDefinitionNotFound,
             )
 
+            before = attribute_values(entity, core)
             try:
                 ArtifactAttributeGateway().write(
                     ctx,
@@ -337,6 +343,10 @@ def update_artifact_fields(
                     # A QuerySet update bypasses the instance: re-sync it so
                     # nothing later in this transaction writes the old value.
                     entity.version = version
+            # The rules run when the block ends, on these values too.
+            note_write(
+                ctx, entity, item_type, before, sent_names(fields), relations=core
+            )
 
     return FieldUpdateResult(
         artifact_id=artifact.id,

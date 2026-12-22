@@ -40,6 +40,13 @@ from application.optimistic_lock import (
     assert_expected_version,
     lock_for_version_check,
 )
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    note_write,
+    rule_write,
+    sent_names,
+)
 from auth_tenancy.context import AuthContext
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
@@ -160,6 +167,14 @@ class RiskValidator:
 # ---------------------------------------------------------------------------
 
 
+def _rescore(risk: Risk, computed: set[str]) -> set[str]:
+    """Keep the score in line with a probability or impact set by a rule."""
+    if not computed & {"probability", "impact"}:
+        return set()
+    risk.risk_score = risk.compute_score()
+    return {"risk_score"}
+
+
 class RiskService(ServiceBase):
     """COMP-AS-014 — Risk CRUD with automatic score calculation and TraceLinks.
 
@@ -209,6 +224,7 @@ class RiskService(ServiceBase):
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_risk(
         self,
         workspace_id: UUID,
@@ -351,6 +367,24 @@ class RiskService(ServiceBase):
         except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
             logger.debug("RiskService: workflow init skipped for risk=%s", risk.id)
 
+        # A parameter default is not a value somebody chose; a transport that
+        # knows what the client sent says so in ``rule_write(sent=...)``.
+        chosen = {
+            "title": title,
+            "description": description,
+            "probability": probability,
+            "impact": impact,
+            "mitigation_strategy": mitigation_strategy,
+            "custom_fields": custom_fields,
+        }
+        if category != "technical":
+            chosen["category"] = category
+        if detection != 5:
+            chosen["detection"] = detection
+        if severity is not None:
+            chosen["severity"] = severity
+        note_write(ctx, risk, "Risk", {}, sent_names(chosen), derive=_rescore)
+
         self._audit(ctx=ctx, operation="create", entity_type="Risk", entity_id=risk.id)
         self._emit_event(
             self._make_event(
@@ -363,6 +397,7 @@ class RiskService(ServiceBase):
         return risk
 
     @atomic_transaction
+    @rule_write()
     def update_risk(
         self,
         risk_id: UUID,
@@ -433,6 +468,7 @@ class RiskService(ServiceBase):
         # score/severity recomputation too, so a recompute that lands on the
         # same values is correctly treated as a no-op.
         _before = snapshot_versioned_fields(risk)
+        _attributes_before = attribute_values(risk)
         _custom_fields_changed = False
 
         if title is not None:
@@ -514,6 +550,30 @@ class RiskService(ServiceBase):
                 change_reason=change_reason or "",
             )
 
+        sent = {
+            "title": title,
+            "description": description,
+            "probability": probability,
+            "impact": impact,
+            "category": category,
+            "mitigation_strategy": mitigation_strategy,
+            "detection": detection,
+            "severity": severity,
+        }
+        note_write(
+            ctx,
+            risk,
+            "Risk",
+            _attributes_before,
+            sent_names(
+                {
+                    **{name: value for name, value in sent.items() if value is not None},
+                    "custom_fields": custom_fields,
+                }
+            ),
+            derive=_rescore,
+        )
+
         self._audit(
             ctx=ctx,
             operation="update",
@@ -564,6 +624,9 @@ class RiskService(ServiceBase):
         self._assert_item_write_permission(
             ctx, risk.artifact_id, workspace_id=workspace_id
         )
+
+        if risk.artifact_id is not None:
+            before_delete(ctx, risk.artifact_id)
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of hard-deleting the row.

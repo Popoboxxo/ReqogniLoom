@@ -158,6 +158,9 @@ def apply_system_fields(
     ``obj`` is the persisted entity (or an object exposing a backing
     ``.artifact``); a service returning a bare DTO must therefore hand over a
     shape the gateway can reach the Artifact from.
+
+    The caller wraps the service call and this one in a single
+    ``rule_write()`` block, as on the REST side.
     """
     if not values:
         return
@@ -167,8 +170,10 @@ def apply_system_fields(
     )
     from application.attribute_definition_service import AttributeDefinitionNotFound
     from attribute_definitions.field_validation import FieldValidationError
+    from application.reaction_rules.writes import attribute_values, note_write
     from persistence.errors import ValidationError
 
+    before = attribute_values(obj, values)
     try:
         ArtifactAttributeGateway().write(
             auth_context, item_type, obj, AttributeValues(core=dict(values))
@@ -183,6 +188,7 @@ def apply_system_fields(
         # INTERNAL_ERROR (HTTP 500). Re-raise as the domain error the handlers
         # already map to VALIDATION_ERROR, preserving the per-field detail.
         raise ValidationError(str(exc)) from exc
+    note_write(auth_context, obj, item_type, before, values, relations=values)
 
 
 def add_system_fields(payload: dict[str, Any], obj: Any) -> dict[str, Any]:

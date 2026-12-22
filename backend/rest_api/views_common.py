@@ -170,6 +170,8 @@ from application.main_goal_service import MainGoalService
 from application.milestone_service import MilestoneService
 # Plan F F3-T5: the WorkItem artifact's single write entry point (ADR-01).
 from application.work_item_service import WorkItemService
+from application.reaction_rules.engine import RuleBlocked
+from application.reaction_rules.writes import attribute_values, note_write
 from application.requirement_bundle_formatters import (
     format_bundle_csv,
     format_bundle_json,
@@ -425,6 +427,7 @@ _ETAG_RESPONSE_HEADER = OpenApiParameter(
 # it silently degrades to a 500 "An internal error occurred.".
 _EXC_TO_HTTP: dict[type, int] = {
     ValidationError: status.HTTP_400_BAD_REQUEST,
+    RuleBlocked: status.HTTP_400_BAD_REQUEST,
     # GH-513: same 400 as its ValidationError parent, deliberately — only the
     # code differs, so existing clients keep their status-code handling.
     BaselineGateBlockedError: status.HTTP_400_BAD_REQUEST,
@@ -579,6 +582,7 @@ _EXC_TO_HTTP: dict[type, int] = {
 
 _EXC_TO_CODE: dict[type, str] = {
     ValidationError: "VALIDATION_ERROR",
+    RuleBlocked: "RULE_BLOCKED",
     # GH-513: a distinct code so a client can tell "known BLOCKERs, waivable
     # with an override_reason" apart from every other 400 on this endpoint.
     BaselineGateBlockedError: "SE_AUDITOR_BLOCKED",
@@ -1282,6 +1286,10 @@ class BaseEntityViewSet(
         definition is a no-op, mirroring ``_validate_attribute_definition``'s
         graceful degradation (the fields are not visible without a definition
         anyway).
+
+        The caller wraps the service call and this one in a single
+        ``rule_write()`` block; only then do the reaction rules see the values
+        and can a ``block`` rule undo both writes.
         """
         raw = getattr(request, "data", None)
         if not isinstance(raw, dict):
@@ -1295,12 +1303,14 @@ class BaseEntityViewSet(
             return
         from application.attribute_definition_service import AttributeDefinitionNotFound
 
+        before = attribute_values(entity, values)
         try:
             ArtifactAttributeGateway().write(
                 ctx, item_type, entity, AttributeValues(core=values)
             )
         except AttributeDefinitionNotFound:
             return
+        note_write(ctx, entity, item_type, before, values, relations=values)
 
 
 

@@ -11,6 +11,7 @@ from typing import Any
 from application.artifact_attribute_gateway import artifact_system_fields
 from application.artifact_fields_update import assert_artifact_not_outdated
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
+from application.reaction_rules.writes import rule_write, sent_names
 from auth_tenancy.context import AuthContext
 from django.db.models import QuerySet
 from mcp_server.tools.base import (
@@ -725,13 +726,12 @@ class GenericCrudToolGroup(BaseToolGroup):
         if definition_error is not None:
             return definition_error
         try:
-            obj = self._create_method(ctx=auth_context, workspace_id=workspace_id, **kwargs)
-            try:
+            # One transaction with the system fields: a failure of either write,
+            # or a ``block`` rule, leaves nothing saved. Domain errors are mapped
+            # by ``execute_tool``.
+            with rule_write(sent=sent_names(params)):
+                obj = self._create_method(ctx=auth_context, workspace_id=workspace_id, **kwargs)
                 apply_system_fields(self._item_type, obj, system_values, auth_context)
-            except ValidationError as exc:
-                return ToolResult.error("VALIDATION_ERROR", str(exc))
-            except NotFoundError as exc:
-                return ToolResult.error("NOT_FOUND", str(exc))
             return ToolResult.ok({"data": self._to_dict(obj)})
         except TypeError as exc:
             # #268: a required field missing from `params` (e.g. `description`
@@ -820,13 +820,9 @@ class GenericCrudToolGroup(BaseToolGroup):
             )
             if definition_error is not None:
                 return definition_error
-            obj = self._update_method(ctx=auth_context, **{self._update_id_param: obj_id}, **kwargs)
-            try:
+            with rule_write(sent=sent_names(params)):
+                obj = self._update_method(ctx=auth_context, **{self._update_id_param: obj_id}, **kwargs)
                 apply_system_fields(self._item_type, obj, system_values, auth_context)
-            except ValidationError as exc:
-                return ToolResult.error("VALIDATION_ERROR", str(exc))
-            except NotFoundError as exc:
-                return ToolResult.error("NOT_FOUND", str(exc))
             return ToolResult.ok({"data": self._to_dict(obj)})
         except TypeError as exc:
             # Any other unexpected/misnamed field: surface a clear, actionable

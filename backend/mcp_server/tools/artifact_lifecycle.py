@@ -34,6 +34,7 @@ from mcp_server.tools.base import (
     require_param,
     require_uuid,
     transport_safe,
+    validation_error,
     write_mcp_audit,
 )
 
@@ -476,7 +477,7 @@ class ArtifactLifecycleHandlers:
                     custom_fields=custom_fields,
                 )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         write_mcp_audit(
             ctx=auth_context,
             operation="create",
@@ -533,7 +534,7 @@ class ArtifactLifecycleHandlers:
                     **extra,
                 )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         write_mcp_audit(
             ctx=auth_context,
             operation="update",

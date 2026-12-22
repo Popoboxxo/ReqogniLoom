@@ -538,6 +538,13 @@ def validate_artifact_write(
     return None
 
 
+def validation_error(exc: Exception) -> ToolResult:
+    """The answer to a domain ``ValidationError``; a refusing rule is named."""
+    if getattr(exc, "code", None) == "RULE_BLOCKED":
+        return ToolResult.error("RULE_BLOCKED", str(exc), details=dict(exc.details))
+    return ToolResult.error("VALIDATION_ERROR", str(exc))
+
+
 def artifact_custom_fields(entity: Any) -> dict[str, Any]:
     """Return the ``custom_fields`` map from an entity's backing Artifact.
 
@@ -731,6 +738,8 @@ def map_tool_exception(
     if LlmCapabilityDisabledError and isinstance(exc, LlmCapabilityDisabledError):
         return "LLM_CAPABILITY_DISABLED", str(exc)
     if isinstance(exc, ValidationError):
+        if getattr(exc, "code", None) == "RULE_BLOCKED":
+            return "RULE_BLOCKED", str(exc), dict(exc.details)
         return "VALIDATION_ERROR", str(exc)
     # #1966: a handler's own ``int()``/``float()`` conversion raises a plain
     # ValueError for a wrongly typed argument. That is a caller-actionable
@@ -960,6 +969,7 @@ __all__ = [
     "tool_verb",
     "transport_safe",
     "validate_artifact_write",
+    "validation_error",
     "verb_operation",
     "workspace_query_required",
     "write_mcp_audit",

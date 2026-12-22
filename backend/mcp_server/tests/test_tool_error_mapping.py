@@ -126,12 +126,14 @@ def _run_update(exc: Exception):
         )
 
 
+@pytest.mark.django_db  # the handler opens a transaction
 def test_generic_update_maps_validation_error():
     result = _run_update(ValidationError("duplicate term"))
     assert result.error_code == "VALIDATION_ERROR"
     assert result.message == "duplicate term"
 
 
+@pytest.mark.django_db  # the handler opens a transaction
 def test_generic_update_maps_integrity_error_to_conflict():
     result = _run_update(IntegrityError("uq_glossary_workspace_term"))
     assert result.error_code == "CONFLICT"

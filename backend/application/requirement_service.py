@@ -58,6 +58,13 @@ from application.optimistic_lock import (
     assert_expected_version,
     lock_for_version_check,
 )
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    note_write,
+    rule_write,
+    sent_names,
+)
 from application.requirement_filters import allocated_q, level_q
 from application.requirement_update import RequirementUpdate
 from application.vector_port import (
@@ -148,6 +155,17 @@ def _seed_criteria_from_text(text: str) -> list[dict[str, Any]]:
     structured wins when both fields are supplied in one request).
     """
     return [{"text": text.strip(), "fulfilled": False, "evidence_ref": None}]
+
+
+def _sync_criteria(requirement: Requirement, computed: set[str]) -> set[str]:
+    """Seed the authoritative criteria list from a text set by a rule (#2012)."""
+    if "acceptance_criteria" not in computed:
+        return set()
+    text = requirement.acceptance_criteria or ""
+    items = _seed_criteria_from_text(text) if text.strip() else []
+    requirement.acceptance_criteria_items = items
+    requirement.acceptance_criteria = _materialize_acceptance_text(items)
+    return {"acceptance_criteria_items", "acceptance_criteria"}
 
 
 def detect_non_atomic_terms(title: str) -> list[str]:
@@ -480,6 +498,7 @@ class RequirementService(ServiceBase):
 
     @_map_parent_fk_error
     @atomic_transaction
+    @rule_write()
     def create_requirement(
         self,
         workspace_id: UUID,
@@ -681,6 +700,23 @@ class RequirementService(ServiceBase):
             [requirement.id],
             requirement.tenant_id,
             source="RequirementService.create_requirement",
+        )
+
+        chosen = {
+            "title": title,
+            "description": description,
+            "acceptance_criteria": acceptance_criteria,
+            "rationale": rationale,
+            "source": source,
+            "category": category,
+            "complexity_fibonacci": complexity_fibonacci,
+            "verification_method": verification_method,
+            "custom_fields": custom_fields,
+        }
+        if type != "SyReq":  # the default is not a value somebody chose
+            chosen["type"] = type
+        note_write(
+            ctx, requirement, "Requirement", {}, sent_names(chosen), derive=_sync_criteria
         )
 
         self._audit(ctx=ctx, operation="create", entity_type="Requirement", entity_id=requirement.id)
@@ -1168,6 +1204,7 @@ class RequirementService(ServiceBase):
         requirement.allocation_intent = allocation_intent
 
     @atomic_transaction
+    @rule_write()
     def update_requirement(
         self,
         requirement_id: UUID,
@@ -1305,6 +1342,7 @@ class RequirementService(ServiceBase):
         # #269 finding 5: snapshot BEFORE any assignment so the version bump
         # below can be gated on a real value change.
         _before = snapshot_versioned_fields(requirement)
+        _attributes_before = attribute_values(requirement)
 
         self._apply_requirement_content_updates(
             requirement,
@@ -1342,6 +1380,14 @@ class RequirementService(ServiceBase):
             before_snapshot=_before,
             custom_fields_changed=_custom_fields_changed,
             parent_changed=_parent_changed,
+        )
+        note_write(
+            ctx,
+            requirement,
+            "Requirement",
+            _attributes_before,
+            sent_names(vars(command)),
+            derive=_sync_criteria,
         )
 
         # REQ-L2-VS-004: refresh the embedding only when embedding-relevant text
@@ -1385,6 +1431,7 @@ class RequirementService(ServiceBase):
         return requirement
 
     @atomic_transaction
+    @rule_write()
     def set_manual_level(
         self,
         requirement_id: UUID,
@@ -1426,6 +1473,7 @@ class RequirementService(ServiceBase):
         )
 
         before = snapshot_versioned_fields(requirement)
+        attributes_before = attribute_values(requirement)
         if level is None:
             requirement.level_source = RequirementLevelSource.DERIVED
             requirement.save(update_fields=["level_source", "modified_at"])
@@ -1444,6 +1492,14 @@ class RequirementService(ServiceBase):
                 change_reason=change_reason or "",
             )
 
+        note_write(
+            ctx,
+            requirement,
+            "Requirement",
+            attributes_before,
+            {"level"},
+            derive=_sync_criteria,
+        )
         self._audit(
             ctx=ctx,
             operation="update",
@@ -1493,6 +1549,7 @@ class RequirementService(ServiceBase):
         return {"index": index, "criterion": items[index], "total": len(items)}
 
     @atomic_transaction
+    @rule_write()
     def update_acceptance_criterion(
         self,
         requirement_id: UUID,
@@ -1539,6 +1596,7 @@ class RequirementService(ServiceBase):
             criterion["evidence_ref"] = evidence_ref or None
 
         before = snapshot_versioned_fields(requirement)
+        attributes_before = attribute_values(requirement)
         items[index] = criterion
         try:
             requirement.acceptance_criteria_items = normalize_criteria_list(items)
@@ -1564,6 +1622,14 @@ class RequirementService(ServiceBase):
                 ctx,
                 change_reason=change_reason or "",
             )
+        note_write(
+            ctx,
+            requirement,
+            "Requirement",
+            attributes_before,
+            {"acceptance_criteria_items", "acceptance_criteria"},
+            derive=_sync_criteria,
+        )
         self._audit(
             ctx=ctx,
             operation="update",
@@ -1579,6 +1645,7 @@ class RequirementService(ServiceBase):
         }
 
     @atomic_transaction
+    @rule_write()
     def set_acceptance_criteria(
         self,
         requirement_id: UUID,
@@ -1602,6 +1669,7 @@ class RequirementService(ServiceBase):
             ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
         )
         before = snapshot_versioned_fields(requirement)
+        attributes_before = attribute_values(requirement)
         requirement.acceptance_criteria_items = normalized
         # #2012: synchronous, deterministic mirror in the same transaction —
         # an MCP ``..._set`` now produces read-back text the release gate can
@@ -1622,6 +1690,14 @@ class RequirementService(ServiceBase):
                 ctx,
                 change_reason=change_reason or "",
             )
+        note_write(
+            ctx,
+            requirement,
+            "Requirement",
+            attributes_before,
+            {"acceptance_criteria_items", "acceptance_criteria"},
+            derive=_sync_criteria,
+        )
         self._audit(
             ctx=ctx,
             operation="update",
@@ -1665,6 +1741,8 @@ class RequirementService(ServiceBase):
         if self._preset_policy.is_change_reason_required(str(workspace_id)):
             if not change_reason:
                 raise ValidationError("change_reason is required by preset policy.")
+
+        before_delete(ctx, requirement.artifact_id)
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of writing lifecycle_status directly.

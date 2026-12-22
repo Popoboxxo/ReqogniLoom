@@ -44,6 +44,7 @@ from application.reaction_rules.expression import (
     evaluate,
     parse_expression,
 )
+from application.reaction_rules.writes import is_empty, rules_suspended, same_value
 from attribute_definitions.field_validation import (
     FieldValidationError,
     validate_values,
@@ -106,6 +107,8 @@ class RuleComment(str):
 @dataclass
 class RuleOutcome:
     changes: dict[str, Any] = field(default_factory=dict)
+    #: The names in ``changes`` that are stored in ``Artifact.custom_fields``.
+    extended: set[str] = field(default_factory=set)
     warnings: list[RuleWarning] = field(default_factory=list)
     comments: list[str] = field(default_factory=list)  # RuleComment instances
     #: New value of ``Artifact.manual_overrides``; ``None`` means unchanged.
@@ -121,6 +124,7 @@ class RuleBlocked(ValidationError):
         super().__init__(f"{rule_name}: {detail}")
         self.rule_name = rule_name
         self.detail = detail
+        self.details = {"rule_name": rule_name}  # forwarded by REST and MCP
 
 
 class _BudgetExceeded(EvaluationError):
@@ -205,6 +209,8 @@ def _start(
     ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
 ) -> _Run | None:
     """Return the run, or ``None`` when the rules must not be evaluated."""
+    if rules_suspended():
+        return None
     if not getattr(settings, "REACTION_RULES_ENABLED", True):
         if not dry_run and ctx.tenant_id not in _reported_disabled:
             _reported_disabled.add(ctx.tenant_id)
@@ -248,16 +254,6 @@ def _write_protocol(
             ctx={},
         )
     )
-
-
-def _is_empty(value: Any) -> bool:
-    return value is None or value in ("", [], {})
-
-
-def _same(left: Any, right: Any) -> bool:
-    if _is_empty(left) or _is_empty(right):
-        return _is_empty(left) and _is_empty(right)
-    return isinstance(left, bool) == isinstance(right, bool) and left == right
 
 
 def _plain(value: Any) -> Any:
@@ -470,7 +466,10 @@ class _Run:
         # A computed attribute is guarded even if its trigger did not fire.
         guarded = manual & parsed.values.keys()
         triggered = bool(parsed.triggers & changed)
-        if not triggered and not guarded:
+        # Lost or overwritten without the client asking for it, for example by
+        # a full replace of custom_fields that did not list it: compute it anew.
+        displaced = (changed & parsed.values.keys()) - manual
+        if not triggered and not guarded and not displaced:
             return
         applies = self._applies(parsed)
         if parsed.error:
@@ -478,7 +477,11 @@ class _Run:
         for name in parsed.values:
             if name in guarded:
                 self._check_manual(parsed, name, applies)
-            elif triggered and applies and not self._is_overridden(parsed, name):
+            elif (
+                (triggered or name in displaced)
+                and applies
+                and not self._is_overridden(parsed, name)
+            ):
                 self._set(parsed, name, changed)
         if triggered and applies:
             self._run_text_actions(parsed)
@@ -528,7 +531,7 @@ class _Run:
     def _check_manual(self, parsed: _Parsed, name: str, applies: bool) -> None:
         """A client changed *name*: keep it as an override or refuse it."""
         try:
-            if applies and _same(self._compute(parsed, name), self._read(name)):
+            if applies and same_value(self._compute(parsed, name), self._read(name)):
                 return
         except EvaluationError:
             pass  # nothing to compare with: treated as a differing value
@@ -546,14 +549,16 @@ class _Run:
         except EvaluationError as exc:
             self._warn_failure(rule, exc)
             return False
-        if _is_empty(value):
+        if is_empty(value):
             self._warn(rule, RULE_NO_VALUE, f"'{name}' has no computed value")
-        if _same(value, old):
+        if same_value(value, old):
             return True
         if not self._is_writable(rule):
             return False
         self.known[name] = value
         self.outcome.changes[name] = value
+        if self.attributes[name]["kind"] == "extended":
+            self.outcome.extended.add(name)
         changed.add(name)
         self._log(rule, attribute=name, old=_plain(old), new=_plain(value))
         return True
@@ -617,7 +622,7 @@ class _Run:
         elif isinstance(value, (int, float)):
             if attribute["type"] != "number":
                 value = str(value)
-        elif attribute["type"] == "number" and not _is_empty(value):
+        elif attribute["type"] == "number" and not is_empty(value):
             raise EvaluationError(f"'{name}' expects a number")
         try:
             self._validate({**attribute, "editable": True}, value)
@@ -647,7 +652,7 @@ class _Run:
             raise EvaluationError(f"'{name}' cannot be computed") from None
         if column.is_relation:
             raise EvaluationError(f"'{name}' cannot be computed")
-        if _is_empty(value):
+        if is_empty(value):
             if column.null:
                 return None
             if isinstance(column, (models.CharField, models.TextField)):
