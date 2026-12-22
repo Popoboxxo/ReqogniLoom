@@ -71,6 +71,8 @@ class _Scope:
     items: dict[UUID, WrittenItem] = field(default_factory=dict)
     #: Artifact id -> the last revision this write has recorded.
     revisions: dict[UUID, int] = field(default_factory=dict)
+    #: Artifact id -> its loaded instances, also those that changed nothing.
+    instances: dict[UUID, list[Model]] = field(default_factory=dict)
 
 
 #: Evaluates and stores the rules of one written item.
@@ -148,6 +150,7 @@ def rule_write(*, sent: Iterable[str] | None = None) -> Iterator[None]:
             if scope.sent is not None:
                 written.explicit = scope.sent
             written.revision = scope.revisions.get(artifact_id)
+            written.instances = scope.instances[artifact_id]
             if _runner is None:
                 raise RuntimeError("No reaction rule runner is registered")
             _runner(artifact_id, written)
@@ -209,6 +212,8 @@ def note_write(
     artifact = artifact_of(entity)
     if artifact is None:
         return  # a legacy row, which has no rules
+    # Even if this call changed nothing: the caller may answer with *entity*.
+    track_reload(entity)
     after = attribute_values(entity, relations)
     changed = {
         name
@@ -223,15 +228,14 @@ def note_write(
     written.changed |= changed
     written.explicit |= set(explicit)
     written.derive = derive or written.derive
-    written.instances.append(entity)
 
 
 def track_reload(entity: Any) -> None:
-    """Let a re-read instance of a written item show the computed values too."""
+    """Let this instance show the computed values if its item is written."""
     scope = _scope.get()
     artifact = artifact_of(entity) if isinstance(entity, Model) else None
-    if scope is not None and artifact is not None and artifact.id in scope.items:
-        scope.items[artifact.id].instances.append(entity)
+    if scope is not None and artifact is not None:
+        scope.instances.setdefault(artifact.id, []).append(entity)
 
 
 def note_revision(artifact_id: UUID, revision: int) -> None:

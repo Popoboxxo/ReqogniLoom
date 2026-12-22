@@ -58,6 +58,7 @@ from mcp_server.tools.base import (
     soft_delete_reason_properties,
     validate_artifact_write,
     workspace_query_required,
+    validation_error,
     write_mcp_audit,
 )
 from mcp_server.tools.system_fields import (
@@ -529,7 +530,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -649,7 +650,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except OptimisticLockError as exc:
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -702,7 +703,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -866,7 +867,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except ReleaseTooLargeError as exc:
             return ToolResult.error("RELEASE_TOO_LARGE", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
@@ -919,7 +920,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         return ToolResult.ok({"draft": draft.to_dict()})
@@ -957,7 +958,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 

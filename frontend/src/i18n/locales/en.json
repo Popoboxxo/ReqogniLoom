@@ -4408,6 +4408,7 @@
     "bulkTooMany": "At most {{max}} rows per bulk change.",
     "bulkFailureLine": "{{id}}: {{code}} – {{reason}}",
     "bulkTransitionResult": "{{updated}} of {{total}} transitioned, {{failed}} failed.",
+    "bulkUpdateResult": "{{updated}} of {{total}} updated, {{failed}} refused.",
     "bulkReload": "Reload rows",
     "bulkSubmit": "Apply changes",
     "bulkTargetState": "Target state",

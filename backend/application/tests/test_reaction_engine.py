@@ -19,7 +19,6 @@ from application.reaction_rules.engine import (
     apply_on_transition,
     apply_on_write,
     reset_override,
-    single_run,
 )
 from attribute_definitions._schema_vocabulary import ATTRIBUTE_DEFAULTS
 from attribute_definitions.field_validation import FieldValidationError
@@ -476,17 +475,6 @@ def test_protocol_names_rule_and_change_even_over_mcp(env) -> None:
             "new": 2,
         }
     ]
-
-
-def test_nested_write_runs_once_but_later_writes_run_again(env) -> None:
-    _rule(env, "w", [_text("warn")])
-    entity = _item(env, a=1)
-    with single_run(entity.artifact_id):
-        assert _codes(_write(env, entity)) == ["RULE_WARNING"]
-        with single_run(entity.artifact_id):
-            assert _write(env, entity) == RuleOutcome()
-        assert _codes(_write(env, _item(env, a=1))) == ["RULE_WARNING"]
-    assert _codes(_write(env, entity)) == ["RULE_WARNING"]
 
 
 # ---------- aggregations and budget ----------

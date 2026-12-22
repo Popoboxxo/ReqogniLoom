@@ -7,19 +7,30 @@ what happens on such a path, over the real services and transports.
 from __future__ import annotations
 
 from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
+from django.db import connection
 
+from application.ai_derivation_service import AiDerivationService
 from application.artifact_service import ArtifactService
 from application.bulk_update_service import BulkEntry, BulkUpdateService
 from application.capture_update import apply_update
 from application.models import Comment
+from application.notification_service import notify_assigned
 from application.reaction_rules import engine, runner
 from application.reaction_rules.engine import RuleBlocked
 from application.reaction_rules.writes import rule_write, rules_off
+from application.stakeholder_need_service import StakeholderNeedService
+from application.trace_link_service import TraceLinkService
 from attribute_definitions._schema_vocabulary import ATTRIBUTE_DEFAULTS
+from audit.models import AuditEntry
+from mcp_server.tools.base import write_mcp_audit
+from mcp_server.tools.interview import InterviewToolGroup
+from mcp_server.tools.suggestion import SuggestionToolGroup
 from persistence.errors import ValidationError
 from persistence.models import Artifact, ArtifactVersion, Requirement, Risk
+from rest_api.serializers_governance import BulkUpdateErrorSerializer
 from rest_api.tests.reaction_rules_probes import (
     RULE_NAME,
     ContractEnv,
@@ -287,3 +298,211 @@ def test_failed_block_runs_no_rules_and_saves_nothing(env, outcomes) -> None:
         raise ValidationError("later")
     assert outcomes == []
     assert env.stored() == before
+
+
+# ---------- AI derivation: one item, two service calls ----------
+
+_DRAFT = {
+    "title": "Derived",
+    "description": "The system shall respond.",
+    "rationale": "Needed",
+    "acceptance_criteria": [{"text": "It responds within two seconds"}],
+}
+
+
+def _accept_from_need(env) -> dict:
+    need = StakeholderNeedService().create(
+        ctx=env.ctx, workspace_id=env.workspace.id, title="Need", description="d"
+    )
+    return AiDerivationService().persist_derived_requirements(
+        env.ctx, need_id=need.id, drafts=[_DRAFT]
+    )
+
+
+def _accept_from_requirement(env) -> dict:
+    parent = env.item("Requirement", title="Parent")
+    return AiDerivationService().persist_decomposed_requirements(
+        env.ctx, requirement_id=parent.id, drafts=[_DRAFT]
+    )
+
+
+@pytest.mark.parametrize("accept", [_accept_from_need, _accept_from_requirement])
+def test_accepted_draft_is_judged_once_and_complete(env, outcomes, accept) -> None:
+    env.block("Requirement", "title", condition='title == "Derived" and acceptance_criteria == ""')
+    created = accept(env)["created"]
+    assert len(created) == 1
+    row = Requirement.objects.get(id=created[0]["id"])
+    assert row.acceptance_criteria_items
+    # The parent is an item of its own.
+    assert len(outcomes) == 1 + (accept is _accept_from_requirement)
+
+
+def test_refused_draft_names_the_rule(env) -> None:
+    parent = env.item("Requirement", title="Parent")
+    TraceLinkService().allocate(
+        requirement_id=parent.id, architecture_element_id=env.element().id, ctx=env.ctx
+    )
+    env.block("Requirement", "title")
+    result = env.mcp(
+        "ai_derivation.decompose_requirement_next_level",
+        requirement_id=str(parent.id),
+        mode="write",
+    )
+    assert result.success, result.message
+    assert result.data["written"] == []
+    assert result.data["failed"]
+    for failure in result.data["failed"]:
+        assert failure["code"] == "RULE_BLOCKED"
+        assert failure["details"] == {"rule_name": RULE_NAME}
+
+
+@pytest.mark.parametrize("source", ["need", "requirement"])
+def test_rest_names_the_rule_that_refuses_an_accepted_draft(env, source) -> None:
+    if source == "need":
+        need = StakeholderNeedService().create(
+            ctx=env.ctx, workspace_id=env.workspace.id, title="Need", description="d"
+        )
+        path = f"needs/{need.id}/derive-requirements/accept/"
+    else:
+        parent = env.item("Requirement", title="Parent")
+        path = f"requirements/{parent.id}/decompose-next-level/accept/"
+    env.block("Requirement", "title")
+    response = env.rest("post", path, {"drafts": [_DRAFT]})
+    assert response.status_code == 400, response.content
+    error = response.json()["error"]
+    assert (error["code"], error["details"]) == ("RULE_BLOCKED", {"rule_name": RULE_NAME})
+
+
+# ---------- RULE_BLOCKED on the indirect write paths ----------
+
+_ID = UUID(int=1)
+
+
+@pytest.mark.parametrize(
+    "group,tool,params,target",
+    [
+        (
+            SuggestionToolGroup,
+            "suggestion.accept",
+            {"id": str(_ID)},
+            "application.suggestion_service.SuggestionService.accept",
+        ),
+        (
+            InterviewToolGroup,
+            "interview.formalize",
+            {"session_id": str(_ID)},
+            "application.interview_service.InterviewService.formalize",
+        ),
+        (
+            InterviewToolGroup,
+            "interview.transition",
+            {"session_id": str(_ID), "target_state": "completed"},
+            "application.interview_service.InterviewService.transition",
+        ),
+    ],
+)
+def test_mcp_keeps_the_refusing_rule(env, group, tool, params, target) -> None:
+    with patch(target, side_effect=RuleBlocked(RULE_NAME, "No")):
+        result = group().execute_tool(
+            tool_name=tool, params=params, auth_context=env.ctx, api_key=env.api_key
+        )
+    assert (result.error_code, result.details) == ("RULE_BLOCKED", {"rule_name": RULE_NAME})
+
+
+@pytest.mark.parametrize(
+    "path,data,target",
+    [
+        (
+            f"suggestions/{_ID}/accept/",
+            {},
+            "application.suggestion_service.SuggestionService.accept",
+        ),
+        (
+            f"interviews/{_ID}/formalize/",
+            {},
+            "application.interview_service.InterviewService.formalize",
+        ),
+        (
+            "workspaces/{workspace}/architecture/decompose/commit/",
+            {"draft": {"nodes": []}},
+            "application.architecture_decompose_service.ArchitectureDecomposeService.commit_draft",
+        ),
+    ],
+)
+def test_rest_keeps_the_refusing_rule(env, path, data, target) -> None:
+    with (
+        patch(target, side_effect=RuleBlocked(RULE_NAME, "No")),
+        patch("application.architecture_decompose_service.DecompositionDraft.from_dict"),
+    ):
+        response = env.rest("post", path.format(workspace=env.workspace.id), data)
+    assert response.status_code == 400, response.content
+    error = response.json()["error"]
+    assert (error["code"], error["details"]) == ("RULE_BLOCKED", {"rule_name": RULE_NAME})
+
+
+# ---------- smaller points ----------
+
+
+def test_unchanged_level_override_still_returns_the_computed_value(env) -> None:
+    requirement = env.item("Requirement")
+    env.service("Requirement").set_manual_level(requirement.id, env.ctx, 3)
+    env.rule("Requirement", [_set("rationale", '"Because"')], "title")
+    response = env.rest(
+        "patch", f"requirements/{requirement.id}/", {"title": "After", "level_override": 3}
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["rationale"] == "Because"
+
+
+def _failing_query(*args, **kwargs) -> None:
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT 1/0")
+
+
+@pytest.mark.parametrize(
+    "target,call",
+    [
+        (
+            "audit.services.log_write",
+            lambda env: write_mcp_audit(env.ctx, "create", "Risk", uuid4(), "risk.create", "k"),
+        ),
+        (
+            "application.notification_service.create_notifications",
+            lambda env: notify_assigned(
+                ctx=env.ctx,
+                artifact_id=None,
+                owner=type("Owner", (), {"id": 1, "kind": "user", "user_id": uuid4()}),
+                previous_owner_id=None,
+            ),
+        ),
+    ],
+)
+def test_swallowed_side_effect_error_leaves_the_write_usable(env, target, call) -> None:
+    with rule_write():
+        env.item("Risk", title="Kept")
+        with patch(target, side_effect=_failing_query):
+            call(env)
+    assert Risk.objects.filter(title="Kept").exists()
+
+
+def test_bulk_error_schema_covers_a_rule_refusal() -> None:
+    error = {
+        "index": 0,
+        "artifact_id": str(uuid4()),
+        "code": "RULE_BLOCKED",
+        "message": "No",
+        "field": None,
+        "details": {"rule_name": RULE_NAME},
+    }
+    assert BulkUpdateErrorSerializer(error).data == error
+    assert "RULE_BLOCKED" in BulkUpdateErrorSerializer().fields["code"].help_text
+
+
+def test_switched_off_rules_cost_no_item_load(env, settings, monkeypatch) -> None:
+    settings.REACTION_RULES_ENABLED = False
+    monkeypatch.setattr(engine, "_reported_disabled", set())
+    monkeypatch.setattr(runner, "_load", lambda *args: pytest.fail("loaded"))
+    env.block("Risk", "title")
+    risk = env.item("Risk")
+    reports = AuditEntry.objects.filter(details__has_key="reaction_rules")
+    assert [entry.entity_id for entry in reports] == [risk.id]

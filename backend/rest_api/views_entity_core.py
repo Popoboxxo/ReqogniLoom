@@ -1071,10 +1071,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_201_CREATED)
         except ValidationError as e:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(e)),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(
                 build_error_response("NOT_FOUND", lang),
@@ -2343,10 +2340,7 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_201_CREATED)
         except ValidationError as e:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(e)),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(
                 build_error_response("NOT_FOUND", lang),

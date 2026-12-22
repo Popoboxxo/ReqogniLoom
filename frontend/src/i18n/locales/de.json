@@ -4408,6 +4408,7 @@
     "bulkTooMany": "Maximal {{max}} Zeilen pro Massenänderung.",
     "bulkFailureLine": "{{id}}: {{code}} – {{reason}}",
     "bulkTransitionResult": "{{updated}} von {{total}} überführt, {{failed}} fehlgeschlagen.",
+    "bulkUpdateResult": "{{updated}} von {{total}} geändert, {{failed}} abgelehnt.",
     "bulkReload": "Zeilen neu laden",
     "bulkSubmit": "Änderungen ausführen",
     "bulkTargetState": "Zielstatus",

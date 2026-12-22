@@ -4,9 +4,10 @@
  * Two actions on a selection, both against the merged backend contract:
  * - **Edit fields** → one `PATCH /artifacts/bulk-update/` with
  *   `{workspace_id, entries}`; each entry carries the row's own
- *   `expected_version` and the edited fields plus `change_reason` (the batch is
- *   all-or-nothing, so one stale row rejects the whole write and the dialog
- *   stays open with the per-entry error list).
+ *   `expected_version` and the edited fields plus `change_reason`. One stale row
+ *   rejects the whole batch; a row a reaction rule refuses (`RULE_BLOCKED`) is
+ *   left out while the others are written. Either way the dialog stays open
+ *   with the per-entry error list.
  * - **Change status** → `POST /artifacts/bulk-transition/` with
  *   `{item_type, ids, to_state, change_reason}` — the target states reachable
  *   from *every* selected row's current state, never a direct status write.
@@ -42,7 +43,11 @@ export interface BulkActionBarProps {
   workspaceId: UUID;
   selectedRows: TableRow[];
   columns: TableColumn[];
-  onDone(): void;
+  /**
+   * Rows were written (or have to be reloaded): refetch them and keep only the
+   * artifacts in `keepSelected` selected, the ones a retry still concerns.
+   */
+  onDone(keepSelected?: UUID[]): void;
 }
 
 const WORKFLOW_TYPE: Record<string, WorkflowArtifactType> = {
@@ -55,6 +60,10 @@ const WORKFLOW_TYPE: Record<string, WorkflowArtifactType> = {
   ArchitectureElement: "architecture",
   GlossaryTerm: "glossary",
 };
+
+function refusedIds(failures: BulkFailure[]): UUID[] {
+  return failures.flatMap((failure) => (failure.artifact_id ? [failure.artifact_id] : []));
+}
 
 function failureLabel(failure: BulkFailure, t: TFunction): string {
   const id = failure.artifact_id ?? `#${failure.index}`;
@@ -121,6 +130,17 @@ export function BulkActionBar({
       if (!result.committed) {
         setFailures(result.failed);
         setConflict(result.failed.length > 0 && result.failed.every((f) => f.code === "CONFLICT"));
+        if (result.updated.length > 0) {
+          setMessage(
+            t("table.bulkUpdateResult", {
+              updated: result.updated.length,
+              total: selectedRows.length,
+              failed: result.failed.length,
+            })
+          );
+          // The written rows have a new version; a retry must not resend them.
+          onDone(refusedIds(result.failed));
+        }
         return;
       }
       setEditing(false);
@@ -210,7 +230,7 @@ export function BulkActionBar({
           })
         );
       }
-      onDone();
+      onDone(refusedIds(result.failed));
       if (result.failed.length === 0) {
         setStatusEditing(false);
         reset();

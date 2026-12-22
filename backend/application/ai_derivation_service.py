@@ -127,6 +127,7 @@ from application.ai_proposal_service import (
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.glossary_service import GlossaryService
 from application.models import Risk
+from application.reaction_rules.writes import rule_write
 from application.test_steps import normalize_steps
 from attribute_definitions.field_validation import (
     FieldValidationError,
@@ -304,6 +305,14 @@ def _draft_failure_detail(exc: BaseException) -> str:
     the full traceback goes to the log at the call site.
     """
     return f"{type(exc).__name__}: the draft could not be persisted"
+
+
+def draft_failure(draft: Any, exc: Exception) -> dict[str, Any]:
+    """The ``failed`` entry of a refused draft; a refusing rule is named."""
+    failure = {"draft": draft, "error": str(exc)}
+    if getattr(exc, "code", None) == "RULE_BLOCKED":
+        failure |= {"code": exc.code, "details": dict(exc.details)}
+    return failure
 
 
 def _derivation_version(artifact_id: str) -> int:
@@ -1618,7 +1627,9 @@ class AiDerivationService(ServiceBase):
                 authoring.reason,
             )
 
-        created = create_fn()
+        # The closure may save the item in several calls; the rules judge it once.
+        with rule_write():
+            created = create_fn()
         # TraceLinkService._resolve_artifact_id only resolves bare
         # Artifact/Requirement/ArchitectureElement/Adr ids, not e.g. TestCase
         # ids — use the artifact backing every derived entity directly so
@@ -2503,7 +2514,7 @@ class AiDerivationService(ServiceBase):
                     )
                 )
             except (ValidationError, NotFoundError) as exc:
-                failed.append({"draft": draft, "error": str(exc)})
+                failed.append(draft_failure(draft, exc))
             except Exception as exc:
                 logger.exception(
                     "AI derivation: persisting the glossary draft %d/%d failed "
@@ -2631,7 +2642,7 @@ class AiDerivationService(ServiceBase):
                     )
                 )
             except (ValidationError, NotFoundError) as exc:
-                failed.append({"draft": draft, "error": str(exc)})
+                failed.append(draft_failure(draft, exc))
             except Exception as exc:
                 logger.exception(
                     "AI derivation: persisting the risk draft %d/%d failed "

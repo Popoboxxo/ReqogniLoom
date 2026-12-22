@@ -15,7 +15,11 @@ from django.db.models import F, Model
 from application.artifact_attribute_gateway import ARTIFACT_SYSTEM_FIELD_NAMES
 from application.artifact_version_service import refresh_head_revision
 from application.comment_service import CommentService
-from application.reaction_rules.engine import RuleOutcome, apply_on_write
+from application.reaction_rules.engine import (
+    RuleOutcome,
+    apply_on_write,
+    rules_enabled,
+)
 from application.reaction_rules.writes import WrittenItem, artifact_of
 from attribute_definitions.field_validation import FieldValidationError
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
@@ -51,6 +55,10 @@ def run_rules(artifact_id: UUID, written: WrittenItem) -> None:
         RuleBlocked: a ``block`` rule refused the write.
         ValidationError: the client changed a computed attribute.
     """
+    if not rules_enabled(
+        written.ctx, written.instances[0], written.item_type, "write"
+    ):
+        return
     entity = _load(artifact_id, written.item_type)
     if entity is None:
         return  # deleted again within the same block

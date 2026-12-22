@@ -18,10 +18,11 @@ rollback (REQ-L3-PL003-002).
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, TypeVar
 
-from django.db import transaction
+from django.db import connection, transaction
 
 F = TypeVar("F", bound=Callable[..., Any])
 
@@ -57,6 +58,21 @@ def atomic_transaction(func: F) -> F:
     return wrapper  # type: ignore[return-value]
 
 
+@contextmanager
+def savepoint() -> Iterator[None]:
+    """Shield an open transaction from a database error the caller swallows.
+
+    PostgreSQL refuses every further statement of a transaction after an error,
+    so a best-effort side effect needs a savepoint of its own. Outside of a
+    transaction there is nothing to shield, and this does nothing.
+    """
+    if not connection.in_atomic_block:
+        yield
+        return
+    with transaction.atomic():
+        yield
+
+
 class TransactionContextManager:
     """Explicit atomic context manager for multi-step write operations.
 
@@ -82,8 +98,6 @@ class TransactionContextManager:
     def __enter__(self) -> TransactionContextManager:
         self._atomic.__enter__()
         if self.timeout_seconds is not None:
-            from django.db import connection
-
             timeout_ms = int(self.timeout_seconds) * 1000
             with connection.cursor() as cursor:
                 # SET LOCAL is scoped to the current transaction only.
@@ -100,4 +114,5 @@ __all__ = [
     "TransactionContextManager",
     "TransactionTimeoutError",
     "atomic_transaction",
+    "savepoint",
 ]

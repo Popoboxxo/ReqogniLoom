@@ -325,8 +325,12 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
           workspaceId={workspaceId}
           selectedRows={rows.filter((row) => selection.has(row.id))}
           columns={columns}
-          onDone={() => {
-            setSelection(new Set());
+          onDone={(keepSelected = []) => {
+            setSelection(
+              new Set(
+                rows.filter((row) => keepSelected.includes(row.artifact_id)).map((row) => row.id)
+              )
+            );
             void rowsQuery.refetch();
           }}
         />

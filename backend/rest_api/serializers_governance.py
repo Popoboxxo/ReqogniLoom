@@ -892,7 +892,7 @@ class BulkUpdateErrorSerializer(serializers.Serializer):
         help_text=(
             "NOT_FOUND | WORKSPACE_MISMATCH | UNSUPPORTED_ARTIFACT_TYPE | "
             "UNKNOWN_FIELD | CONFLICT | FIELD_FROZEN | WORKFLOW_FROZEN | "
-            "PERMISSION_DENIED | VALIDATION_ERROR"
+            "PERMISSION_DENIED | VALIDATION_ERROR | RULE_BLOCKED"
         )
     )
     message = serializers.CharField()
@@ -900,6 +900,10 @@ class BulkUpdateErrorSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         help_text="Offending field name when the refusal names one.",
+    )
+    details = serializers.DictField(
+        required=False,
+        help_text="For RULE_BLOCKED: ``{rule_name}``, the rule that refused the entry.",
     )
 
 

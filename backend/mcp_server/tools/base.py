@@ -23,6 +23,7 @@ from audit.services import mcp_audit_handoff
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from persistence.tenancy import TenantContextNotSetError
+from persistence.transactions import savepoint
 from workflow import state_reader
 
 logger = logging.getLogger(__name__)
@@ -616,19 +617,20 @@ def write_mcp_audit(
     try:
         from audit.services import log_write
 
-        log_write(
-            actor=str(ctx.user_id),
-            actor_type="agent",
-            operation=operation,
-            entity_type=entity_type,
-            entity_id=entity_id,
-            ctx={
-                "source": "mcp",
-                "client_name": tool_name,
-                "api_key": api_key,
-            },
-            details=details,
-        )
+        with savepoint():
+            log_write(
+                actor=str(ctx.user_id),
+                actor_type="agent",
+                operation=operation,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                ctx={
+                    "source": "mcp",
+                    "client_name": tool_name,
+                    "api_key": api_key,
+                },
+                details=details,
+            )
     except Exception as exc:
         logger.exception(
             "MCP audit write failed for tool=%s entity=%s", tool_name, entity_id

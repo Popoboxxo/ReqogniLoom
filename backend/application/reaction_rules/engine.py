@@ -19,7 +19,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any, Final, Self
 from uuid import UUID
@@ -80,10 +79,6 @@ _RESERVED_QUERIES: Final = 6
 
 #: Tenants whose switched-off rules this process has already reported.
 _reported_disabled: set[UUID] = set()
-#: Open ``single_run`` blocks: artifact id -> trigger kinds that already ran.
-_running: ContextVar[dict[UUID, set[str]] | None] = ContextVar(
-    "reaction_rules_running", default=None
-)
 
 
 @dataclass
@@ -129,25 +124,6 @@ class RuleBlocked(ValidationError):
 
 class _BudgetExceeded(EvaluationError):
     """The write used up its row or query budget."""
-
-
-@contextmanager
-def single_run(artifact_id: UUID) -> Iterator[None]:
-    """Evaluate the rules of *artifact_id* once within this block.
-
-    A service that calls another connected write path for the same artifact
-    wraps its write in this, so the inner path does not run the rules again.
-    Nested blocks share the outer one; a later, separate write runs normally.
-    """
-    active = _running.get() or {}
-    if artifact_id in active:
-        yield
-        return
-    token = _running.set({**active, artifact_id: set()})
-    try:
-        yield
-    finally:
-        _running.reset(token)
 
 
 def apply_on_write(
@@ -205,30 +181,35 @@ def reset_override(ctx: AuthContext, entity: Any, attribute: str) -> RuleOutcome
     return run.reset(attribute) if run else RuleOutcome()
 
 
+def rules_enabled(
+    ctx: AuthContext, entity: Any, item_type: str, kind: str, *, dry_run: bool = False
+) -> bool:
+    """Whether REACTION_RULES_ENABLED is on; the first write that finds it off
+    is reported in the log and on *entity*, once per tenant and process."""
+    if getattr(settings, "REACTION_RULES_ENABLED", True):
+        return True
+    if not dry_run and ctx.tenant_id not in _reported_disabled:
+        _reported_disabled.add(ctx.tenant_id)
+        logger.warning(
+            "Reaction rules are switched off (REACTION_RULES_ENABLED); "
+            "writes in tenant %s run without them",
+            ctx.tenant_id,
+        )
+        line = {"rule": None, "code": RULES_DISABLED}
+        _write_protocol(ctx, entity, item_type, kind, [line])
+    return False
+
+
 def _start(
     ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
 ) -> _Run | None:
     """Return the run, or ``None`` when the rules must not be evaluated."""
     if rules_suspended():
         return None
-    if not getattr(settings, "REACTION_RULES_ENABLED", True):
-        if not dry_run and ctx.tenant_id not in _reported_disabled:
-            _reported_disabled.add(ctx.tenant_id)
-            logger.warning(
-                "Reaction rules are switched off (REACTION_RULES_ENABLED); "
-                "writes in tenant %s run without them",
-                ctx.tenant_id,
-            )
-            line = {"rule": None, "code": RULES_DISABLED}
-            _write_protocol(ctx, entity, item_type, kind, [line])
+    if not rules_enabled(ctx, entity, item_type, kind, dry_run=dry_run):
         return None
     if entity.artifact is None:
         return None  # a legacy row: no workspace scope, links or overrides
-    ran = (_running.get() or {}).get(entity.artifact.id)
-    if ran is not None and not dry_run:
-        if kind in ran:
-            return None
-        ran.add(kind)
     return _Run(ctx, entity, item_type, kind, dry_run)
 
 
@@ -812,5 +793,5 @@ __all__ = [
     "apply_on_transition",
     "apply_on_write",
     "reset_override",
-    "single_run",
+    "rules_enabled",
 ]

@@ -15,6 +15,7 @@ import pytest
 from django.core.management import call_command
 from rest_framework.test import APIClient
 
+from application.architecture_service import ArchitectureService
 from application.artifact_fields_update import update_artifact_fields
 from application.artifact_service import ArtifactService
 from application.models import Comment
@@ -96,6 +97,12 @@ class ContractEnv:
             **{"title": "Before", **_REQUIRED[item_type], **values},
         )
 
+    def element(self) -> Any:
+        self.arm()
+        return ArchitectureService().create_architecture_element(
+            workspace_id=self.workspace.id, title="Part", ctx=self.ctx
+        )
+
     def rest(self, method: str, path: str, data: dict | None = None) -> Any:
         response = getattr(self.client, method)(f"/api/v1/{path}", data, format="json")
         self.arm()  # the request has cleared the tenant
@@ -126,10 +133,14 @@ def contract_env(authed_client, tenant, workspace, monkeypatch) -> ContractEnv:
     TenantContext.set_tenant(tenant.id)
     workspace.preset = {"name": "standard"}  # writes need no change_reason
     workspace.save(update_fields=["preset"])
-    for item_type in _COLLECTIONS:
+    presets = dict.fromkeys(_COLLECTIONS, "standard") | {
+        "StakeholderNeed": "need_default",
+        "ArchitectureElement": "architecture_default",
+    }
+    for item_type, preset in presets.items():
         create_default_workflow(
             workspace_id=workspace.id,
-            preset="standard",
+            preset=preset,
             item_type=item_type,
             tenant_id=tenant.id,
         )

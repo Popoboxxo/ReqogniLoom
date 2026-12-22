@@ -58,6 +58,7 @@ from mcp_server.tools.base import (
     mcp_audit_handoff,
     reject_unknown_params,
     require_uuid,
+    validation_error,
     write_mcp_audit,
 )
 
@@ -245,7 +246,7 @@ class SuggestionToolGroup(BaseToolGroup):
             # 003-01; REST code PRODUCER_CONTEXT_REQUIRED).
             return ToolResult.error("PRODUCER_CONTEXT_REQUIRED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         return ToolResult.ok({"suggestions": suggestions, "count": len(suggestions)})
 
@@ -351,7 +352,7 @@ class SuggestionToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -435,7 +436,7 @@ class SuggestionToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
