@@ -70,9 +70,7 @@ function draftFromSource(source: PromptSource): DraftState {
   };
 }
 
-export function PromptSourcesSection({
-  onDirtyChange,
-}: PromptSourcesSectionProps): JSX.Element {
+export function PromptSourcesSection({ onDirtyChange }: PromptSourcesSectionProps): JSX.Element {
   const { t } = useTranslation();
   const [sources, setSources] = useState<PromptSource[]>([]);
   const [envFallback, setEnvFallback] = useState<PromptSourceEnvFallback | null>(null);
@@ -84,9 +82,7 @@ export function PromptSourcesSection({
   const [draft, setDraft] = useState<DraftState>(EMPTY_DRAFT);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PromptSource | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, PromptSourceTestResult>>(
-    {}
-  );
+  const [testResults, setTestResults] = useState<Record<string, PromptSourceTestResult>>({});
   const [libraryFor, setLibraryFor] = useState<string | null>(null);
   const [library, setLibrary] = useState<PromptLibraryEntry[]>([]);
   const [preview, setPreview] = useState<PromptLibraryBody | null>(null);
@@ -154,9 +150,7 @@ export function PromptSourcesSection({
       priority: Number(draft.priority) || 0,
       is_enabled: draft.is_enabled,
       // Omit on edit when left blank, so the stored token survives a rename.
-      ...(draft.auth_token || editingId === null
-        ? { auth_token: draft.auth_token }
-        : {}),
+      ...(draft.auth_token || editingId === null ? { auth_token: draft.auth_token } : {}),
     };
     try {
       if (editingId === null) {
@@ -169,9 +163,7 @@ export function PromptSourcesSection({
       await reload();
     } catch (err) {
       console.error("PromptSourcesSection: failed to save source", err);
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError")));
     } finally {
       setIsBusy(false);
     }
@@ -184,9 +176,7 @@ export function PromptSourcesSection({
       await promptSourcesApi.update(source.id, { auth_token: "" });
       await reload();
     } catch (err) {
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError")));
     } finally {
       setIsBusy(false);
     }
@@ -202,9 +192,7 @@ export function PromptSourcesSection({
       await reload();
     } catch (err) {
       console.error("PromptSourcesSection: connection test failed", err);
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.testError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.testError")));
     } finally {
       setIsBusy(false);
     }
@@ -220,9 +208,7 @@ export function PromptSourcesSection({
       setLibraryFor(source.id);
     } catch (err) {
       console.error("PromptSourcesSection: failed to list library prompts", err);
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.libraryError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.libraryError")));
     } finally {
       setIsBusy(false);
     }
@@ -234,9 +220,7 @@ export function PromptSourcesSection({
     try {
       setPreview(await promptSourcesApi.readPrompt(sourceId, slot));
     } catch (err) {
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.libraryError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.libraryError")));
     } finally {
       setIsBusy(false);
     }
@@ -272,9 +256,7 @@ export function PromptSourcesSection({
       );
     } catch (err) {
       console.error("PromptSourcesSection: failed to import prompt", err);
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.importError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.importError")));
     } finally {
       setIsBusy(false);
     }
@@ -294,9 +276,7 @@ export function PromptSourcesSection({
       await reload();
     } catch (err) {
       console.error("PromptSourcesSection: failed to delete source", err);
-      setActionError(
-        toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError"))
-      );
+      setActionError(toUserErrorMessage(err, t, t("systemSettings.promptSources.saveError")));
     } finally {
       setIsBusy(false);
     }
@@ -335,129 +315,130 @@ export function PromptSourcesSection({
         </p>
       )}
 
-      <table className={styles.table} data-testid="prompt-sources-table">
-        <caption className="sr-only">
-          {t("systemSettings.promptSources.tableCaption")}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("systemSettings.promptSources.colLabel")}</th>
-            <th scope="col">{t("systemSettings.promptSources.colRepo")}</th>
-            <th scope="col">{t("systemSettings.promptSources.colRef")}</th>
-            <th scope="col">{t("systemSettings.promptSources.colPriority")}</th>
-            <th scope="col">{t("systemSettings.promptSources.colStatus")}</th>
-            <th scope="col">{t("systemSettings.promptSources.colActions")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {sources.length === 0 && (
+      {/* #2106: a six-column table cannot fit 390px; the established
+          pattern is to let the table itself be the scrolling sub-region
+          instead of widening <main> (see MismatchReviewTable). */}
+      <div className={styles.tableScroll}>
+        <table className={styles.table} data-testid="prompt-sources-table">
+          <caption className="sr-only">{t("systemSettings.promptSources.tableCaption")}</caption>
+          <thead>
             <tr>
-              <td colSpan={6} data-testid="prompt-sources-empty">
-                {t("systemSettings.promptSources.empty")}
-              </td>
+              <th scope="col">{t("systemSettings.promptSources.colLabel")}</th>
+              <th scope="col">{t("systemSettings.promptSources.colRepo")}</th>
+              <th scope="col">{t("systemSettings.promptSources.colRef")}</th>
+              <th scope="col">{t("systemSettings.promptSources.colPriority")}</th>
+              <th scope="col">{t("systemSettings.promptSources.colStatus")}</th>
+              <th scope="col">{t("systemSettings.promptSources.colActions")}</th>
             </tr>
-          )}
-          {sources.map((source) => {
-            const result = testResults[source.id];
-            const ok = result ? result.ok : source.last_check_ok;
-            return (
-              <tr key={source.id} data-testid={`prompt-source-row-${source.id}`}>
-                <td>
-                  {source.label}
-                  {!source.is_enabled && (
-                    <> · {t("systemSettings.promptSources.disabled")}</>
-                  )}
+          </thead>
+          <tbody>
+            {sources.length === 0 && (
+              <tr>
+                <td colSpan={6} data-testid="prompt-sources-empty">
+                  {t("systemSettings.promptSources.empty")}
                 </td>
-                <td className={styles.repoCell}>{source.repo_url}</td>
-                <td>
-                  {source.ref}
-                  {source.last_resolved_sha ? (
-                    <>
-                      <br />
-                      <code>{source.last_resolved_sha.slice(0, 12)}</code>
-                    </>
-                  ) : null}
-                </td>
-                <td>{source.priority}</td>
-                <td>
-                  <span
-                    className={ok === false ? styles.statusFail : styles.statusOk}
-                    data-testid={`prompt-source-status-${source.id}`}
-                  >
-                    {ok === null || ok === undefined
-                      ? t("systemSettings.promptSources.statusUnknown")
-                      : ok
-                        ? t("systemSettings.promptSources.statusOk")
-                        : t("systemSettings.promptSources.statusFail")}
-                  </span>
-                  {source.auth_token_is_set && (
-                    <>
-                      {" · "}
-                      {t("systemSettings.promptSources.tokenSet")}
-                    </>
-                  )}
-                  {(result?.message || source.last_check_message) && (
-                    <div className={styles.hint}>
-                      {result?.message || source.last_check_message}
-                    </div>
-                  )}
-                </td>
-                <td>
-                  <div className={styles.rowActions}>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={isBusy}
-                      data-testid={`prompt-source-test-${source.id}`}
-                      onClick={() => void runTest(source)}
+              </tr>
+            )}
+            {sources.map((source) => {
+              const result = testResults[source.id];
+              const ok = result ? result.ok : source.last_check_ok;
+              return (
+                <tr key={source.id} data-testid={`prompt-source-row-${source.id}`}>
+                  <td>
+                    {source.label}
+                    {!source.is_enabled && <> · {t("systemSettings.promptSources.disabled")}</>}
+                  </td>
+                  <td className={styles.repoCell}>{source.repo_url}</td>
+                  <td>
+                    {source.ref}
+                    {source.last_resolved_sha ? (
+                      <>
+                        <br />
+                        <code>{source.last_resolved_sha.slice(0, 12)}</code>
+                      </>
+                    ) : null}
+                  </td>
+                  <td>{source.priority}</td>
+                  <td>
+                    <span
+                      className={ok === false ? styles.statusFail : styles.statusOk}
+                      data-testid={`prompt-source-status-${source.id}`}
                     >
-                      {t("systemSettings.promptSources.test")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={isBusy}
-                      data-testid={`prompt-source-browse-${source.id}`}
-                      onClick={() => void openLibrary(source)}
-                    >
-                      {t("systemSettings.promptSources.browse")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={isBusy}
-                      data-testid={`prompt-source-edit-${source.id}`}
-                      onClick={() => openEdit(source)}
-                    >
-                      {t("actions.edit")}
-                    </button>
+                      {ok === null || ok === undefined
+                        ? t("systemSettings.promptSources.statusUnknown")
+                        : ok
+                          ? t("systemSettings.promptSources.statusOk")
+                          : t("systemSettings.promptSources.statusFail")}
+                    </span>
                     {source.auth_token_is_set && (
+                      <>
+                        {" · "}
+                        {t("systemSettings.promptSources.tokenSet")}
+                      </>
+                    )}
+                    {(result?.message || source.last_check_message) && (
+                      <div className={styles.hint}>
+                        {result?.message || source.last_check_message}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <div className={styles.rowActions}>
                       <button
                         type="button"
                         className="btn-secondary"
                         disabled={isBusy}
-                        data-testid={`prompt-source-clear-token-${source.id}`}
-                        onClick={() => void clearToken(source)}
+                        data-testid={`prompt-source-test-${source.id}`}
+                        onClick={() => void runTest(source)}
                       >
-                        {t("systemSettings.promptSources.clearToken")}
+                        {t("systemSettings.promptSources.test")}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      disabled={isBusy}
-                      data-testid={`prompt-source-delete-${source.id}`}
-                      onClick={() => setPendingDelete(source)}
-                    >
-                      {t("actions.delete")}
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={isBusy}
+                        data-testid={`prompt-source-browse-${source.id}`}
+                        onClick={() => void openLibrary(source)}
+                      >
+                        {t("systemSettings.promptSources.browse")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={isBusy}
+                        data-testid={`prompt-source-edit-${source.id}`}
+                        onClick={() => openEdit(source)}
+                      >
+                        {t("actions.edit")}
+                      </button>
+                      {source.auth_token_is_set && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={isBusy}
+                          data-testid={`prompt-source-clear-token-${source.id}`}
+                          onClick={() => void clearToken(source)}
+                        >
+                          {t("systemSettings.promptSources.clearToken")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        disabled={isBusy}
+                        data-testid={`prompt-source-delete-${source.id}`}
+                        onClick={() => setPendingDelete(source)}
+                      >
+                        {t("actions.delete")}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       {actionError && (
         <p role="alert" className={styles.error} data-testid="prompt-sources-action-error">

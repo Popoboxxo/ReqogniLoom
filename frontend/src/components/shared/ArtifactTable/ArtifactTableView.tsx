@@ -95,14 +95,7 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
     [definition, state, i18n.language]
   );
 
-  const rowsQuery = useTableRows(
-    workspaceId,
-    itemType,
-    filters,
-    sort,
-    page,
-    filterExpression
-  );
+  const rowsQuery = useTableRows(workspaceId, itemType, filters, sort, page, filterExpression);
   const rows = rowsQuery.data?.results ?? [];
   const count = rowsQuery.data?.count ?? 0;
 

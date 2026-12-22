@@ -10,10 +10,14 @@ layer never touches :class:`persistence.models.PromptGitSource` directly).
 
 Layering
 --------
-``application.prompt_source`` stays **pure** (validation + git plumbing, no ORM).
-It calls :func:`active_source_configs` through a late import, which is what keeps
-the dependency one-directional: the resolver asks "which sources are active?",
-this module answers from the database with the environment as fallback.
+``application.prompt_source`` stays **pure** (validation + git plumbing, no ORM)
+and never names this module: ``ApplicationConfig.ready()`` installs
+:func:`active_source_configs` as its configuration provider
+(``prompt_source.register_active_config_provider``). That keeps the import edge
+one-directional — a late import inside ``active_configs`` would still be an edge
+and closed a module-level cycle (R2S-009) — while the runtime relationship is
+unchanged: the resolver asks "which sources are active?", this module answers
+from the database with the environment as fallback.
 
 Precedence (deliberate, and visible in the UI)
 ---------------------------------------------
@@ -179,8 +183,9 @@ def config_for_row(row: PromptGitSource) -> PromptSourceConfig:
 def active_source_configs() -> list[PromptSourceConfig]:
     """Return the prompt-source configurations in effect for the active tenant.
 
-    Called by :func:`application.prompt_source.active_configs` (late import, see
-    the module docstring). Falls back to the environment configuration when the
+    Called by :func:`application.prompt_source.active_configs` through the
+    provider registered in ``ApplicationConfig.ready()`` (see the module
+    docstring). Falls back to the environment configuration when the
     tenant has no enabled row, when no tenant context is armed (a management
     command, a bootstrap path) or when the table is not available yet (a
     database without this migration — the resolver must keep working rather

@@ -268,10 +268,7 @@ function quoteLiteral(value: string, quote: string): string {
   return `${quote}${escaped}${quote}`;
 }
 
-function valueInsert(
-  suggestion: FilterValueSuggestion,
-  context: FilterCompletionContext
-): string {
+function valueInsert(suggestion: FilterValueSuggestion, context: FilterCompletionContext): string {
   const quote = context.quote ?? '"';
   const type = context.field?.type ?? "text";
   if (context.quote) return quoteLiteral(suggestion.value, context.quote);

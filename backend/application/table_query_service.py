@@ -65,6 +65,7 @@ from application.artifact_attribute_gateway import (
 from application.attribute_definition_service import AttributeDefinitionService
 from application.base import ServiceBase, ValidationError
 from application.filter_values import ActorValueResolver
+from application.item_read_rule import item_read_rule_q
 from application.permissions import assert_read_permission
 from application.table_filter_dsl import (
     TABLE_ITEM_TYPES,
@@ -461,51 +462,13 @@ class TableQueryService(ServiceBase):
     def _workspace_of(entity: Any) -> UUID:
         return entity.artifact.workspace_id
 
-    @staticmethod
-    def item_read_rule_q(
-        user_id: UUID | None,
-        workspace_id: UUID,
-        *,
-        artifact_field: str = "artifact_id",
-    ) -> Q:
-        """Return the ``Q`` hiding rows an explicit ``none`` rule denies.
-
-        Precedence of
-        :meth:`ItemPermissionService.check_permission`: an artifact-scoped rule
-        overrides the workspace-wide rule, only an explicit rule has an
-        opinion, ``read``/``write`` never hide. Applied inside the queryset so
-        ``count`` does not leak a hidden row's existence.
-
-        ``artifact_field`` names the column that points at the artifact, so the
-        same rule can be applied to an entity queryset (``artifact_id``, the
-        default) **and** to an ``Artifact`` queryset (``id``). That second form
-        is what :class:`application.filter_values.ActorValueResolver` uses, so
-        the actor set it derives from attributions can never include an
-        artifact this very rule hides.
-
-        Takes the bare ``user_id`` rather than the whole context: the only thing
-        the rule needs is the subject, and the actor resolver has no
-        :class:`~auth_tenancy.context.AuthContext` to hand.
-        """
-        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
-
-        rules = ItemPermission.objects.filter(
-            user_id=user_id, workspace_id=workspace_id
-        )
-        workspace_none = rules.filter(
-            artifact__isnull=True, permission_level=ITEM_PERMISSION_NONE
-        ).exists()
-        denied = rules.filter(
-            artifact__isnull=False, permission_level=ITEM_PERMISSION_NONE
-        ).values("artifact_id")
-        if workspace_none:
-            kept = (
-                rules.filter(artifact__isnull=False)
-                .exclude(permission_level=ITEM_PERMISSION_NONE)
-                .values("artifact_id")
-            )
-            return Q(**{f"{artifact_field}__in": kept})
-        return ~Q(**{f"{artifact_field}__in": denied})
+    #: The item-level read rule. Defined in the dependency-free
+    #: :mod:`application.item_read_rule` so ``filter_values`` can apply the very
+    #: same rule to its actor set without importing this service back (that
+    #: back-import was a module-level cycle, R2S-009). Kept here as an alias:
+    #: ``TableQueryService.item_read_rule_q`` is the documented, patched and
+    #: called name.
+    item_read_rule_q = staticmethod(item_read_rule_q)
 
     @staticmethod
     def _carrier_prefetches(

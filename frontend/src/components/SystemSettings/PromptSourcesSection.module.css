@@ -22,11 +22,24 @@
   margin-bottom: var(--space-4);
 }
 
+/* #2106: six columns have a min-content width well past a 390px viewport, so
+   the table is the sub-region that scrolls — <main> itself must not (the same
+   pattern as MismatchReviewTable). */
+.tableScroll {
+  /* `max-width`/`min-width` keep the box itself at the container width even
+     inside a flex or grid parent, so the table's intrinsic width spends itself
+     on this box's scrollbar instead of widening the document — the same
+     construction as MemoryManagementSection's `.tableScroll`. */
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  margin-bottom: var(--space-4);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
   font-size: var(--font-size-sm);
-  margin-bottom: var(--space-4);
 }
 
 .table th,

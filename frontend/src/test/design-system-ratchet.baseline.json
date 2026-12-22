@@ -68,6 +68,12 @@
     "button-missing-design-system-class::components/shared/CreateTraceLinkDialog/link-type-listbox.tsx::li[data-testid=${optionTestIdPrefix}-option-${option.key}]": {
       "reason": "Listbox option row, not a button: selection and keyboard handling are owned by the listbox role, not by a button label (#1099)."
     },
+    "button-missing-design-system-class::components/shared/FilterExpressionField/FilterExpressionField.tsx::input[data-testid=${testIdPrefix}-filter-expression]": {
+      "reason": "Native text input (role=combobox), not a button: the onClick only syncs the caret offset for completion; btn-* chrome on a text field would remove the input affordance (#1099, same case as ReviewQueuePanel's native input)."
+    },
+    "button-missing-design-system-class::components/shared/FilterExpressionField/FilterExpressionField.tsx::li[data-testid=${testIdPrefix}-filter-suggestion-${suggestion.value}]": {
+      "reason": "Listbox option row, not a button: selection and keyboard handling are owned by the listbox role, not by a button label (#1099, same case as link-type-listbox)."
+    },
     "button-missing-design-system-class::components/shared/Dialog/Dialog.tsx::div[data-testid=${testId}-overlay]": {
       "reason": "Backdrop/overlay dismiss target, not a button: it is intentionally unstyled chrome layered behind the panel, with no button fill or label (#1099)."
     },

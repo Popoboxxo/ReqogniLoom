@@ -29,11 +29,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  filtersApi,
-  type FilterCapabilityField,
-  type FilterIssue,
-} from "../../../api/filters";
+import { filtersApi, type FilterCapabilityField, type FilterIssue } from "../../../api/filters";
 import {
   analyzeFilterContext,
   applyFilterSuggestion,
@@ -135,14 +131,8 @@ export function FilterExpressionField({
     };
   }, [draft, workspaceId, itemType]);
 
-  const context = useMemo(
-    () => analyzeFilterContext(draft, caret, fields),
-    [draft, caret, fields]
-  );
-  const suggestions = useMemo(
-    () => buildFilterSuggestions(context, fields),
-    [context, fields]
-  );
+  const context = useMemo(() => analyzeFilterContext(draft, caret, fields), [draft, caret, fields]);
+  const suggestions = useMemo(() => buildFilterSuggestions(context, fields), [context, fields]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -195,9 +185,7 @@ export function FilterExpressionField({
         }
         if (event.key === "ArrowUp") {
           event.preventDefault();
-          setActiveIndex(
-            (index) => (index - 1 + suggestions.length) % suggestions.length
-          );
+          setActiveIndex((index) => (index - 1 + suggestions.length) % suggestions.length);
           return;
         }
         if (event.key === "Enter" || event.key === "Tab") {
@@ -227,10 +215,12 @@ export function FilterExpressionField({
 
   const firstIssue = issues[0];
   const activeOptionId = visible ? `${listboxId}-${activeIndex}` : undefined;
-  const describedBy = [
-    firstIssue ? `${testIdPrefix}-filter-error` : null,
-    `${testIdPrefix}-filter-hint`,
-  ]
+  // #2108: `<prefix>-filter-*` is the list toolbar's *control* namespace — the
+  // touch-target sweep measures every match against the 44x44 floor. The static
+  // completion hint is a description, not a control, so it is named outside that
+  // namespace instead of being padded to a touch target it never receives.
+  const hintId = `${testIdPrefix}-expression-hint`;
+  const describedBy = [firstIssue ? `${testIdPrefix}-filter-error` : null, hintId]
     .filter(Boolean)
     .join(" ");
 
@@ -285,9 +275,7 @@ export function FilterExpressionField({
                 aria-selected={index === activeIndex}
                 data-testid={`${testIdPrefix}-filter-suggestion-${suggestion.value}`}
                 className={
-                  index === activeIndex
-                    ? `${styles.option} ${styles.optionActive}`
-                    : styles.option
+                  index === activeIndex ? `${styles.option} ${styles.optionActive}` : styles.option
                 }
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -304,11 +292,7 @@ export function FilterExpressionField({
           </ul>
         ) : null}
       </div>
-      <p
-        id={`${testIdPrefix}-filter-hint`}
-        data-testid={`${testIdPrefix}-filter-hint`}
-        className={styles.hint}
-      >
+      <p id={hintId} data-testid={hintId} className={styles.hint}>
         {t("editor.filterSuggestionsHint")}
       </p>
       {firstIssue ? (

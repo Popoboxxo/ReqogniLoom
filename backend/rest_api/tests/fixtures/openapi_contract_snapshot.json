@@ -12422,6 +12422,7 @@
     "PromptSourceEnvFallback",
     "PromptSourceLibraryBody",
     "PromptSourceLibraryEntry",
+    "PromptSourceLibraryImport",
     "PromptSourceLibraryList",
     "PromptSourceList",
     "PromptSourceTestResult",

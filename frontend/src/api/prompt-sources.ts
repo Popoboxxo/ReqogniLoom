@@ -127,9 +127,7 @@ export const promptSourcesApi = {
     return apiClient.get<PromptLibraryListing>(`${BASE}${id}/prompts/`);
   },
   async readPrompt(id: string, slot: string): Promise<PromptLibraryBody> {
-    return apiClient.get<PromptLibraryBody>(
-      `${BASE}${id}/prompts/${encodeURIComponent(slot)}/`
-    );
+    return apiClient.get<PromptLibraryBody>(`${BASE}${id}/prompts/${encodeURIComponent(slot)}/`);
   },
   /** Publishes the library body as an editable template version. */
   async importPrompt(

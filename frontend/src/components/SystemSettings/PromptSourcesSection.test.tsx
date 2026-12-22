@@ -161,16 +161,11 @@ describe("PromptSourcesSection", () => {
 
     expect(await screen.findByTestId("prompt-source-library")).toBeInTheDocument();
     await user.click(screen.getByTestId("prompt-library-preview-need_to_sysreq"));
-    expect(await screen.findByTestId("prompt-library-preview-body")).toHaveTextContent(
-      "LIB-BODY"
-    );
+    expect(await screen.findByTestId("prompt-library-preview-body")).toHaveTextContent("LIB-BODY");
 
     await user.click(screen.getByTestId("prompt-library-import-need_to_sysreq"));
     await waitFor(() =>
-      expect(promptSourcesApi.importPrompt).toHaveBeenCalledWith(
-        SOURCE.id,
-        "need_to_sysreq"
-      )
+      expect(promptSourcesApi.importPrompt).toHaveBeenCalledWith(SOURCE.id, "need_to_sysreq")
     );
   });
 
@@ -197,16 +192,12 @@ describe("PromptSourcesSection", () => {
         version: null,
         label: "git@v1.4.2",
       },
-      findings: [
-        { code: "PROMPT_UNKNOWN_VAR", severity: "warning", message: "unknown var" },
-      ],
+      findings: [{ code: "PROMPT_UNKNOWN_VAR", severity: "warning", message: "unknown var" }],
     });
     const user = userEvent.setup();
     render(<PromptSourcesSection />);
     await user.click(await screen.findByTestId(`prompt-source-browse-${SOURCE.id}`));
-    await user.click(
-      await screen.findByTestId("prompt-library-import-need_to_sysreq")
-    );
+    await user.click(await screen.findByTestId("prompt-library-import-need_to_sysreq"));
 
     // The import succeeded: the findings are reported as a notice, not an error.
     const notice = await screen.findByTestId("prompt-sources-notice");

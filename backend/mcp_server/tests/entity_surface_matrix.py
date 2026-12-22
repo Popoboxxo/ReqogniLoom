@@ -530,6 +530,26 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         issue="#865",
     ),
     *_writes(
+        ("POST", "/api/v1/system/prompt-sources/"),
+        ("PATCH", "/api/v1/system/prompt-sources/{source_id}/"),
+        ("DELETE", "/api/v1/system/prompt-sources/{source_id}/"),
+        ("POST", "/api/v1/system/prompt-sources/{source_id}/test/"),
+        ("POST", "/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/import/"),
+        reason=(
+            "ADR-034 decision 7 ('Keine neuen MCP-Tools'): attaching a git "
+            "prompt library is deployment configuration a human admin performs "
+            "in the UI, and prompt content is the canonical persistent "
+            "prompt-injection vector (REQ-043). An agent-callable write surface "
+            "would let a compromised MCP client point the prompt authority at a "
+            "repository it controls and thereby rewrite the instructions every "
+            "later agent run is given — the attack surface the ADR declines to "
+            "open. Agents keep reading prompts (including the git ref/SHA "
+            "provenance) through the existing prompt_template.* tools, so the "
+            "read capability is on MCP and only the configuration write is not."
+        ),
+        issue="#2265",
+    ),
+    *_writes(
         ("POST", "/api/v1/auth/login/"),
         ("POST", "/api/v1/auth/login/mfa/"),
         ("POST", "/api/v1/auth/logout/"),

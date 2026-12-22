@@ -21,7 +21,8 @@ set** (:meth:`ActorValueResolver.actor_queryset`):
 * every ``Actor`` attributed as ``owner``/``reporter`` on an artifact of this
   workspace **that the caller may read** — the attribution is already printed in
   the very list being filtered. "May read" is
-  :meth:`application.table_query_service.TableQueryService.item_read_rule_q`
+  :func:`application.item_read_rule.item_read_rule_q` (the rule
+  ``TableQueryService.item_read_rule_q`` is an alias of)
   applied to the ``Artifact`` queryset, i.e. byte-for-byte the rule that hides
   the row itself, so an ``ItemPermission = none`` cannot be bypassed by asking
   the filter who owns the hidden rows; plus
@@ -62,6 +63,7 @@ from uuid import UUID
 
 from application.base import ValidationError
 from application.filter_ast import FILTER_AMBIGUOUS_VALUE, FILTER_UNKNOWN_VALUE
+from application.item_read_rule import item_read_rule_q
 
 __all__ = [
     "ACTOR_VALUE_TYPES",
@@ -195,7 +197,6 @@ class ActorValueResolver:
         """
         from django.db.models import Q
 
-        from application.table_query_service import TableQueryService
         from auth_tenancy.models import UserRole
         from persistence.models import Actor, Artifact
 
@@ -205,9 +206,7 @@ class ActorValueResolver:
         readable_artifacts = Artifact.objects.filter(
             tenant_id=self._tenant_id, workspace_id=self._workspace_id
         ).filter(
-            TableQueryService.item_read_rule_q(
-                self._user_id, self._workspace_id, artifact_field="id"
-            )
+            item_read_rule_q(self._user_id, self._workspace_id, artifact_field="id")
         )
         member_user_ids = UserRole.objects.filter(
             workspace_id=self._workspace_id, suspended_at__isnull=True

@@ -180,9 +180,7 @@ describe("applyFilterSuggestion", () => {
     const suggestion = buildFilterSuggestions(context, FIELDS).find(
       (entry) => entry.value === "in"
     )!;
-    expect(applyFilterSuggestion("status ", context, suggestion).text).toBe(
-      "status in ["
-    );
+    expect(applyFilterSuggestion("status ", context, suggestion).text).toBe("status in [");
   });
 
   it("quotes a string value and leaves the caret after the closing quote", () => {
@@ -198,9 +196,7 @@ describe("applyFilterSuggestion", () => {
     const text = 'status == "pro"';
     const context = analyzeFilterContext(text, 14, FIELDS);
     const [suggestion] = buildFilterSuggestions(context, FIELDS);
-    expect(applyFilterSuggestion(text, context, suggestion).text).toBe(
-      'status == "proposed"'
-    );
+    expect(applyFilterSuggestion(text, context, suggestion).text).toBe('status == "proposed"');
   });
 
   it("escapes a quote inside a value instead of ending the literal", () => {
@@ -231,8 +227,6 @@ describe("applyFilterSuggestion", () => {
     const fields = [numeric];
     const context = analyzeFilterContext("level == ", 9, fields);
     const [suggestion] = buildFilterSuggestions(context, fields);
-    expect(applyFilterSuggestion("level == ", context, suggestion).text).toBe(
-      "level == 2"
-    );
+    expect(applyFilterSuggestion("level == ", context, suggestion).text).toBe("level == 2");
   });
 });

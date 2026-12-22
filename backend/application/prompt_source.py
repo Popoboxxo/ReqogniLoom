@@ -91,6 +91,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
@@ -1163,6 +1164,35 @@ def get_prompt_source(config: PromptSourceConfig | None = None) -> _BaseSource |
     return source
 
 
+#: The database-backed configuration provider, installed at app-ready time.
+#:
+#: This module stays **pure** (validation plus git plumbing, no ORM), so it must
+#: not name ``application.prompt_source_service``: a late import inside
+#: :func:`active_configs` still is an import edge and made
+#: ``prompt_source -> prompt_source_service -> prompt_validation_service ->
+#: prompt_resolver -> prompt_source`` a module-level cycle
+#: (``tests/test_architecture_contracts.py``, R2S-009). The dependency is
+#: inverted instead: the service registers itself from
+#: ``ApplicationConfig.ready()``, the same ready()-time indirection
+#: ``persistence.domain_model_registry`` uses to keep Layer 1 free of Layer 2
+#: import edges.
+_ACTIVE_CONFIG_PROVIDER: Callable[[], list[PromptSourceConfig]] | None = None
+
+
+def register_active_config_provider(
+    provider: Callable[[], list[PromptSourceConfig]] | None,
+) -> None:
+    """Install the callable :func:`active_configs` delegates to.
+
+    Called once from ``ApplicationConfig.ready()`` with
+    :func:`application.prompt_source_service.active_source_configs`. Re-registering
+    replaces the provider (a test may install a stub and restore it with
+    ``None``).
+    """
+    global _ACTIVE_CONFIG_PROVIDER  # noqa: PLW0603 - single process-wide hook
+    _ACTIVE_CONFIG_PROVIDER = provider
+
+
 def active_configs() -> list[PromptSourceConfig]:
     """Return the configurations in effect for the **active tenant**.
 
@@ -1177,12 +1207,17 @@ def active_configs() -> list[PromptSourceConfig]:
 
     A deployment that configured nothing returns a single ``builtin`` config,
     i.e. the historical behaviour.
-    """
-    from application.prompt_source_service import (  # noqa: PLC0415 - import cycle
-        active_source_configs,
-    )
 
-    return active_source_configs()
+    Layer 1 is served by the provider registered at app-ready time (see
+    :func:`register_active_config_provider`). Without it — the Django app
+    registry is not populated, e.g. during settings import — only the
+    environment configuration can be known, which is the same answer the
+    provider gives for a tenant without an enabled row.
+    """
+    provider = _ACTIVE_CONFIG_PROVIDER
+    if provider is None:
+        return [PromptSourceConfig.from_django_settings()]
+    return provider()
 
 
 def resolve_from_source(
@@ -1279,6 +1314,7 @@ __all__ = [
     "describe_config",
     "get_prompt_source",
     "normalize_mode",
+    "register_active_config_provider",
     "resolve_from_source",
     "source_slot_names",
     "validate_pinned_ref",

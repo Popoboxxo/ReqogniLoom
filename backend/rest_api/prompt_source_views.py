@@ -156,6 +156,20 @@ class PromptSourceLibraryBodySerializer(serializers.Serializer):
     provenance = serializers.DictField()
 
 
+class PromptSourceLibraryImportSerializer(serializers.Serializer):
+    """200 body of ``POST …/prompts/<slot>/import/``.
+
+    Mirrors ``PromptSourceService.import_library_slot``: the published slot state
+    (the ``SettingsService.set_prompt_slot`` envelope), the library provenance
+    the body was copied from, and the **advisory** static-validation findings
+    that never block the import.
+    """
+
+    slot = serializers.DictField()
+    imported_from = serializers.DictField()
+    findings = serializers.ListField(child=serializers.DictField())
+
+
 # ---------------------------------------------------------------------------
 # Shared view plumbing
 # ---------------------------------------------------------------------------
@@ -478,7 +492,8 @@ class PromptSourceLibraryImportView(_PromptSourceViewBase):
         ],
         responses={
             200: OpenApiResponse(
-                description="The slot state after publishing the library body."
+                response=PromptSourceLibraryImportSerializer,
+                description="The slot state after publishing the library body.",
             ),
             400: OpenApiResponse(
                 description="Malformed workspace_id, or an unreachable library."

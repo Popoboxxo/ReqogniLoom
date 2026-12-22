@@ -146,9 +146,7 @@ describe("FilterExpressionField completion (#2477)", () => {
     await userEvent.type(input, "ow");
     const listbox = await screen.findByTestId("req-list-filter-suggestions");
     expect(listbox).toHaveAttribute("role", "listbox");
-    expect(
-      screen.getByTestId("req-list-filter-suggestion-owner")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("req-list-filter-suggestion-owner")).toBeInTheDocument();
     expect(input).toHaveAttribute("aria-expanded", "true");
     expect(input).toHaveAttribute("aria-activedescendant");
   });
@@ -160,9 +158,7 @@ describe("FilterExpressionField completion (#2477)", () => {
     await screen.findByTestId("req-list-filter-suggestion-status");
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(input).toHaveValue("status "));
-    expect(
-      await screen.findByTestId("req-list-filter-suggestion-==")
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("req-list-filter-suggestion-==")).toBeInTheDocument();
   });
 
   it("suggests the workspace actor set including 'me' for a user field", async () => {
@@ -170,9 +166,7 @@ describe("FilterExpressionField completion (#2477)", () => {
     await waitFor(() => expect(capabilities).toHaveBeenCalled());
     await userEvent.type(input, 'owner == "');
     expect(await screen.findByTestId("req-list-filter-suggestion-me")).toBeInTheDocument();
-    expect(
-      screen.getByTestId("req-list-filter-suggestion-Alice Anderson")
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("req-list-filter-suggestion-Alice Anderson")).toBeInTheDocument();
   });
 
   it("moves the active option with the arrow keys", async () => {
@@ -182,9 +176,10 @@ describe("FilterExpressionField completion (#2477)", () => {
     const first = await screen.findByTestId("req-list-filter-suggestion-draft");
     expect(first).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowDown}");
-    expect(
-      screen.getByTestId("req-list-filter-suggestion-proposed")
-    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("req-list-filter-suggestion-proposed")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
     expect(first).toHaveAttribute("aria-selected", "false");
   });
 
@@ -194,9 +189,7 @@ describe("FilterExpressionField completion (#2477)", () => {
     await userEvent.type(input, "stat");
     await screen.findByTestId("req-list-filter-suggestions");
     await userEvent.keyboard("{Escape}");
-    await waitFor(() =>
-      expect(screen.queryByRole("listbox")).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByRole("listbox")).not.toBeInTheDocument());
     expect(input).toHaveValue("stat");
   });
 

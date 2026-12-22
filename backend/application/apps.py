@@ -118,6 +118,20 @@ class ApplicationConfig(AppConfig):
 
         register_auto_assessor_on_event_bus()
 
+        # Issue #2265 follow-up: let the pure, ORM-free ``prompt_source``
+        # resolver read the admin-managed ``PromptGitSource`` rows without
+        # importing the ORM-backed service back (that back-import was a
+        # module-level cycle, R2S-009). Registered here rather than at
+        # ``prompt_source_service`` import time so the provider is installed
+        # exactly once, after the app registry is populated and before the first
+        # request can resolve a slot. Unregistered, ``active_configs()`` answers
+        # from the ``PROMPT_SOURCE_*`` environment alone — identical to what the
+        # provider returns for a tenant without an enabled row.
+        from application.prompt_source import register_active_config_provider
+        from application.prompt_source_service import active_source_configs
+
+        register_active_config_provider(active_source_configs)
+
         # REQ-188: self-initialise a fresh deployment (admin + base workspace +
         # default workflow/permission definitions) on first start, replacing the
         # dedicated ``bootstrap`` compose service and the manual
