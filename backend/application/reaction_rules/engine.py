@@ -106,6 +106,14 @@ class RuleComment(str):
 
 
 @dataclass
+class RecomputeAction:
+    """A ``recompute_linked`` action of a rule that applied (SPEC 4.4)."""
+
+    rule: ReactionRule
+    action: dict[str, Any]
+
+
+@dataclass
 class RuleOutcome:
     changes: dict[str, Any] = field(default_factory=dict)
     #: The names in ``changes`` that are stored in ``Artifact.custom_fields``.
@@ -114,6 +122,10 @@ class RuleOutcome:
     comments: list[str] = field(default_factory=list)  # RuleComment instances
     #: New value of ``Artifact.manual_overrides``; ``None`` means unchanged.
     manual_overrides: list[str] | None = None
+    #: ``recompute_linked`` actions that fired; the jobs enqueue the targets.
+    recomputes: list[RecomputeAction] = field(default_factory=list)
+    #: Rules that applied to the item (runtime loop detection, spec 4.2).
+    applied: list[ReactionRule] = field(default_factory=list)
 
 
 class RuleBlocked(ValidationError):
@@ -185,6 +197,23 @@ def reset_override(ctx: AuthContext, entity: Any, attribute: str) -> RuleOutcome
     item_type = artifact.artifact_type if artifact else type(entity).__name__
     run = _start(ctx, entity, item_type, "write", dry_run=False)
     return run.reset(attribute) if run else RuleOutcome()
+
+
+def apply_recompute(
+    ctx: AuthContext,
+    entity: Any,
+    item_type: str,
+    *,
+    writable: bool | None = None,
+) -> RuleOutcome:
+    """Recompute an item from its current state (jobs, spec 4.4).
+
+    Runs every applicable ``set_value`` and ``recompute_linked`` rule, not only
+    the ones whose trigger changed: a job recomputes an item because a linked
+    neighbour changed. Text actions (warn/block/comment) are not run here.
+    """
+    run = _start(ctx, entity, item_type, "write", dry_run=False)
+    return run.recompute(writable=writable) if run else RuleOutcome()
 
 
 def rules_enabled(
@@ -388,6 +417,32 @@ class _Run:
                     self._run_text_actions(parsed)
         return self._finish()
 
+    def recompute(self, *, writable: bool | None = None) -> RuleOutcome:
+        """Recompute all set values and linked recomputes from current state."""
+        if writable is not None:
+            self.writable = writable
+        changed: set[str] = set()
+        with self._counted():
+            rules = self._load()
+            for parsed in _in_dependency_order(rules, set()):
+                if parsed.error:
+                    self._applies(parsed)
+                    continue
+                has_work = bool(parsed.values) or any(
+                    action.get("type") == "recompute_linked"
+                    for action in parsed.rule.actions
+                )
+                if not has_work:
+                    continue
+                if not self._applies(parsed):
+                    continue
+                self.outcome.applied.append(parsed.rule)
+                for name in parsed.values:
+                    if not self._is_overridden(parsed, name):
+                        self._set(parsed, name, changed)
+                self._collect_recomputes(parsed)
+        return self._finish()
+
     # ---------- loading ----------
 
     def _load(self) -> list[_Parsed]:
@@ -474,6 +529,14 @@ class _Run:
                 self._set(parsed, name, changed)
         if triggered and applies:
             self._run_text_actions(parsed)
+            self._collect_recomputes(parsed)
+
+    def _collect_recomputes(self, parsed: _Parsed) -> None:
+        for action in parsed.rule.actions:
+            if action.get("type") == "recompute_linked":
+                self.outcome.recomputes.append(
+                    RecomputeAction(parsed.rule, action)
+                )
 
     def _applies(self, parsed: _Parsed) -> bool:
         rule = parsed.rule
@@ -810,12 +873,14 @@ class _Run:
 
 
 __all__ = [
+    "RecomputeAction",
     "RuleBlocked",
     "RuleComment",
     "RuleOutcome",
     "RuleWarning",
     "apply_on_transition",
     "apply_on_write",
+    "apply_recompute",
     "reset_override",
     "rules_enabled",
 ]

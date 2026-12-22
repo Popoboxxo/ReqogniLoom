@@ -135,11 +135,22 @@ class ApplicationConfig(AppConfig):
         # Reaction rules (SPEC-reaction-rules 4.1): the artifact services report
         # their writes to ``writes``; the engine behind it needs those services,
         # so it is handed in here instead of being imported there (R2S-009).
+        from application.reaction_rules import jobs as reaction_jobs
         from application.reaction_rules.runner import run_rules, run_transition_rules
-        from application.reaction_rules.writes import register_runner
+        from application.reaction_rules.writes import (
+            register_delete_hook,
+            register_runner,
+        )
+        from traceability.services import register_link_hook
         from workflow.services import register_transition_hook
 
         register_runner(run_rules)
+        # SPEC-reaction-rules 4.1(d): the delete paths enqueue linked
+        # recomputations while the links still exist.
+        register_delete_hook(reaction_jobs.on_before_delete)
+        # SPEC-reaction-rules 4.4/6.6: link creates/changes/deletes enqueue
+        # linked aggregation jobs.
+        register_link_hook(reaction_jobs.on_links_changed)
         # SPEC-reaction-rules 4.4/6.6: outdate/reactivate/transition count as
         # transitions for rules. The hook runs inside the engine's transaction
         # and is registered here so workflow (Layer 1) never imports application.

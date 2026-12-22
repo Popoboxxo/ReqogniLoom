@@ -706,3 +706,47 @@ def cleanup_expired_export_snapshots() -> int:
     except Exception:  # noqa: BLE001 — beat task must never crash the loop
         logger.exception("cleanup_expired_export_snapshots: purge failed")
         return 0
+
+
+@shared_task(name="application.run_reaction_job")
+def run_reaction_job(job_id: str, tenant_id: str | None = None) -> None:
+    """Run one reaction job (SPEC-reaction-rules 4.4/6.5).
+
+    The nudge carries ``tenant_id`` so the worker can arm both isolation
+    layers before touching the row; without it the job resolves its own
+    tenant from the job id under the caller's context.
+    """
+    # Reaction jobs import `application.tasks` lazily at call time; importing
+    # them statically here would create a module-level cycle that the
+    # architecture contract gate rejects (tasks is part of the legacy SCC).
+    import importlib
+
+    jobs = importlib.import_module("application.reaction_rules.jobs")
+    from persistence.middleware import tenant_scoped
+
+    try:
+        if tenant_id:
+            with tenant_scoped(tenant_id):
+                jobs.run(job_id)
+        else:
+            jobs.run(job_id)
+    except Exception:  # noqa: BLE001 — re-raised so Celery records FAILURE
+        logger.exception("run_reaction_job failed for job=%s", job_id)
+        raise
+
+
+@shared_task(name="application.sweep_reaction_jobs")
+def sweep_reaction_jobs() -> int:
+    """Pick up queued reaction jobs that no on_commit nudge reached."""
+    import importlib
+
+    jobs = importlib.import_module("application.reaction_rules.jobs")
+
+    try:
+        processed = jobs.sweep_queued_jobs()
+        if processed:
+            logger.info("sweep_reaction_jobs: processed %d job(s)", processed)
+        return processed
+    except Exception:  # noqa: BLE001 — beat task must never crash the loop
+        logger.exception("sweep_reaction_jobs failed")
+        return 0

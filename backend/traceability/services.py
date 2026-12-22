@@ -32,9 +32,13 @@ Architecture:
 """
 from __future__ import annotations
 
+import logging
 import uuid
+from collections.abc import Callable
+from typing import Any
 
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models import QuerySet
 
 from traceability.coverage_calculator import CoverageCalculator
@@ -73,6 +77,36 @@ _vcrm_gen = VCRMReportGenerator(
     coverage_calculator=_coverage_calc,
     query_engine=_query_engine,
 )
+
+logger = logging.getLogger(__name__)
+
+#: Reaction-rules hook (SPEC-reaction-rules 4.4/6.6). Registered by
+#: ``ApplicationConfig.ready``; receives ``(tenant_id, changes, actor_id)``
+#: where ``changes`` is a list of dicts with ``action``
+#: (``created``/``updated``/``deleted``), ``link_type``, ``old_link_type``,
+#: ``source_id`` and ``target_id``.
+LinkHook = Callable[[uuid.UUID | None, list[dict[str, Any]], uuid.UUID | None], None]
+_link_hook: LinkHook | None = None
+
+
+def register_link_hook(hook: LinkHook) -> None:
+    """Set the hook that runs when a TraceLink is created, changed or deleted."""
+    global _link_hook
+    _link_hook = hook
+
+
+def _notify_link_hook(
+    changes: list[dict[str, Any]], actor_id: uuid.UUID | None = None
+) -> None:
+    if _link_hook is None or not changes:
+        return
+    from persistence.tenancy import TenantContext
+
+    if not TenantContext.is_set():
+        return
+    # Inside the writer's transaction: a hook failure rolls the link write back
+    # instead of leaving a committed link without its reaction job.
+    _link_hook(TenantContext.get_tenant(), changes, actor_id)
 
 
 # ---------------------------------------------------------------------------
@@ -234,13 +268,26 @@ def create_trace_link(
         CrossTenantLinkError: endpoints belong to different tenants.
         CycleDetectedError: creating the link would form a cycle.
     """
-    return _manager.create(
-        source_id=source_id,
-        target_id=target_id,
-        link_type=link_type,
-        created_by_id=created_by_id,
-        rationale=rationale,
-    )
+    with transaction.atomic():
+        result = _manager.create(
+            source_id=source_id,
+            target_id=target_id,
+            link_type=link_type,
+            created_by_id=created_by_id,
+            rationale=rationale,
+        )
+        _notify_link_hook(
+            [
+                {
+                    "action": "created",
+                    "link_type": result.link_type,
+                    "source_id": result.source_id,
+                    "target_id": result.target_id,
+                }
+            ],
+            actor_id=created_by_id,
+        )
+        return result
 
 
 def get_trace_link(link_id: uuid.UUID):
@@ -311,11 +358,29 @@ def update_trace_link(
 
     IF-TE-EXT-IN-003. REQ-L2-TE-010 (audit: modified_by / modified_at).
     """
-    return _manager.update(
-        link_id=link_id,
-        link_type=link_type,
-        modified_by_id=modified_by_id,
-    )
+    old_link_type = None
+    with transaction.atomic():
+        if _link_hook is not None:
+            before = _manager.get(link_id=link_id)
+            old_link_type = before.link_type
+        result = _manager.update(
+            link_id=link_id,
+            link_type=link_type,
+            modified_by_id=modified_by_id,
+        )
+        _notify_link_hook(
+            [
+                {
+                    "action": "updated",
+                    "link_type": result.link_type,
+                    "old_link_type": old_link_type,
+                    "source_id": result.source_id,
+                    "target_id": result.target_id,
+                }
+            ],
+            actor_id=modified_by_id,
+        )
+        return result
 
 
 def delete_trace_link(link_id: uuid.UUID) -> None:
@@ -323,7 +388,20 @@ def delete_trace_link(link_id: uuid.UUID) -> None:
 
     IF-TE-EXT-IN-003. REQ-L2-TE-011.
     """
-    _manager.delete(link_id=link_id)
+    with transaction.atomic():
+        before = _manager.get(link_id=link_id) if _link_hook is not None else None
+        _manager.delete(link_id=link_id)
+        if before is not None:
+            _notify_link_hook(
+                [
+                    {
+                        "action": "deleted",
+                        "link_type": before.link_type,
+                        "source_id": before.source_id,
+                        "target_id": before.target_id,
+                    }
+                ]
+            )
 
 
 def batch_create_trace_links(
@@ -340,7 +418,21 @@ def batch_create_trace_links(
         CycleDetectedError: with cycle_path if a cycle is found at batch end.
         Any per-item validation error triggers full rollback.
     """
-    return _manager.batch_create(items=items, created_by_id=created_by_id)
+    with transaction.atomic():
+        created = _manager.batch_create(items=items, created_by_id=created_by_id)
+        _notify_link_hook(
+            [
+                {
+                    "action": "created",
+                    "link_type": link.link_type,
+                    "source_id": link.source_id,
+                    "target_id": link.target_id,
+                }
+                for link in created
+            ],
+            actor_id=created_by_id,
+        )
+        return created
 
 
 def batch_delete_trace_links(link_ids: list[uuid.UUID]) -> int:
@@ -349,7 +441,30 @@ def batch_delete_trace_links(link_ids: list[uuid.UUID]) -> int:
     IF-TE-EXT-IN-003. REQ-L2-TE-003.
     Returns the count of deleted links.
     """
-    return _manager.batch_delete(link_ids=link_ids)
+    with transaction.atomic():
+        before = None
+        if _link_hook is not None and link_ids:
+            from persistence.models import TraceLink
+
+            before = list(
+                TraceLink.objects.filter(id__in=link_ids).values(
+                    "link_type", "source_id", "target_id"
+                )
+            )
+        deleted = _manager.batch_delete(link_ids=link_ids)
+        if before:
+            _notify_link_hook(
+                [
+                    {
+                        "action": "deleted",
+                        "link_type": row["link_type"],
+                        "source_id": row["source_id"],
+                        "target_id": row["target_id"],
+                    }
+                    for row in before
+                ]
+            )
+        return deleted
 
 
 # ---------------------------------------------------------------------------

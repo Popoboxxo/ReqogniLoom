@@ -5,6 +5,7 @@ the end of a write, inside that write's transaction.
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable, Mapping
 from dataclasses import is_dataclass
 from types import SimpleNamespace
@@ -29,6 +30,8 @@ from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
 from persistence.custom_fields import coerce_custom_fields
 from persistence.errors import ValidationError
 from persistence.models import Artifact
+
+logger = logging.getLogger(__name__)
 
 
 def _load(artifact_id: UUID, item_type: str) -> Any:
@@ -76,6 +79,18 @@ def run_rules(artifact_id: UUID, written: WrittenItem) -> None:
     except FieldValidationError as exc:
         raise ValidationError(str(exc)) from exc
     _store(entity, written, outcome)
+    _enqueue_after_write(written.ctx, entity, written.item_type, written.changed, outcome)
+
+
+def _enqueue_after_write(
+    ctx: Any, entity: Any, item_type: str, changed: set[str], outcome: RuleOutcome
+) -> None:
+    try:
+        from application.reaction_rules import jobs
+
+        jobs.enqueue_after_write(ctx, entity, item_type, changed, outcome)
+    except Exception:  # noqa: BLE001 — rules must not fail a successful write
+        logger.exception("Could not enqueue reaction jobs after a write")
 
 
 def run_transition_rules(
@@ -100,6 +115,12 @@ def run_transition_rules(
     written = WrittenItem(ctx=ctx, item_type=item_type, version_before=None)
     written.instances = [entity]
     _store(entity, written, outcome)
+    try:
+        from application.reaction_rules import jobs
+
+        jobs.enqueue_after_transition(ctx, entity, item_type, from_state, to_state)
+    except Exception:  # noqa: BLE001 — rules must not fail a successful transition
+        logger.exception("Could not enqueue reaction jobs after a transition")
     return outcome
 
 

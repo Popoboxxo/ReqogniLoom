@@ -576,6 +576,7 @@ class TestDeleteTraceLink:
 class TestDiscardProposedLink:
     """H-248: the discard is a normal delete and uses the normal delete path."""
 
+    @pytest.mark.django_db
     def test_discard_routes_through_the_manager(self):
         """The delete goes through TraceLinkManager, not link.delete().
 

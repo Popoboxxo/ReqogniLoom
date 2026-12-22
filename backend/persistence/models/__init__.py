@@ -6902,6 +6902,94 @@ class ReactionRule(TenantScopedModel):
         return f"ReactionRule({self.key})"
 
 
+class ReactionJob(TenantScopedModel):
+    """One asynchronous reaction-rule recomputation (SPEC-reaction-rules 4.4/6.5).
+
+    Created inline in the writer's transaction; ``run`` executes it from a
+    Celery task (nudged by ``transaction.on_commit`` or picked up by the beat
+    sweeper). ``kind='linked'`` recomputes the linked targets of a rule;
+    ``kind='workspace'`` recomputes every item of a workspace/item type in
+    blocks with a resume cursor.
+    """
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        RUNNING = "running", "Running"
+        SUCCEEDED = "succeeded", "Succeeded"
+        PARTIAL = "partial", "Partial"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Kind(models.TextChoices):
+        LINKED = "linked", "Linked"
+        WORKSPACE = "workspace", "Workspace"
+
+    rule = models.ForeignKey(
+        ReactionRule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reaction_jobs",
+    )
+    source_artifact = models.ForeignKey(
+        "persistence.Artifact",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reaction_jobs",
+    )
+    triggered_by = models.ForeignKey(
+        "persistence.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.QUEUED
+    )
+    kind = models.CharField(
+        max_length=16, choices=Kind.choices, default=Kind.LINKED
+    )
+    workspace_id = models.UUIDField(null=True, blank=True, db_index=True)
+    item_type = models.CharField(max_length=64, blank=True, default="")
+    targets = models.JSONField(default=list, blank=True)
+    total = models.PositiveIntegerField(default=0)
+    changed = models.PositiveIntegerField(default=0)
+    skipped = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    errors = models.JSONField(default=list, blank=True)
+    loop_detected = models.BooleanField(default=False)
+    resume_cursor = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        db_table = "pl_reaction_job"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"], name="ix_reaction_job_status"
+            ),
+            models.Index(
+                fields=["tenant", "rule", "status"],
+                name="ix_reaction_job_rule_status",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "rule", "source_artifact"],
+                condition=models.Q(
+                    status="queued",
+                    rule__isnull=False,
+                    source_artifact__isnull=False,
+                ),
+                name="uq_reaction_job_queued",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - debug helper
+        return f"ReactionJob({self.id}, {self.status})"
+
+
 # Public foundation surface. Other apps import from here.
 __all__ = [
     "AuditableModel",
@@ -6983,4 +7071,5 @@ __all__ = [
     "SYSTEM_ARTIFACT_VECTOR_SETTINGS_ID",
     "SystemArtifactVectorSettings",
     "ReactionRule",
+    "ReactionJob",
 ]

@@ -13,6 +13,7 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
+from django.utils import timezone
 
 from application.attribute_definition_service import AttributeDefinitionService
 from application.base import ServiceBase
@@ -43,7 +44,7 @@ from link_types.global_store import GlobalLinkTypeDefinitionStore
 from persistence.advisory_locks import acquire_tenant_advisory_lock
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
-from persistence.models import ReactionRule, Workspace
+from persistence.models import ReactionJob, ReactionRule, Workspace
 from persistence.transactions import atomic_transaction
 from workflow.services import get_workflow_json
 
@@ -260,9 +261,16 @@ class ReactionRuleService(ServiceBase):
         # Override first, type second: the same view the graph check has.
         return [
             r
-            for r in _effective([*ReactionRule.objects.all()], workspace_id)
+            for r in self.effective_rules_for_workspace(ctx, workspace_id)
             if r.item_type == item_type
         ]
+
+    def effective_rules_for_workspace(
+        self, ctx: AuthContext, workspace_id: UUID
+    ) -> list[ReactionRule]:
+        """Active rules of every item type in *workspace_id* (engine-internal)."""
+        self._set_tenant_context(ctx)
+        return _effective([*ReactionRule.objects.all()], workspace_id)
 
     # ---------- write ----------
 
@@ -295,6 +303,8 @@ class ReactionRuleService(ServiceBase):
         rule.version += 1
         rule.modified_by_id = ctx.user_id
         rule.save(force_update=True)
+        if rule.active is False:
+            self._cancel_queued_jobs(rule.id)
         self._audit(ctx=ctx, operation="update", entity_type=_ENTITY, entity_id=rule.id)
         return rule
 
@@ -313,6 +323,7 @@ class ReactionRuleService(ServiceBase):
             if focus:
                 self._check_graph(ctx, rows, [rule.workspace_id], focus)
         entity_id = rule.id
+        self._cancel_queued_jobs(entity_id)
         rule.delete()
         self._audit(
             ctx=ctx, operation="delete", entity_type=_ENTITY, entity_id=entity_id
@@ -343,6 +354,13 @@ class ReactionRuleService(ServiceBase):
         return report
 
     # ---------- internals ----------
+
+    @staticmethod
+    def _cancel_queued_jobs(rule_id: UUID) -> None:
+        """Cancel waiting reaction jobs of a deleted or deactivated rule."""
+        ReactionJob.objects.filter(
+            rule_id=rule_id, status=ReactionJob.Status.QUEUED
+        ).update(status=ReactionJob.Status.CANCELLED, modified_at=timezone.now())
 
     @staticmethod
     def _get(rule_id: UUID) -> ReactionRule:

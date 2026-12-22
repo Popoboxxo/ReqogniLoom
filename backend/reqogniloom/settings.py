@@ -1896,6 +1896,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "application.dispatch_outbox_events",
         "schedule": timedelta(seconds=5),
     },
+    # SPEC-reaction-rules 4.4: picks up queued reaction jobs no on_commit
+    # nudge reached (5 s cadence, same pattern as dispatch-outbox-events).
+    "sweep-reaction-jobs": {
+        "task": "application.sweep_reaction_jobs",
+        "schedule": timedelta(seconds=5),
+    },
     # ADR-014 §3: delete expired Idempotency-Key records hourly so the replay
     # store stays bounded (TTL × rate).
     "cleanup-import-idempotency": {
@@ -2101,6 +2107,11 @@ REACTION_RULES_MAX_LINKED_ROWS: int = config(
 )
 REACTION_RULES_MAX_QUERIES: int = config(
     "REACTION_RULES_MAX_QUERIES", default=50, cast=int
+)
+# Stale-running recovery: a RUNNING reaction job untouched for this many
+# seconds is requeued by the sweeper.
+REACTION_RULES_RUNNING_STALE_SECONDS: int = config(
+    "REACTION_RULES_RUNNING_STALE_SECONDS", default=900, cast=int
 )
 
 # ---------------------------------------------------------------------------
