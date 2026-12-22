@@ -17,11 +17,13 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+from django.apps import apps
 from django.db import transaction
 from django.db.models import Max
 
 from application.base import NotFoundError, ServiceBase
 from auth_tenancy.context import AuthContext
+from link_types.catalog import normalize_artifact_type
 from persistence.models import Artifact, ArtifactVersion
 
 
@@ -115,6 +117,80 @@ def lineage_anchor_artifact_id(
         .values_list("artifact_id", flat=True)
         .first()
     )
+
+
+def refresh_head_revision(artifact_id: UUID, ctx: AuthContext) -> None:
+    """Bring the head revision up to date with the Artifact envelope.
+
+    For writers that change ``custom_fields``/``owner``/... on the Artifact
+    outside a type's own service (``ArtifactAttributeGateway.write``,
+    ``ArtifactService.update_artifact``). Call it after that write. No-op when
+    there is no history or the head already carries the current envelope.
+
+    * ``Goal``/``MainGoal``: the row's own lineage revision is amended in
+      place, because the next number belongs to the next lineage version.
+    * ``Icd``/``Diagram``: a revision is appended and the row's
+      ``current_revision`` counter advances with it.
+    * Everything else: a revision is appended.
+    """
+    from baseline.state_capture import capture_envelope_fields
+
+    service = ArtifactVersionService()
+    service._set_tenant_context(ctx)
+    with transaction.atomic():
+        artifact = Artifact.objects.filter(pk=artifact_id).first()
+        if artifact is None:
+            return
+        item_type = normalize_artifact_type(artifact.artifact_type)
+        counter_row = None
+        head_filter: dict[str, Any] = {"artifact_id": artifact_id}
+
+        if item_type in ("Goal", "MainGoal"):
+            # Lazy: application.models pulls in the whole service package.
+            from application.models import Goal, MainGoal
+
+            model = Goal if item_type == "Goal" else MainGoal
+            row = model.objects.filter(artifact_id=artifact_id).first()
+            if row is None:
+                return
+            scope = (
+                {"lineage_id": row.lineage_id}
+                if item_type == "Goal"
+                else {"workspace_id": row.workspace_id}
+            )
+            head_filter = {
+                "artifact_id": lineage_anchor_artifact_id(model, **scope),
+                "revision": row.sequence_number,
+            }
+        elif item_type in ("Icd", "Diagram"):
+            # Same lock order as the managers: the row first.
+            counter_row = (
+                apps.get_model(item_type.lower(), item_type)
+                .unscoped.select_for_update()
+                .filter(artifact_id=artifact_id)
+                .first()
+            )
+        else:
+            Artifact.objects.select_for_update().filter(pk=artifact_id).first()
+
+        head = ArtifactVersion.objects.filter(**head_filter).order_by("-revision").first()
+        if head is None:
+            return
+        envelope = capture_envelope_fields(artifact_id, artifact.tenant_id)
+        if all(k in head.payload and head.payload[k] == v for k, v in envelope.items()):
+            return
+        payload = {**head.payload, **envelope}
+
+        if item_type in ("Goal", "MainGoal"):
+            ArtifactVersion.objects.filter(pk=head.pk).update(payload=payload)
+            return
+        revision = None
+        if counter_row is not None:
+            revision = max(counter_row.current_revision, head.revision) + 1
+            type(counter_row).unscoped.filter(pk=counter_row.pk).update(
+                current_revision=revision
+            )
+        service.record(artifact_id, payload, ctx, revision=revision)
 
 
 class ArtifactVersionService(ServiceBase):
@@ -223,5 +299,6 @@ class ArtifactVersionService(ServiceBase):
 __all__ = [
     "ArtifactVersionService",
     "lineage_anchor_artifact_id",
+    "refresh_head_revision",
     "snapshot_fields",
 ]

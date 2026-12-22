@@ -1610,7 +1610,8 @@ class ArtifactVersion(TenantScopedModel):
     ``revision`` is a real revision number (1, 2, 3, …), deliberately distinct
     from ``AuditableModel.version``, which is an optimistic-lock counter and
     carries no history (issue #213). Rows are append-only: no service method
-    issues UPDATE or DELETE against this table.
+    issues DELETE against this table, and the only UPDATE is
+    ``refresh_head_revision`` completing a Goal/MainGoal lineage revision.
 
     ``payload`` is the full field snapshot as written, not a delta. Diffs are
     computed on read (``ArtifactDiffService``), so a stored snapshot never has

@@ -43,6 +43,7 @@ from auth_tenancy.context import AuthContext
 # Backward-compat alias used by tests that patch 'application.artifact_service.TenantContext'
 TenantContext = AuthContext
 
+from application.artifact_version_service import refresh_head_revision
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.event_bus import DomainEvent
 from application.models import DomainEventOutbox
@@ -564,6 +565,8 @@ class ArtifactService(ServiceBase):
             artifact.custom_fields = _clean_custom_fields(custom_fields)
 
         artifact.save()
+        if custom_fields is not _UNSET:
+            refresh_head_revision(artifact.id, ctx)
         if _parent_changed and artifact.artifact_type == "Requirement":
             # ADR-005 — see the docstring. A non-Requirement artifact is skipped
             # by the artifact_type check; the derivation itself re-checks against

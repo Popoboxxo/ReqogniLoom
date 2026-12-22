@@ -999,7 +999,7 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     "workspace_id": str(result.icd.workspace_id),
                     "source_element_id": str(result.icd.source_element_id),
                     "target_element_id": str(result.icd.target_element_id),
-                    "version": result.current_version.version_number if result.current_version else 1,
+                    "version": result.icd.current_revision or 1,
                     # Epic #934 WS1: ``status`` is a visible system attribute;
                     # list/retrieve and every MCP icd.* response already carry
                     # it, so create must too (parity -- resolve it exactly like
@@ -1118,7 +1118,7 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return Response({
                 "id": str(result.icd.id),
                 "name": result.icd.name,
-                "version": result.current_version.version_number if result.current_version else 1,
+                "version": result.icd.current_revision or 1,
                 "direction": result.current_version.direction if result.current_version else None,
                 # Epic #934 WS1: keep ``status`` on the update response too --
                 # list/retrieve and every MCP icd.* response carry it, so a

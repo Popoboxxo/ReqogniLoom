@@ -440,3 +440,104 @@ def test_diff_shows_new_fields_as_added_once(env):
 
     entries = [f for f in result["fields"] if f["name"] == "custom_fields"]
     assert [f["status"] for f in entries] == ["added"]
+
+
+# ---------------------------------------------------------------------------
+# Writers that run after (or beside) the type's own service
+# ---------------------------------------------------------------------------
+
+
+def _gateway_priority(ctx, item_type, entity):
+    from application.artifact_attribute_gateway import (
+        ArtifactAttributeGateway,
+        AttributeValues,
+    )
+    from attribute_definitions.global_definition_store import (
+        GlobalAttributeDefinitionStore,
+    )
+
+    priority = {
+        "name": "priority",
+        "kind": "core",
+        "type": "text",
+        "visible": True,
+        "editable": True,
+    }
+    GlobalAttributeDefinitionStore().initialize(
+        ctx.tenant_id, item_type, "minimal", [priority]
+    )
+    ArtifactAttributeGateway().write(
+        ctx, item_type, entity, AttributeValues(core={"priority": "low"})
+    )
+
+
+def _update_artifact(ctx, item_type, entity):
+    """Diagram/MainGoal have no attribute definition: the generic service path."""
+    from application.artifact_service import ArtifactService
+
+    ArtifactService().update_artifact(
+        entity.artifact_id, ctx, custom_fields={"y": "low"}
+    )
+    if item_type == "Diagram":
+        entity.refresh_from_db(fields=["current_revision"])
+
+
+def _written(item_type, payload):
+    if item_type in ("Diagram", "MainGoal"):
+        return payload["custom_fields"].get("y")
+    return payload["priority"]
+
+
+def _revisions(artifact_id, ctx):
+    return [
+        r["version"]
+        for r in ArtifactVersionService().list_revisions(artifact_id, ctx)
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "item_type,write", [("Icd", _gateway_priority), ("Diagram", _update_artifact)]
+)
+def test_late_write_advances_the_own_revision_counter(env, item_type, write):
+    ctx, ws, tenant, _ = env
+    entity, update = BUILDERS[item_type](ctx, ws, tenant)
+
+    write(ctx, item_type, entity)
+
+    assert entity.current_revision == 2
+    assert _written(item_type, _latest_payload(item_type, entity, ctx)) == "low"
+    updated = update()  # must not collide on uq_artifact_version_revision
+    assert updated.current_revision == 3
+    assert _revisions(entity.artifact_id, ctx) == [1, 2, 3]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "item_type,write", [("Goal", _gateway_priority), ("MainGoal", _update_artifact)]
+)
+def test_late_write_amends_the_lineage_revision(env, item_type, write):
+    ctx, ws, tenant, _ = env
+    first, update = BUILDERS[item_type](ctx, ws, tenant)
+    second = update()
+
+    write(ctx, item_type, second)
+
+    assert _revisions(first.artifact_id, ctx) == [1, 2]
+    assert _written(item_type, _latest_payload(item_type, second, ctx)) == "low"
+    update()  # lineage numbering stays free
+    assert _revisions(first.artifact_id, ctx) == [1, 2, 3]
+
+
+@pytest.mark.django_db
+def test_update_artifact_records_custom_fields(env):
+    from application.artifact_service import ArtifactService
+
+    ctx, ws, tenant, _ = env
+    entity, _update = _requirement(ctx, ws, tenant)
+
+    ArtifactService().update_artifact(
+        entity.artifact_id, ctx, custom_fields={"x": "9"}
+    )
+
+    assert _latest_payload("Requirement", entity, ctx)["custom_fields"] == {"x": "9"}

@@ -992,6 +992,15 @@ class ArtifactAttributeGateway:
         for target in targets:
             self._persist(target)
 
+        # The type's service has already recorded its revision by now (or never
+        # runs for this write), so the envelope change is added here.
+        if (
+            values.extended
+            or not merge
+            or _ARTIFACT_LEVEL_CORE_FIELDS.intersection(values.core)
+        ):
+            self._refresh_revision(ctx, artifact)
+
         # Menschen-im-System spec §5: an owner *change* produces an `assigned`
         # notification. The cheap ``owner_id`` comparison runs on every write;
         # the Actor FK (``owner_holder.owner``) is only loaded when the owner
@@ -1018,6 +1027,20 @@ class ArtifactAttributeGateway:
                 )
 
         return self.read(ctx, item_type, artifact)
+
+    def _refresh_revision(self, ctx: AuthContext, artifact: AttributeArtifact) -> None:
+        """Record the written envelope in the version history."""
+        # Lazy: this module must stay importable without a Django app registry.
+        from application.artifact_version_service import refresh_head_revision
+        from persistence.models import Artifact
+
+        backing = self._custom_fields_owner(artifact)
+        if not isinstance(backing, Artifact):
+            return  # structural test double
+        refresh_head_revision(backing.id, ctx)
+        if hasattr(artifact, "current_revision"):
+            # ICD/Diagram: keep the caller's instance in step with the counter.
+            artifact.refresh_from_db(fields=["current_revision"])
 
     # ---- Validate (V) ------------------------------------------------------
 

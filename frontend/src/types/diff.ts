@@ -15,8 +15,9 @@ export type DiffFieldStatus = "added" | "removed" | "modified" | "unchanged";
 export interface DiffField {
   name: string;
   status: DiffFieldStatus;
-  from?: string;
-  to?: string;
+  /** Field value as stored: text, number, or a structured object/list. */
+  from?: unknown;
+  to?: unknown;
   lines?: string[];
 }
 
