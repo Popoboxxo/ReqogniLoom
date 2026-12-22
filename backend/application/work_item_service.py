@@ -220,18 +220,8 @@ def _isoformat(value: datetime | None) -> str | None:
 
 
 def _work_item_snapshot(item: WorkItem) -> dict[str, Any]:
-    """Return a JSON-safe content snapshot of *item* for ``ArtifactVersion``.
-
-    ``snapshot_fields`` reads the diffable field list verbatim; ``due_date`` is
-    the one ``datetime`` in it, and the version payload is a ``JSONField`` — an
-    unserialisable value would turn every recorded revision into a 500. Storing
-    the ISO-8601 string keeps the snapshot human-readable and stable.
-    """
-    payload = snapshot_fields(item, WORK_ITEM_ITEM_TYPE)
-    due_date = payload.get("due_date")
-    if due_date is not None:
-        payload["due_date"] = due_date.isoformat()
-    return payload
+    """Return the JSON-safe content snapshot of *item* for ``ArtifactVersion``."""
+    return snapshot_fields(item, WORK_ITEM_ITEM_TYPE)
 
 
 # ---------------------------------------------------------------------------

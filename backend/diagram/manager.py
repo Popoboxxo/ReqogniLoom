@@ -128,6 +128,9 @@ def _record_artifact_revision(diagram: Diagram) -> int:
     diagram.current_revision = revision
 
     if diagram.artifact_id is not None:
+        # Lazy: baseline.state_capture imports application modules at import time.
+        from baseline.state_capture import capture_envelope_fields
+
         ArtifactVersion.objects.create(
             tenant=diagram.tenant,
             artifact_id=diagram.artifact_id,
@@ -136,6 +139,7 @@ def _record_artifact_revision(diagram: Diagram) -> int:
                 "payload_format": diagram.payload_format,
                 "payload": diagram.payload,
                 "canvas_json": diagram.canvas_json,
+                **capture_envelope_fields(diagram.artifact_id, diagram.tenant_id),
             },
         )
     return revision

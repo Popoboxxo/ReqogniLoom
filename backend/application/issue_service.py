@@ -725,6 +725,13 @@ class IssueService(ServiceBase):
         issue.save()
         Issue.objects.filter(id=issue.id).update(version=F("version") + 1)
         issue.refresh_from_db(fields=["version"])
+        if issue.assignee_id != old_assignee:
+            ArtifactVersionService().record(
+                issue.artifact_id,
+                snapshot_fields(issue, "Issue"),
+                ctx,
+                change_reason=change_reason or "",
+            )
 
         self._audit(
             ctx=ctx,

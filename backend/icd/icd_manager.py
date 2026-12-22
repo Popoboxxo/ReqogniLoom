@@ -176,6 +176,9 @@ def _record_artifact_revision(icd: Icd) -> int:
     revision = (locked_revision or 0) + 1
     icd.current_revision = revision
 
+    # Lazy: baseline.state_capture imports application modules at import time.
+    from baseline.state_capture import capture_envelope_fields
+
     ArtifactVersion.objects.create(
         tenant=icd.tenant,
         artifact_id=icd.artifact_id,
@@ -189,6 +192,7 @@ def _record_artifact_revision(icd: Icd) -> int:
             "postconditions": list(icd.postconditions or []),
             "invariants": list(icd.invariants or []),
             "parameters_snapshot": icd.parameters_snapshot,
+            **capture_envelope_fields(icd.artifact_id, icd.tenant_id),
         },
     )
     return revision
@@ -670,6 +674,20 @@ class IcdManager:
                 new_invariants=new_invariants,
             )
 
+            # REQ-L2-AS-037 / Epic #934 WS1: ``None`` keeps the stored map; a
+            # provided map replaces it (same sentinel-free merge semantics as
+            # the other services). Applied before the revision is recorded so
+            # the snapshot carries the new map.
+            custom_fields_changed = False
+            if payload.custom_fields is not None:
+                previous_custom_fields = dict(
+                    (icd.artifact.custom_fields if icd.artifact_id else None) or {}
+                )
+                _apply_custom_fields(icd, payload.custom_fields)
+                custom_fields_changed = (
+                    dict(icd.artifact.custom_fields or {}) != previous_custom_fields
+                )
+
             # Overwrite the contract in place — the header IS the current
             # contract since Task 28c-2; history is the ArtifactVersion trail.
             if contract_changed:
@@ -683,16 +701,12 @@ class IcdManager:
                 # REQ-L2-VS-004: regenerate for the new contract text.
                 _apply_embedding(icd)
 
-                # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the
-                # shared revision store and advance the header's counter.
+            # Datenmodell-Konsolidierung Phase 5 (spec §6.1): record vN in the
+            # shared revision store and advance the header's counter.
+            if contract_changed or custom_fields_changed:
                 _record_artifact_revision(icd)
                 icd.save(update_fields=_CONTRACT_UPDATE_FIELDS)
             new_version = IcdRevision.from_icd(icd)
-
-            # REQ-L2-AS-037 / Epic #934 WS1: ``None`` keeps the stored map; a
-            # provided map replaces it (same sentinel-free merge semantics as
-            # the other services).
-            _apply_custom_fields(icd, payload.custom_fields)
 
             if contract_changed:
                 # IF-ICD-INT-003: audit breaking changes

@@ -13,6 +13,7 @@ look like at revision N".
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -24,13 +25,23 @@ from auth_tenancy.context import AuthContext
 from persistence.models import Artifact, ArtifactVersion
 
 
-def snapshot_fields(entity: Any, item_type: str) -> dict[str, Any]:
-    """Build a revision payload from the diffable field list for *item_type*.
+def json_safe(value: Any) -> Any:
+    """Return *value* in a form the ``payload`` JSONField can store."""
+    if isinstance(value, date):  # includes datetime
+        return value.isoformat()
+    if isinstance(value, UUID):
+        return str(value)
+    return value
 
-    Reads ``artifact_diff_service._ENTITY_FIELDS`` so the fields that get
-    stored and the fields that get diffed are the same set by construction —
-    a snapshot that omits a diffed field would silently render as "changed to
-    empty" on every comparison.
+
+def snapshot_fields(entity: Any, item_type: str) -> dict[str, Any]:
+    """Build a revision payload for *item_type*.
+
+    Two sources: the type's own columns, listed in
+    ``artifact_diff_service._ENTITY_FIELDS`` (so stored and diffed fields are
+    the same set by construction), and the Artifact envelope —
+    ``custom_fields``, ``owner``, ``reporter``, ``priority``, ``stakeholder`` —
+    read from the backing Artifact through the baseline's capture (one query).
 
     Unknown types return ``{}``: recording nothing is correct for a type that
     the diff engine cannot render anyway.
@@ -40,17 +51,27 @@ def snapshot_fields(entity: Any, item_type: str) -> dict[str, Any]:
         item_type: Key into ``_ENTITY_FIELDS``, e.g. ``"Requirement"``.
 
     Returns:
-        Mapping of field name -> current value. Missing attributes read as
-        ``None`` rather than raising, so a partially-populated object still
-        yields a well-shaped snapshot.
+        JSON-safe mapping of field name -> current value. Missing attributes
+        read as ``None`` rather than raising, so a partially-populated object
+        still yields a well-shaped snapshot.
     """
     # Imported lazily: artifact_diff_service imports application.models, which
     # pulls in the whole service package — a module-level import here would
     # make the version store depend on the diff engine's import graph.
     from application.artifact_diff_service import _ENTITY_FIELDS
+    from baseline.state_capture import capture_envelope_fields
 
-    fields = _ENTITY_FIELDS.get(item_type, [])
-    return {name: getattr(entity, name, None) for name in fields}
+    fields = _ENTITY_FIELDS.get(item_type)
+    if not fields:
+        return {}
+    payload = {name: json_safe(getattr(entity, name, None)) for name in fields}
+    payload.update(
+        capture_envelope_fields(
+            getattr(entity, "artifact_id", None),
+            getattr(entity, "tenant_id", None),
+        )
+    )
+    return payload
 
 
 def lineage_anchor_artifact_id(

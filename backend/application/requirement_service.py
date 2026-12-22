@@ -1425,6 +1425,7 @@ class RequirementService(ServiceBase):
             ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
         )
 
+        before = snapshot_versioned_fields(requirement)
         if level is None:
             requirement.level_source = RequirementLevelSource.DERIVED
             requirement.save(update_fields=["level_source", "modified_at"])
@@ -1434,6 +1435,14 @@ class RequirementService(ServiceBase):
             requirement.level = int(level)
             requirement.level_source = RequirementLevelSource.MANUAL
             requirement.save(update_fields=["level", "level_source", "modified_at"])
+
+        if has_field_changes(requirement, before):
+            ArtifactVersionService().record(
+                requirement.artifact_id,
+                snapshot_fields(requirement, "Requirement"),
+                ctx,
+                change_reason=change_reason or "",
+            )
 
         self._audit(
             ctx=ctx,
@@ -1529,6 +1538,7 @@ class RequirementService(ServiceBase):
         if evidence_ref is not None:
             criterion["evidence_ref"] = evidence_ref or None
 
+        before = snapshot_versioned_fields(requirement)
         items[index] = criterion
         try:
             requirement.acceptance_criteria_items = normalize_criteria_list(items)
@@ -1547,6 +1557,13 @@ class RequirementService(ServiceBase):
                 "modified_at",
             ]
         )
+        if has_field_changes(requirement, before):
+            ArtifactVersionService().record(
+                requirement.artifact_id,
+                snapshot_fields(requirement, "Requirement"),
+                ctx,
+                change_reason=change_reason or "",
+            )
         self._audit(
             ctx=ctx,
             operation="update",
@@ -1584,6 +1601,7 @@ class RequirementService(ServiceBase):
         self._assert_item_write_permission(
             ctx, requirement.artifact_id, workspace_id=requirement.artifact.workspace_id
         )
+        before = snapshot_versioned_fields(requirement)
         requirement.acceptance_criteria_items = normalized
         # #2012: synchronous, deterministic mirror in the same transaction —
         # an MCP ``..._set`` now produces read-back text the release gate can
@@ -1597,6 +1615,13 @@ class RequirementService(ServiceBase):
                 "modified_at",
             ]
         )
+        if has_field_changes(requirement, before):
+            ArtifactVersionService().record(
+                requirement.artifact_id,
+                snapshot_fields(requirement, "Requirement"),
+                ctx,
+                change_reason=change_reason or "",
+            )
         self._audit(
             ctx=ctx,
             operation="update",

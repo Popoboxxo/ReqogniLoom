@@ -310,7 +310,14 @@ class TestParametersSnapshotWiring:
                 artifact_id=result.icd.artifact_id, revision=1
             ).payload
 
-        assert set(payload) == set(_ENTITY_FIELDS["Icd"])
+        # The contract fields plus the Artifact envelope.
+        assert set(payload) == set(_ENTITY_FIELDS["Icd"]) | {
+            "custom_fields",
+            "owner",
+            "reporter",
+            "priority",
+            "stakeholder",
+        }
 
 
 @pytest.mark.django_db

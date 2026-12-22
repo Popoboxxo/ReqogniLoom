@@ -75,7 +75,6 @@ from application.optimistic_lock import (
     lock_for_version_check,
 )
 from auth_tenancy.context import AuthContext
-from persistence.custom_fields import coerce_custom_fields
 from persistence.models import Artifact, Document, Tenant, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
@@ -158,24 +157,8 @@ def _clean_body(body: str) -> str:
 
 
 def _document_snapshot(document: Document) -> dict[str, Any]:
-    """Return a JSON-safe content snapshot of *document* for ``ArtifactVersion``.
-
-    ``snapshot_fields`` reads the diffable field list verbatim; ``doc_date`` is
-    the one ``date`` in it, and the version payload is a JSONField — an
-    unserialisable value would turn every recorded revision into a 500. Storing
-    the ISO-8601 string keeps the snapshot human-readable and stable.
-    """
-    payload = snapshot_fields(document, DOCUMENT_ITEM_TYPE)
-    doc_date = payload.get("doc_date")
-    if doc_date is not None:
-        payload["doc_date"] = doc_date.isoformat()
-    # Issue #2026: custom_fields lives on the backing Artifact (F-2), not on
-    # the Document row. snapshot_fields' plain getattr would store None for
-    # every revision, so resolve the real map here.
-    payload["custom_fields"] = coerce_custom_fields(
-        getattr(document.artifact, "custom_fields", None)
-    )
-    return payload
+    """Return the JSON-safe content snapshot of *document* for ``ArtifactVersion``."""
+    return snapshot_fields(document, DOCUMENT_ITEM_TYPE)
 
 
 # ---------------------------------------------------------------------------
