@@ -417,6 +417,7 @@ export const RequirementList: React.FC<RequirementListProps> = ({
       <div className={styles.expressionRow}>
         <FilterExpressionField
           workspaceId={activeWorkspace?.id ?? null}
+          itemType="Requirement"
           value={filterExpression}
           onCommit={onFilterExpressionChange}
           testIdPrefix="req-list"

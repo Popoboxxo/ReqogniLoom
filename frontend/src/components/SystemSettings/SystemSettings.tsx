@@ -34,6 +34,7 @@ import { PermissionDefaultsTab } from "./PermissionDefaultsTab";
 import { MemoryManagementSection } from "./MemoryManagementSection";
 import { MemorySystemSettingsSection } from "./MemorySystemSettingsSection";
 import { ArtifactVectorSettingsSection } from "./ArtifactVectorSettingsSection";
+import { PromptSourcesSection } from "./PromptSourcesSection";
 import { MemoryVisualizationSection } from "./MemoryVisualizationSection";
 import { TreeDisplaySection } from "./TreeDisplaySection";
 import { CreateFormSection } from "./CreateFormSection";
@@ -250,6 +251,12 @@ export default function SystemSettings(): JSX.Element {
               scope="global"
               canEdit={isAdmin}
               onDirtyChange={(dirty) => markSectionDirty("prompt-variables", dirty)}
+            />
+            {/* Issue #2265 follow-up: git prompt libraries are tenant-wide
+                configuration — managed here next to the prompts they serve,
+                instead of only through PROMPT_SOURCE_* environment variables. */}
+            <PromptSourcesSection
+              onDirtyChange={(dirty) => markSectionDirty("prompt-sources", dirty)}
             />
           </div>
         )}

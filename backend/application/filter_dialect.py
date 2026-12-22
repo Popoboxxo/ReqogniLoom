@@ -118,11 +118,21 @@ class FilterField:
     kind: str = "core"
 
     def to_dict(self) -> dict[str, Any]:
+        """Return the wire form.
+
+        ``values`` is always present but empty here: the suggestion lists need
+        a database read (workflow states, enum options, the workspace actor
+        set) and this module stays DB-free, so
+        :meth:`application.filter_service.FilterService.capabilities` fills them
+        in. A client can therefore always read ``field.values`` without a
+        presence check.
+        """
         return {
             "name": self.name,
             "type": self.type,
             "kind": self.kind,
             "operators": list(self.operators),
+            "values": [],
         }
 
 

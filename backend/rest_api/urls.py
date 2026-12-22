@@ -224,6 +224,14 @@ from rest_api.prompt_validation_views import (
     PromptTemplateSlotReviewView,
     PromptTemplateSlotValidateView,
 )
+from rest_api.prompt_source_views import (
+    PromptSourceDetailView,
+    PromptSourceLibraryBodyView,
+    PromptSourceLibraryImportView,
+    PromptSourceLibraryView,
+    PromptSourceListView,
+    PromptSourceTestView,
+)
 from rest_api.prompt_variable_views import (
     PromptVariableDetailView,
     PromptVariableListView,
@@ -912,6 +920,41 @@ urlpatterns = [
         "system/memory-settings/reset/",
         SystemMemorySettingsResetView.as_view(),
         name="system-memory-settings-reset",
+    ),
+    # Git prompt libraries — tenant-scoped, admin-managed prompt sources
+    # (issue #2265 follow-up). Admin role on every method; mutations
+    # additionally require the ADMIN-tier API-key capability. The
+    # PROMPT_SOURCE_* environment configuration stays the fallback for a tenant
+    # without an enabled row.
+    path(
+        "system/prompt-sources/",
+        PromptSourceListView.as_view(),
+        name="system-prompt-sources",
+    ),
+    path(
+        "system/prompt-sources/<uuid:source_id>/",
+        PromptSourceDetailView.as_view(),
+        name="system-prompt-source-detail",
+    ),
+    path(
+        "system/prompt-sources/<uuid:source_id>/test/",
+        PromptSourceTestView.as_view(),
+        name="system-prompt-source-test",
+    ),
+    path(
+        "system/prompt-sources/<uuid:source_id>/prompts/",
+        PromptSourceLibraryView.as_view(),
+        name="system-prompt-source-prompts",
+    ),
+    path(
+        "system/prompt-sources/<uuid:source_id>/prompts/<str:slot_name>/",
+        PromptSourceLibraryBodyView.as_view(),
+        name="system-prompt-source-prompt-detail",
+    ),
+    path(
+        "system/prompt-sources/<uuid:source_id>/prompts/<str:slot_name>/import/",
+        PromptSourceLibraryImportView.as_view(),
+        name="system-prompt-source-prompt-import",
     ),
     # Artifact vector store — Admin-UI configuration (ADR-020 extension).
     # GET: System-Admin. PUT/reset: Django superuser (deployment-global row).

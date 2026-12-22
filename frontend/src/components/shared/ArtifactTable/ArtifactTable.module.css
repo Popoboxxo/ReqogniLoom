@@ -170,6 +170,12 @@
   margin-bottom: var(--space-2);
 }
 
+/* #2477: the expression filter sits above the chips, full width, so the
+   completion popup has room and does not overlap the toolbar buttons. */
+.expressionRow {
+  margin-bottom: var(--space-2);
+}
+
 .input,
 .select {
   min-height: 2rem;

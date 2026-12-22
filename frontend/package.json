@@ -1,7 +1,7 @@
 {
   "name": "reqflow-frontend",
   "version": "1.9.0-beta.16",
-  "description": "ReqogniLoom Frontend — ARCH-L1-001 ReactFrontend",
+  "description": "ReqogniLoom Frontend \u2014 ARCH-L1-001 ReactFrontend",
   "private": true,
   "type": "module",
   "engines": {
@@ -82,6 +82,9 @@
     "terser": "^5.51.3",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.8"
+    },
+    "fabric": {
+      "jsdom": "^31.3.0"
     }
   }
 }

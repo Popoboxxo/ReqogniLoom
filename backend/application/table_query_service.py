@@ -64,6 +64,8 @@ from application.artifact_attribute_gateway import (
 )
 from application.attribute_definition_service import AttributeDefinitionService
 from application.base import ServiceBase, ValidationError
+from application.filter_values import ActorValueResolver
+from application.item_read_rule import item_read_rule_q
 from application.permissions import assert_read_permission
 from application.table_filter_dsl import (
     TABLE_ITEM_TYPES,
@@ -305,6 +307,7 @@ class TableQueryService(ServiceBase):
         sort: Sequence[Mapping[str, Any]] | None = None,
         *,
         include_deleted: bool = False,
+        filter_q: Q | None = None,
     ) -> QuerySet:
         """Return the lazy entity queryset for one table page.
 
@@ -315,6 +318,12 @@ class TableQueryService(ServiceBase):
             filters: Filter DSL document (see :mod:`application.table_filter_dsl`).
             sort: Sort document; empty means :data:`DEFAULT_ORDER`.
             include_deleted: Surface soft-deleted rows too.
+            filter_q: Already-compiled predicate from the exchangeable filter
+                language (``?filter=<expression>``), ANDed with the JSON filter
+                document. Layer 3 composes it through
+                :meth:`application.filter_service.FilterService.compile_expression_q`
+                so this service stays dialect-agnostic — the same split the
+                requirements list endpoint uses.
 
         Raises:
             ValidationError: unsupported ``item_type``/field/operator/value.
@@ -341,10 +350,18 @@ class TableQueryService(ServiceBase):
                     filters,
                     tenant_id=ctx.tenant_id,
                     workspace_id=workspace_id,
+                    # The column filters address the same actor fields as the
+                    # expression language, so they accept the same values
+                    # (name / e-mail / 'me' / id) instead of ids only.
+                    actor_resolver=ActorValueResolver.for_context(
+                        ctx, workspace_id
+                    ),
                 )
             )
-            .filter(self._item_read_rule_q(ctx, workspace_id))
+            .filter(self.item_read_rule_q(ctx.user_id, workspace_id))
         )
+        if filter_q is not None:
+            qs = qs.filter(filter_q)
         if not include_deleted:
             from workflow import state_reader
 
@@ -445,35 +462,13 @@ class TableQueryService(ServiceBase):
     def _workspace_of(entity: Any) -> UUID:
         return entity.artifact.workspace_id
 
-    @staticmethod
-    def _item_read_rule_q(ctx: AuthContext, workspace_id: UUID) -> Q:
-        """Return the ``Q`` hiding rows an explicit ``none`` rule denies.
-
-        Precedence of
-        :meth:`ItemPermissionService.check_permission`: an artifact-scoped rule
-        overrides the workspace-wide rule, only an explicit rule has an
-        opinion, ``read``/``write`` never hide. Applied inside the queryset so
-        ``count`` does not leak a hidden row's existence.
-        """
-        from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
-
-        rules = ItemPermission.objects.filter(
-            user_id=ctx.user_id, workspace_id=workspace_id
-        )
-        workspace_none = rules.filter(
-            artifact__isnull=True, permission_level=ITEM_PERMISSION_NONE
-        ).exists()
-        denied = rules.filter(
-            artifact__isnull=False, permission_level=ITEM_PERMISSION_NONE
-        ).values("artifact_id")
-        if workspace_none:
-            kept = (
-                rules.filter(artifact__isnull=False)
-                .exclude(permission_level=ITEM_PERMISSION_NONE)
-                .values("artifact_id")
-            )
-            return Q(artifact_id__in=kept)
-        return ~Q(artifact_id__in=denied)
+    #: The item-level read rule. Defined in the dependency-free
+    #: :mod:`application.item_read_rule` so ``filter_values`` can apply the very
+    #: same rule to its actor set without importing this service back (that
+    #: back-import was a module-level cycle, R2S-009). Kept here as an alias:
+    #: ``TableQueryService.item_read_rule_q`` is the documented, patched and
+    #: called name.
+    item_read_rule_q = staticmethod(item_read_rule_q)
 
     @staticmethod
     def _carrier_prefetches(

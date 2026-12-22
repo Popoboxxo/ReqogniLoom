@@ -90,9 +90,12 @@ import logging
 import os
 import re
 import subprocess
+import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
+from urllib.parse import urlsplit
 
 from persistence.errors import ValidationError
 
@@ -129,6 +132,12 @@ SLOT_SUFFIX = ".md"
 
 #: Default relative directory inside the source.
 DEFAULT_SOURCE_PATH = "slots/"
+
+#: Upper bound for one prompt body read out of a source (security review,
+#: finding 4). A prompt is prose: the largest factory template is a few
+#: kilobytes, so 256 KiB is two orders of magnitude of headroom while still
+#: bounding what a foreign repository can make the process allocate.
+MAX_SLOT_BYTES = 256 * 1024
 
 
 class PromptSourceError(ValidationError):
@@ -233,6 +242,21 @@ class PromptSourceConfig:
     cache_dir: str = ""
     timeout_seconds: float = 30.0
     auth_token: str = field(default="", repr=False)
+    #: Isolation namespace for the on-disk bare cache (security review,
+    #: finding 2). The cache used to be keyed by repository URL alone, so two
+    #: tenants configuring the same private repository shared one clone — the
+    #: second tenant read objects the first one's credential had fetched,
+    #: without ever proving it may. Callers that configure a source on behalf
+    #: of a principal (``prompt_source_service.config_for_row``) put the
+    #: tenant id here; the token fingerprint is mixed in on top, so a revoked
+    #: or changed credential also starts from an empty cache.
+    cache_namespace: str = ""
+    #: ``True`` for a configuration that came from an admin-editable row
+    #: (security review, finding 3). It makes the stricter admin URL policy
+    #: (https-only, no credentials, SSRF guard) run again at *resolution* time,
+    #: not only when the row was written — a row written around the API (shell,
+    #: fixture, a future importer) must fail closed rather than be fetched.
+    strict_remote: bool = False
 
     @classmethod
     def from_django_settings(cls) -> "PromptSourceConfig":
@@ -253,6 +277,12 @@ class PromptSourceConfig:
             auth_token=str(_get("PROMPT_SOURCE_AUTH_TOKEN", "")),
         )
 
+    def token_fingerprint(self) -> str:
+        """Return a short, non-reversible identity of the auth token."""
+        if not self.auth_token:
+            return ""
+        return hashlib.sha256(self.auth_token.encode()).hexdigest()[:12]
+
     def cache_key(self) -> tuple[str, ...]:
         """Return a hashable identity for source caching (token excluded)."""
         return (
@@ -263,9 +293,9 @@ class PromptSourceConfig:
             self.local_dir,
             self.cache_dir,
             str(self.timeout_seconds),
-            hashlib.sha256(self.auth_token.encode()).hexdigest()[:12]
-            if self.auth_token
-            else "",
+            self.token_fingerprint(),
+            self.cache_namespace,
+            "strict" if self.strict_remote else "",
         )
 
 
@@ -426,6 +456,25 @@ def validate_prompt_source_config(config: PromptSourceConfig) -> PromptSourceCon
         raise PromptSourceConfigError(
             f"PROMPT_SOURCE_REPO may not start with '-' (got {repo!r})."
         )
+    # ``ext::<command>`` is a git transport that executes an arbitrary command
+    # (security review, finding 6). It has no legitimate use here and is
+    # refused for BOTH halves of the configuration — the environment one
+    # included, where it would otherwise be the one transport a
+    # deployment-level typo could turn into code execution.
+    if repo_protocol(repo) == "ext":
+        raise PromptSourceConfigError(
+            "PROMPT_SOURCE_REPO may not use the 'ext::' transport (it executes "
+            "an arbitrary command)."
+        )
+    if config.strict_remote:
+        # Finding 3 / NEU-2: re-run the admin URL policy at resolution time, so
+        # a row written around the API cannot be fetched at all. Deliberately
+        # UNCONDITIONAL: a local path is not "not a URL and therefore
+        # harmless", it is a read of the container's filesystem through an
+        # admin-editable field (``/proc/self/environ`` is a git-less path, but
+        # ``/srv/anything/.git`` is not). The strict half accepts https URLs
+        # and nothing else.
+        validate_remote_repo_url(repo)
     validate_pinned_ref(config.ref)
     if config.timeout_seconds <= 0:
         raise PromptSourceConfigError(
@@ -445,6 +494,8 @@ def validate_prompt_source_config(config: PromptSourceConfig) -> PromptSourceCon
         cache_dir=cache_dir,
         timeout_seconds=config.timeout_seconds,
         auth_token=config.auth_token,
+        cache_namespace=config.cache_namespace,
+        strict_remote=config.strict_remote,
     )
 
 
@@ -452,6 +503,107 @@ def _looks_like_url(repo: str) -> bool:
     """Return whether *repo* is a remote URL rather than a local path."""
     value = (repo or "").strip()
     return "://" in value or bool(re.match(r"^[\w.-]+@[\w.-]+:", value))
+
+
+# ---------------------------------------------------------------------------
+# Admin-configured (database) sources — stricter than the env-driven path
+# ---------------------------------------------------------------------------
+
+
+def default_cache_dir() -> str:
+    """Return the cache directory for an admin-configured remote source.
+
+    ``PROMPT_SOURCE_CACHE_DIR`` wins when the operator set it (then both halves
+    of the configuration share one cache). Otherwise a process-stable directory
+    below the system temp dir is used: an admin configuring a repository in the
+    UI has no way to pick a writable path inside the container, and requiring
+    one would make the feature unusable without a redeploy — the very coupling
+    this configuration surface removes.
+    """
+    from django.conf import settings  # noqa: PLC0415 - settings at call time
+
+    configured = str(getattr(settings, "PROMPT_SOURCE_CACHE_DIR", "") or "").strip()
+    if configured:
+        return configured
+    return str(Path(tempfile.gettempdir()) / "reqogniloom-prompt-source-cache")
+
+
+def validate_remote_repo_url(raw_url: str) -> str:
+    """Validate an **admin-supplied** repository URL and return it normalised.
+
+    This is deliberately stricter than the env-driven path
+    (:func:`validate_prompt_source_config`, which still accepts a local path or
+    an ssh remote, because an operator with shell access could read those files
+    anyway):
+
+    * **https only.** ``http`` is refused (a prompt library is fetched with a
+      bearer token and steers every later LLM call — it must not travel in the
+      clear), ``ssh``/``git@`` is refused (it would use the container's own
+      deploy key, an authority the admin never granted), ``file://`` and bare
+      local paths are refused (arbitrary local-repository read).
+    * **No userinfo.** ``https://token@host/x.git`` would put the credential
+      into git's ``argv``, its stderr and every log line that echoes the URL.
+      The token belongs in the dedicated, encrypted field.
+    * **SSRF guard.** The host must resolve to a public address, reusing the
+      central policy in :mod:`llm_adapter.url_guard` (admins are
+      ``PROMPT_SOURCE_ALLOW_PRIVATE_REPO`` / ``PROMPT_SOURCE_ALLOWED_HOSTS``
+      away from an internal mirror, the same escape hatches the LLM base URL
+      has). Note the documented DNS-rebinding residual risk there.
+
+    Raises:
+        PromptSourceConfigError: The URL is empty, not https, carries
+            credentials, or points at a non-public address.
+    """
+    from django.conf import settings  # noqa: PLC0415 - settings at call time
+
+    from llm_adapter.url_guard import (  # noqa: PLC0415 - avoid import cycle
+        UnsafeOutboundUrlError,
+        validate_outbound_url,
+    )
+
+    url = (raw_url or "").strip()
+    if not url:
+        raise PromptSourceConfigError(
+            "PROMPT_SOURCE_REPO_INVALID: a repository URL is required.",
+            code="PROMPT_SOURCE_REPO_INVALID",
+        )
+    parts = urlsplit(url)
+    if parts.scheme.lower() != "https":
+        raise PromptSourceConfigError(
+            "PROMPT_SOURCE_REPO_INVALID: a configured prompt library must be an "
+            "https:// URL (ssh, git, file and local paths are not accepted).",
+            code="PROMPT_SOURCE_REPO_INVALID",
+        )
+    if parts.username or parts.password or "@" in (parts.netloc.split("/")[0]):
+        raise PromptSourceConfigError(
+            "PROMPT_SOURCE_REPO_INVALID: the URL must not contain credentials. "
+            "Use the separate access-token field — a token in the URL leaks "
+            "into git's process arguments and error output.",
+            code="PROMPT_SOURCE_REPO_INVALID",
+        )
+    if not parts.hostname:
+        raise PromptSourceConfigError(
+            "PROMPT_SOURCE_REPO_INVALID: the URL must contain a host.",
+            code="PROMPT_SOURCE_REPO_INVALID",
+        )
+    allowed_hosts = str(
+        getattr(settings, "PROMPT_SOURCE_ALLOWED_HOSTS", "") or ""
+    ).split(",")
+    try:
+        validate_outbound_url(
+            url,
+            allowed_hosts=allowed_hosts,
+            allow_private=bool(
+                getattr(settings, "PROMPT_SOURCE_ALLOW_PRIVATE_REPO", False)
+            ),
+            purpose="prompt library",
+        )
+    except UnsafeOutboundUrlError as exc:
+        raise PromptSourceConfigError(
+            f"PROMPT_SOURCE_REPO_INVALID: {exc}",
+            code="PROMPT_SOURCE_REPO_INVALID",
+        ) from exc
+    return url
 
 
 # ---------------------------------------------------------------------------
@@ -493,7 +645,13 @@ def _run_git(
         env.update(extra_env)
     try:
         return subprocess.run(
-            ["git", "--no-pager", *args],
+            # ``-c http.followRedirects=false`` (security review, finding 1):
+            # without it git follows an HTTP redirect, which turns a validated
+            # public URL into an unvalidated one *after* the SSRF check ran —
+            # the redirect target could be an internal address. A redirect now
+            # fails the fetch instead. Harmless for the local-repository calls,
+            # which never speak HTTP.
+            ["git", "--no-pager", "-c", "http.followRedirects=false", *args],
             env=env,
             capture_output=True,
             text=True,
@@ -522,19 +680,60 @@ def _first_line(text: str, limit: int = 300) -> str:
     return ""
 
 
+def repo_protocol(repo: str) -> str:
+    """Return the single git transport *repo* needs (``""`` for a local path).
+
+    Used to pin ``GIT_ALLOW_PROTOCOL`` to exactly one transport per operation
+    (security review, finding 6): with it set, git refuses every other
+    transport — notably ``ext::`` (arbitrary command execution) and the helper
+    protocols — even if a redirect, a url-rewrite or a future code path tried
+    to reach for one.
+    """
+    value = (repo or "").strip()
+    # git's "transport::address" form (``ext::<command>``, ``http::<url>``) —
+    # checked BEFORE the URL form, because ``http::https://host/p.git`` is the
+    # transport ``http`` with a URL as its address, not a plain https URL.
+    transport = re.match(r"^([A-Za-z][\w.+-]*)::", value)
+    if transport:
+        return transport.group(1).lower()
+    if "://" in value:
+        return urlsplit(value).scheme.lower()
+    if re.match(r"^[\w.-]+@[\w.-]+:", value):
+        return "ssh"
+    return ""
+
+
 def _auth_env(config: PromptSourceConfig) -> dict[str, str]:
     """Return git config env carrying the optional HTTP auth token.
 
     Uses git's ``GIT_CONFIG_COUNT``/``GIT_CONFIG_KEY_n`` mechanism (git >= 2.31)
     so the secret stays out of ``argv`` (and therefore out of ``ps`` output).
+
+    The header is bound to the configured URL (``http.<url>.extraHeader``)
+    rather than set globally (security review, finding 1): a global
+    ``http.extraHeader`` is sent to *every* host git talks to in that process,
+    so one redirect or url-rewrite would hand the token to a third party. With
+    the url-scoped form the credential only travels to the configured
+    repository.
     """
     if not config.auth_token:
         return {}
+    scope = (config.repo or "").strip()
+    key = f"http.{scope}.extraHeader" if "://" in scope else "http.extraHeader"
     return {
         "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": "http.extraHeader",
+        "GIT_CONFIG_KEY_0": key,
         "GIT_CONFIG_VALUE_0": f"Authorization: Bearer {config.auth_token}",
     }
+
+
+def _remote_env(config: PromptSourceConfig) -> dict[str, str]:
+    """Return the environment for a git call that may touch the network."""
+    env = dict(_auth_env(config))
+    protocol = repo_protocol(config.repo)
+    if protocol:
+        env["GIT_ALLOW_PROTOCOL"] = protocol
+    return env
 
 
 # ---------------------------------------------------------------------------
@@ -580,6 +779,15 @@ class LocalDirSource(_BaseSource):
         root = self._root()
         path = self._slot_path(root, slot_name)
         try:
+            # Same bound as the git source (security review, finding 4) — the
+            # directory may be a mounted volume the application does not own.
+            size = path.stat().st_size
+            if size > MAX_SLOT_BYTES:
+                raise PromptSourceUnavailableError(
+                    f"PROMPT_SOURCE_UNAVAILABLE: local prompt template {path} "
+                    f"is {size} bytes, which exceeds the {MAX_SLOT_BYTES}-byte "
+                    "limit for a prompt body."
+                )
             content = path.read_text(encoding="utf-8")
         except FileNotFoundError:
             return None
@@ -625,7 +833,26 @@ class GitPinnedSource(_BaseSource):
     # -- repository access ------------------------------------------------
 
     def _cache_path(self) -> Path:
-        digest = hashlib.sha256(self.config.repo.encode()).hexdigest()[:16]
+        """Return the bare cache directory for this *configuration*.
+
+        The digest covers the repository URL **plus** the isolation namespace
+        (tenant) **plus** a fingerprint of the auth token (security review,
+        finding 2). Keyed by URL alone, two tenants pointing at the same
+        private repository shared one clone: the second one would read objects
+        that the first one's credential had fetched, without its own credential
+        ever being used — and a revoked token kept working as long as the cache
+        survived. With all three in the key, a different tenant or a different
+        credential starts from an empty cache and must fetch (and therefore
+        authenticate) on its own.
+        """
+        identity = "\0".join(
+            (
+                self.config.repo,
+                self.config.cache_namespace,
+                self.config.token_fingerprint(),
+            )
+        )
+        digest = hashlib.sha256(identity.encode()).hexdigest()[:16]
         return Path(self.config.cache_dir).expanduser() / f"prompt-source-{digest}.git"
 
     def _fetch_refspec(self) -> str:
@@ -658,17 +885,63 @@ class GitPinnedSource(_BaseSource):
         cache = self._cache_path()
         if not (cache / "HEAD").exists():
             self._prepare_cache(cache)
+        else:
+            # An existing cache is NOT trusted just because it looks like a
+            # repository (security review, NEU-1): the default cache root lives
+            # under the system temp directory, where another local user could
+            # have pre-created the directory (its name is a digest, but a
+            # digest is not a secret) and planted objects or a hooks directory.
+            # Ownership plus mode is the cheap check that the clone is ours.
+            self._assert_cache_is_ours(cache.parent)
+            self._assert_cache_is_ours(cache)
         return cache
+
+    def _assert_cache_is_ours(self, path: Path) -> None:
+        """Fail closed unless *path* is owned by this process and mode 0700.
+
+        Only the cache root and the clone itself are checked, never their
+        ancestors: the system temp directory is world-writable by design
+        (mode 1777), which is exactly why the two levels below it must be
+        private.
+        """
+        try:
+            info = path.stat()
+        except OSError as exc:
+            raise PromptSourceUnavailableError(
+                f"PROMPT_SOURCE_UNAVAILABLE: cannot inspect the prompt-source "
+                f"cache {path}: {exc}"
+            ) from exc
+        if info.st_uid != os.getuid():
+            raise PromptSourceUnavailableError(
+                f"PROMPT_SOURCE_UNAVAILABLE: the prompt-source cache {path} "
+                "is owned by another user; refusing to read it. Point "
+                "PROMPT_SOURCE_CACHE_DIR at a directory this process owns."
+            )
+        if info.st_mode & 0o077:
+            raise PromptSourceUnavailableError(
+                f"PROMPT_SOURCE_UNAVAILABLE: the prompt-source cache {path} "
+                "is accessible to other local users; refusing to read it. "
+                "Expected mode 0700."
+            )
 
     def _prepare_cache(self, cache: Path) -> None:
         """Create a bare cache and fetch exactly the pinned ref (depth 1)."""
         try:
-            cache.parent.mkdir(parents=True, exist_ok=True)
+            # 0o700 (security review, finding 7): the cache holds the prompt
+            # bodies of a private repository and lives under a world-writable
+            # temp directory by default. Only the application user may read it.
+            # ``mode`` applies to directories this call creates; an existing
+            # one keeps its permissions, which is why the leaf is chmod-ed
+            # below as well.
+            cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         except OSError as exc:
             raise PromptSourceUnavailableError(
                 f"PROMPT_SOURCE_UNAVAILABLE: cannot create cache directory "
                 f"{cache.parent}: {exc}"
             ) from exc
+        # The parent may have existed already (possibly created by someone
+        # else, with a loose mode): check it before writing a clone into it.
+        self._assert_cache_is_ours(cache.parent)
         init = _run_git(
             ["init", "--bare", "--quiet", str(cache)],
             timeout=self.config.timeout_seconds,
@@ -677,6 +950,14 @@ class GitPinnedSource(_BaseSource):
             raise PromptSourceUnavailableError(
                 "PROMPT_SOURCE_UNAVAILABLE: cannot initialise the prompt-source "
                 f"cache: {_first_line(init.stderr)}"
+            )
+        try:
+            cache.chmod(0o700)
+        except OSError:  # pragma: no cover - platform/permission dependent
+            logger.warning(
+                "prompt_source: could not restrict permissions of the cache "
+                "directory %s; it may be readable by other local users.",
+                cache,
             )
         self._fetch(cache)
 
@@ -693,7 +974,7 @@ class GitPinnedSource(_BaseSource):
                 self._fetch_refspec(),
             ],
             timeout=self.config.timeout_seconds,
-            extra_env=_auth_env(self.config),
+            extra_env=_remote_env(self.config),
         )
         if fetch.returncode != 0:
             raise PromptSourceUnavailableError(
@@ -722,6 +1003,19 @@ class GitPinnedSource(_BaseSource):
         self._resolved = (repo, sha)
         return self._resolved
 
+    def resolved_sha(self) -> str:
+        """Return the immutable commit SHA the configured pin resolves to.
+
+        Public counterpart of :meth:`_resolve` for callers that only need the
+        identity of the pin (the admin "test connection" action reports it), so
+        they do not have to reach into the private resolution cache.
+
+        Raises:
+            PromptSourceUnavailableError: The pin cannot be resolved.
+        """
+        _repo, sha = self._resolve()
+        return sha
+
     def _rev_parse(self, repo: Path) -> str | None:
         proc = _run_git(
             [
@@ -733,7 +1027,7 @@ class GitPinnedSource(_BaseSource):
                 f"{self._revspec}^{{commit}}",
             ],
             timeout=self.config.timeout_seconds,
-            extra_env=_auth_env(self.config),
+            extra_env=_remote_env(self.config),
         )
         if proc.returncode != 0:
             return None
@@ -744,9 +1038,41 @@ class GitPinnedSource(_BaseSource):
     def _slot_path(self, slot_name: str) -> str:
         return f"{self.config.path}{validate_slot_name(slot_name)}{SLOT_SUFFIX}"
 
+    def _assert_slot_size(self, repo: Path, sha: str, path: str) -> None:
+        """Refuse a blob larger than :data:`MAX_SLOT_BYTES` before reading it.
+
+        Security review, finding 4: ``git show`` streams the whole blob into
+        memory, so a repository the operator does not control could answer a
+        prompt request with a multi-hundred-megabyte file. ``cat-file -s``
+        answers the size from the object header alone (no blob content), which
+        makes the check cost one cheap call and keeps the failure a clean
+        ``PROMPT_SOURCE_UNAVAILABLE`` instead of an OOM.
+
+        A missing object is NOT an error here: the caller distinguishes
+        "absent slot" from "unreadable source", so this method stays silent and
+        lets ``git show`` produce that answer.
+        """
+        proc = _run_git(
+            ["-C", str(repo), "cat-file", "-s", f"{sha}:{path}"],
+            timeout=self.config.timeout_seconds,
+        )
+        if proc.returncode != 0:
+            return
+        raw = (proc.stdout or "").strip()
+        if not raw.isdigit():  # pragma: no cover - git always prints a number
+            return
+        size = int(raw)
+        if size > MAX_SLOT_BYTES:
+            raise PromptSourceUnavailableError(
+                f"PROMPT_SOURCE_UNAVAILABLE: prompt template {path!r} at "
+                f"{self.config.ref!r} is {size} bytes, which exceeds the "
+                f"{MAX_SLOT_BYTES}-byte limit for a prompt body."
+            )
+
     def read_slot(self, slot_name: str) -> ResolvedTemplate | None:
         repo, sha = self._resolve()
         path = self._slot_path(slot_name)
+        self._assert_slot_size(repo, sha, path)
         proc = _run_git(
             ["-C", str(repo), "show", f"{sha}:{path}"],
             timeout=self.config.timeout_seconds,
@@ -838,32 +1164,111 @@ def get_prompt_source(config: PromptSourceConfig | None = None) -> _BaseSource |
     return source
 
 
+#: The database-backed configuration provider, installed at app-ready time.
+#:
+#: This module stays **pure** (validation plus git plumbing, no ORM), so it must
+#: not name ``application.prompt_source_service``: a late import inside
+#: :func:`active_configs` still is an import edge and made
+#: ``prompt_source -> prompt_source_service -> prompt_validation_service ->
+#: prompt_resolver -> prompt_source`` a module-level cycle
+#: (``tests/test_architecture_contracts.py``, R2S-009). The dependency is
+#: inverted instead: the service registers itself from
+#: ``ApplicationConfig.ready()``, the same ready()-time indirection
+#: ``persistence.domain_model_registry`` uses to keep Layer 1 free of Layer 2
+#: import edges.
+_ACTIVE_CONFIG_PROVIDER: Callable[[], list[PromptSourceConfig]] | None = None
+
+
+def register_active_config_provider(
+    provider: Callable[[], list[PromptSourceConfig]] | None,
+) -> None:
+    """Install the callable :func:`active_configs` delegates to.
+
+    Called once from ``ApplicationConfig.ready()`` with
+    :func:`application.prompt_source_service.active_source_configs`. Re-registering
+    replaces the provider (a test may install a stub and restore it with
+    ``None``).
+    """
+    global _ACTIVE_CONFIG_PROVIDER  # noqa: PLW0603 - single process-wide hook
+    _ACTIVE_CONFIG_PROVIDER = provider
+
+
+def active_configs() -> list[PromptSourceConfig]:
+    """Return the configurations in effect for the **active tenant**.
+
+    Two layers, database first:
+
+    1. every enabled :class:`persistence.models.PromptGitSource` row of the
+       active tenant, in ``priority`` order — the admin-managed libraries;
+    2. the ``PROMPT_SOURCE_*`` environment configuration, but **only** when the
+       tenant has no enabled row. The environment stays the deployment-level
+       fallback (issue #2265) and must not silently shadow, or be shadowed by,
+       a configuration an admin can see in the UI.
+
+    A deployment that configured nothing returns a single ``builtin`` config,
+    i.e. the historical behaviour.
+
+    Layer 1 is served by the provider registered at app-ready time (see
+    :func:`register_active_config_provider`). Without it — the Django app
+    registry is not populated, e.g. during settings import — only the
+    environment configuration can be known, which is the same answer the
+    provider gives for a tenant without an enabled row.
+    """
+    provider = _ACTIVE_CONFIG_PROVIDER
+    if provider is None:
+        return [PromptSourceConfig.from_django_settings()]
+    return provider()
+
+
 def resolve_from_source(
     slot_name: str, config: PromptSourceConfig | None = None
 ) -> ResolvedTemplate | None:
-    """Return the slot from the configured source, or ``None``.
+    """Return the slot from the configured source(s), or ``None``.
 
-    ``None`` has exactly two meanings: the mode is ``builtin`` (no external
-    source), or the source is readable but does not contain this slot. Both
-    fall through to the factory default in the caller.
+    With an explicit *config* exactly that one source is consulted. Without one
+    every configuration from :func:`active_configs` is tried in order and the
+    first source that **contains** the slot wins; a configured-but-silent source
+    (the slot is simply absent) falls through to the next one.
+
+    ``None`` therefore means: no source is configured, or none of them contains
+    this slot. Both fall through to the factory default in the caller.
 
     Raises:
         PromptSourceConfigError:    Invalid configuration.
-        PromptSourceUnavailableError: The source cannot be read — the caller
-            must surface this, never fall back to a different prompt.
+        PromptSourceUnavailableError: A source cannot be read — the caller must
+            surface this, never fall back to a different prompt. A later source
+            is NOT tried as a substitute: serving a different prompt than the
+            configured one is exactly the provenance-free behaviour issue #2265
+            forbids.
     """
-    source = get_prompt_source(config)
-    if source is None:
-        return None
-    return source.read_slot(slot_name)
+    if config is not None:
+        source = get_prompt_source(config)
+        return None if source is None else source.read_slot(slot_name)
+    for candidate in active_configs():
+        source = get_prompt_source(candidate)
+        if source is None:
+            continue
+        resolved = source.read_slot(slot_name)
+        if resolved is not None:
+            return resolved
+    return None
 
 
 def source_slot_names(config: PromptSourceConfig | None = None) -> set[str]:
-    """Return every slot name the configured source offers (empty for builtin)."""
-    source = get_prompt_source(config)
-    if source is None:
-        return set()
-    return source.slot_names()
+    """Return every slot name the configured source(s) offer (empty for builtin).
+
+    Without an explicit *config* the union over every active configuration is
+    returned (see :func:`active_configs`).
+    """
+    if config is not None:
+        source = get_prompt_source(config)
+        return set() if source is None else source.slot_names()
+    names: set[str] = set()
+    for candidate in active_configs():
+        source = get_prompt_source(candidate)
+        if source is not None:
+            names |= source.slot_names()
+    return names
 
 
 def describe_config(config: PromptSourceConfig | None = None) -> dict[str, Any]:
@@ -887,10 +1292,17 @@ def describe_config(config: PromptSourceConfig | None = None) -> dict[str, Any]:
 
 
 __all__ = [
+    "MAX_SLOT_BYTES",
     "MODE_BUILTIN",
     "MODE_GIT_PINNED",
     "MODE_LOCAL",
     "MODES",
+    "active_configs",
+    "default_cache_dir",
+    "repo_protocol",
+    "validate_remote_repo_url",
+    "GitPinnedSource",
+    "LocalDirSource",
     "PromptSourceConfig",
     "PromptSourceConfigError",
     "PromptSourceError",
@@ -902,6 +1314,7 @@ __all__ = [
     "describe_config",
     "get_prompt_source",
     "normalize_mode",
+    "register_active_config_provider",
     "resolve_from_source",
     "source_slot_names",
     "validate_pinned_ref",

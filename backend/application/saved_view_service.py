@@ -55,6 +55,7 @@ from application.base import (
     ServiceBase,
     ValidationError,
 )
+from application.filter_values import ActorValueResolver
 from application.optimistic_lock import (
     assert_expected_version,
     lock_for_version_check,
@@ -255,12 +256,17 @@ def _clean_filters(
     if not isinstance(filters, dict):
         raise ValidationError("'filters' must be an object")
     # Compiling validates without executing: unknown field/operator/type raise.
+    # The actor resolver has to be the same one ``TableQueryService.query``
+    # uses when the view is applied — otherwise a view naming a person
+    # (``owner == "Alice Anderson"``) would be refused on save and accepted on
+    # read, which is the worst of both.
     compile_filters(
         item_type,
         attributes,
         filters,
         tenant_id=ctx.tenant_id,
         workspace_id=workspace_id,
+        actor_resolver=ActorValueResolver.for_context(ctx, workspace_id),
     )
     return filters
 

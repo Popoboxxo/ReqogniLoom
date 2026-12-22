@@ -1045,11 +1045,22 @@ jobs:
           # the audit instead of being dropped from the result (fail-closed).
           # `--timeout 60`: the 15 s default is tuned for a laptop and produced
           # resolution timeouts against PyPI from CI.
+          #
+          # WAIVER (approved, expires 2027-01-21): GHSA-rr9w-vmjp-9cg9
+          # (CVE-2026-137940, pillow 13.0.0, transitive dependency). Moderate
+          # severity, requires a crafted TIFF processed through PIL.ImageMath;
+          # backend code does not call PIL.ImageMath (verified: no match for
+          # "ImageMath" or a direct PIL/pillow import anywhere under backend/).
+          # No fixed release is published yet. This inline flag is the only
+          # waiver mechanism pip-audit offers here (unlike the frontend's
+          # expiry-enforced JSON waiver file) -- there is no automated expiry
+          # check, so remove this line by 2027-01-21 or re-approve it.
           (cd backend && "${venv}/bin/pip-audit" \
             -r requirements.txt \
             --strict \
             --timeout 60 \
             --progress-spinner off \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 \
             -f json \
             -o "${RUNNER_TEMP}/pip-audit.json") || status=$?
 

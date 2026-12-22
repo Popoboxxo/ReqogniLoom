@@ -26,15 +26,21 @@ export function useTableRows(
   itemType: string,
   filters: TableFilters,
   sort: SortTerm[],
-  page: number
+  page: number,
+  /** Expression in the exchangeable filter language, ANDed with `filters`. */
+  filterExpression = ""
 ) {
   return useQuery({
-    queryKey: [...tableKeys.rows(workspaceId ?? "", itemType), { filters, sort, page }],
+    queryKey: [
+      ...tableKeys.rows(workspaceId ?? "", itemType),
+      { filters, sort, page, filterExpression },
+    ],
     queryFn: () =>
       tableApi.query({
         workspace_id: workspaceId as UUID,
         item_type: itemType,
         filters,
+        filter: filterExpression || undefined,
         sort,
         page,
         page_size: TABLE_PAGE_SIZE,

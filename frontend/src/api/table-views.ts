@@ -178,6 +178,14 @@ export interface TableQueryParams {
   workspace_id: UUID;
   item_type: string;
   filters?: TableFilters;
+  /**
+   * Textual expression in the exchangeable filter language (#2224), ANDed with
+   * `filters`. The server parses and compiles it; the client never interprets
+   * it (see `FilterExpressionField`).
+   */
+  filter?: string;
+  /** Dialect id for `filter` (default `cel@1`). */
+  dialect?: string;
   sort?: SortTerm[];
   page?: number;
   page_size?: number;
@@ -195,6 +203,8 @@ function tableParams(params: TableQueryParams): Record<string, string> {
     item_type: params.item_type,
   };
   if (params.filters) out.filters = JSON.stringify(params.filters);
+  if (params.filter) out.filter = params.filter;
+  if (params.dialect) out.dialect = params.dialect;
   if (params.sort) out.sort = JSON.stringify(params.sort);
   if (params.page !== undefined) out.page = String(params.page);
   if (params.page_size !== undefined) out.page_size = String(params.page_size);

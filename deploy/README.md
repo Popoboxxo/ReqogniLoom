@@ -187,6 +187,43 @@ name can never be used as a pin. Reads use read-only git plumbing (`rev-parse`, 
 through an argument list — no shell, no command execution from template content. The backend image
 ships `git` for this feature.
 
+### Git prompt libraries configured in the product (ADR-034)
+
+The keys above stay valid, but a prompt library no longer needs them: an admin can configure one or
+more **tenant-scoped** git libraries in *System Settings → AI Prompts* (REST:
+`/api/v1/system/prompt-sources/`, admin-only, ADMIN-tier API-key capability on mutations). Per
+library: label, repository URL, pin, directory, optional access token, priority and an active flag,
+plus a "test connection" action that records the resolved commit SHA.
+
+Precedence is **database before environment, never mixed**: while a tenant has at least one enabled
+library, only those apply (ascending `priority`, first library that *contains* the slot wins); the
+`PROMPT_SOURCE_*` configuration applies only while a tenant has none. The slot resolution order of
+#2265 is otherwise unchanged (workspace row → tenant row → source → factory), and a source that
+cannot be read still fails closed instead of falling back to a different prompt. The UI states which
+half is in effect, so a deployment variable can never act invisibly.
+
+Libraries configured this way are held to **stricter** rules than the environment keys, because the
+URL comes from an admin account rather than from deployment access:
+
+| Rule | Enforced by |
+|---|---|
+| `https://` only — no `http`, `ssh://`, `git@host:path`, `file://` or local path | `application/prompt_source.validate_remote_repo_url` |
+| No credentials in the URL (the token has its own encrypted, write-only field) | same |
+| Host must resolve to a public address | `llm_adapter/url_guard` via `PROMPT_SOURCE_ALLOW_PRIVATE_REPO` / `PROMPT_SOURCE_ALLOWED_HOSTS` |
+| Pin must be a tag or commit SHA | `validate_pinned_ref` (identical to the env path) |
+
+| Key | Meaning |
+|---|---|
+| `PROMPT_SOURCE_ALLOW_PRIVATE_REPO` | Allow an admin-configured library on a private/loopback address. Default: true outside production, false in production — mirrors `LLM_ALLOW_PRIVATE_BASE_URL` and is deliberately a separate switch. Does **not** affect `PROMPT_SOURCE_REPO`. |
+| `PROMPT_SOURCE_ALLOWED_HOSTS` | Comma-separated hosts that may resolve to a private address regardless of the flag (e.g. `gitlab.internal`). Prefer this over the blanket flag. |
+| `PROMPT_SOURCE_CACHE_DIR` | Also used by UI-configured libraries. Unset, a directory below the system temp dir is used — mount persistent storage here if the bare cache should survive a recreate. The cache root and every clone must be owned by the application user with mode `0700`; a directory that fails that check is refused instead of read (it lives in a world-writable temp dir by default). |
+| `PROMPT_SOURCE_ALLOW_LOCAL_DB_REPO` | Test/local-experiment escape hatch: lets a UI-configured library point at a local repository path instead of an `https://` URL. Default `false` in **every** environment, production included. Leave it off — the strict rule is what keeps an admin-editable field from reading the container's filesystem. |
+
+The access token is Fernet-encrypted at rest (REQ-081), never returned by the API (readers only see
+`auth_token_is_set`) and reaches git through `GIT_CONFIG_*` environment, never `argv`. A prompt from
+a library can be **imported** into the built-in editor: the body is published as a normal, editable
+template version and stops tracking the library from then on.
+
 ## One language for every AI answer (`Workspace.ai_language`, #1793/S7)
 
 Every LLM prompt of a deployment — requirement/test-case/risk/ADR derivation, architecture

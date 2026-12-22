@@ -17,9 +17,10 @@ tests rely on:
 * imported re-exports keep their original origin object;
 * ``__all__`` (content, order, list type) and ``from persistence.models import *``
   are unchanged;
-* ``apps.get_models()`` still exposes the same 54 concrete models in the same
+* ``apps.get_models()`` exposes the pre-split concrete models in the same
   registration order under app label ``persistence`` — only ``QualityAssessment``
-  moved to ``persistence.models.quality_assessment``;
+  moved to ``persistence.models.quality_assessment`` — plus the models added
+  since (``POST_SPLIT_ADDED_NAMES``), currently 55 in total;
 * ``mock.patch("persistence.models.<Name>")`` works and restores for moved and
   unmoved names;
 * the package replaces the old ``models.py`` module (no parallel file) and the
@@ -171,6 +172,16 @@ MOVED_CLUSTER_NAMES = (
     "QualityAssessmentQuerySet",
 )
 
+# Names the facade gained *after* the split, each a genuinely new model rather
+# than a change to the compatibility surface. Kept separate from
+# ``LEGACY_FACADE_NAMES`` so that tuple stays an honest capture of the pre-split
+# module, while the surface assertion stays exhaustive: anything appearing on
+# the facade that is in neither tuple still fails the gate.
+POST_SPLIT_ADDED_NAMES = (
+    # Admin-managed git prompt libraries (ADR-034, issue #2265 follow-up).
+    "PromptGitSource",
+)
+
 # Names re-exported by the facade from another module, with their canonical origin.
 IMPORTED_SYMBOL_SOURCES: dict[str, tuple[str, str | None]] = {
     "annotations": ("__future__", "annotations"),
@@ -242,6 +253,8 @@ EXPECTED_ALL = [
     "InterviewSession",
     "InterviewSessionArtifact",
     "PromptTemplate",
+    # Added after the split (ADR-034) — see POST_SPLIT_ADDED_NAMES.
+    "PromptGitSource",
     "PROMPT_TEMPLATE_DEFAULTS",
     "DEFAULT_NEED_TO_SYSREQ",
     "DEFAULT_SYSREQ_TO_ARCH_ASSIGN",
@@ -301,6 +314,8 @@ EXPECTED_APP_MODEL_ORDER = (
     "GlossaryTerm",
     "LlmSettings",
     "PromptTemplate",
+    # Added after the split (ADR-034) — see POST_SPLIT_ADDED_NAMES.
+    "PromptGitSource",
     "PromptVariable",
     "ReviewPolicy",
     "TokenUsageRecord",
@@ -357,13 +372,16 @@ def test_models_is_a_package_without_parallel_module() -> None:
 def test_legacy_facade_names_all_resolve() -> None:
     """Every pre-split attribute is still present on the facade.
 
-    The only added attribute is the submodule itself
+    Beyond the pre-split names the facade carries the submodule itself
     (``persistence.models.quality_assessment``), which Python binds on the
-    parent package when the submodule is imported.
+    parent package when the submodule is imported, plus the models added after
+    the split (:data:`POST_SPLIT_ADDED_NAMES`).
     """
     visible = _visible_dir_names(facade)
     assert set(LEGACY_FACADE_NAMES) <= visible
-    assert visible == set(LEGACY_FACADE_NAMES) | {"quality_assessment"}
+    assert visible == (
+        set(LEGACY_FACADE_NAMES) | {"quality_assessment"} | set(POST_SPLIT_ADDED_NAMES)
+    )
     for name in LEGACY_FACADE_NAMES:
         assert hasattr(facade, name), name
 
@@ -401,7 +419,7 @@ def test_all_is_unchanged_and_star_import_matches() -> None:
     """``__all__`` content/order/type and star-import output are unchanged."""
     assert type(facade.__all__) is list
     assert facade.__all__ == EXPECTED_ALL
-    assert len(facade.__all__) == len(set(facade.__all__)) == 67
+    assert len(facade.__all__) == len(set(facade.__all__)) == 68
 
     namespace: dict[str, object] = {}
     exec("from persistence.models import *", namespace)
@@ -412,13 +430,13 @@ def test_all_is_unchanged_and_star_import_matches() -> None:
 
 
 def test_apps_registry_inventory() -> None:
-    """All 54 models stay registered under ``persistence`` in original order."""
+    """All 55 models stay registered under ``persistence`` in original order."""
     registered = [
         model
         for model in apps.get_models()
         if model._meta.app_label == "persistence"
     ]
-    assert len(registered) == len(EXPECTED_APP_MODEL_ORDER) == 54
+    assert len(registered) == len(EXPECTED_APP_MODEL_ORDER) == 55
     assert tuple(model.__name__ for model in registered) == EXPECTED_APP_MODEL_ORDER
 
     for model in registered:

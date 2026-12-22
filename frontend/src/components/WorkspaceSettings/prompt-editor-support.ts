@@ -6,8 +6,10 @@
  * a thin wiring layer:
  *
  *  - placeholder scanning (`{name}`, same pattern the backend renderer uses);
- *  - the `{`-triggered completion source, restricted to the **allowed** names
- *    of one slot (`data_variables ∪ config_variables`);
+ *  - the completion source, restricted to the **allowed** names of one slot
+ *    (`data_variables ∪ config_variables`). It answers on a `{`, on a bare word
+ *    typed without any brace, and on an explicit request (Ctrl-Space) with an
+ *    empty prefix — see `promptCompletionSource`;
  *  - local stage-1 rules (empty body, unbalanced/foreign delimiters, duplicate
  *    and unknown placeholders, size ceiling) as language-neutral issues;
  *  - mapping of the backend's stage-1 findings (#2264) to editor ranges.
@@ -18,7 +20,7 @@
  * are mapped back with their server message.
  */
 
-import type { CompletionSource } from "@codemirror/autocomplete";
+import type { Completion, CompletionSource } from "@codemirror/autocomplete";
 
 import type { PromptValidationFinding } from "../../api/prompt-templates";
 
@@ -157,7 +159,7 @@ export function localPromptIssues(content: string, allowed: ReadonlySet<string>)
 }
 
 /** Codes the local rules already cover; remote duplicates are dropped. */
-const LOCALLY_COVERED = new Set([
+export const LOCALLY_COVERED: ReadonlySet<string> = new Set([
   "PROMPT_UNKNOWN_VAR",
   "PROMPT_SLOT_VAR_MISMATCH",
   "PROMPT_HARDOFF_VIOLATION",
@@ -181,15 +183,23 @@ export interface RemotePromptFinding {
  *
  * A finding that names a `variable` points at its first occurrence; one that
  * carries a `position` uses it; a document-level finding spans the whole body.
+ *
+ * `locallyCovered` is a parameter because the local rules are only authoritative
+ * while the slot actually declares its variables. For a slot that declares none
+ * (a name introduced at runtime via MCP) the editor has no contract to check
+ * against and deliberately suppresses its own "unknown placeholder" rule — in
+ * that mode the caller passes an empty set so the *server's* finding is shown
+ * instead of being dropped as a duplicate of a rule that never ran.
  */
 export function remotePromptFindings(
   findings: readonly PromptValidationFinding[],
-  content: string
+  content: string,
+  locallyCovered: ReadonlySet<string> = LOCALLY_COVERED
 ): RemotePromptFinding[] {
   const placeholders = findPlaceholders(content);
   const out: RemotePromptFinding[] = [];
   for (const finding of findings) {
-    if (LOCALLY_COVERED.has(finding.code)) continue;
+    if (locallyCovered.has(finding.code)) continue;
     let from = 0;
     let to = content.length;
     if (typeof finding.position === "number" && finding.position >= 0) {
@@ -213,29 +223,93 @@ export function remotePromptFindings(
   return out;
 }
 
+/** Names the editor offers when the slot itself declares nothing (see below). */
+export function placeholderFallbackNames(content: string): string[] {
+  return Array.from(new Set(findPlaceholders(content).map((placeholder) => placeholder.name)));
+}
+
+/** A word the author is typing without any brace, e.g. `need_ti`. */
+const BARE_WORD = /[A-Za-z_][A-Za-z0-9_.]*$/;
+/** A placeholder being typed, from its opening brace: `{`, `{need_ti`. */
+const OPEN_PLACEHOLDER = /\{[A-Za-z0-9_.]*$/;
+
 /**
- * Completion for `{`/`{na…`: only the slot's allowed names are offered.
+ * True when `typed` is a prefix of `name` or of one of its `.`/`_` segments.
  *
- * `apply` inserts the full `{name}` and replaces the typed fragment, so a
+ * CodeMirror's own filter is a fuzzy subsequence match, which would offer
+ * `test_header` for the prose word "the". Pre-filtering on a real prefix (whole
+ * name or any segment, so `title` still finds `need_title`) is what keeps the
+ * popup from appearing over ordinary prose while still behaving like an IDE.
+ */
+function prefixMatches(name: string, typed: string): boolean {
+  if (!typed) return true;
+  const lowered = name.toLowerCase();
+  if (lowered.startsWith(typed)) return true;
+  return lowered.split(/[._]/).some((segment) => segment.startsWith(typed));
+}
+
+/**
+ * Variable completion for one slot — only its allowed names are ever offered.
+ *
+ * Three entry points, because "IntelliSense while typing" must not require the
+ * author to know that a placeholder starts with a brace (#2263 shipped with the
+ * brace as the *only* trigger, so plain typing suggested nothing at all):
+ *
+ *  1. **after `{`** — `{`, `{need_ti`: the popup lists the slot's variables and
+ *     keeps filtering inside the same placeholder;
+ *  2. **on a bare word** — `need_ti` with no brace typed: the matching names are
+ *     offered and the accepted option *replaces the word* with `{need_title}`,
+ *     so the braces are never typed by hand;
+ *  3. **explicitly (Ctrl-Space)** — anywhere, including an empty document: the
+ *     full list is shown. A deliberate request never answers with nothing.
+ *
+ * `apply` always inserts the full `{name}` over the typed fragment, so a
  * half-typed name can never survive a selection.
  */
 export function promptCompletionSource(variables: readonly PromptVariableMeta[]): CompletionSource {
-  const options = variables.map((variable) => ({
-    label: `{${variable.name}}`,
-    type: "variable",
-    detail: variable.varType,
-    info: variable.description,
-    apply: `{${variable.name}}`,
-  }));
+  const build = (braced: boolean): Completion[] =>
+    variables.map((variable) => ({
+      // The label is what CodeMirror filters on: inside a placeholder the typed
+      // text still carries the brace, on a bare word it does not.
+      label: braced ? `{${variable.name}}` : variable.name,
+      type: "variable",
+      detail: variable.varType,
+      info: variable.description,
+      apply: `{${variable.name}}`,
+    }));
+  const bracedOptions = build(true);
+  const bareOptions = build(false);
+
   return (context) => {
-    const word = context.matchBefore(/\{[A-Za-z0-9_.]*$/);
-    if (!word) return null;
-    if (word.from === word.to && !context.explicit) return null;
-    return {
-      from: word.from,
-      options,
-      // Continue filtering while the user types inside the same placeholder.
-      validFor: /^\{[A-Za-z0-9_.]*\}?$/,
-    };
+    const open = context.matchBefore(OPEN_PLACEHOLDER);
+    if (open) {
+      return {
+        from: open.from,
+        options: bracedOptions,
+        // Continue filtering while the user types inside the same placeholder.
+        validFor: /^\{[A-Za-z0-9_.]*\}?$/,
+      };
+    }
+
+    const word = context.matchBefore(BARE_WORD);
+    if (word && word.to > word.from) {
+      const typed = (word.text ?? "").toLowerCase();
+      const matching = bareOptions.filter((option) => prefixMatches(option.label, typed));
+      if (matching.length > 0) {
+        return {
+          from: word.from,
+          options: matching,
+          // Stays valid while the word grows; CodeMirror narrows locally and
+          // closes the popup once nothing matches any more.
+          validFor: /^[A-Za-z0-9_.]*$/,
+        };
+      }
+      // An explicit request over a non-matching word still answers: offer the
+      // whole list at the cursor rather than silently doing nothing.
+      if (!context.explicit) return null;
+    }
+
+    if (!context.explicit) return null;
+    return { from: context.pos, options: bareOptions, validFor: /^[A-Za-z0-9_.]*$/ };
   };
 }

@@ -54,6 +54,7 @@ __all__ = [
     "FilterFieldSerializer",
     "FilterIssueSerializer",
     "FilterLimitsSerializer",
+    "FilterValueSuggestionSerializer",
     "FilterValidateRequestSerializer",
     "FilterValidateView",
     "FilterValidationResponseSerializer",
@@ -96,6 +97,29 @@ class FilterDialectsResponseSerializer(serializers.Serializer):
     default = serializers.CharField(help_text="Id of the default dialect.")
 
 
+class FilterValueSuggestionSerializer(serializers.Serializer):
+    """One suggested right-hand-side value for a field."""
+
+    value = serializers.CharField(
+        help_text="Literal to insert into the expression (quoted by the editor)."
+    )
+    label = serializers.CharField(help_text="Human-readable label.")
+    id = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Underlying id, for actor values; absent for enums/states.",
+    )
+    aliases = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text=(
+            "Every other spelling that resolves to the same entry (username, "
+            "e-mail). Published so the set the editor offers is exactly the set "
+            "the server accepts."
+        ),
+    )
+
+
 class FilterFieldSerializer(serializers.Serializer):
     """One filterable field: its type and the operators the dialect accepts."""
 
@@ -103,6 +127,16 @@ class FilterFieldSerializer(serializers.Serializer):
     type = serializers.CharField(help_text="Attribute value type.")
     kind = serializers.CharField(help_text="'core', an attribute kind, or 'pseudo'.")
     operators = serializers.ListField(child=serializers.CharField())
+    values = FilterValueSuggestionSerializer(
+        many=True,
+        required=False,
+        help_text=(
+            "Advisory value suggestions for the editor's completion: workflow "
+            "states, enum options, boolean literals or the workspace actor set. "
+            "Empty for free-text fields. The parser/compiler stay the authority, "
+            "so a stale suggestion cannot widen what a filter reaches."
+        ),
+    )
 
 
 class FilterLimitsSerializer(serializers.Serializer):

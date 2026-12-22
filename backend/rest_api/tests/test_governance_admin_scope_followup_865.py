@@ -65,6 +65,12 @@ from rest_api.link_type_views import (
     WorkspaceLinkTypeDetailView,
     WorkspaceLinkTypeResetView,
 )
+from rest_api.prompt_source_views import (
+    PromptSourceDetailView,
+    PromptSourceLibraryImportView,
+    PromptSourceListView,
+    PromptSourceTestView,
+)
 from rest_api.prompt_variable_views import PromptVariableDetailView
 from rest_api.settings_views import (
     ContextGraphRebuildView,
@@ -92,6 +98,13 @@ _GOVERNANCE_VIEWS = (
     ContextGraphSettingsView,
     ContextGraphRebuildView,
     PromptVariableDetailView,
+    # ADR-034: the git prompt libraries are the same class of governance
+    # surface — whoever points a library at another repository steers every
+    # later LLM derivation (REQ-043).
+    PromptSourceListView,
+    PromptSourceDetailView,
+    PromptSourceTestView,
+    PromptSourceLibraryImportView,
     LinkTypeDefaultsListView,
     LinkTypeDefaultsDetailView,
     WorkspaceLinkTypeDetailView,

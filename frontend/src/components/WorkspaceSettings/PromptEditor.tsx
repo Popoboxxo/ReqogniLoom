@@ -6,9 +6,13 @@
  * `onChange` contract, plus what the server already knows and the editor
  * previously ignored —
  *
- *  - **variable autocomplete**: typing `{` offers only the variables the slot
- *    can actually fill (`data_variables ∪ config_variables`), with type and
- *    description from the variable catalog;
+ *  - **variable autocomplete**: typing offers only the variables the slot can
+ *    actually fill (`data_variables ∪ config_variables`), with type and
+ *    description from the variable catalog. The popup opens on `{`, on a bare
+ *    word typed *without* a brace, and on Ctrl-Space anywhere — the original
+ *    `{`-only trigger meant plain typing suggested nothing, which read as "no
+ *    IntelliSense at all". It is rendered into `document.body` because the
+ *    editor frame clips its own overflow, which cut the popup off;
  *  - **variable chips**: one keyboard-reachable button per allowed variable
  *    inserts `{name}` at the cursor — no name typing at all;
  *  - **live diagnostics**: local stage-1 rules answer on every keystroke
@@ -27,14 +31,16 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { autocompletion } from "@codemirror/autocomplete";
 import { linter, type Diagnostic } from "@codemirror/lint";
-import type { EditorView } from "@codemirror/view";
+import { tooltips, type EditorView } from "@codemirror/view";
 
 import { promptTemplatesApi } from "../../api/prompt-templates";
 import type { PromptVariableState } from "../../api/prompt-variables";
 import { CodeEditor } from "../shared/CodeEditor/CodeEditor";
 import {
+  LOCALLY_COVERED,
   localPromptIssues,
   MAX_PROMPT_LENGTH,
+  placeholderFallbackNames,
   promptCompletionSource,
   remotePromptFindings,
   type PromptIssue,
@@ -44,6 +50,21 @@ import styles from "./PromptEditor.module.css";
 
 /** Stable empty default: a fresh `[]` per render would rebuild extensions. */
 const EMPTY_VARIABLES: readonly PromptVariableState[] = [];
+
+/** Nothing is locally covered while the local unknown-rule is suppressed. */
+const NOTHING_LOCALLY_COVERED: ReadonlySet<string> = new Set<string>();
+
+/**
+ * Render the completion/lint tooltips into `document.body`.
+ *
+ * The editor frame (`CodeEditor.module.css .host`) sets `overflow: hidden` so
+ * its rounded corners clip the scroller. CodeMirror appends a tooltip inside
+ * `.cm-editor` by default, so that same rule cut the completion popup off at
+ * the frame — the defect reported as "the popup is not visible". Re-parenting
+ * to the body takes the popup out of the clipping context entirely.
+ */
+const TOOLTIP_HOST =
+  typeof document === "undefined" ? tooltips() : tooltips({ parent: document.body });
 
 export interface PromptEditorProps {
   /** Slot name — selects the validation contract on the server. */
@@ -84,9 +105,28 @@ export function PromptEditor({
 
   // The array identity changes on every render; its content is the input.
   const allowedKey = allowedVariables.join("\u0000");
-  const allowed = useMemo(
+  const declared = useMemo(
     () => (allowedKey ? Array.from(new Set(allowedKey.split("\u0000"))) : []),
     [allowedKey]
+  );
+
+  /**
+   * A slot introduced at runtime (via MCP) declares no variables at all. The
+   * editor would then have nothing to offer and would mark every placeholder in
+   * the body as unknown — an empty, actively misleading surface. Fall back to
+   * the names the body itself uses: they are the de-facto contract of that slot,
+   * they keep the chips and the popup useful, and the backend stays the
+   * authority (its `PROMPT_UNKNOWN_VAR` finding is passed through instead of
+   * being dropped as a duplicate, see `remotePromptFindings`).
+   */
+  const usesFallback = declared.length === 0;
+  const fallbackKey = useMemo(
+    () => (usesFallback ? placeholderFallbackNames(value).join("\u0000") : ""),
+    [usesFallback, value]
+  );
+  const allowed = useMemo(
+    () => (usesFallback ? (fallbackKey ? fallbackKey.split("\u0000") : []) : declared),
+    [usesFallback, fallbackKey, declared]
   );
   const allowedSet = useMemo(() => new Set(allowed), [allowed]);
 
@@ -109,6 +149,8 @@ export function PromptEditor({
   allowedSetRef.current = allowedSet;
   const tRef = useRef(t);
   tRef.current = t;
+  const locallyCoveredRef = useRef<ReadonlySet<string>>(LOCALLY_COVERED);
+  locallyCoveredRef.current = usesFallback ? NOTHING_LOCALLY_COVERED : LOCALLY_COVERED;
 
   const [remote, setRemote] = useState<RemoteState | null>(null);
   /** Set once the server refuses (no admin role) — local lint still works. */
@@ -153,7 +195,7 @@ export function PromptEditor({
           controller.signal
         );
         if (controller.signal.aborted) return [];
-        const mapped = remotePromptFindings(result.findings, content);
+        const mapped = remotePromptFindings(result.findings, content, locallyCoveredRef.current);
         setRemote({ content, findings: mapped });
         return mapped;
       } catch (error) {
@@ -209,7 +251,22 @@ export function PromptEditor({
   );
 
   const extensions = useMemo(
-    () => [autocompletion({ override: [completion] }), localLint, remoteLint],
+    () => [
+      autocompletion({
+        override: [completion],
+        // Suggestions appear while typing (not only after an explicit
+        // Ctrl-Space) and the popup survives a click on its own scrollbar.
+        activateOnTyping: true,
+        closeOnBlur: true,
+        icons: true,
+        // The names are unique; sorting them alphabetically keeps the list
+        // position of a variable stable between keystrokes.
+        compareCompletions: (a, b) => a.label.localeCompare(b.label),
+      }),
+      TOOLTIP_HOST,
+      localLint,
+      remoteLint,
+    ],
     [completion, localLint, remoteLint]
   );
 
@@ -258,6 +315,19 @@ export function PromptEditor({
     return [...local, ...server];
   }, [localIssues, remoteFindings, t]);
 
+  const hintId = `prompt-${slotName}-completion-hint`;
+  /**
+   * Memoised: `CodeEditor` reconfigures its attribute compartment on identity
+   * change, so an inline object would dispatch a transaction every render.
+   */
+  const contentAttributes = useMemo(
+    () => ({
+      "aria-keyshortcuts": "Control+Space",
+      "aria-describedby": hintId,
+    }),
+    [hintId]
+  );
+
   return (
     <div className={styles.wrapper}>
       {allowedMeta.length > 0 ? (
@@ -284,7 +354,13 @@ export function PromptEditor({
             </button>
           ))}
         </div>
-      ) : null}
+      ) : (
+        // Never an empty, unexplained surface: a slot that declares no
+        // variables and whose body uses none says so.
+        <p className={styles.hint} data-testid={`prompt-${slotName}-variables-empty`}>
+          {t("settings.promptEditor.noVariables")}
+        </p>
+      )}
 
       <CodeEditor
         id={`prompt-${slotName}`}
@@ -298,7 +374,16 @@ export function PromptEditor({
         disabled={disabled}
         placeholder={placeholder}
         extensions={extensions}
+        contentAttributes={contentAttributes}
       />
+
+      {/* The description the editor's `aria-describedby` points at: how to get
+          the variable popup, for authors who never guess at a key binding. */}
+      <p className={styles.hint} id={hintId} data-testid={hintId}>
+        {usesFallback && allowedMeta.length > 0
+          ? t("settings.promptEditor.completionHintFallback")
+          : t("settings.promptEditor.completionHint")}
+      </p>
 
       {errorCount + warningCount > 0 ? (
         <div

@@ -7658,6 +7658,158 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/system/prompt-sources/",
+      "operationId": "system_prompt_sources_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/system/prompt-sources/",
+      "operationId": "system_prompt_sources_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/v1/system/prompt-sources/{source_id}/",
+      "operationId": "system_prompt_sources_destroy",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/system/prompt-sources/{source_id}/",
+      "operationId": "system_prompt_sources_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/system/prompt-sources/{source_id}/",
+      "operationId": "system_prompt_sources_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/system/prompt-sources/{source_id}/prompts/",
+      "operationId": "system_prompt_sources_prompts_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/",
+      "operationId": "system_prompt_sources_prompts_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/import/",
+      "operationId": "system_prompt_sources_prompts_import_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/system/prompt-sources/{source_id}/test/",
+      "operationId": "system_prompt_sources_test_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/system/theme-default/",
       "operationId": "system_theme_default_retrieve",
       "requestContentTypes": [],
@@ -12026,6 +12178,7 @@
     "FilterLimits",
     "FilterValidateRequestRequest",
     "FilterValidationResponse",
+    "FilterValueSuggestion",
     "GenerateDraftRequestRequest",
     "GenericEntityExportResponse",
     "GlobalAttributeDefinition",
@@ -12230,6 +12383,7 @@
     "PatchedNotificationPreferenceUpdateRequest",
     "PatchedPreferenceLevelWriteRequest",
     "PatchedPreferenceUpdateRequest",
+    "PatchedPromptSourceWriteRequest",
     "PatchedPromptTemplateRequest",
     "PatchedRequirementRequest",
     "PatchedRiskRequest",
@@ -12264,6 +12418,15 @@
     "PromptReview",
     "PromptReviewIssue",
     "PromptReviewRequestRequest",
+    "PromptSource",
+    "PromptSourceEnvFallback",
+    "PromptSourceLibraryBody",
+    "PromptSourceLibraryEntry",
+    "PromptSourceLibraryImport",
+    "PromptSourceLibraryList",
+    "PromptSourceList",
+    "PromptSourceTestResult",
+    "PromptSourceWriteRequest",
     "PromptStaticValidation",
     "PromptTemplate",
     "PromptTemplateRequest",

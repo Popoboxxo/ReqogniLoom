@@ -49,6 +49,18 @@ vi.mock("../api/client", () => ({
   extractErrorMessage: (err: unknown) => String(err),
 }));
 
+// The list toolbar also hosts FilterExpressionField, which reads the filter
+// capability document on mount for its completion vocabulary. That is a
+// different endpoint than the ones asserted here, so it is stubbed to an empty
+// vocabulary rather than routed through mockClientGet — the field stays
+// rendered and usable, and the assertions on the list query stay exact.
+vi.mock("../api/filters", () => ({
+  filtersApi: {
+    capabilities: vi.fn().mockResolvedValue({ fields: [] }),
+    validate: vi.fn().mockResolvedValue({ valid: true, issues: [] }),
+  },
+}));
+
 import { requirementsApi } from "../api/requirements";
 
 const WORKSPACE = "11111111-1111-1111-1111-111111111111";
