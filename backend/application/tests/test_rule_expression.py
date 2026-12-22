@@ -164,3 +164,65 @@ def test_capabilities_include_extended_and_hidden_attributes():
     assert caps.link_types["derives-from"] == ("outgoing", "incoming")
     assert caps.link_types["mitigates"] == ("incoming",)
     assert "blocks" in caps.link_types  # wildcard target
+
+
+# -- fix round 1 --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("round(1, -999999999999)", {}),
+        ("round(1, a)", {"a": 10**12}),
+    ],
+)
+def test_round_digits_are_bounded(text, values):
+    with pytest.raises(EvaluationError):
+        run(text, values)
+
+
+@pytest.mark.parametrize(
+    ("text", "values", "rows"),
+    [
+        ("round(a, -308)", {"a": 1.7e308}, []),
+        ('sum(linked("derives-from","incoming").cost)', {}, [10**400, 1.5]),
+    ],
+)
+def test_overflow_is_an_evaluation_error(text, values, rows):
+    with pytest.raises(EvaluationError):
+        run(text, values, [{"cost": cost} for cost in rows])
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('contains(title, "ELL")', True),
+        ('startsWith(title, "he")', True),
+        ('endsWith(title, "x")', False),
+    ],
+)
+def test_cel_string_predicates(text, expected):
+    assert run(text, {"title": "Hello"}) is expected
+
+
+def test_cel_string_escapes():
+    assert run(r'''"\n\t\r\q"''') == "\n\t\rq"
+    assert run('contains(title, "x")', {"title": ""}) is False
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("a == 1", {"a": float("nan")}),
+        ("a", {"a": float("inf")}),
+        ("a", {"a": 10**16}),
+        ("a * a", {"a": 10**8}),
+    ],
+)
+def test_magnitude_is_bounded(text, values):
+    with pytest.raises(EvaluationError):
+        run(text, values)
+
+
+def test_oversized_literal_is_rejected():
+    assert parse_error("a + " + "9" * 400 + ".0").code == FILTER_LIMIT_EXCEEDED

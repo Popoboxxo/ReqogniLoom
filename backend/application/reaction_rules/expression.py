@@ -12,7 +12,6 @@ the operator handles emptiness.
 """
 from __future__ import annotations
 
-import math
 import operator
 import re
 from collections.abc import Callable, Collection, Mapping
@@ -34,6 +33,9 @@ from application.filter_ast import (
 
 MAX_AGGREGATIONS: Final = 3
 MAX_LINKED_ROWS: Final = 500
+#: Bound for every number (literal, field value, result) and for round() digits.
+MAX_MAGNITUDE: Final = 1e15
+MAX_ROUND_DIGITS: Final = 15
 DIRECTIONS: Final = ("outgoing", "incoming")
 AGGREGATES: Final = ("sum", "count", "min", "max")
 #: Function name -> (minimum, maximum) argument count.
@@ -44,7 +46,18 @@ _ARITY: Final[dict[str, tuple[int, int]]] = {
     "min": (1, DEFAULT_LIMITS.max_terms),
     "max": (1, DEFAULT_LIMITS.max_terms),
     "round": (1, 2),
+    "contains": (2, 2),
+    "startsWith": (2, 2),
+    "endsWith": (2, 2),
 }
+#: cel@1 predicates, case-insensitive like its icontains/istartswith/iendswith.
+#: ``matches`` is left out: Python's ``re`` cannot bound backtracking cost.
+_PREDICATES: Final = {
+    "contains": lambda text, part: part in text,
+    "startsWith": str.startswith,
+    "endsWith": str.endswith,
+}
+_ESCAPES: Final = {"n": "\n", "t": "\t", "r": "\r"}
 #: Every callable name, for editor capabilities.
 FUNCTIONS: Final = tuple(sorted({*_ARITY, *AGGREGATES, "linked"}))
 
@@ -122,9 +135,20 @@ def _tokenize(text: str) -> list[_Token]:
             raise _syntax(f"Unexpected character {text[index]!r}", index)
         kind, raw = str(match.lastgroup), match.group()
         if kind == "number":
-            tokens.append(_Token(kind, float(raw) if "." in raw else int(raw), index))
+            number = float(raw) if "." in raw else int(raw)
+            if number > MAX_MAGNITUDE:
+                raise _error(
+                    FILTER_LIMIT_EXCEEDED, "Number literal is too large", index
+                )
+            tokens.append(_Token(kind, number, index))
         elif kind == "string":
-            tokens.append(_Token(kind, re.sub(r"\\(.)", r"\1", raw[1:-1]), index))
+            text_value = re.sub(
+                r"\\(.)",
+                lambda escape: _ESCAPES.get(escape[1], escape[1]),
+                raw[1:-1],
+                flags=re.DOTALL,
+            )
+            tokens.append(_Token(kind, text_value, index))
         elif kind != "space":
             tokens.append(_Token(kind, raw, index))
         index = match.end()
@@ -360,8 +384,9 @@ def _number(value: Any) -> int | float:
         value = float(value)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise EvaluationError(f"Expected a number, got {type(value).__name__}")
-    if isinstance(value, float) and not math.isfinite(value):
-        raise EvaluationError("Number is not finite")
+    # Written as "not <=" so that NaN and infinity fail too.
+    if not abs(value) <= MAX_MAGNITUDE:
+        raise EvaluationError("Number is not finite or out of range")
     return value
 
 
@@ -420,6 +445,13 @@ def evaluate(
                 return None
             return walk(args[1] if condition else args[2])
         results = [walk(arg) for arg in args]
+        if name in _PREDICATES:
+            # "" is a value here, as in cel@1; only a missing one gives no result.
+            if None in results:
+                return None
+            if not all(isinstance(result, str) for result in results):
+                raise EvaluationError(f"{name}() expects strings")
+            return _PREDICATES[name](*(result.upper() for result in results))
         if name == "isEmpty":
             return _is_empty(results[0])
         if any(_is_empty(result) for result in results):
@@ -434,13 +466,23 @@ def evaluate(
                 ) from None
         if name == "round":
             digits = results[1] if len(results) == 2 else None
-            if digits is not None and type(digits) is not int:
-                raise EvaluationError("round() expects whole digits")
+            if digits is not None and (
+                type(digits) is not int or abs(digits) > MAX_ROUND_DIGITS
+            ):
+                raise EvaluationError(
+                    f"round() expects whole digits up to {MAX_ROUND_DIGITS}"
+                )
             return round(_number(results[0]), digits)
         numbers = [_number(result) for result in results]
         return min(numbers) if name == "min" else max(numbers)
 
     def walk(node: _Node) -> Any:
+        result = step(node)
+        if isinstance(result, (int, float, Decimal)) and not isinstance(result, bool):
+            return _number(result)
+        return result
+
+    def step(node: _Node) -> Any:
         op = node.op
         if op == "lit":
             return node.value
@@ -482,9 +524,9 @@ def evaluate(
             if not (isinstance(first, str) and isinstance(second, str)):
                 first, second = _number(first), _number(second)
             return _ORDERING[op](first, second)
-        try:
-            return _number(_ARITHMETIC[op](_number(first), _number(second)))
-        except ArithmeticError as exc:
-            raise EvaluationError(str(exc)) from exc
+        return _ARITHMETIC[op](_number(first), _number(second))
 
-    return walk(expr.node)
+    try:
+        return walk(expr.node)
+    except ArithmeticError as exc:  # division by zero, overflow
+        raise EvaluationError(str(exc)) from exc
