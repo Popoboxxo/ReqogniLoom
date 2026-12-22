@@ -1454,6 +1454,14 @@ class Artifact(TenantScopedModel):
             "A GIN index (pl_artifact_custom_fields_gin) backs JSONB queries."
         ),
     )
+    manual_overrides = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Names of computed attributes whose value was set manually. "
+            "Reaction rules leave them alone until they are reset."
+        ),
+    )
     # ReqIF identity (issue #1003): the *external* identity of an artifact in a
     # foreign requirements tool, kept strictly separate from the local,
     # auto-generated ``uid`` (issue #932). Before this split, ``uid`` served

@@ -1,0 +1,773 @@
+"""Reaction rule engine (SPEC-reaction-rules 4.1, 4.3, 4.5 and 6.3).
+
+The engine decides, the caller persists: it returns a :class:`RuleOutcome` and
+never writes the item or a comment. After a call, in the same transaction, the
+caller
+
+* writes ``changes`` (flat attribute name -> value, core and extended mixed),
+* stores ``manual_overrides`` on the ``Artifact`` unless it is ``None``,
+* hands each comment and its ``rule_key`` to
+  ``CommentService.create_system_comment``.
+
+What the engine does write, except in a dry run, is bookkeeping about the
+rules: the protocol (an audit entry on the item) and ``ReactionRule.error``.
+
+``recompute_linked`` actions belong to the jobs and are ignored here.
+"""
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+from typing import Any, Final, Self
+from uuid import UUID
+
+from django.conf import settings
+from django.core.exceptions import FieldDoesNotExist
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import connection, models, transaction
+
+from application.artifact_attribute_gateway import (
+    ARTIFACT_SYSTEM_FIELD_NAMES,
+    ArtifactAttributeGateway,
+)
+from application.artifact_freeze import ArtifactFreezeLookupError, is_released
+from application.attribute_definition_service import AttributeDefinitionService
+from application.filter_ast import FilterError
+from application.reaction_rule_service import ReactionRuleService
+from application.reaction_rules.expression import (
+    MAX_LINKED_ROWS,
+    EvaluationError,
+    Expression,
+    evaluate,
+    parse_expression,
+)
+from attribute_definitions.field_validation import (
+    FieldValidationError,
+    validate_values,
+)
+from attribute_definitions.global_definition_store import AttributeDefinitionNotFound
+from audit.events import AuditableOperationOccurred
+from audit.writer import get_writer
+from auth_tenancy.context import AuthContext
+from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
+from persistence.custom_fields import coerce_custom_fields, validate_custom_fields
+from persistence.errors import ValidationError
+from persistence.free_text import find_free_text_violation
+from persistence.models import LifecycleStatus, ReactionRule, TraceLink
+from workflow import state_reader
+
+logger = logging.getLogger(__name__)
+
+RULE_BLOCKED: Final = "RULE_BLOCKED"
+RULE_BUDGET_EXCEEDED: Final = "RULE_BUDGET_EXCEEDED"
+RULE_EVALUATION_FAILED: Final = "RULE_EVALUATION_FAILED"
+RULE_FREEZE_LOOKUP_FAILED: Final = "RULE_FREEZE_LOOKUP_FAILED"
+RULE_INVALID: Final = "RULE_INVALID"
+RULE_LOOKUP_FAILED: Final = "RULE_LOOKUP_FAILED"
+RULE_NO_VALUE: Final = "RULE_NO_VALUE"
+RULE_SKIPPED_RELEASED: Final = "RULE_SKIPPED_RELEASED"
+RULE_WARNING: Final = "RULE_WARNING"
+RULES_DISABLED: Final = "RULES_DISABLED"
+
+MAX_QUERIES: Final = 50
+#: Kept back from the query budget for the protocol and the rule error marks.
+_RESERVED_QUERIES: Final = 6
+
+#: Tenants whose switched-off rules this process has already reported.
+_reported_disabled: set[UUID] = set()
+#: Open ``single_run`` blocks: artifact id -> trigger kinds that already ran.
+_running: ContextVar[dict[UUID, set[str]] | None] = ContextVar(
+    "reaction_rules_running", default=None
+)
+
+
+@dataclass
+class RuleWarning:
+    code: str
+    detail: str
+    rule: str | None
+
+
+class RuleComment(str):
+    """Comment text that knows the rule it comes from."""
+
+    rule_key: str
+
+    def __new__(cls, text: str, rule_key: str) -> Self:
+        comment = super().__new__(cls, text)
+        comment.rule_key = rule_key
+        return comment
+
+
+@dataclass
+class RuleOutcome:
+    changes: dict[str, Any] = field(default_factory=dict)
+    warnings: list[RuleWarning] = field(default_factory=list)
+    comments: list[str] = field(default_factory=list)  # RuleComment instances
+    #: New value of ``Artifact.manual_overrides``; ``None`` means unchanged.
+    manual_overrides: list[str] | None = None
+
+
+class RuleBlocked(ValidationError):
+    """A ``block`` action refused the write."""
+
+    code = RULE_BLOCKED
+
+    def __init__(self, rule_name: str, detail: str) -> None:
+        super().__init__(f"{rule_name}: {detail}")
+        self.rule_name = rule_name
+        self.detail = detail
+
+
+class _BudgetExceeded(EvaluationError):
+    """The write used up its row or query budget."""
+
+
+@contextmanager
+def single_run(artifact_id: UUID) -> Iterator[None]:
+    """Evaluate the rules of *artifact_id* once within this block.
+
+    A service that calls another connected write path for the same artifact
+    wraps its write in this, so the inner path does not run the rules again.
+    Nested blocks share the outer one; a later, separate write runs normally.
+    """
+    active = _running.get() or {}
+    if artifact_id in active:
+        yield
+        return
+    token = _running.set({**active, artifact_id: set()})
+    try:
+        yield
+    finally:
+        _running.reset(token)
+
+
+def apply_on_write(
+    ctx: AuthContext,
+    entity: Any,
+    item_type: str,
+    changed: set[str],
+    explicit: set[str],
+    *,
+    dry_run: bool = False,
+) -> RuleOutcome:
+    """Run the ``attributes_changed`` rules for a create or update.
+
+    Args:
+        entity: The item, already carrying its new values.
+        changed: Names of attributes whose value differs from before.
+        explicit: Names of attributes the client sent.
+
+    Raises:
+        RuleBlocked: a ``block`` rule applies (also in a dry run).
+        FieldValidationError: the client changed a computed attribute that is
+            not overridable to something else than its computed value.
+    """
+    run = _start(ctx, entity, item_type, "write", dry_run)
+    return run.write(set(changed), set(explicit)) if run else RuleOutcome()
+
+
+def apply_on_transition(
+    ctx: AuthContext,
+    entity: Any,
+    item_type: str,
+    from_state: str,
+    to_state: str,
+    *,
+    dry_run: bool = False,
+) -> RuleOutcome:
+    """Run the ``transition`` rules in their configured order.
+
+    Raises:
+        RuleBlocked: a ``block`` rule applies (also in a dry run).
+    """
+    run = _start(ctx, entity, item_type, "transition", dry_run)
+    return run.transition(from_state, to_state) if run else RuleOutcome()
+
+
+def reset_override(ctx: AuthContext, entity: Any, attribute: str) -> RuleOutcome:
+    """Return *attribute* to its computed value, with everything that follows.
+
+    The override stays in place when no value can be computed right now. The
+    caller checks the write permission, as for any other write.
+    """
+    item_type = entity.artifact.artifact_type
+    run = _start(ctx, entity, item_type, "write", dry_run=False)
+    return run.reset(attribute) if run else RuleOutcome()
+
+
+def _start(
+    ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
+) -> _Run | None:
+    """Return the run, or ``None`` when the rules must not be evaluated."""
+    run = _Run(ctx, entity, item_type, kind, dry_run)
+    if not getattr(settings, "REACTION_RULES_ENABLED", True):
+        if not dry_run and ctx.tenant_id not in _reported_disabled:
+            _reported_disabled.add(ctx.tenant_id)
+            logger.warning(
+                "Reaction rules are switched off (REACTION_RULES_ENABLED); "
+                "writes in tenant %s run without them",
+                ctx.tenant_id,
+            )
+            run.protocol.append({"rule": None, "code": RULES_DISABLED})
+            run.write_protocol()
+        return None
+    ran = (_running.get() or {}).get(entity.artifact.id)
+    if ran is not None and not dry_run:
+        if kind in ran:
+            return None
+        ran.add(kind)
+    return run
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or value in ("", [], {})
+
+
+def _same(left: Any, right: Any) -> bool:
+    if _is_empty(left) or _is_empty(right):
+        return _is_empty(left) and _is_empty(right)
+    return isinstance(left, bool) == isinstance(right, bool) and left == right
+
+
+def _plain(value: Any) -> Any:
+    """*value* in a form the JSON protocol can hold."""
+    return value if isinstance(value, (str, int, float, type(None))) else str(value)
+
+
+@dataclass
+class _Parsed:
+    """A rule with its parsed expressions, or the reason it cannot run."""
+
+    rule: ReactionRule
+    condition: Expression | None = None
+    values: dict[str, Expression] = field(default_factory=dict)
+    error: str = ""
+
+    @property
+    def triggers(self) -> set[str]:
+        return set(self.rule.trigger.get("fields") or [])
+
+    @property
+    def needs(self) -> set[str]:
+        """Attributes that must be final before this rule runs."""
+        needs = self.triggers
+        for expression in (self.condition, *self.values.values()):
+            if expression is not None:
+                needs |= expression.reads
+        return needs
+
+
+def _in_dependency_order(rules: list[_Parsed]) -> list[_Parsed]:
+    """Setters before readers; otherwise the configured order.
+
+    A cycle that only runs through triggers is broken at the first rule: each
+    rule runs at most once per write either way.
+    """
+    pending, ordered = list(rules), []
+    while pending:
+        ready = (
+            rule
+            for rule in pending
+            if not any(
+                rule.needs & other.values.keys()
+                for other in pending
+                if other is not rule
+            )
+        )
+        chosen = next(ready, pending[0])
+        pending.remove(chosen)
+        ordered.append(chosen)
+    return ordered
+
+
+class _Values(Mapping[str, Any]):
+    """Lazy view: only attributes an expression uses are read."""
+
+    def __init__(self, names: Mapping[str, Any], read: Callable[[str], Any]) -> None:
+        self._names = names
+        self._read = read
+
+    def __getitem__(self, name: str) -> Any:
+        if name not in self._names:
+            raise KeyError(name)
+        return self._read(name)
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._names)
+
+    def __len__(self) -> int:
+        return len(self._names)
+
+
+class _Run:
+    """One evaluation of the effective rules for one item."""
+
+    def __init__(
+        self, ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
+    ) -> None:
+        self.ctx = ctx
+        self.entity = entity
+        self.artifact = entity.artifact
+        self.item_type = item_type
+        self.kind = kind
+        self.dry_run = dry_run
+        self.outcome = RuleOutcome()
+        self.protocol: list[dict[str, Any]] = []
+        self.attributes: dict[str, dict[str, Any]] = {}
+        self.known: dict[str, Any] = {}  # values read or computed so far
+        self.links: dict[tuple[str, str], list[tuple[UUID, str]]] = {}
+        self.overrides: set[str] = set(self.artifact.manual_overrides or [])
+        self.broken: list[ReactionRule] = []
+        self.writable: bool | None = None  # None: not looked up yet
+        self.queries = 0
+        self.max_queries = getattr(settings, "REACTION_RULES_MAX_QUERIES", MAX_QUERIES)
+
+    # ---------- entry points ----------
+
+    def write(self, changed: set[str], explicit: set[str]) -> RuleOutcome:
+        manual = changed & explicit
+        with self._counted():
+            for parsed in _in_dependency_order(self._load()):
+                self._run_write_rule(parsed, changed, manual)
+        return self._finish()
+
+    def reset(self, attribute: str) -> RuleOutcome:
+        changed: set[str] = set()
+        with self._counted():
+            rules = _in_dependency_order(self._load())
+            setter = next((r for r in rules if attribute in r.values), None)
+            done = setter is None  # without a rule there is nothing to compute
+            for parsed in rules:
+                if parsed is setter:
+                    done = self._applies(parsed) and self._set(
+                        parsed, attribute, changed
+                    )
+                else:
+                    self._run_write_rule(parsed, changed, set())
+        failed = any(w.code == RULE_LOOKUP_FAILED for w in self.outcome.warnings)
+        if done and not failed:
+            self.overrides.discard(attribute)
+        return self._finish()
+
+    def transition(self, from_state: str, to_state: str) -> RuleOutcome:
+        self.known["status"] = to_state
+        with self._counted():
+            for parsed in self._load():
+                trigger = parsed.rule.trigger
+                sources = trigger.get("from") or [from_state]
+                if to_state not in trigger.get("to", []) or from_state not in sources:
+                    continue
+                if self._applies(parsed):
+                    self._run_text_actions(parsed)
+        return self._finish()
+
+    # ---------- loading ----------
+
+    def _load(self) -> list[_Parsed]:
+        """Effective rules of this trigger kind; a lookup failure fails open."""
+        kind = "attributes_changed" if self.kind == "write" else "transition"
+        try:
+            # The savepoint keeps the caller's transaction usable on an error.
+            with transaction.atomic():
+                rules = [
+                    rule
+                    for rule in ReactionRuleService().effective_rules(
+                        self.ctx, self.artifact.workspace_id, self.item_type
+                    )
+                    if rule.trigger.get("kind") == kind
+                ]
+                if not rules:
+                    return []
+                try:
+                    definition = AttributeDefinitionService().resolve(
+                        self.ctx, self.item_type, self.artifact.workspace_id
+                    )
+                except AttributeDefinitionNotFound:
+                    definition = {"attributes": []}
+        except Exception:
+            logger.exception(
+                "Reaction rules could not be read for artifact %s", self.artifact.id
+            )
+            self._warn(None, RULE_LOOKUP_FAILED, "Reaction rules could not be read")
+            return []
+        self.attributes = {a["name"]: a for a in definition["attributes"]}
+        return [self._parse(rule) for rule in rules]
+
+    def _parse(self, rule: ReactionRule) -> _Parsed:
+        parsed = _Parsed(rule)
+        try:
+            if rule.condition:
+                parsed.condition = parse_expression(rule.condition, self.attributes)
+            for action in rule.actions:
+                if action["type"] == "set_value":
+                    name = action["attribute"]
+                    if name not in self.attributes:
+                        raise ValueError(f"Unknown field '{name}'")
+                    parsed.values[name] = parse_expression(
+                        action["expression"], self.attributes
+                    )
+                elif action["type"] == "add_comment":
+                    violation = find_free_text_violation(action["text"])
+                    if violation:
+                        raise ValueError(f"Comment text {violation}")
+        except (FilterError, ValueError) as exc:
+            parsed.error = str(exc)
+        except (KeyError, TypeError, AttributeError) as exc:
+            parsed.error = f"Malformed rule: {exc!r}"
+        return parsed
+
+    # ---------- rule execution ----------
+
+    def _run_write_rule(
+        self, parsed: _Parsed, changed: set[str], manual: set[str]
+    ) -> None:
+        # A computed attribute is guarded even if its trigger did not fire.
+        guarded = manual & parsed.values.keys()
+        triggered = bool(parsed.triggers & changed)
+        if not triggered and not guarded:
+            return
+        applies = self._applies(parsed)
+        if parsed.error:
+            return
+        for name in parsed.values:
+            if name in guarded:
+                self._check_manual(parsed, name, applies)
+            elif triggered and applies and not self._is_overridden(parsed, name):
+                self._set(parsed, name, changed)
+        if triggered and applies:
+            self._run_text_actions(parsed)
+
+    def _applies(self, parsed: _Parsed) -> bool:
+        rule = parsed.rule
+        if parsed.error:
+            self._warn(rule, RULE_INVALID, parsed.error)
+            # A tenant-wide rule may be fine in every other workspace.
+            if rule.workspace_id is not None and rule.error != parsed.error:
+                rule.error = parsed.error
+                self.broken.append(rule)
+            return False
+        if parsed.condition is None:
+            return True
+        try:
+            result = self._evaluate(rule, parsed.condition)
+            if result is not None and not isinstance(result, bool):
+                raise EvaluationError("The condition is neither true nor false")
+        except EvaluationError as exc:
+            self._warn_failure(rule, exc)
+            return False
+        return bool(result)
+
+    def _run_text_actions(self, parsed: _Parsed) -> None:
+        rule = parsed.rule
+        for action in rule.actions:
+            if action["type"] == "warn":
+                self._warn(rule, RULE_WARNING, action["text"])
+            elif action["type"] == "block":
+                raise RuleBlocked(rule.name, action["text"])
+            elif action["type"] == "add_comment":
+                self.outcome.comments.append(RuleComment(action["text"], rule.key))
+                self._log(rule, comment=action["text"])
+
+    @staticmethod
+    def _is_overridable(parsed: _Parsed, name: str) -> bool:
+        return any(
+            action.get("overridable") is True
+            for action in parsed.rule.actions
+            if action["type"] == "set_value" and action["attribute"] == name
+        )
+
+    def _is_overridden(self, parsed: _Parsed, name: str) -> bool:
+        return name in self.overrides and self._is_overridable(parsed, name)
+
+    def _check_manual(self, parsed: _Parsed, name: str, applies: bool) -> None:
+        """A client changed *name*: keep it as an override or refuse it."""
+        try:
+            if applies and _same(self._compute(parsed, name), self._read(name)):
+                return
+        except EvaluationError:
+            pass  # nothing to compare with: treated as a differing value
+        if self._is_overridable(parsed, name):
+            self.overrides.add(name)
+            return
+        self._validate({**self.attributes[name], "editable": "automation"}, None)
+
+    def _set(self, parsed: _Parsed, name: str, changed: set[str]) -> bool:
+        """Compute *name*; return whether it now holds its computed value."""
+        rule = parsed.rule
+        try:
+            value = self._compute(parsed, name)
+            old = self._read(name)
+        except EvaluationError as exc:
+            self._warn_failure(rule, exc)
+            return False
+        if _is_empty(value):
+            self._warn(rule, RULE_NO_VALUE, f"'{name}' has no computed value")
+        if _same(value, old):
+            return True
+        if not self._is_writable(rule):
+            return False
+        self.known[name] = value
+        self.outcome.changes[name] = value
+        changed.add(name)
+        self._log(rule, attribute=name, old=_plain(old), new=_plain(value))
+        return True
+
+    def _is_writable(self, rule: ReactionRule) -> bool:
+        """Whether computed values may be written (fail closed, spec 4.3)."""
+        if self.writable is None:
+            try:
+                with transaction.atomic():
+                    released = is_released(self.artifact)
+            except ArtifactFreezeLookupError:
+                self.writable = False
+                self._warn(
+                    rule,
+                    RULE_FREEZE_LOOKUP_FAILED,
+                    "The release state could not be read; no value was computed",
+                )
+            else:
+                self.writable = released is None
+                if released is not None:
+                    self._warn(
+                        rule,
+                        RULE_SKIPPED_RELEASED,
+                        f"The item is released ({released.state_name}); "
+                        "computed values stay unchanged",
+                    )
+        return self.writable
+
+    # ---------- values ----------
+
+    def _evaluate(self, rule: ReactionRule, expression: Expression) -> Any:
+        def linked(link_type: str, direction: str) -> list[Mapping[str, Any]]:
+            names = {
+                name
+                for other_type, other_direction, name in expression.linked_reads
+                if (other_type, other_direction) == (link_type, direction) and name
+            }
+            return self._linked(link_type, direction, names)
+
+        return evaluate(
+            expression, _Values(self.attributes, self._read), linked, rule.matrices
+        )
+
+    def _compute(self, parsed: _Parsed, name: str) -> Any:
+        """The storable value of *name*; ``EvaluationError`` if there is none."""
+        attribute = self.attributes[name]
+        value = self._evaluate(parsed.rule, parsed.values[name])
+        if isinstance(value, bool):
+            if attribute["type"] != "boolean":
+                raise EvaluationError(f"'{name}' does not hold true or false")
+        elif isinstance(value, (int, float)):
+            if attribute["type"] != "number":
+                value = str(value)
+        elif attribute["type"] == "number" and not _is_empty(value):
+            raise EvaluationError(f"'{name}' expects a number")
+        try:
+            self._validate({**attribute, "editable": True}, value)
+            if attribute["kind"] == "extended":
+                validate_custom_fields({name: value})
+                return value
+            return self._fit_column(name, value)
+        except FieldValidationError as exc:
+            raise EvaluationError(str(exc)) from exc
+        except DjangoValidationError as exc:
+            raise EvaluationError(f"{name}: {'; '.join(exc.messages)}") from exc
+
+    @staticmethod
+    def _validate(attribute: dict[str, Any], value: Any) -> None:
+        """The shared validation, so errors look like on any other write."""
+        payload = {attribute["name"]: value}
+        if attribute["kind"] == "extended":
+            payload = {"custom_fields": payload}
+        validate_values([attribute], payload, {"__exists__": True})
+
+    def _fit_column(self, name: str, value: Any) -> Any:
+        """*value* as the model column takes it, so the save cannot fail."""
+        holder = self.artifact if name in ARTIFACT_SYSTEM_FIELD_NAMES else self.entity
+        try:
+            column = holder._meta.get_field(name)
+        except FieldDoesNotExist:
+            raise EvaluationError(f"'{name}' cannot be computed") from None
+        if column.is_relation:
+            raise EvaluationError(f"'{name}' cannot be computed")
+        if _is_empty(value):
+            if column.null:
+                return None
+            if isinstance(column, (models.CharField, models.TextField)):
+                return ""
+            raise EvaluationError(f"'{name}' must not be empty")
+        fraction = isinstance(value, float) and not value.is_integer()
+        if fraction and isinstance(column, models.IntegerField):
+            # Django would silently cut the fraction off.
+            raise EvaluationError(f"'{name}' expects a whole number")
+        value = column.to_python(value)
+        column.run_validators(value)
+        return value
+
+    def _read(self, name: str) -> Any:
+        if name not in self.known:
+            attribute = self.attributes[name]
+            if attribute["kind"] == "extended":
+                value = coerce_custom_fields(self.artifact.custom_fields).get(name)
+            elif attribute["editable"] == "workflow":
+                value = state_reader.current_state(self.item_type, self.entity.id)
+            else:
+                try:
+                    value = ArtifactAttributeGateway()._read_core_value(
+                        self.entity, attribute
+                    )
+                except AttributeError:
+                    value = None  # a widget or a column this type lacks
+            self.known[name] = value
+        return self.known[name]
+
+    def _linked(
+        self, link_type: str, direction: str, names: set[str]
+    ) -> list[Mapping[str, Any]]:
+        """Values of the active items linked in the same workspace."""
+        key = (link_type, direction)
+        if key not in self.links:
+            own, other = (
+                ("source", "target") if direction == "outgoing" else ("target", "source")
+            )
+            limit = getattr(settings, "REACTION_RULES_MAX_LINKED_ROWS", MAX_LINKED_ROWS)
+            rows = list(
+                TraceLink.objects.filter(
+                    **{
+                        f"{own}_id": self.artifact.id,
+                        "link_type": link_type,
+                        f"{other}__workspace_id": self.artifact.workspace_id,
+                    }
+                )
+                .exclude(**{f"{other}__lifecycle_status": LifecycleStatus.OUTDATED})
+                .order_by()
+                .values_list(f"{other}_id", f"{other}__artifact_type")[: limit + 1]
+            )
+            if len(rows) > limit:
+                raise _BudgetExceeded(f"More than {limit} linked items")
+            self.links[key] = rows
+        rows = self.links[key]
+        if not names:
+            return [{} for _ in rows]
+        by_type: dict[str, list[UUID]] = {}
+        for artifact_id, item_type in rows:
+            by_type.setdefault(item_type, []).append(artifact_id)
+        return [
+            values
+            for item_type, artifact_ids in by_type.items()
+            for values in self._linked_values(item_type, artifact_ids, names)
+        ]
+
+    @staticmethod
+    def _linked_values(
+        item_type: str, artifact_ids: list[UUID], names: set[str]
+    ) -> list[Mapping[str, Any]]:
+        if item_type not in ARTIFACT_TYPE_MODELS:
+            return []
+        model = model_for(item_type)
+        columns: dict[str, str] = {}
+        for name in names:
+            if name in ARTIFACT_SYSTEM_FIELD_NAMES:
+                columns[name] = f"artifact__{name}"
+                continue
+            try:
+                column = model._meta.get_field(name)
+            except FieldDoesNotExist:
+                continue
+            if column.concrete and not column.many_to_many:
+                columns[name] = name
+        rows = list(
+            model.objects.filter(artifact_id__in=artifact_ids)
+            .order_by()
+            .values("id", "artifact__custom_fields", *columns.values())
+        )
+        states: dict[str, str] = {}
+        if "status" in names - columns.keys():
+            states = state_reader.current_states(item_type, [r["id"] for r in rows])
+        return [
+            {
+                **coerce_custom_fields(row["artifact__custom_fields"]),
+                "status": states.get(str(row["id"])),
+                **{name: row[column] for name, column in columns.items()},
+            }
+            for row in rows
+        ]
+
+    # ---------- budget, warnings, protocol ----------
+
+    @contextmanager
+    def _counted(self) -> Iterator[None]:
+        """Stop the evaluation before it exceeds the query budget."""
+
+        def count(
+            execute: Callable[..., Any], sql: str, params: Any, many: bool, context: Any
+        ) -> Any:
+            # Savepoints are bookkeeping; refusing one would break the rollback.
+            if "SAVEPOINT" not in str(sql)[:24]:
+                if self.queries >= self.max_queries - _RESERVED_QUERIES:
+                    raise _BudgetExceeded(f"More than {self.max_queries} queries")
+                self.queries += 1
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(count):
+            yield
+
+    def _warn_failure(self, rule: ReactionRule, exc: EvaluationError) -> None:
+        over_budget = isinstance(exc, _BudgetExceeded)
+        code = RULE_BUDGET_EXCEEDED if over_budget else RULE_EVALUATION_FAILED
+        self._warn(rule, code, str(exc))
+
+    def _warn(self, rule: ReactionRule | None, code: str, detail: str) -> None:
+        name = rule.name if rule else None
+        self.outcome.warnings.append(RuleWarning(code, detail, name))
+        self._log(rule, code=code, detail=detail)
+
+    def _log(self, rule: ReactionRule | None, **line: Any) -> None:
+        origin = {"rule": rule.name, "rule_id": str(rule.id)} if rule else {"rule": None}
+        self.protocol.append({**origin, **line})
+
+    def _finish(self) -> RuleOutcome:
+        if self.overrides != set(self.artifact.manual_overrides or []):
+            self.outcome.manual_overrides = sorted(self.overrides)
+        if not self.dry_run:
+            if self.broken:
+                ReactionRule.objects.bulk_update(self.broken, ["error"])
+            self.write_protocol()
+        return self.outcome
+
+    def write_protocol(self) -> None:
+        """Record what the rules did in the item's audit trail."""
+        if not self.protocol:
+            return
+        actor_type = self.ctx.actor_type
+        # Not ``audit.services.log_write``: an MCP handler suppresses that for
+        # its own duplicate entry, and this one is not a duplicate.
+        get_writer().write(
+            AuditableOperationOccurred(
+                actor=str(self.ctx.user_id),
+                actor_type=actor_type if actor_type in ("user", "agent") else "user",
+                op="transition" if self.kind == "transition" else "update",
+                entity_type=self.item_type,
+                entity_id=self.entity.id,
+                version=getattr(self.entity, "version", None),
+                details={"reaction_rules": self.protocol},
+                ctx={},
+            )
+        )
+
+
+__all__ = [
+    "RuleBlocked",
+    "RuleComment",
+    "RuleOutcome",
+    "RuleWarning",
+    "apply_on_transition",
+    "apply_on_write",
+    "reset_override",
+    "single_run",
+]

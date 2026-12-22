@@ -21,6 +21,7 @@ from application.models import Comment, Notification
 from application.notification_service import create_notifications
 from auth_tenancy.context import AuthContext
 from auth_tenancy.services.authorization import AuthorizationService, Operation
+from persistence.advisory_locks import acquire_tenant_advisory_lock
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
 from persistence.free_text import find_free_text_violation
 from persistence.models import Artifact, Tenant, User, Workspace
@@ -202,6 +203,45 @@ class CommentService(ServiceBase):
             entity_type="Comment",
             entity_id=comment.pk,
             details={"artifact_id": str(artifact.pk)},
+        )
+        return comment
+
+    @atomic_transaction
+    def create_system_comment(
+        self, artifact_id: UUID, text: str, rule_key: str, ctx: AuthContext
+    ) -> Comment:
+        """Create a reaction rule's comment, or return its still open one.
+
+        Engine-only: no transport may expose this. The authority is the rule,
+        not the user, so there is no role check and ``author`` stays NULL; it
+        also works on released items (SPEC-reaction-rules 4.7).
+        """
+        self._set_tenant_context(ctx)
+        artifact = Artifact.objects.filter(pk=artifact_id).first()
+        if artifact is None or artifact.tenant_id != ctx.tenant_id:
+            raise NotFoundError(f"Artifact {artifact_id} not found")
+        # Two concurrent writers must not both find "no open comment".
+        acquire_tenant_advisory_lock(
+            ctx.tenant_id, namespace=f"rule-comment:{artifact_id}:{rule_key}"
+        )
+        existing = Comment.objects.filter(
+            artifact_id=artifact_id, rule_key=rule_key, resolved=False
+        ).first()
+        if existing is not None:
+            return existing
+        comment = Comment.objects.create(
+            tenant_id=ctx.tenant_id,
+            artifact=artifact,
+            author=None,
+            text=text,
+            rule_key=rule_key,
+        )
+        self._audit(
+            ctx=ctx,
+            operation="create",
+            entity_type="Comment",
+            entity_id=comment.pk,
+            details={"artifact_id": str(artifact.pk), "rule_key": rule_key},
         )
         return comment
 

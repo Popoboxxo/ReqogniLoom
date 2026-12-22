@@ -370,11 +370,21 @@ class Comment(TenantScopedModel):
         related_name="+",
     )
     resolved_at = models.DateTimeField(null=True, blank=True)
+    rule_key = models.CharField(
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text="Key of the reaction rule that wrote the comment; NULL for people.",
+    )
 
     class Meta:
         db_table = "as_comment"
         indexes = [
             models.Index(fields=["artifact", "created_at"], name="idx_comment_artifact_ts"),
+            models.Index(
+                fields=["artifact", "rule_key", "resolved"],
+                name="idx_comment_artifact_rule",
+            ),
         ]
         ordering = ["created_at"]
 

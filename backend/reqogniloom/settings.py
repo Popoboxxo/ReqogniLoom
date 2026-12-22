@@ -2083,6 +2083,23 @@ OUTBOX_UNBOUND_SUMMARY_ON_EXIT = True
 OUTBOX_UNBOUND_COUNTER_TTL = 86400
 
 # ---------------------------------------------------------------------------
+# Reaction rules (SPEC-reaction-rules 4.5 and 4.6)
+# ---------------------------------------------------------------------------
+# Emergency switch: off means no rule is evaluated and every write runs as if
+# the feature did not exist.
+REACTION_RULES_ENABLED: bool = config("REACTION_RULES_ENABLED", default=True, cast=bool)
+# Budgets of the synchronous write path. Exceeding one sets no value and warns.
+REACTION_RULES_MAX_AGGREGATIONS: int = config(
+    "REACTION_RULES_MAX_AGGREGATIONS", default=3, cast=int
+)
+REACTION_RULES_MAX_LINKED_ROWS: int = config(
+    "REACTION_RULES_MAX_LINKED_ROWS", default=500, cast=int
+)
+REACTION_RULES_MAX_QUERIES: int = config(
+    "REACTION_RULES_MAX_QUERIES", default=50, cast=int
+)
+
+# ---------------------------------------------------------------------------
 # Task Time Limits (P0 Fix: SYSTEMAUDIT_2026-08-27)
 # ---------------------------------------------------------------------------
 # Prevent hung LLM tasks from blocking the worker indefinitely. Derived from
