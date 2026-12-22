@@ -391,7 +391,9 @@ def _number(value: Any) -> int | float:
 
 
 def _boolean(value: Any) -> bool | None:
-    if value is None or isinstance(value, bool):
+    if _is_empty(value):
+        return None
+    if isinstance(value, bool):
         return value
     raise EvaluationError(f"Expected true or false, got {type(value).__name__}")
 
@@ -446,8 +448,7 @@ def evaluate(
             return walk(args[1] if condition else args[2])
         results = [walk(arg) for arg in args]
         if name in _PREDICATES:
-            # "" is a value here, as in cel@1; only a missing one gives no result.
-            if None in results:
+            if any(_is_empty(result) for result in results):
                 return None
             if not all(isinstance(result, str) for result in results):
                 raise EvaluationError(f"{name}() expects strings")
@@ -510,7 +511,8 @@ def evaluate(
         if op == "in":
             return any(_equal(first, item) for item in results[1:])
         if op == "not":
-            return not _boolean(first)
+            operand = _boolean(first)
+            return None if operand is None else not operand
         if op == "neg":
             return None if _is_empty(first) else -_number(first)
         second = results[1]

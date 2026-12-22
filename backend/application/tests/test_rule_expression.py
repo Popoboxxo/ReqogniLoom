@@ -207,7 +207,23 @@ def test_cel_string_predicates(text, expected):
 
 def test_cel_string_escapes():
     assert run(r'''"\n\t\r\q"''') == "\n\t\rq"
-    assert run('contains(title, "x")', {"title": ""}) is False
+
+
+@pytest.mark.parametrize("empty", [None, "", [], {}])
+@pytest.mark.parametrize(
+    "text",
+    [
+        'contains(a, "x")',
+        'startsWith(a, "x")',
+        'endsWith("x", a)',
+        "!a",
+        "a && true",
+        "a || false",
+        "if(a, 1, 2)",
+    ],
+)
+def test_empty_input_gives_empty_result(text, empty):
+    assert run(text, {"a": empty}) is None
 
 
 @pytest.mark.parametrize(
