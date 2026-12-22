@@ -1314,6 +1314,11 @@ class WorkItemService(ServiceBase):
                 ctx=ctx,
             )
         except ValueError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                # Keep the rule refusal (code + rule name); do not flatten it
+                # into a generic restore error below. Checked by code so the
+                # service stays free of an engine import (R2S-009).
+                raise
             raise ValidationError(
                 f"Work item {item_id} cannot be restored: {exc}."
             ) from exc

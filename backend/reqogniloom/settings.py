@@ -598,6 +598,10 @@ MIDDLEWARE = [
     # before anything downstream consults memory; ``process_template_response``
     # runs before DRF renders ``Response.data``, so the key reaches the wire.
     "memory.middleware.MemoryInjectionLedgerMiddleware",
+    # SPEC-reaction-rules 6.4 / AC-18: clears the reaction-rule warning bucket
+    # per request and adds the write-only ``warnings`` key to 2xx dict
+    # responses (ViewSets and plain APIViews alike) before DRF renders them.
+    "rest_api.warning_middleware.WriteWarningEnvelopeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # SEC-008 (#75): adds Content-Security-Policy (no django-csp dependency

@@ -35,6 +35,7 @@ from rest_api.mixins.etag import ETagMixin
 from rest_api.mixins.free_text_sanitization import FreeTextSanitizationMixin
 from rest_api.mixins.workflow_transitions import WorkflowTransitionsMixin
 from rest_api.query_params import parse_uuid_param
+from rest_api.serializers_write_envelope import write_response_serializer
 from rest_api.serializers import InvalidEnumValue, build_error_response
 from rest_api.serializers_diagram import (
     WorkflowHistoryEntrySerializer,
@@ -750,7 +751,10 @@ class InterviewViewSet(
         summary="Turn the collected answers into artifact(s)",
         request=InterviewFormalizeRequestSerializer,
         responses={
-            200: InterviewFormalizeResponseSerializer,
+            200: write_response_serializer(
+                "InterviewFormalizeWriteResponseSerializer",
+                InterviewFormalizeResponseSerializer,
+            ),
             400: OpenApiResponse(
                 description="Interview incomplete, multi-kind proposal missing/invalid, or session not in progress."
             ),

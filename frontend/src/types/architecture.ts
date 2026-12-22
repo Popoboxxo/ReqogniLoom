@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./common";
+import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // ArchitectureElement (mirrors ArchitectureElementSerializer)
@@ -60,4 +60,6 @@ export interface ArchitectureElement extends SystemFieldValues {
   lifecycle_status?: "active" | "outdated" | "deprecated" | "deleted";
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }

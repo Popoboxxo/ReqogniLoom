@@ -31,7 +31,7 @@ from django.core.exceptions import FieldDoesNotExist
 from django.db import transaction
 from django.db.models import Model
 
-from application.artifact_attribute_gateway import ARTIFACT_SYSTEM_FIELD_NAMES
+from application.artifact_field_names import ARTIFACT_SYSTEM_FIELD_NAMES
 from application.sentinels import UNSET
 from attribute_definitions.field_aliases import ATTRIBUTE_FIELD_ALIASES
 from auth_tenancy.context import AuthContext

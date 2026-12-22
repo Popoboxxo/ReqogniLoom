@@ -633,6 +633,8 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
                 workspace_id=need.workspace_id,
                 ctx=auth_context,
             )
+        except ValidationError as exc:
+            return validation_error(exc)
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
 

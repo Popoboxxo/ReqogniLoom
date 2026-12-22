@@ -47,6 +47,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     OpenApiTypes,
     extend_schema,
+    extend_schema_view,
     inline_serializer,
     set_override,
 )
@@ -216,6 +217,7 @@ from rest_api.mixins import (
 from rest_api.not_found import ROUTE_NOT_FOUND_MESSAGE
 
 logger = logging.getLogger(__name__)
+
 # INT-06 (findings 075/077/090): the shared error-response schema for the
 # documented error cases on the audited endpoints.
 from rest_api.openapi import ErrorResponseSerializer
@@ -307,7 +309,15 @@ from rest_api.serializers import (
 # #2209: the CCB ``transition/`` action documents the same body schema the
 # other (plural) ``transitions/`` endpoints use, so generated clients see
 # ``target_state`` instead of the entity ``ChangeRequestRequest``.
-from rest_api.serializers_diagram import WorkflowTransitionRequestSerializer
+from rest_api.serializers_diagram import (
+    WorkflowTransitionRequestSerializer,
+    WorkflowTransitionsResponseSerializer,
+)
+from rest_api.serializers_write_envelope import (
+    AdrDeriveWriteResponseSerializer,
+    transition_response_serializer,
+    write_response_serializer,
+)
 from rest_api.serializers_governance import (
     ChangeRequestDetailSerializer,
     WorkflowDefinitionCreateResponseSerializer,
@@ -366,6 +376,120 @@ from .views_governance_dto import (
 from .views_trace_baseline import (
     _caller_may_read_workspace,
 )
+
+# --- Write-response serializers (SPEC-reaction-rules 6.4) -------------------
+# Additive, write-only ``warnings`` key next to the unchanged entity fields.
+_ADR_CREATE_RESPONSE = write_response_serializer(
+    "AdrCreateResponseSerializer", AdrSerializer
+)
+_ADR_UPDATE_RESPONSE = write_response_serializer(
+    "AdrUpdateResponseSerializer", AdrSerializer
+)
+_ADR_TRANSITION_RESPONSE = transition_response_serializer(
+    "AdrTransitionResponseSerializer",
+    entity_serializer=AdrSerializer,
+    entity_key="adr",
+)
+_ADR_REACTIVATE_RESPONSE = transition_response_serializer(
+    "AdrReactivateResponseSerializer",
+    entity_serializer=AdrSerializer,
+    entity_key="adr",
+)
+_ADR_SUPERSEDE_RESPONSE = write_response_serializer(
+    "AdrSupersedeResponseSerializer", AdrSerializer
+)
+_TEST_PLAN_CREATE_RESPONSE = write_response_serializer(
+    "TestPlanCreateResponseSerializer", TestPlanSerializer
+)
+_TEST_PLAN_UPDATE_RESPONSE = write_response_serializer(
+    "TestPlanUpdateResponseSerializer", TestPlanSerializer
+)
+_TEST_PLAN_TRANSITION_RESPONSE = transition_response_serializer(
+    "TestPlanTransitionResponseSerializer",
+    entity_serializer=TestPlanSerializer,
+    entity_key="test_plan",
+)
+_TEST_PLAN_REACTIVATE_RESPONSE = transition_response_serializer(
+    "TestPlanReactivateResponseSerializer",
+    entity_serializer=TestPlanSerializer,
+    entity_key="test_plan",
+)
+_RISK_CREATE_RESPONSE = write_response_serializer(
+    "RiskCreateResponseSerializer", RiskSerializer
+)
+_RISK_UPDATE_RESPONSE = write_response_serializer(
+    "RiskUpdateResponseSerializer", RiskSerializer
+)
+_RISK_TRANSITION_RESPONSE = transition_response_serializer(
+    "RiskTransitionResponseSerializer",
+    entity_serializer=RiskSerializer,
+    entity_key="risk",
+)
+_RISK_REACTIVATE_RESPONSE = transition_response_serializer(
+    "RiskReactivateResponseSerializer",
+    entity_serializer=RiskSerializer,
+    entity_key="risk",
+)
+_GOAL_CREATE_RESPONSE = write_response_serializer(
+    "GoalCreateResponseSerializer", GoalSerializer
+)
+_GOAL_REACTIVATE_RESPONSE = write_response_serializer(
+    "GoalReactivateResponseSerializer", GoalSerializer
+)
+_GOAL_OUTDATE_RESPONSE = write_response_serializer(
+    "GoalOutdateResponseSerializer", GoalSerializer
+)
+_GOAL_TRANSITION_RESPONSE = transition_response_serializer(
+    "GoalTransitionResponseSerializer"
+)
+_MAIN_GOAL_CREATE_RESPONSE = write_response_serializer(
+    "MainGoalCreateResponseSerializer", MainGoalSerializer
+)
+_MAIN_GOAL_APPROVE_RESPONSE = write_response_serializer(
+    "MainGoalApproveResponseSerializer", MainGoalSerializer
+)
+_MAIN_GOAL_GENERATE_RESPONSE = write_response_serializer(
+    "MainGoalGenerateResponseSerializer", MainGoalSerializer
+)
+_MAIN_GOAL_TRANSITION_RESPONSE = transition_response_serializer(
+    "MainGoalTransitionResponseSerializer"
+)
+_ISSUE_CREATE_RESPONSE = write_response_serializer(
+    "IssueCreateResponseSerializer", IssueSerializer
+)
+_ISSUE_UPDATE_RESPONSE = write_response_serializer(
+    "IssueUpdateResponseSerializer", IssueSerializer
+)
+_ISSUE_TRANSITION_RESPONSE = transition_response_serializer(
+    "IssueTransitionResponseSerializer",
+    entity_serializer=IssueSerializer,
+    entity_key="issue",
+)
+_ISSUE_REACTIVATE_RESPONSE = transition_response_serializer(
+    "IssueReactivateResponseSerializer",
+    entity_serializer=IssueSerializer,
+    entity_key="issue",
+)
+_CHANGE_REQUEST_CREATE_RESPONSE = write_response_serializer(
+    "ChangeRequestCreateResponseSerializer", ChangeRequestSerializer
+)
+_CHANGE_REQUEST_UPDATE_RESPONSE = write_response_serializer(
+    "ChangeRequestUpdateResponseSerializer", ChangeRequestSerializer
+)
+_CHANGE_REQUEST_TRANSITION_RESPONSE = transition_response_serializer(
+    "ChangeRequestTransitionResponseSerializer",
+    entity_serializer=ChangeRequestSerializer,
+    entity_key="change_request",
+)
+_CHANGE_REQUEST_REACTIVATE_RESPONSE = transition_response_serializer(
+    "ChangeRequestReactivateResponseSerializer",
+    entity_serializer=ChangeRequestSerializer,
+    entity_key="change_request",
+)
+_CHANGE_REQUEST_SINGLE_TRANSITION_RESPONSE = write_response_serializer(
+    "ChangeRequestSingleTransitionResponseSerializer", ChangeRequestSerializer
+)
+
 
 
 
@@ -2659,6 +2783,50 @@ class WorkspaceViewSet(BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _ADR_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _ADR_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for ADR CRUD operations (REQ-L1-029).
 
@@ -2742,6 +2910,7 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(AdrSerializer(_adr_to_dict(item)).data)
 
+    @extend_schema(responses={201: _ADR_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/adrs/ — create an ADR. Returns 201."""
         lang = detect_lang(request)
@@ -2836,7 +3005,7 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 ),
             ),
             201: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=AdrDeriveWriteResponseSerializer,
                 description=(
                     "Write mode: the persistence receipt. Body: `written` "
                     "(a single object — the flow has exactly one draft — with "
@@ -2959,6 +3128,7 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("AdrViewSet.derive_from_decision: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={200: _ADR_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/adrs/{pk}/ — update an ADR. Returns 200."""
         lang = detect_lang(request)
@@ -3091,6 +3261,7 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(result)
 
+    @extend_schema(responses={200: _ADR_SUPERSEDE_RESPONSE})
     @action(detail=True, methods=["post"], url_path="supersede")
     def supersede(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/adrs/{pk}/supersede/ — mark this ADR as superseded (REQ-L3-ADR-005).
@@ -3154,6 +3325,50 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _TEST_PLAN_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _TEST_PLAN_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """REST surface for the ``TestPlan`` artifact (issue #2329).
 
@@ -3241,6 +3456,7 @@ class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(TestPlanSerializer(_test_plan_to_dict(item)).data)
 
+    @extend_schema(responses={201: _TEST_PLAN_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/test-plans/ — create a test plan. Returns 201."""
         lang = detect_lang(request)
@@ -3288,6 +3504,7 @@ class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(responses={200: _TEST_PLAN_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/test-plans/{pk}/ — update a test plan. Returns 200."""
         lang = detect_lang(request)
@@ -3366,6 +3583,50 @@ class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _RISK_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _RISK_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Risk CRUD operations (REQ-L1-029).
 
@@ -3462,6 +3723,7 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(RiskSerializer(_risk_to_dict(item)).data)
 
+    @extend_schema(responses={201: _RISK_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/risks/ — create a Risk. Returns 201."""
         lang = detect_lang(request)
@@ -3521,6 +3783,7 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(RiskSerializer(_risk_to_dict(item)).data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses={200: _RISK_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/risks/{pk}/ — update a Risk. Returns 200.
 
@@ -3690,6 +3953,36 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _GOAL_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+)
 class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Goal CRUD operations (REQ-L2-TE-020).
 
@@ -3783,6 +4076,7 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(GoalSerializer(_goal_to_dict(item)).data)
 
+    @extend_schema(responses={201: _GOAL_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/goals/ — create a new Goal version. Returns 201.
 
@@ -3937,6 +4231,7 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    @extend_schema(responses={200: _GOAL_OUTDATE_RESPONSE})
     @action(detail=True, methods=["post"], url_path="outdate")
     def outdate(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/goals/{pk}/outdate/ — archive a Goal version (#739).
@@ -4005,6 +4300,7 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(GoalSerializer(_goal_to_dict(item)).data)
 
+    @extend_schema(responses={200: _GOAL_REACTIVATE_RESPONSE})
     @action(detail=True, methods=["post"], url_path="reactivate")
     def reactivate(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/goals/{pk}/reactivate/ — restore an archived Goal version.
@@ -4065,6 +4361,36 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _MAIN_GOAL_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+)
 class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for MainGoal operations (REQ-L2-TE-020).
 
@@ -4154,6 +4480,7 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(MainGoalSerializer(_main_goal_to_dict(item)).data)
 
+    @extend_schema(responses={201: _MAIN_GOAL_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/main-goals/ — manually author a new MainGoal draft. Returns 201."""
         lang = detect_lang(request)
@@ -4202,7 +4529,7 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         ),
         responses={
             201: OpenApiResponse(
-                response=MainGoalSerializer,
+                response=_MAIN_GOAL_GENERATE_RESPONSE,
                 description=(
                     "The persisted MainGoal draft. `is_mock_fallback` is "
                     "additive: it describes how THIS call was served and is "
@@ -4287,6 +4614,7 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(responses={200: _MAIN_GOAL_APPROVE_RESPONSE})
     @action(detail=True, methods=["post"], url_path="approve")
     def approve(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/main-goals/{pk}/approve/ — transition to Freigegeben via WorkflowEngine."""
@@ -4312,13 +4640,16 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # current — the frontend replaces its panel state with this
             # response and would otherwise blank out `content`.
             item = self._svc().get(UUID(pk), ctx)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            # ValidationError first: RuleBlocked subclasses it (and ValueError),
+            # so the generic ValueError branch below must never swallow a
+            # blocking reaction rule.
+            return _service_error_response(exc, lang)
         except ValueError as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
         return Response(MainGoalSerializer(_main_goal_to_dict(item)).data)
@@ -4452,6 +4783,50 @@ class MainGoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _ISSUE_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _ISSUE_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Issue CRUD operations (REQ-L1-029).
 
@@ -4528,6 +4903,7 @@ class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response(IssueSerializer(_issue_to_dict(item)).data)
 
+    @extend_schema(responses={201: _ISSUE_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/issues/ — create an Issue. Returns 201."""
         lang = detect_lang(request)
@@ -4574,6 +4950,7 @@ class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(IssueSerializer(_issue_to_dict(item)).data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses={200: _ISSUE_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/issues/{pk}/ — update an Issue. Returns 200."""
         lang = detect_lang(request)
@@ -4728,6 +5105,50 @@ class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _CHANGE_REQUEST_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _CHANGE_REQUEST_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Change Request CRUD + CCB workflow (REQ-157).
 
@@ -4824,6 +5245,7 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             ).data
         )
 
+    @extend_schema(responses={201: _CHANGE_REQUEST_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/change-requests/ — create a CR. Returns 201."""
         lang = detect_lang(request)
@@ -4883,6 +5305,7 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(responses={200: _CHANGE_REQUEST_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/change-requests/{pk}/ — update a CR. Returns 200."""
         lang = detect_lang(request)
@@ -4988,7 +5411,7 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         ),
         request=WorkflowTransitionRequestSerializer,
         responses={
-            200: ChangeRequestSerializer,
+            200: _CHANGE_REQUEST_SINGLE_TRANSITION_RESPONSE,
             400: OpenApiResponse(
                 response=ErrorResponseSerializer,
                 description=(

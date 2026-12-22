@@ -25,6 +25,7 @@ from mcp_server.tools.base import (
     soft_delete_reason,
     soft_delete_reason_properties,
     validate_artifact_write,
+    validation_error,
 )
 from mcp_server.tools.system_fields import (
     SYSTEM_FIELD_NAMES,
@@ -910,6 +911,8 @@ class GenericCrudToolGroup(BaseToolGroup):
             # Without this branch the shared guard's 403 fell into the
             # catch-all below and was masked as INTERNAL_ERROR.
             return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
         except Exception:
@@ -1028,7 +1031,7 @@ class GenericCrudToolGroup(BaseToolGroup):
                 expected_version=params.get("expected_version"),
             )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except Exception as exc:  # noqa: BLE001 — mapped centrally when possible

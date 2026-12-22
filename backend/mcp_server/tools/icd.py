@@ -717,7 +717,7 @@ class IcdToolGroup(BaseToolGroup):
             if "max_value" in params:
                 values["max_value"] = _parse_decimal(params, "max_value")
         except ValidationError as exc:
-            return {}, ToolResult.error("VALIDATION_ERROR", str(exc))
+            return {}, validation_error(exc)
         if "ordering" in params:
             try:
                 values["ordering"] = int(params["ordering"])

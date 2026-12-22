@@ -31,6 +31,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_api.serializers_write_envelope import RuleWarningSerializer
+
 from application.architecture_decompose_service import (
     ArchitectureDecomposeService,
     DecompositionAuditError,
@@ -132,6 +134,7 @@ class DecompositionCommitResultSerializer(serializers.Serializer):
     created_link_ids = serializers.ListField(child=serializers.CharField())
     verified_rules = serializers.ListField(child=serializers.CharField())
     counts = serializers.DictField(child=serializers.IntegerField())
+    warnings = RuleWarningSerializer(many=True, required=False)
 
 
 class WorkspaceArchitectureDecomposeView(APIView):

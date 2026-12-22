@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./common";
+import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // Requirement (mirrors RequirementSerializer)
@@ -87,6 +87,8 @@ export interface StakeholderNeed extends SystemFieldValues {
   custom_fields?: CustomFields;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 export interface Requirement extends SystemFieldValues {
@@ -129,6 +131,8 @@ export interface Requirement extends SystemFieldValues {
   custom_fields?: CustomFields;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------

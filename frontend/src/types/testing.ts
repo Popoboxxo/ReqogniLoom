@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./common";
+import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // TestCase (mirrors TestCaseSerializer)
@@ -122,6 +122,8 @@ export interface TestCase extends SystemFieldValues {
   custom_fields?: CustomFields;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------

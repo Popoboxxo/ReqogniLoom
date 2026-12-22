@@ -371,6 +371,12 @@ def _transition_error(
         return _error_payload(
             index, artifact_id, "VALIDATION_ERROR", str(exc), details=details
         )
+    if isinstance(exc, RuleBlocked):
+        # SPEC-reaction-rules AC-08: a ``block`` rule refuses only this item and
+        # names the rule (the same per-entry shape bulk update uses).
+        return _error_payload(
+            index, artifact_id, RuleBlocked.code, str(exc), details=exc.details
+        )
     if isinstance(exc, ValidationError):
         return _error_payload(index, artifact_id, "VALIDATION_ERROR", str(exc))
     return None

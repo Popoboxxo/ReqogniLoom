@@ -54,7 +54,13 @@ from persistence.models import (
     Workspace,
 )
 from persistence.tenancy import TenantContext
-from workflow.services import create_default_workflow
+from workflow import state_reader
+from workflow.services import (
+    create_default_workflow,
+    get_available_transitions,
+    initial_state_for,
+    outdate,
+)
 
 Cell = tuple[str, str, str]  # item type, adapter, operation
 
@@ -174,6 +180,29 @@ class ContractEnv:
     def block(self, item_type: str, *fields: str, **over) -> ReactionRule:
         action = {"type": "block", "text": "Not like this"}
         return self.rule(item_type, [action], *fields, **over)
+
+    def transition_rule(
+        self,
+        item_type: str,
+        actions: list[dict],
+        *,
+        to: str,
+        source: str | None = None,
+    ) -> ReactionRule:
+        """A ``transition``-trigger rule for one target (and optional source) state."""
+        self.arm()
+        trigger: dict[str, Any] = {"kind": "transition", "to": [to]}
+        if source:
+            trigger["from"] = [source]
+        return ReactionRule.objects.create(
+            tenant_id=self.ctx.tenant_id,
+            workspace=self.workspace,
+            key=f"t{ReactionRule.objects.count()}",
+            name=RULE_NAME,
+            item_type=item_type,
+            trigger=trigger,
+            actions=actions,
+        )
 
     def item(self, item_type: str, **values: Any) -> Any:
         """An item written through its service; its trigger field is "before"."""
@@ -328,7 +357,7 @@ def _call(env: ContractEnv, cell: Cell, item: Any, values: dict[str, Any]) -> tu
     """Perform the cell's write; return (succeeded, error code)."""
     item_type, adapter, operation = cell
     spec = SPECS[item_type]
-    if item_type == "Diagram" and operation != "delete":
+    if item_type == "Diagram" and operation in ("create", "update"):
         values["content"] = values.pop("payload")
         if operation == "update":
             values["payload_format"] = "mermaid"
@@ -343,8 +372,21 @@ def _call(env: ContractEnv, cell: Cell, item: Any, values: dict[str, Any]) -> tu
             values = {"data": values}
         result = env.mcp(f"{spec.tool}.{verb}", **target, **values)
         return result.success, (result.error_code, result.details)
-    method = {"create": "post", "update": "patch", "delete": "delete"}[operation]
-    path = spec.collection + "/" + ("" if item is None else f"{item.id}/")
+    method = {
+        "create": "post",
+        "update": "patch",
+        "delete": "delete",
+        "reactivate": "post",
+        "transition": "post",
+    }[operation]
+    suffix = {
+        "create": "",
+        "update": f"{item.id if item is not None else ''}/",
+        "delete": f"{item.id if item is not None else ''}/",
+        "reactivate": f"{item.id if item is not None else ''}/reactivate/",
+        "transition": f"{item.id if item is not None else ''}/transitions/",
+    }[operation]
+    path = spec.collection + "/" + suffix
     response = env.rest(method, path, values)
     if response.status_code < 300:
         return True, None
@@ -423,6 +465,154 @@ def _goal_delete(env: ContractEnv) -> None:
     assert [entry[:2] for entry in seen] == [(item.artifact_id, 1)]
 
 
+def _transition_call(
+    env: ContractEnv,
+    item_type: str,
+    adapter: str,
+    item: Any,
+    target_state: str,
+) -> tuple[bool, Any]:
+    """Perform one transition through the cell's transport."""
+    change = {"target_state": target_state, "change_reason": "probe"}
+    if adapter == "rest":
+        response = env.rest(
+            "post", f"{SPECS[item_type].collection}/{item.id}/transitions/", change
+        )
+        if response.status_code < 300:
+            return True, None
+        assert response.status_code == 400, response.content
+        error = response.json()["error"]
+        return False, (error["code"], error["details"])
+    # The generic artifact.transition tool is the MCP twin of the transition
+    # route for every artifact type.
+    result = env.mcp(
+        "artifact.transition",
+        artifact_id=str(item.artifact_id),
+        item_type=item_type,
+        **change,
+    )
+    return result.success, (result.error_code, result.details)
+
+
+def _transition_probe(
+    item_type: str, adapter: str
+) -> Callable[[ContractEnv], None]:
+    def probe(env: ContractEnv) -> None:
+        item = env.item(item_type)
+        env.arm()
+        available = get_available_transitions(
+            item.id, item_type, env.workspace.id
+        )
+        # Avoid the approval/verification/freeze gates: the probe tests the
+        # reaction rule, not the workspace's mandatory-field policy.
+        gated = {"approved", "verified", "freigegeben", "blocked"}
+        targets = [
+            t
+            for t in available.transitions
+            if not t.signature_gate and t.to_state.casefold() not in gated
+        ]
+        assert targets, f"{item_type}: no transition to probe"
+        target = targets[0].to_state
+        rule = env.transition_rule(
+            item_type,
+            [{"type": "block", "text": "Not like this"}],
+            to=target,
+            source=available.current_state,
+        )
+        before = env.stored()
+        succeeded, error = _transition_call(
+            env, item_type, adapter, item, target
+        )
+        assert not succeeded
+        assert error == ("RULE_BLOCKED", {"rule_name": RULE_NAME}), error
+        assert env.stored() == before, "transition wrote despite the block"
+        assert state_reader.current_state(item_type, item.id) == available.current_state
+        rule.delete()
+        succeeded, error = _transition_call(
+            env, item_type, adapter, item, target
+        )
+        assert succeeded, error
+        assert state_reader.current_state(item_type, item.id) == target
+
+    return probe
+
+
+def _reactivate_probe(
+    item_type: str, adapter: str
+) -> Callable[[ContractEnv], None]:
+    def probe(env: ContractEnv) -> None:
+        item = env.item(item_type)
+        env.arm()
+        restored_state = state_reader.current_state(item_type, item.id)
+        if not restored_state:
+            # Some creators do not initialise WorkflowItemState; outdate() /
+            # reactivate() lazily seed it at the definition's initial state.
+            restored_state = initial_state_for(env.ctx, item_type, env.workspace.id)
+        if item_type == "Goal":
+            # Goal has no soft-delete flag: archiving is a workflow transition.
+            env.service("Goal").archive(item.id, env.ctx, change_reason="old")
+            env.arm()
+            source_state = state_reader.current_state(item_type, item.id)
+        else:
+            outdate(
+                item.id,
+                item_type,
+                env.workspace.id,
+                env.ctx,
+                reason="old",
+            )
+            env.arm()
+            source_state = "outdated"
+        rule = env.transition_rule(
+            item_type,
+            [{"type": "block", "text": "Not like this"}],
+            to=restored_state,
+            source=source_state,
+        )
+        before = env.stored()
+        succeeded, error = _call(env, (item_type, adapter, "reactivate"), item, {})
+        assert not succeeded
+        assert error == ("RULE_BLOCKED", {"rule_name": RULE_NAME}), error
+        assert env.stored() == before, "reactivation wrote despite the block"
+        assert state_reader.current_state(item_type, item.id) == source_state
+        rule.delete()
+        succeeded, error = _call(env, (item_type, adapter, "reactivate"), item, {})
+        assert succeeded, error
+        if item_type == "Goal":
+            assert state_reader.current_state(item_type, item.id) == restored_state
+        else:
+            assert (
+                Artifact.objects.get(id=item.artifact_id).lifecycle_status
+                == "active"
+            )
+
+    return probe
+
+
+def _restore_work_item_probe(env: ContractEnv) -> None:
+    """``WorkItemService.restore_work_item`` runs the transition hook."""
+    item = env.item("WorkItem")
+    env.arm()
+    restored_state = state_reader.current_state("WorkItem", item.id)
+    outdate(item.id, "WorkItem", env.workspace.id, env.ctx, reason="old")
+    env.arm()
+    rule = env.transition_rule(
+        "WorkItem",
+        [{"type": "block", "text": "Not like this"}],
+        to=restored_state,
+        source="outdated",
+    )
+    before = env.stored()
+    with pytest.raises(RuleBlocked, match=RULE_NAME):
+        env.service("WorkItem").restore_work_item(item.id, env.ctx)
+    env.arm()
+    assert env.stored() == before
+    rule.delete()
+    env.service("WorkItem").restore_work_item(item.id, env.ctx)
+    env.arm()
+    assert Artifact.objects.get(id=item.artifact_id).lifecycle_status == "active"
+
+
 def watch_deletes(env: ContractEnv, item: Any) -> list[tuple[UUID, int, str]]:
     """Link *item* and record what the delete hook still finds of it."""
     other = env.item("Requirement", title="Neighbour")
@@ -451,6 +641,14 @@ CELL_PROBES: dict[Cell, Callable[[ContractEnv], None]] = {
     for adapter in ("rest", "mcp")
     for operation in ("create", "update", "delete")
 }
+for _item_type in SPECS:
+    for _adapter in ("rest", "mcp"):
+        CELL_PROBES[(_item_type, _adapter, "transition")] = _transition_probe(
+            _item_type, _adapter
+        )
+        CELL_PROBES[(_item_type, _adapter, "reactivate")] = _reactivate_probe(
+            _item_type, _adapter
+        )
 CELL_PROBES[("Goal", "rest", "delete")] = _goal_delete
 CELL_PROBES[("Goal", "rest", "update")] = _goal_update
 
@@ -719,6 +917,7 @@ WRITER_PROBES |= {
         "progress",
         lambda env, item: env.service("WorkItem").set_progress(item.id, 50, env.ctx),
     ),
+    "application/work_item_service.py::WorkItemService.restore_work_item": _restore_work_item_probe,
     "application/goal_service.py::GoalService.create_version": _updates("Goal", "update"),
     "application/main_goal_service.py::MainGoalService._insert_with_next_sequence": (
         _creates("MainGoal")

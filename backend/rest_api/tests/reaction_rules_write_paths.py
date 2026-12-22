@@ -13,11 +13,7 @@ from __future__ import annotations
 
 #: Tasks that have not connected their paths yet. A task removes its own line;
 #: its strict xfail parametrizations then have to pass.
-PENDING_TASKS: frozenset[str] = frozenset(
-    {
-        "Task 8",
-    }
-)
+PENDING_TASKS: frozenset[str] = frozenset()
 
 
 def _each(module: str, *qualnames: str) -> tuple[str, ...]:
@@ -136,6 +132,12 @@ CONNECTED: dict[str, str] = {
         ),
         "Task 7",
     ),
+    # The workflow transition hook (transition/outdate/reactivate) is the one
+    # seam these paths run through; restore_work_item calls reactivate.
+    **dict.fromkeys(
+        _each("application/work_item_service", "WorkItemService.restore_work_item"),
+        "Task 8",
+    ),
 }
 
 _IMPORT = "Import runs no rules (spec 4.1/4.6); 'recompute now' job instead."
@@ -145,10 +147,6 @@ _STRUCTURE = "Tree position only (parent, sort key); no defined attribute value.
 _DERIVED = "System-maintained bookkeeping, not a client-editable attribute."
 _WORKFLOW = "Workflow state write; rules run through the transition hook (Task 8)."
 _DELETE = "Soft delete of the lifecycle; covered by the delete cells."
-_RESTORE = (
-    "Lifecycle restore; no contract cell exists for reactivate yet. The hook and "
-    "its cell belong to Task 8."
-)
 _RULES = "Saves what the rules decided; running them again would recurse."
 _NOT_ARTIFACT = "Saves a row that is not a rule item type (the scan matches names)."
 
@@ -307,10 +305,6 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             ),
             *_each("icd/services", "delete_icd"),
         ),
-    ),
-    (
-        _RESTORE,
-        _each("application/work_item_service", "WorkItemService.restore_work_item"),
     ),
     (_RULES, _each("application/reaction_rules/runner", "_store")),
     (

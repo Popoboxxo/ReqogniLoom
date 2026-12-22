@@ -8,7 +8,7 @@
  * the backing Artifact, exactly like every other artifact.
  */
 
-import type { CustomFields, ISODateTime, UUID } from "./common";
+import type { CustomFields, ISODateTime, UUID, RuleWarning } from "./common";
 import type { WorkflowTransitionStateChange } from "./workflow";
 
 /** `persistence.models.WorkItem.Kind` — the five item kinds. */
@@ -55,6 +55,8 @@ export interface WorkItem {
   version: number;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 /** One trace link carried by a resume entry (both directions). */
@@ -114,4 +116,6 @@ export interface WorkItemTransitionsResponse {
 export interface WorkItemTransitionResult extends WorkflowTransitionStateChange {
   version: number;
   work_item: WorkItem;
+  /** Additive reaction-rule warnings; absent when empty, never on GET. */
+  warnings?: RuleWarning[];
 }

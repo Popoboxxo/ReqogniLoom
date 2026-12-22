@@ -59,6 +59,31 @@ export interface SystemFieldValues {
 }
 
 // ---------------------------------------------------------------------------
+// Reaction-rule warning envelope (SPEC-reaction-rules 6.4, AC-18)
+// ---------------------------------------------------------------------------
+
+/**
+ * One warning produced by a reaction rule on a write.
+ * Mirrors the backend `RuleWarning` (`{code, detail, rule}`).
+ */
+export interface RuleWarning {
+  code: string;
+  detail: string;
+  rule: string | null;
+}
+
+/**
+ * Additive top-level `warnings` key of a write response (create/update/
+ * transition). Present **only** when non-empty and never on a GET.
+ */
+export interface WriteWarnings {
+  warnings?: RuleWarning[];
+}
+
+/** The unchanged entity payload of a write action plus its optional warnings. */
+export type WriteResponse<T> = T & WriteWarnings;
+
+// ---------------------------------------------------------------------------
 // Paginated response (mirrors StandardPagination format)
 // ---------------------------------------------------------------------------
 

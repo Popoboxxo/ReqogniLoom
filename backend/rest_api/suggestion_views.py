@@ -90,6 +90,7 @@ from application.suggestion_service import SuggestionService
 from application.trace_link_service import AgentSelfConfirmError
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.query_params import parse_workspace_id
+from rest_api.serializers_write_envelope import write_response_serializer
 from rest_api.serializers import (
     StandardPagination,
     SuggestionCaptureSerializer,
@@ -298,7 +299,14 @@ class SuggestionAcceptView(APIView):
     suggestion that does not exist in this tenant.
     """
 
-    @extend_schema(request=None, responses={200: SuggestionSerializer})
+    @extend_schema(
+        request=None,
+        responses={
+            200: write_response_serializer(
+                "SuggestionAcceptResponseSerializer", SuggestionSerializer
+            )
+        },
+    )
     def post(
         self, request: Request, suggestion_id: str, *args: Any, **kwargs: Any
     ) -> Response:

@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID } from "./common";
+import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // ArtifactKind
@@ -81,6 +81,8 @@ export interface Adr extends SystemFieldValues {
   uid?: string;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +106,8 @@ export interface Goal extends SystemFieldValues {
   version: number;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 /**
@@ -142,6 +146,8 @@ export interface MainGoal {
    * response omits it (not a persisted field, see MainGoalSerializer).
    */
   is_mock_fallback?: boolean;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------
@@ -195,6 +201,8 @@ export interface Risk {
   uid?: string;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------
@@ -231,4 +239,6 @@ export interface Issue extends SystemFieldValues {
   uid?: string;
   created_at: ISODateTime;
   updated_at: ISODateTime;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }

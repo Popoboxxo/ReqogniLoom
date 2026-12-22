@@ -47,6 +47,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     OpenApiTypes,
     extend_schema,
+    extend_schema_view,
     inline_serializer,
     set_override,
 )
@@ -210,6 +211,7 @@ from rest_api.mixins import (
 from rest_api.not_found import ROUTE_NOT_FOUND_MESSAGE
 
 logger = logging.getLogger(__name__)
+
 # INT-06 (findings 075/077/090): the shared error-response schema for the
 # documented error cases on the audited endpoints.
 from rest_api.openapi import ErrorResponseSerializer
@@ -241,6 +243,15 @@ from rest_api.platform_schema_serializers import (
     RequirementHistoryResponseSerializer,
 )
 from rest_api.schema import ReqLoAutoSchema
+from rest_api.serializers_diagram import (
+    WorkflowTransitionRequestSerializer,
+    WorkflowTransitionsResponseSerializer,
+)
+from rest_api.serializers_write_envelope import (
+    GlossaryDeriveWriteResponseSerializer,
+    transition_response_serializer,
+    write_response_serializer,
+)
 from rest_api.serializers import (
     AdrSerializer,
     ArchitectureAllocationCoverageSerializer,
@@ -308,6 +319,22 @@ from application.reaction_rules.writes import (
     rule_write,
     sent_names,
 )
+
+# --- Write-response serializers (SPEC-reaction-rules 6.4) -------------------
+# Additive, write-only ``warnings`` key next to the unchanged entity fields.
+_GLOSSARY_TERM_CREATE_RESPONSE = write_response_serializer(
+    "GlossaryTermCreateResponseSerializer", GlossaryTermSerializer
+)
+_GLOSSARY_TERM_UPDATE_RESPONSE = write_response_serializer(
+    "GlossaryTermUpdateResponseSerializer", GlossaryTermSerializer
+)
+_GLOSSARY_TERM_TRANSITION_RESPONSE = transition_response_serializer(
+    "GlossaryTermTransitionResponseSerializer"
+)
+_GLOSSARY_TERM_REACTIVATE_RESPONSE = transition_response_serializer(
+    "GlossaryTermReactivateResponseSerializer"
+)
+
 
 
 
@@ -398,6 +425,50 @@ class ConsistencyStatusView(APIView):
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _GLOSSARY_TERM_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted glossary term",
+        responses={
+            200: _GLOSSARY_TERM_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Term is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Semantic Project Glossary (REQ-L1-044).
 
@@ -477,6 +548,7 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         except Exception as e:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(e, lang)
 
+    @extend_schema(responses={201: _GLOSSARY_TERM_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
         lang = detect_lang(request)
@@ -575,7 +647,7 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 ),
             ),
             201: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=GlossaryDeriveWriteResponseSerializer,
                 description=(
                     "Write mode: the persistence receipt. Body: `written` "
                     "(array of objects with `id`, `term`, `status` and the "
@@ -685,6 +757,7 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("GlossaryTermViewSet.derive: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={200: _GLOSSARY_TERM_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         ctx = get_auth_context(request)
         lang = detect_lang(request)

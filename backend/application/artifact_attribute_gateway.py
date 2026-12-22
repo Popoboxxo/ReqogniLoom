@@ -174,12 +174,7 @@ def carrier_for(attribute: dict[str, Any]) -> AttributeCarrier:
 #: (``rest_api.views._SYSTEM_FIELD_NAMES``,
 #: ``mcp_server.tools.system_fields.SYSTEM_FIELD_NAMES``), and a second,
  #: hand-typed copy of this list is exactly how the two would drift.
-ARTIFACT_SYSTEM_FIELD_NAMES: tuple[str, ...] = (
-    "owner",
-    "reporter",
-    "priority",
-    "stakeholder",
-)
+from application.artifact_field_names import ARTIFACT_SYSTEM_FIELD_NAMES
 
 #: Core attributes whose column lives on the backing ``Artifact`` rather than on
 #: the type-specific entity (spec section 3, ADR-004). ``owner``/``reporter`` are

@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { ISODateTime, UUID } from "./common";
+import type { ISODateTime, UUID, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // Diagram (mirrors DiagramSerializer, REQ-L0-016 / REQ-L2-DS-001)
@@ -119,6 +119,8 @@ export interface Diagram {
   // (or null) for a workspace-less legacy diagram, which owns no Artifact.
   artifact_id?: UUID | null;
   global_uuid?: UUID | null;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 export interface DiagramDetail extends Diagram {

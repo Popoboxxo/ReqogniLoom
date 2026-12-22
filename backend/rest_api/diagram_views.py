@@ -62,6 +62,10 @@ from rest_api.auth_enforcer import get_auth_context
 from rest_api.mixins.workflow_transitions import WorkflowTransitionsMixin
 from rest_api.query_params import parse_workspace_id
 from rest_api.serializers import StandardPagination, build_error_response, detect_lang
+from rest_api.serializers_write_envelope import (
+    transition_response_serializer,
+    write_response_serializer,
+)
 from rest_api.serializers_diagram import (
     ArtifactDiffResponseSerializer,
     ArtifactVersionEntrySerializer,
@@ -151,7 +155,9 @@ def _assert_diagram_readable(diagram: Any, ctx: Any) -> None:
             summary="Perform a gated Diagram workflow transition",
             request=WorkflowTransitionRequestSerializer,
             responses={
-                200: WorkflowTransitionResultSerializer,
+                200: transition_response_serializer(
+                    "DiagramTransitionResponseSerializer"
+                ),
                 400: OpenApiResponse(description="target_state missing or malformed revision assertion."),
                 403: OpenApiResponse(description="Transition not permitted."),
                 404: OpenApiResponse(
@@ -165,7 +171,9 @@ def _assert_diagram_readable(diagram: Any, ctx: Any) -> None:
         summary="Reactivate a soft-deleted Diagram",
         request=None,
         responses={
-            200: WorkflowTransitionResultSerializer,
+            200: transition_response_serializer(
+                "DiagramReactivateResponseSerializer"
+            ),
             400: OpenApiResponse(description="Diagram is not currently outdated."),
             403: OpenApiResponse(description="Write role required."),
             404: OpenApiResponse(description="Diagram not found / no workspace assigned."),
@@ -325,7 +333,9 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         summary="Create a diagram with its initial version",
         request=DiagramCreateRequestSerializer,
         responses={
-            201: DiagramResponseSerializer,
+            201: write_response_serializer(
+                "DiagramCreateResponseSerializer", DiagramResponseSerializer
+            ),
             400: OpenApiResponse(
                 description=(
                     "name or workspace_id missing, workspace_id not a valid "
@@ -472,7 +482,9 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         summary="Append a new diagram version",
         request=DiagramUpdateRequestSerializer,
         responses={
-            200: DiagramVersionResponseSerializer,
+            200: write_response_serializer(
+                "DiagramUpdateResponseSerializer", DiagramVersionResponseSerializer
+            ),
             400: OpenApiResponse(
                 description="payload_format/content missing or payload fails type validation."
             ),
@@ -559,6 +571,8 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except Exception:
             logger.exception("DELETE /diagrams/%s/ destroy failed", pk)
             return Response(

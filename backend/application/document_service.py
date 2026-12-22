@@ -1199,6 +1199,11 @@ class DocumentService(ServiceBase):
                 ctx=ctx,
             )
         except ValueError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                # A block rule is a domain refusal with its own code and rule
+                # name; the generic ValueError wording below must not flatten
+                # it. Checked by code to keep the R2S-009 import graph clean.
+                raise
             # ``reactivate`` raises a bare ValueError both for "no backing
             # artifact" (impossible here) and "not outdated" (a client error).
             raise ValidationError(

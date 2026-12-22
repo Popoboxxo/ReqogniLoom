@@ -52,9 +52,20 @@ from rest_api.serializers_diagram import (
     MermaidSourceResponseSerializer,
     MermaidSourceSerializer,
 )
+from rest_api.serializers_write_envelope import write_response_serializer
 from rest_api.views import _service_error_response
 
 logger = logging.getLogger(__name__)
+
+#: Write-action variants of the sub-resource output serializers: the GET
+#: responses stay unchanged, while POST/PUT add the optional write-only
+#: ``warnings`` key of SPEC-reaction-rules 6.4.
+_CANVAS_STROKE_WRITE_RESPONSE = write_response_serializer(
+    "CanvasStrokeWriteResponseSerializer", CanvasStrokeResponseSerializer
+)
+_MERMAID_SOURCE_WRITE_RESPONSE = write_response_serializer(
+    "MermaidSourceWriteResponseSerializer", MermaidSourceResponseSerializer
+)
 
 
 # ---------------------------------------------------------------------------
@@ -200,8 +211,11 @@ class CanvasStrokeView(APIView):
         request=CanvasStrokeDataSerializer,
         responses={
             200: OpenApiResponse(
-                response=CanvasStrokeResponseSerializer,
-                description="Updated canvas data.",
+                response=_CANVAS_STROKE_WRITE_RESPONSE,
+                description=(
+                    "Updated canvas data, plus the additive write-only "
+                    "`warnings` list when a reaction rule warned."
+                ),
             ),
             400: OpenApiResponse(description="Validation error."),
             404: OpenApiResponse(description="Diagram not found."),
@@ -282,8 +296,11 @@ class CanvasStrokeView(APIView):
         request=CanvasStrokeDataSerializer,
         responses={
             200: OpenApiResponse(
-                response=CanvasStrokeResponseSerializer,
-                description="Replaced canvas data.",
+                response=_CANVAS_STROKE_WRITE_RESPONSE,
+                description=(
+                    "Replaced canvas data, plus the additive write-only "
+                    "`warnings` list when a reaction rule warned."
+                ),
             ),
             400: OpenApiResponse(description="Validation error."),
             404: OpenApiResponse(description="Diagram not found."),
@@ -424,8 +441,11 @@ class MermaidSourceView(APIView):
         request=MermaidSourceSerializer,
         responses={
             200: OpenApiResponse(
-                response=MermaidSourceResponseSerializer,
-                description="Updated Mermaid source.",
+                response=_MERMAID_SOURCE_WRITE_RESPONSE,
+                description=(
+                    "Updated Mermaid source, plus the additive write-only "
+                    "`warnings` list when a reaction rule warned."
+                ),
             ),
             400: OpenApiResponse(description="Validation error."),
             404: OpenApiResponse(description="Diagram not found."),

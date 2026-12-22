@@ -52,6 +52,7 @@ from rest_api.mixins.workflow_state import WorkflowStateSerializerMixin
 from rest_api.mixins.workflow_transitions import _ALWAYS_ALLOWED_PATCH_FIELDS
 from rest_api.preset_guard import FieldFilter
 from rest_api.sanitization import FreeTextFieldMarker, validate_free_text
+from rest_api.serializers_write_envelope import RuleWarningSerializer
 from workflow.item_types import KNOWN_WORKFLOW_ITEM_TYPES
 
 
@@ -509,6 +510,19 @@ class DocumentSerializer(
     updated_at = serializers.DateTimeField(read_only=True)
 
 
+class DocumentAdoptWriteResponseSerializer(serializers.Serializer):
+    """200 write response of ``POST /api/v1/documents/{id}/adopt/``."""
+
+    document = DocumentSerializer(
+        help_text="The adopted Document payload in its new loom-owned state."
+    )
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
+
+
 
 class DocumentReadingChapterSerializer(serializers.Serializer):
     """One chapter of the document reading view (R1).
@@ -919,6 +933,11 @@ class BulkUpdateResponseSerializer(serializers.Serializer):
         ),
     )
     errors = BulkUpdateErrorSerializer(many=True)
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
 
 
 
@@ -992,8 +1011,14 @@ class BulkTransitionResponseSerializer(serializers.Serializer):
         many=True,
         help_text=(
             "Rows the graph or a gate refused, with index, artifact_id, code and "
-            "message. Codes: VALIDATION_ERROR | NOT_FOUND | FORBIDDEN | CONFLICT."
+            "message. Codes: RULE_BLOCKED | VALIDATION_ERROR | NOT_FOUND | "
+            "FORBIDDEN | CONFLICT."
         ),
+    )
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
     )
 
 

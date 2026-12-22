@@ -661,6 +661,8 @@ class GoalToolGroup(BaseToolGroup):
             # a caller-retryable conflict, not an internal error.
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                return validation_error(exc)
             return self._invalid_target_state_error(
                 service, goal_id, auth_context, str(exc)
             )
@@ -767,6 +769,8 @@ class GoalToolGroup(BaseToolGroup):
             # race is caller-retryable, not an internal error.
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                return validation_error(exc)
             return self._invalid_target_state_error(
                 service, goal_id, auth_context, str(exc)
             )
@@ -825,6 +829,8 @@ class GoalToolGroup(BaseToolGroup):
             # GitHub #1129: same mapping as goal.transition (CR-08).
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                return validation_error(exc)
             return self._invalid_target_state_error(
                 service, goal_id, auth_context, str(exc)
             )
@@ -1093,7 +1099,7 @@ class MainGoalToolGroup(BaseToolGroup):
             # GitHub #1129: same mapping as goal.transition (CR-08).
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok({"main_goal": result})
 
     def _handle_list_versions(

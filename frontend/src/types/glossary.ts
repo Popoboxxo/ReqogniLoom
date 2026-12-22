@@ -6,7 +6,7 @@
  * moved verbatim.
  */
 
-import type { GlossaryReferenceMode, SystemFieldValues } from "./common";
+import type { GlossaryReferenceMode, SystemFieldValues, RuleWarning } from "./common";
 
 // ---------------------------------------------------------------------------
 // Glossary
@@ -42,6 +42,8 @@ export interface GlossaryTerm extends SystemFieldValues {
   global_uuid?: string;
   created_at?: string;
   updated_at?: string;
+  /** Write-response reaction-rule warnings (absent when empty; never on GET). */
+  warnings?: RuleWarning[];
 }
 
 // ---------------------------------------------------------------------------

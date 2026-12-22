@@ -1244,6 +1244,8 @@ class RequirementsToolGroup(BaseToolGroup):
             # refuse it. Without this branch the shared guard's 403 fell into
             # the catch-all below and was masked as INTERNAL_ERROR.
             return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
         except Exception:
@@ -1288,13 +1290,12 @@ class RequirementsToolGroup(BaseToolGroup):
             return ToolResult.error("RELEASE_NOT_ALLOWED", str(exc))
         except ReleaseTooLargeError as exc:
             return ToolResult.error("RELEASE_TOO_LARGE", str(exc))
-        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc)) if isinstance(
-                exc, ValidationError
-            ) else ToolResult.error(
-                "NOT_FOUND" if isinstance(exc, NotFoundError) else "PERMISSION_DENIED",
-                str(exc),
-            )
+        except ValidationError as exc:
+            return validation_error(exc)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
             ctx=auth_context,
             operation="transition",

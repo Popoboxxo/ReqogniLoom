@@ -18,9 +18,11 @@ from application.artifact_version_service import refresh_head_revision
 from application.comment_service import CommentService
 from application.reaction_rules.engine import (
     RuleOutcome,
+    apply_on_transition,
     apply_on_write,
     rules_enabled,
 )
+from application.reaction_rules.envelope import record_warnings
 from application.reaction_rules.writes import WrittenItem, artifact_of
 from attribute_definitions.field_validation import FieldValidationError
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
@@ -76,9 +78,35 @@ def run_rules(artifact_id: UUID, written: WrittenItem) -> None:
     _store(entity, written, outcome)
 
 
+def run_transition_rules(
+    ctx: Any,
+    entity: Any,
+    item_type: str,
+    from_state: str,
+    to_state: str,
+) -> RuleOutcome:
+    """Evaluate the ``transition`` rules of a workflow move and save the result.
+
+    Registered as the workflow engine's transition hook (SPEC-reaction-rules
+    6.6): runs inside the transition's transaction, so a ``RuleBlocked``
+    rollback leaves the state unchanged and comments/changes persist atomically.
+
+    Raises:
+        RuleBlocked: a ``block`` rule refused the transition.
+    """
+    if not rules_enabled(ctx, entity, item_type, "transition"):
+        return RuleOutcome()
+    outcome = apply_on_transition(ctx, entity, item_type, from_state, to_state)
+    written = WrittenItem(ctx=ctx, item_type=item_type, version_before=None)
+    written.instances = [entity]
+    _store(entity, written, outcome)
+    return outcome
+
+
 def _store(entity: Any, written: WrittenItem, outcome: RuleOutcome) -> None:
     """Save what the engine decided, as part of the write that caused it."""
     artifact, ctx = entity.artifact, written.ctx
+    record_warnings(outcome.warnings)
     # Not ``ArtifactAttributeGateway.write``: it refuses ``editable="automation"``,
     # which is what a computed attribute is. The engine has validated the values.
     on_artifact: dict[str, Any] = {}
@@ -146,4 +174,4 @@ def _bump_version(entity: Model, version_before: int | None) -> dict[str, int]:
     return {"version": entity.version}
 
 
-__all__ = ["run_rules"]
+__all__ = ["run_rules", "run_transition_rules"]

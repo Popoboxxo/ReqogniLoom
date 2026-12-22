@@ -77,6 +77,7 @@ _OPERATIONS: dict[str, tuple[str, str]] = {
     "create": ("POST", ""),
     "update": ("PATCH", "{id}/"),
     "transition": ("POST", "{id}/transitions/"),
+    "reactivate": ("POST", "{id}/reactivate/"),
     "delete": ("DELETE", "{id}/"),
 }
 
@@ -98,7 +99,7 @@ _REST_OPERATIONS = _rest_operations()
 
 
 def _owner(item_type: str, operation: str) -> str:
-    if operation == "transition":
+    if operation in ("transition", "reactivate"):
         return "Task 8"
     return "Task 6" if item_type in ("Requirement", "Risk") else "Task 7"
 
@@ -152,6 +153,8 @@ def test_only_the_known_cells_do_not_exist() -> None:
         "Goal-mcp-delete",
         "MainGoal-mcp-delete",
         "MainGoal-mcp-update",
+        "MainGoal-mcp-reactivate",
+        "MainGoal-rest-reactivate",
         "MainGoal-rest-delete",
         "MainGoal-rest-update",
     }
@@ -162,6 +165,11 @@ def test_every_artifact_type_has_cells() -> None:
     # A measurement that finds no routes would skip every cell and stay green.
     for collection in _COLLECTIONS.values():
         assert ("POST", f"/api/v1/{collection}/") in _REST_OPERATIONS, collection
+
+
+def test_no_write_path_still_claims_its_task_is_pending() -> None:
+    """Every write path is connected (SPEC-reaction-rules AC-09)."""
+    assert not PENDING_TASKS, sorted(PENDING_TASKS)
 
 
 # ---------------------------------------------------------------------------

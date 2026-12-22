@@ -19,6 +19,11 @@ from difflib import get_close_matches
 from typing import Any
 from uuid import UUID
 
+from application.reaction_rules.envelope import (
+    attach_warnings,
+    clear_warnings,
+    take_warnings,
+)
 from audit.services import mcp_audit_handoff
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
@@ -912,9 +917,14 @@ class BaseToolGroup(ABC):
         handler = getattr(self, method_name, None)
         if handler is None:
             return ToolResult.error("INTERNAL_ERROR", f"Handler '{method_name}' not implemented.")
+        # Each tool call starts with a clean warning bucket; the successful
+        # answer carries the collected rule warnings as an additive top-level
+        # key (SPEC-reaction-rules 6.4).
+        clear_warnings()
         try:
-            return handler(params=params, auth_context=auth_context, api_key=api_key)
+            result = handler(params=params, auth_context=auth_context, api_key=api_key)
         except ParameterError as exc:
+            take_warnings()
             # #2334: an argument-contract violation is a protocol error
             # (-32602 INVALID_PARAMS), not a tool-execution failure -- the
             # handler never ran. `ToolResult.invalid_params` keeps the string
@@ -922,6 +932,7 @@ class BaseToolGroup(ABC):
             # answers a JSON-RPC error instead of HTTP 200 + isError.
             return ToolResult.invalid_params(str(exc))
         except Exception as exc:
+            take_warnings()
             mapped = map_tool_exception(exc)
             if mapped is not None:
                 # Design §4.5 (plan S5.3): a change-impact refusal comes back
@@ -942,6 +953,10 @@ class BaseToolGroup(ABC):
             # return only a static message to the caller.
             logger.exception("Error in %s.%s for tool=%s", type(self).__name__, method_name, tool_name)
             return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
+        warnings = take_warnings()
+        if result.success and warnings and isinstance(result.data, dict):
+            attach_warnings(result.data, warnings)
+        return result
 
 
 __all__ = [
