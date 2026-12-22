@@ -114,6 +114,7 @@ from mcp_server.tools.ai_derivation import (
 )
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     ParameterError,
     artifact_custom_fields,
     mcp_audit_handoff,
@@ -143,6 +144,10 @@ from persistence.models import (
     TestRun,
 )
 from traceability.types import LinkType
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -963,7 +968,7 @@ class McpTestToolGroup(BaseToolGroup):
                 typed_steps = normalize_steps(steps)
                 validate_steps(typed_steps)
             except ValidationError as exc:
-                return ToolResult.error("VALIDATION_ERROR", str(exc))
+                return validation_error(exc)
         # REQ-L2-AS-037: TestService.create_test_case already accepts
         # custom_fields; the handler used to drop it.
         custom_fields = params.get("custom_fields")
@@ -1001,26 +1006,27 @@ class McpTestToolGroup(BaseToolGroup):
             # Codeberg #313: suppress create_test_case's single internal
             # _audit() call for the same entity — write_mcp_audit below is
             # the sole entry.
-            with mcp_audit_handoff():
-                tc = self._service.create_test_case(
-                    workspace_id=workspace_id,
-                    title=str(title),
-                    ctx=auth_context,
-                    description=description,
-                    test_type=test_type,
-                    steps=typed_steps,
-                    custom_fields=custom_fields,
-                    origin=origin,
-                    scenario_kind=scenario_kind,
+            with rule_write(sent=sent_names(params)):
+                with mcp_audit_handoff():
+                    tc = self._service.create_test_case(
+                        workspace_id=workspace_id,
+                        title=str(title),
+                        ctx=auth_context,
+                        description=description,
+                        test_type=test_type,
+                        steps=typed_steps,
+                        custom_fields=custom_fields,
+                        origin=origin,
+                        scenario_kind=scenario_kind,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "TestCase", tc, system_field_values(params), auth_context
                 )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "TestCase", tc, system_field_values(params), auth_context
-            )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1113,17 +1119,18 @@ class McpTestToolGroup(BaseToolGroup):
                 # Codeberg #313: suppress update_test_status's single
                 # internal _audit() call for the same entity —
                 # write_mcp_audit below is the sole entry.
-                with mcp_audit_handoff():
-                    tc = self._service.update_test_status(
-                        test_case_id=tc_id,
-                        execution_status=status,
-                        ctx=auth_context,
-                    )
-                apply_system_fields("TestCase", tc, system_values, auth_context)
+                with rule_write(sent=sent_names(data)):
+                    with mcp_audit_handoff():
+                        tc = self._service.update_test_status(
+                            test_case_id=tc_id,
+                            execution_status=status,
+                            ctx=auth_context,
+                        )
+                    apply_system_fields("TestCase", tc, system_values, auth_context)
             except NotFoundError as exc:
                 return ToolResult.error("NOT_FOUND", str(exc))
             except ValidationError as exc:
-                return ToolResult.error("VALIDATION_ERROR", str(exc))
+                return validation_error(exc)
             except PermissionDeniedError as exc:
                 return ToolResult.error("PERMISSION_DENIED", str(exc))
         else:
@@ -1169,20 +1176,21 @@ class McpTestToolGroup(BaseToolGroup):
                 # Codeberg #313: suppress update_test_case's single internal
                 # _audit() call for the same entity — write_mcp_audit below
                 # is the sole entry.
-                with mcp_audit_handoff():
-                    tc = self._service.update_test_case(
-                        test_case_id=tc_id,
-                        ctx=auth_context,
-                        title=data.get("title"),
-                        description=data.get("description"),
-                        steps=data.get("steps"),
-                        **optional_kwargs,
-                    )
-                apply_system_fields("TestCase", tc, system_values, auth_context)
+                with rule_write(sent=sent_names(data)):
+                    with mcp_audit_handoff():
+                        tc = self._service.update_test_case(
+                            test_case_id=tc_id,
+                            ctx=auth_context,
+                            title=data.get("title"),
+                            description=data.get("description"),
+                            steps=data.get("steps"),
+                            **optional_kwargs,
+                        )
+                    apply_system_fields("TestCase", tc, system_values, auth_context)
             except NotFoundError as exc:
                 return ToolResult.error("NOT_FOUND", str(exc))
             except ValidationError as exc:
-                return ToolResult.error("VALIDATION_ERROR", str(exc))
+                return validation_error(exc)
             except PermissionDeniedError as exc:
                 return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1683,7 +1691,9 @@ class McpTestToolGroup(BaseToolGroup):
                 policy=policy,
                 new_entity_is_link_source=True,
             )
-        except (ValidationError, NotFoundError) as exc:
+        except ValidationError as exc:
+            return validation_error(exc)
+        except NotFoundError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(

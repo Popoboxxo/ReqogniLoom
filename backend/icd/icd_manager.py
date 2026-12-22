@@ -54,6 +54,14 @@ from persistence.artifact_backing import ensure_artifact
 from persistence.errors import ValidationError
 from persistence.models import ArtifactVersion
 from traceability.exceptions import CycleDetectedError
+from application.reaction_rules.writes import (
+    attribute_values,
+    chosen_names,
+    note_revision,
+    note_write,
+    rule_write,
+    sent_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +187,7 @@ def _record_artifact_revision(icd: Icd) -> int:
     # Lazy: baseline.state_capture imports application modules at import time.
     from baseline.state_capture import capture_envelope_fields
 
+    note_revision(icd.artifact_id, revision)
     ArtifactVersion.objects.create(
         tenant=icd.tenant,
         artifact_id=icd.artifact_id,
@@ -282,6 +291,8 @@ class IcdCreateDTO:
     #: REQ-L2-AS-037: extended user-defined attributes persisted on the backing
     #: Artifact (Epic #934 WS1 — Icd previously had no attribute binding).
     custom_fields: dict[str, Any] | None = None
+    #: The writer; without it the write runs no reaction rules.
+    ctx: AuthContext | None = None
 
 
 @dataclass
@@ -304,6 +315,8 @@ class IcdUpdateDTO:
     #: REQ-L2-AS-037: extended user-defined attributes. ``None`` = keep the
     #: artifact's stored map; a provided map replaces it.
     custom_fields: dict[str, Any] | None = None
+    #: The writer; without it the write runs no reaction rules.
+    ctx: AuthContext | None = None
 
 
 @dataclass
@@ -398,6 +411,7 @@ class IcdManager:
     # create_icd — IF-L1-037 (create path)
     # ------------------------------------------------------------------
 
+    @rule_write()
     def create_icd(self, payload: IcdCreateDTO) -> IcdResult:
         """Create a new ICD with its contract at revision 1.
 
@@ -570,12 +584,19 @@ class IcdManager:
                 else:
                     TenantContext.set_tenant(previous_tenant)
 
+        if payload.ctx is not None:
+            chosen = chosen_names(
+                {"name": payload.name, "direction": payload.direction, "interface_type": payload.interface_type, "semantic_description": payload.semantic_description, "preconditions": payload.preconditions, "postconditions": payload.postconditions, "invariants": payload.invariants, "custom_fields": payload.custom_fields},
+                direction="unidirectional",
+            )
+            note_write(payload.ctx, icd, "Icd", {}, chosen)
         return IcdResult(icd=icd, current_version=version)
 
     # ------------------------------------------------------------------
     # update_icd — IF-L1-037 (update path)
     # ------------------------------------------------------------------
 
+    @rule_write()
     def update_icd(
         self,
         icd_id: uuid.UUID,
@@ -616,6 +637,7 @@ class IcdManager:
         """
         with transaction.atomic():
             icd: Icd = Icd.unscoped.select_for_update().get(pk=icd_id, tenant_id=tenant_id)
+            _attributes_before = attribute_values(icd)
             old_preconditions = list(icd.preconditions or [])
             old_postconditions = list(icd.postconditions or [])
             old_invariants = list(icd.invariants or [])
@@ -726,6 +748,15 @@ class IcdManager:
                     },
                 )
 
+        if payload.ctx is not None:
+            sent = {"name": payload.name, "direction": payload.direction, "interface_type": payload.interface_type, "semantic_description": payload.semantic_description, "preconditions": payload.preconditions, "postconditions": payload.postconditions, "invariants": payload.invariants, "custom_fields": payload.custom_fields}
+            note_write(
+                payload.ctx,
+                icd,
+                "Icd",
+                _attributes_before,
+                sent_names({k: v for k, v in sent.items() if v is not None}),
+            )
         return IcdResult(
             icd=icd,
             current_version=new_version,

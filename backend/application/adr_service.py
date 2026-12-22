@@ -48,6 +48,13 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -152,6 +159,7 @@ class AdrService(ServiceBase):
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_adr(
         self,
         workspace_id: UUID,
@@ -266,9 +274,11 @@ class AdrService(ServiceBase):
                 payload={"title": title, "artifact_id": str(artifact.id)},
             )
         )
+        note_write(ctx, adr, "Adr", {}, chosen_names({"title": title, "description": description, "context": context, "decision": decision, "consequences": consequences, "custom_fields": custom_fields, "uid": uid}))
         return adr
 
     @atomic_transaction
+    @rule_write()
     def update_adr(
         self,
         adr_id: UUID,
@@ -322,6 +332,7 @@ class AdrService(ServiceBase):
 
         # #269 finding 5: snapshot BEFORE any assignment so the version bump
         # below can be gated on a real value change.
+        _attributes_before = attribute_values(adr)
         _before = snapshot_versioned_fields(adr)
         _custom_fields_changed = False
 
@@ -394,6 +405,7 @@ class AdrService(ServiceBase):
                 },
             )
         )
+        note_write(ctx, adr, "Adr", _attributes_before, chosen_names({"title": title, "description": description, "context": context, "decision": decision, "consequences": consequences, "custom_fields": custom_fields}))
         return adr
 
     @atomic_transaction
@@ -427,6 +439,7 @@ class AdrService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of writing status directly.
+        before_delete(ctx, adr.artifact_id)
         from workflow.services import outdate
 
         outdate(

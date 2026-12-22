@@ -55,6 +55,12 @@ from application.models import DomainEventOutbox, MainGoal
 from persistence.models import Artifact, Tenant, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
+from application.reaction_rules.writes import (
+    after_rules,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -407,6 +413,9 @@ class MainGoalService(ServiceBase):
                         created_by_name=str(ctx.user_id),
                     )
                     main_goal.save()
+                note_write(
+                    ctx, main_goal, "MainGoal", {}, chosen_names({"content": content})
+                )
                 return main_goal
             except IntegrityError as exc:
                 if not _is_sequence_number_collision(exc):
@@ -425,6 +434,7 @@ class MainGoalService(ServiceBase):
         assert last_error is not None  # loop body either returns or sets it
         raise last_error
 
+    @rule_write()
     def _create_row(
         self,
         *,
@@ -516,7 +526,7 @@ class MainGoalService(ServiceBase):
             )
         )
 
-        return {
+        answer = {
             "id": str(main_goal.id),
             "sequence_number": main_goal.sequence_number,
             "content": main_goal.content,
@@ -532,6 +542,8 @@ class MainGoalService(ServiceBase):
             or state_reader.initial_state("MainGoal"),
             "generated_from_goal_ids": list(main_goal.generated_from_goal_ids),
         }
+        after_rules(lambda: answer.update(content=main_goal.content))
+        return answer
 
     # ---------- Approval ----------
 

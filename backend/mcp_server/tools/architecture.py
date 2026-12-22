@@ -67,6 +67,10 @@ from mcp_server.tools.system_fields import (
     apply_system_fields,
     system_field_values,
 )
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -508,25 +512,26 @@ class ArchitectureToolGroup(BaseToolGroup):
             # Codeberg #313: suppress create_architecture_element's single
             # internal _audit() call for the same entity — write_mcp_audit
             # below is the sole entry.
-            with mcp_audit_handoff():
-                el = self._service.create_architecture_element(
-                    workspace_id=workspace_id,
-                    title=str(title),
-                    ctx=auth_context,
-                    description=description,
-                    element_type=element_type,
-                    parent_id=parent_id,
-                    asil_level=asil_level,
-                    make_or_buy=make_or_buy,
-                    custom_fields=custom_fields,
+            with rule_write(sent=sent_names(params)):
+                with mcp_audit_handoff():
+                    el = self._service.create_architecture_element(
+                        workspace_id=workspace_id,
+                        title=str(title),
+                        ctx=auth_context,
+                        description=description,
+                        element_type=element_type,
+                        parent_id=parent_id,
+                        asil_level=asil_level,
+                        make_or_buy=make_or_buy,
+                        custom_fields=custom_fields,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "ArchitectureElement",
+                    el,
+                    system_field_values(params),
+                    auth_context,
                 )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "ArchitectureElement",
-                el,
-                system_field_values(params),
-                auth_context,
-            )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
@@ -633,18 +638,19 @@ class ArchitectureToolGroup(BaseToolGroup):
             # Codeberg #313: suppress update_architecture_element's single
             # internal _audit() call for the same entity — write_mcp_audit
             # below is the sole entry.
-            with mcp_audit_handoff():
-                el = self._service.update_architecture_element(
-                    arch_el_id=arch_id,
-                    ctx=auth_context,
-                    expected_version=expected_version,
-                    **update_kwargs,
+            with rule_write(sent=sent_names(data)):
+                with mcp_audit_handoff():
+                    el = self._service.update_architecture_element(
+                        arch_el_id=arch_id,
+                        ctx=auth_context,
+                        expected_version=expected_version,
+                        **update_kwargs,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact;
+                # the nested `data` object carries them for this tool group.
+                apply_system_fields(
+                    "ArchitectureElement", el, system_values, auth_context
                 )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact;
-            # the nested `data` object carries them for this tool group.
-            apply_system_fields(
-                "ArchitectureElement", el, system_values, auth_context
-            )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except OptimisticLockError as exc:

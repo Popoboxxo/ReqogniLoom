@@ -48,6 +48,9 @@ from diagram.models import Diagram, DiagramRevision  # noqa: F401
 from diagram.traceability_connector import sync_node_links
 from diagram.validator import ValidationResult  # noqa: F401  (H1: re-exported)
 from persistence.transactions import atomic_transaction
+from application.reaction_rules.writes import (
+    before_delete,
+)
 
 if TYPE_CHECKING:
     from auth_tenancy.context import AuthContext
@@ -69,6 +72,7 @@ _canvas_editor = CanvasEditor(manager=_manager)
 
 def create_diagram(
     *,
+    ctx: AuthContext | None = None,
     name: str,
     diagram_type: str,
     payload_format: str,
@@ -105,6 +109,7 @@ def create_diagram(
     REQ-L2-DS-001, REQ-L3-DM-001, REQ-173
     """
     return _manager.create_diagram(
+        ctx=ctx,
         name=name,
         diagram_type=diagram_type,
         payload_format=payload_format,
@@ -119,6 +124,7 @@ def create_diagram(
 
 def update_diagram(
     *,
+    ctx: AuthContext | None = None,
     diagram_id: uuid.UUID,
     payload_format: str,
     content: str,
@@ -146,6 +152,7 @@ def update_diagram(
     REQ-L2-DS-001, REQ-L3-DM-002
     """
     return _manager.update_diagram(
+        ctx=ctx,
         diagram_id=diagram_id,
         payload_format=payload_format,
         content=content,
@@ -285,6 +292,7 @@ def delete_diagram(
     from workflow.services import outdate
 
     diagram = Diagram.objects.get(id=diagram_id, tenant_id=tenant_id)
+    before_delete(ctx, diagram.artifact_id)
     outdate(
         item_id=diagram.id,
         item_type="Diagram",

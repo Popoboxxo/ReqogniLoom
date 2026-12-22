@@ -711,19 +711,20 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         if definition_error is not None:
             return definition_error
         try:
-            item = self.service.create(
-                ctx=ctx,
-                workspace_id=workspace_id,
-                **payload,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "StakeholderNeed", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self.service.create(
+                    ctx=ctx,
+                    workspace_id=workspace_id,
+                    **payload,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "StakeholderNeed", item, ctx)
             return Response(
                 StakeholderNeedSerializer(_need_to_dict(item)).data,
                 status=status.HTTP_201_CREATED,
             )
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError as e:
             return Response(build_error_response("NOT_FOUND", lang, message=str(e)), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -771,20 +772,21 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             data.pop(f, None)
 
         try:
-            item = self.service.update(
-                ctx=get_auth_context(request),
-                need_id=kwargs["pk"],
-                change_reason=change_reason,
-                expected_version=expected_version,
-                **data,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(
-                request, "StakeholderNeed", item, get_auth_context(request)
-            )
+            with rule_write(sent=sent_names(request.data)):
+                item = self.service.update(
+                    ctx=get_auth_context(request),
+                    need_id=kwargs["pk"],
+                    change_reason=change_reason,
+                    expected_version=expected_version,
+                    **data,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(
+                    request, "StakeholderNeed", item, get_auth_context(request)
+                )
             return Response(StakeholderNeedSerializer(_need_to_dict(item)).data)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -816,7 +818,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             self.service.delete(get_auth_context(request), kwargs["pk"], change_reason=change_reason)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -892,7 +894,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_200_OK)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -962,7 +964,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_200_OK)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -3228,20 +3230,21 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_architecture_element(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                element_type=data.get("element_type", ""),
-                parent_id=data.get("parent_id"),
-                asil_level=data.get("asil_level"),
-                make_or_buy=data.get("make_or_buy"),
-                uid=data.get("uid"),
-                custom_fields=data.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_architecture_element(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    element_type=data.get("element_type", ""),
+                    parent_id=data.get("parent_id"),
+                    asil_level=data.get("asil_level"),
+                    make_or_buy=data.get("make_or_buy"),
+                    uid=data.get("uid"),
+                    custom_fields=data.get("custom_fields"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3449,19 +3452,20 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 update_kwargs["asil_level"] = data["asil_level"]
             if "make_or_buy" in data:
                 update_kwargs["make_or_buy"] = data["make_or_buy"]
-            item = self._svc().update_architecture_element(
-                arch_el_id=UUID(pk),
-                ctx=ctx,
-                expected_version=data.get("expected_version"),
-                title=data.get("title"),
-                description=data.get("description"),
-                element_type=data.get("element_type"),
-                # uid is read-only via REST: never forward from PATCH data
-                # (would overwrite stored uid with None). Set only via service/MCP.
-                **update_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_architecture_element(
+                    arch_el_id=UUID(pk),
+                    ctx=ctx,
+                    expected_version=data.get("expected_version"),
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    element_type=data.get("element_type"),
+                    # uid is read-only via REST: never forward from PATCH data
+                    # (would overwrite stored uid with None). Set only via service/MCP.
+                    **update_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4058,30 +4062,31 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_test_case(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                steps=data.get("steps") or None,
-                custom_fields=data.get("custom_fields"),
-                test_type_value=data.get("test_type"),
-                # #424: the client states provenance; `reviewed` is NOT part of
-                # the API surface (the service derives it from `origin`). This
-                # REST path is the productive persistence path of the UI
-                # (DeriveTestCasePanel -> testcasesApi.create), which is why it
-                # must forward `origin` at all.
-                origin=data.get("origin", "manual"),
-                # #402: off-nominal categorisation.
-                scenario_kind=data.get("scenario_kind", "nominal"),
-                # #2351: the requirement link is part of the create
-                # transaction now (invalid target -> 400 and no TestCase),
-                # instead of the old best-effort view block that swallowed
-                # every failure and still answered 201.
-                linked_requirement_id=data.get("linked_requirement_id"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "TestCase", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_test_case(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    steps=data.get("steps") or None,
+                    custom_fields=data.get("custom_fields"),
+                    test_type_value=data.get("test_type"),
+                    # #424: the client states provenance; `reviewed` is NOT part of
+                    # the API surface (the service derives it from `origin`). This
+                    # REST path is the productive persistence path of the UI
+                    # (DeriveTestCasePanel -> testcasesApi.create), which is why it
+                    # must forward `origin` at all.
+                    origin=data.get("origin", "manual"),
+                    # #402: off-nominal categorisation.
+                    scenario_kind=data.get("scenario_kind", "nominal"),
+                    # #2351: the requirement link is part of the create
+                    # transaction now (invalid target -> 400 and no TestCase),
+                    # instead of the old best-effort view block that swallowed
+                    # every failure and still answered 201.
+                    linked_requirement_id=data.get("linked_requirement_id"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "TestCase", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4173,21 +4178,22 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # GH-868: an If-Match header takes precedence (see RequirementViewSet).
             # GH-1396: the lazy loader runs only for header shapes that need a
             # real ETag comparison; a single strong integer tag stays read-free.
-            item = self._svc().update_test_case(
-                test_case_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                change_reason=data.get("change_reason"),
-                expected_version=self.resolve_expected_version(
-                    request,
-                    data,
-                    current=lambda: self._svc().get_test_case(UUID(pk), ctx),
-                ),
-                **extra_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "TestCase", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_test_case(
+                    test_case_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    change_reason=data.get("change_reason"),
+                    expected_version=self.resolve_expected_version(
+                        request,
+                        data,
+                        current=lambda: self._svc().get_test_case(UUID(pk), ctx),
+                    ),
+                    **extra_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "TestCase", item, ctx)
         except (InvalidIfMatch, IfMatchMismatch) as exc:
             # GH-1396: malformed → 400 INVALID_IF_MATCH, unmatchable → 412.
             return self.if_match_error(request, exc)

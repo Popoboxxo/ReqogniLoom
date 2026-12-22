@@ -43,7 +43,7 @@ from application.artifact_diff_service import (
     ArtifactDiffService,
     creation_baseline_entry,
 )
-from application.base import NotFoundError
+from application.base import NotFoundError, ValidationError
 from application.workspace_context_service import get_tenant, get_user
 from application.workspace_service import WorkspaceService
 from diagram.models import Diagram, DiagramType, PayloadFormat
@@ -74,7 +74,7 @@ from rest_api.serializers_diagram import (
     WorkflowTransitionResultSerializer,
     WorkflowTransitionsResponseSerializer,
 )
-from rest_api.views import BaseEntityViewSet
+from rest_api.views import BaseEntityViewSet, _service_error_response
 from traceability.exceptions import TraceLinkError
 
 logger = logging.getLogger(__name__)
@@ -391,11 +391,14 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 description=str(description),
                 created_by=user,
                 workspace_id=workspace_id,
+                ctx=ctx,
             )
             return Response(
                 self._diagram_to_dict(diagram),
                 status=status.HTTP_201_CREATED,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except DiagramValidationError as exc:
             # REQ-L3-DV-001/CR-02: payload failed type-specific validation
             # (e.g. type=block without 'nodes') — fail cleanly with 400
@@ -499,6 +502,7 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 payload_format=str(payload_format),
                 content=str(content),
                 modified_by=user,
+                ctx=ctx,
             )
             return Response({
                 "version_number": new_version.version_number,
@@ -510,6 +514,8 @@ class DiagramViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except DiagramValidationError as exc:
             # Same validation-before-persistence contract as create() (CR-02).
             return Response(

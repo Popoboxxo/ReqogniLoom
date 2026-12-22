@@ -103,6 +103,13 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -390,6 +397,7 @@ class WorkItemService(ServiceBase):
     # ---------- Create ----------
 
     @atomic_transaction
+    @rule_write()
     def create_work_item(
         self,
         workspace_id: UUID,
@@ -551,11 +559,13 @@ class WorkItemService(ServiceBase):
                 "artifact_id": str(artifact.id),
             },
         )
+        note_write(ctx, item, "WorkItem", {}, chosen_names({"title": title, "kind": kind, "body": body, "progress": progress, "blocked_reason": blocked_reason, "next_action": next_action, "evidence_ref": evidence_ref, "due_date": due_date, "exit_criteria": exit_criteria, "custom_fields": custom_fields, "uid": uid, "ordinal": ordinal}, ordinal=0))
         return item
 
     # ---------- Update ----------
 
     @atomic_transaction
+    @rule_write()
     def update_work_item(
         self,
         item_id: UUID,
@@ -653,6 +663,7 @@ class WorkItemService(ServiceBase):
                 "A blocked work item requires a non-empty blocked_reason."
             )
 
+        _attributes_before = attribute_values(item)
         before = snapshot_versioned_fields(item)
         custom_fields_changed = False
 
@@ -712,11 +723,13 @@ class WorkItemService(ServiceBase):
                 "document_id": str(item.document_id),
             },
         )
+        note_write(ctx, item, "WorkItem", _attributes_before, chosen_names({"title": title, "kind": kind, "body": body, "progress": progress, "blocked_reason": blocked_reason, "next_action": next_action, "evidence_ref": evidence_ref, "due_date": due_date, "exit_criteria": exit_criteria, "custom_fields": custom_fields, "ordinal": ordinal}))
         return item
 
     # ---------- Progress ----------
 
     @atomic_transaction
+    @rule_write()
     def set_progress(
         self,
         item_id: UUID,
@@ -760,6 +773,7 @@ class WorkItemService(ServiceBase):
             raise NotFoundError(f"Work item {item_id} not found")
         assert_expected_version(item, expected_version, entity_type="WorkItem")
 
+        _attributes_before = attribute_values(item)
         previous_progress = item.progress
         current_state = state_reader.current_state(
             WORK_ITEM_ITEM_TYPE, item.id
@@ -803,6 +817,7 @@ class WorkItemService(ServiceBase):
             change_reason=change_reason,
             details={"progress": progress},
         )
+        note_write(ctx, item, "WorkItem", _attributes_before, ["progress"])
         return item
 
     # ---------- Transition ----------
@@ -1225,6 +1240,7 @@ class WorkItemService(ServiceBase):
         self._bump_version(item)
         self._record_revision(item, ctx, change_reason=change_reason or "")
 
+        before_delete(ctx, item.artifact_id)
         from workflow.services import outdate
 
         outdate(

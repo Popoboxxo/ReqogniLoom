@@ -32,10 +32,13 @@ from mcp_server.tests.entity_surface_matrix import (
     WRITE_METHODS,
 )
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
+from persistence.models import Artifact
 from rest_api.tests.reaction_rules_probes import (
     CELL_PROBES,
     WRITER_PROBES,
     Cell,
+    RULE_NAME,
+    ContractEnv,
     contract_env,  # noqa: F401 -- fixture of the probes
 )
 from rest_api.tests.reaction_rules_write_paths import (
@@ -339,3 +342,34 @@ def test_every_system_field_caller_is_listed() -> None:
 @pytest.mark.parametrize("caller", _writer_params(SYSTEM_FIELD_CALLERS))
 def test_system_fields_share_one_block_with_the_service_write(caller: str) -> None:
     assert _system_field_callers()[caller], caller
+
+
+def test_a_new_goal_version_keeps_manual_overrides(
+    contract_env: ContractEnv,  # noqa: F811 -- the imported fixture
+) -> None:
+    goal = contract_env.item("Goal")
+    Artifact.objects.filter(id=goal.artifact_id).update(
+        manual_overrides=["description"]
+    )
+    answer = contract_env.service("Goal").update(goal.id, contract_env.ctx, title="Next")
+    contract_env.arm()
+    version = Artifact.objects.get(id=answer["artifact_id"])
+    assert version.id != goal.artifact_id
+    assert version.manual_overrides == ["description"]
+
+
+@pytest.mark.parametrize(
+    ("item_type", "path"), [("StakeholderNeed", "needs"), ("GlossaryTerm", "glossary")]
+)
+def test_system_fields_of_a_dto_type_run_the_rules(
+    item_type: str,
+    path: str,
+    contract_env: ContractEnv,  # noqa: F811 -- the imported fixture
+) -> None:
+    item = contract_env.item(item_type)
+    contract_env.block(item_type, "priority")
+    before = contract_env.stored()
+    response = contract_env.rest("patch", f"{path}/{item.id}/", {"priority": "high"})
+    assert response.status_code == 400, response.content
+    assert response.json()["error"]["details"] == {"rule_name": RULE_NAME}
+    assert contract_env.stored() == before

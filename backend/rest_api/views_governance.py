@@ -150,7 +150,7 @@ from application.requirement_bundle_service import (
     RequirementBundleQueryService,
     describe_attribute_schema,
 )
-from application.reaction_rules.writes import rule_write, sent_names
+from application.reaction_rules.writes import rule_write, sent_names, track_reload
 from application.requirement_update import RequirementUpdate
 from application.services import (
     AdrService,
@@ -2766,24 +2766,25 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_adr(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                description=data.get("description", ""),
-                ctx=ctx,
-                context=data.get("context", ""),
-                decision=data.get("decision", ""),
-                consequences=data.get("consequences", ""),
-                custom_fields=data.get("custom_fields"),
-                # Datenmodell-Konsolidierung Phase 1: a new ADR always starts
-                # at the workflow definition's initial_state. AdrSerializer.status
-                # is read-only (WorkflowStateSerializerMixin), so `data` (the
-                # validated_data) can never carry a client-supplied status, and
-                # create_adr() no longer even accepts one — a client-supplied
-                # `status` is ignored, not rejected, consistent with
-                # ADR-status-single-source.
-            )
-            self._apply_artifact_system_fields(request, "Adr", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_adr(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    description=data.get("description", ""),
+                    ctx=ctx,
+                    context=data.get("context", ""),
+                    decision=data.get("decision", ""),
+                    consequences=data.get("consequences", ""),
+                    custom_fields=data.get("custom_fields"),
+                    # Datenmodell-Konsolidierung Phase 1: a new ADR always starts
+                    # at the workflow definition's initial_state. AdrSerializer.status
+                    # is read-only (WorkflowStateSerializerMixin), so `data` (the
+                    # validated_data) can never carry a client-supplied status, and
+                    # create_adr() no longer even accepts one — a client-supplied
+                    # `status` is ignored, not rejected, consistent with
+                    # ADR-status-single-source.
+                )
+                self._apply_artifact_system_fields(request, "Adr", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -2948,10 +2949,7 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_201_CREATED)
         except ValidationError as e:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(e)),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(
                 build_error_response("NOT_FOUND", lang),
@@ -2992,21 +2990,22 @@ class AdrViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             extra_kwargs["custom_fields"] = data["custom_fields"]
         try:
             ctx = get_auth_context(request)
-            item = self._svc().update_adr(
-                adr_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                context=data.get("context"),
-                decision=data.get("decision"),
-                consequences=data.get("consequences"),
-                change_reason=data.get("change_reason"),
-                # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
-                # stale expected_version → OptimisticLockError → 409 CONFLICT.
-                expected_version=data.get("expected_version"),
-                **extra_kwargs,
-            )
-            self._apply_artifact_system_fields(request, "Adr", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_adr(
+                    adr_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    context=data.get("context"),
+                    decision=data.get("decision"),
+                    consequences=data.get("consequences"),
+                    change_reason=data.get("change_reason"),
+                    # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
+                    # stale expected_version → OptimisticLockError → 409 CONFLICT.
+                    expected_version=data.get("expected_version"),
+                    **extra_kwargs,
+                )
+                self._apply_artifact_system_fields(request, "Adr", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3266,19 +3265,20 @@ class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_test_plan(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                test_levels=data.get("test_levels"),
-                entry_criteria=data.get("entry_criteria", ""),
-                exit_criteria=data.get("exit_criteria", ""),
-                risk_class=data.get("risk_class", "medium"),
-                environments=data.get("environments"),
-                custom_fields=data.get("custom_fields"),
-            )
-            self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_test_plan(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    test_levels=data.get("test_levels"),
+                    entry_criteria=data.get("entry_criteria", ""),
+                    exit_criteria=data.get("exit_criteria", ""),
+                    risk_class=data.get("risk_class", "medium"),
+                    environments=data.get("environments"),
+                    custom_fields=data.get("custom_fields"),
+                )
+                self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3319,21 +3319,22 @@ class TestPlanViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             extra_kwargs["custom_fields"] = data["custom_fields"]
         try:
             ctx = get_auth_context(request)
-            item = self._svc().update_test_plan(
-                test_plan_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                test_levels=data.get("test_levels"),
-                entry_criteria=data.get("entry_criteria"),
-                exit_criteria=data.get("exit_criteria"),
-                risk_class=data.get("risk_class"),
-                environments=data.get("environments"),
-                change_reason=data.get("change_reason"),
-                expected_version=data.get("expected_version"),
-                **extra_kwargs,
-            )
-            self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_test_plan(
+                    test_plan_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    test_levels=data.get("test_levels"),
+                    entry_criteria=data.get("entry_criteria"),
+                    exit_criteria=data.get("exit_criteria"),
+                    risk_class=data.get("risk_class"),
+                    environments=data.get("environments"),
+                    change_reason=data.get("change_reason"),
+                    expected_version=data.get("expected_version"),
+                    **extra_kwargs,
+                )
+                self._apply_artifact_system_fields(request, "TestPlan", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3818,21 +3819,23 @@ class GoalViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         if definition_error is not None:
             return definition_error
         try:
-            result = self._svc().create_version(
-                workspace_id=data["workspace_id"],
-                title=data["title"],
-                description=data.get("description", ""),
-                lineage_id=data.get("lineage_id"),
-                # REQ-L2-AS-037 / Epic #934 WS1: forward the extended attributes
-                # the serializer now declares; absent stays None here (create
-                # semantics, so there is no stored map to preserve).
-                custom_fields=data.get("custom_fields"),
-                ctx=ctx,
-            )
-            item = self._svc().get(UUID(result["id"]), ctx)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on the
-            # version's dedicated backing Artifact.
-            self._apply_artifact_system_fields(request, "Goal", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                result = self._svc().create_version(
+                    workspace_id=data["workspace_id"],
+                    title=data["title"],
+                    description=data.get("description", ""),
+                    lineage_id=data.get("lineage_id"),
+                    # REQ-L2-AS-037 / Epic #934 WS1: forward the extended attributes
+                    # the serializer now declares; absent stays None here (create
+                    # semantics, so there is no stored map to preserve).
+                    custom_fields=data.get("custom_fields"),
+                    ctx=ctx,
+                )
+                item = self._svc().get(UUID(result["id"]), ctx)
+                track_reload(item)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on the
+                # version's dedicated backing Artifact.
+                self._apply_artifact_system_fields(request, "Goal", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4549,21 +4552,22 @@ class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_issue(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                severity=data.get("severity", "medium"),
-                ctx=ctx,
-                description=data.get("description", ""),
-                category=data.get("category", "defect"),
-                tags=data.get("tags"),
-                due_date=data.get("due_date"),
-                custom_fields=data.get("custom_fields"),
-                # Datenmodell-Konsolidierung Phase 1: a new Issue always starts at the
-                # workflow definition's initial_state. A client-supplied `status` is
-                # ignored, not rejected, consistent with ADR-status-single-source.
-            )
-            self._apply_artifact_system_fields(request, "Issue", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_issue(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    severity=data.get("severity", "medium"),
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    category=data.get("category", "defect"),
+                    tags=data.get("tags"),
+                    due_date=data.get("due_date"),
+                    custom_fields=data.get("custom_fields"),
+                    # Datenmodell-Konsolidierung Phase 1: a new Issue always starts at the
+                    # workflow definition's initial_state. A client-supplied `status` is
+                    # ignored, not rejected, consistent with ADR-status-single-source.
+                )
+                self._apply_artifact_system_fields(request, "Issue", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4615,21 +4619,22 @@ class IssueViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # single source of truth once the item exists (ADR-status-single-
             # source.md); a client-sent status is ignored here and the lifecycle
             # state can only change via POST /api/v1/issues/{id}/transitions/.
-            item = self._svc().update_issue(
-                issue_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                severity=data.get("severity"),
-                category=data.get("category"),
-                tags=data.get("tags"),
-                change_reason=data.get("change_reason"),
-                # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
-                # stale expected_version → OptimisticLockError → 409 CONFLICT.
-                expected_version=data.get("expected_version"),
-                **extra_kwargs,
-            )
-            self._apply_artifact_system_fields(request, "Issue", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_issue(
+                    issue_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    severity=data.get("severity"),
+                    category=data.get("category"),
+                    tags=data.get("tags"),
+                    change_reason=data.get("change_reason"),
+                    # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
+                    # stale expected_version → OptimisticLockError → 409 CONFLICT.
+                    expected_version=data.get("expected_version"),
+                    **extra_kwargs,
+                )
+                self._apply_artifact_system_fields(request, "Issue", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4846,26 +4851,27 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_change_request(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                impact_assessment=data.get("impact_assessment", ""),
-                # Spec 2026-11-28 §4.4 / S5.5: the addendum's audited
-                # justification is part of the write contract (the serializer
-                # declares it), so POST must persist it like PATCH does.
-                impact_override_reason=data.get("impact_override_reason", ""),
-                change_reason=data.get("change_reason", ""),
-                assigned_reviewer_id=data.get("assigned_reviewer_id"),
-                # REQ-L2-AS-037: extended attributes from the serializer.
-                custom_fields=data.get("custom_fields"),
-                # #399: write-only prefill from the drift badge's "raise change
-                # request" shortcut. The service validates the ids
-                # workspace-/tenant-scoped and snapshots their "before" state.
-                affected_item_ids=data.get("affected_item_ids"),
-            )
-            self._apply_artifact_system_fields(request, "ChangeRequest", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_change_request(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    impact_assessment=data.get("impact_assessment", ""),
+                    # Spec 2026-11-28 §4.4 / S5.5: the addendum's audited
+                    # justification is part of the write contract (the serializer
+                    # declares it), so POST must persist it like PATCH does.
+                    impact_override_reason=data.get("impact_override_reason", ""),
+                    change_reason=data.get("change_reason", ""),
+                    assigned_reviewer_id=data.get("assigned_reviewer_id"),
+                    # REQ-L2-AS-037: extended attributes from the serializer.
+                    custom_fields=data.get("custom_fields"),
+                    # #399: write-only prefill from the drift badge's "raise change
+                    # request" shortcut. The service validates the ids
+                    # workspace-/tenant-scoped and snapshots their "before" state.
+                    affected_item_ids=data.get("affected_item_ids"),
+                )
+                self._apply_artifact_system_fields(request, "ChangeRequest", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4913,20 +4919,21 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # PATCH cannot clear the audited override reason.
             if "impact_override_reason" in data:
                 extra_kwargs["impact_override_reason"] = data["impact_override_reason"]
-            item = self._svc().update_change_request(
-                cr_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                impact_assessment=data.get("impact_assessment"),
-                change_reason=data.get("change_reason"),
-                assigned_reviewer_id=data.get("assigned_reviewer_id"),
-                # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
-                # stale expected_version → OptimisticLockError → 409 CONFLICT.
-                expected_version=data.get("expected_version"),
-                **extra_kwargs,
-            )
-            self._apply_artifact_system_fields(request, "ChangeRequest", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_change_request(
+                    cr_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    impact_assessment=data.get("impact_assessment"),
+                    change_reason=data.get("change_reason"),
+                    assigned_reviewer_id=data.get("assigned_reviewer_id"),
+                    # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
+                    # stale expected_version → OptimisticLockError → 409 CONFLICT.
+                    expected_version=data.get("expected_version"),
+                    **extra_kwargs,
+                )
+                self._apply_artifact_system_fields(request, "ChangeRequest", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly

@@ -6,6 +6,7 @@ the end of a write, inside that write's transaction.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import is_dataclass
 from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
@@ -115,6 +116,10 @@ def _store(entity: Any, written: WrittenItem, outcome: RuleOutcome) -> None:
         _assign(artifact_of(instance), on_artifact)
         if not isinstance(instance, Artifact):
             _assign(instance, columns)
+        # A DTO holds its own copy of the extended values.
+        if "custom_fields" in on_artifact and is_dataclass(instance):
+            if not isinstance(instance, Model):
+                instance.custom_fields = on_artifact["custom_fields"]
     for comment in outcome.comments:
         CommentService().create_system_comment(
             artifact.id, comment, comment.rule_key, ctx

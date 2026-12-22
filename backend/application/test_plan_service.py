@@ -52,6 +52,13 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -229,6 +236,7 @@ class TestPlanService(ServiceBase):
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_test_plan(
         self,
         workspace_id: UUID,
@@ -323,9 +331,11 @@ class TestPlanService(ServiceBase):
                 payload={"title": title, "artifact_id": str(artifact.id)},
             )
         )
+        note_write(ctx, test_plan, "TestPlan", {}, chosen_names({"title": title, "description": description, "test_levels": test_levels, "entry_criteria": entry_criteria, "exit_criteria": exit_criteria, "risk_class": risk_class, "environments": environments, "custom_fields": custom_fields, "uid": uid}, risk_class="medium"))
         return test_plan
 
     @atomic_transaction
+    @rule_write()
     def update_test_plan(
         self,
         test_plan_id: UUID,
@@ -377,6 +387,7 @@ class TestPlanService(ServiceBase):
 
         # #269 finding 5: snapshot BEFORE any assignment so the version bump
         # below can be gated on a real value change.
+        _attributes_before = attribute_values(test_plan)
         before = snapshot_versioned_fields(test_plan)
         custom_fields_changed = False
 
@@ -434,6 +445,7 @@ class TestPlanService(ServiceBase):
                 },
             )
         )
+        note_write(ctx, test_plan, "TestPlan", _attributes_before, chosen_names({"title": title, "description": description, "test_levels": test_levels, "entry_criteria": entry_criteria, "exit_criteria": exit_criteria, "risk_class": risk_class, "environments": environments, "custom_fields": custom_fields}))
         return test_plan
 
     @atomic_transaction
@@ -455,6 +467,7 @@ class TestPlanService(ServiceBase):
             ctx, test_plan.artifact_id, workspace_id=workspace_id
         )
 
+        before_delete(ctx, test_plan.artifact_id)
         from workflow.services import outdate
 
         outdate(

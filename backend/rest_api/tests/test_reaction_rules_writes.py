@@ -333,8 +333,8 @@ def test_accepted_draft_is_judged_once_and_complete(env, outcomes, accept) -> No
     assert len(created) == 1
     row = Requirement.objects.get(id=created[0]["id"])
     assert row.acceptance_criteria_items
-    # The parent is an item of its own.
-    assert len(outcomes) == 1 + (accept is _accept_from_requirement)
+    # The source (need or parent) is an item of its own.
+    assert len(outcomes) == 2
 
 
 def test_refused_draft_names_the_rule(env) -> None:

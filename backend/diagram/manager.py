@@ -24,6 +24,8 @@ rehydrated into.
 """
 from __future__ import annotations
 
+from auth_tenancy.context import AuthContext
+
 import json
 import uuid
 from dataclasses import dataclass
@@ -38,6 +40,14 @@ from diagram.validator import DiagramValidationError, DiagramValidator  # noqa: 
 from persistence.artifact_backing import ensure_artifact
 from persistence.models import ArtifactVersion
 from persistence.transactions import atomic_transaction
+from application.reaction_rules.writes import (
+    attribute_values,
+    chosen_names,
+    note_revision,
+    note_write,
+    rule_write,
+    sent_names,
+)
 
 
 class DiagramRevisionNotFoundError(LookupError):
@@ -131,6 +141,7 @@ def _record_artifact_revision(diagram: Diagram) -> int:
         # Lazy: baseline.state_capture imports application modules at import time.
         from baseline.state_capture import capture_envelope_fields
 
+        note_revision(diagram.artifact_id, revision)
         ArtifactVersion.objects.create(
             tenant=diagram.tenant,
             artifact_id=diagram.artifact_id,
@@ -271,9 +282,11 @@ class DiagramManager:
     # ------------------------------------------------------------------
 
     @atomic_transaction
+    @rule_write()
     def create_diagram(
         self,
         *,
+        ctx: AuthContext | None = None,
         name: str,
         diagram_type: str,
         payload_format: str,
@@ -391,6 +404,16 @@ class DiagramManager:
             payload={"name": diagram.name},
         )
 
+        if ctx is not None:
+            chosen = {
+                "name": name,
+                "description": description,
+                "diagram_type": diagram_type,
+                "payload_format": payload_format,
+                "payload": content,
+                "canvas_json": canvas_json,
+            }
+            note_write(ctx, diagram, "Diagram", {}, chosen_names(chosen))
         return diagram
 
     # ------------------------------------------------------------------
@@ -399,9 +422,11 @@ class DiagramManager:
     # ------------------------------------------------------------------
 
     @atomic_transaction
+    @rule_write()
     def update_diagram(
         self,
         *,
+        ctx: AuthContext | None = None,
         diagram_id: uuid.UUID,
         payload_format: str,
         content: str,
@@ -449,6 +474,7 @@ class DiagramManager:
         # IF-L1-035: overwrite the content in place — the Diagram row IS the
         # current content since Task 28c-2; history is the ArtifactVersion
         # trail appended below.
+        _attributes_before = attribute_values(diagram)
         diagram.payload_format = payload_format
         diagram.payload = content
         if canvas_json is not _UNSET:
@@ -498,6 +524,11 @@ class DiagramManager:
             payload={"name": diagram.name, "version": new_version.version_number},
         )
 
+        if ctx is not None:
+            sent = {"payload_format": payload_format, "payload": content}
+            if canvas_json is not _UNSET:
+                sent["canvas_json"] = canvas_json
+            note_write(ctx, diagram, "Diagram", _attributes_before, sent_names(sent))
         return new_version
 
     # ------------------------------------------------------------------

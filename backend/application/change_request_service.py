@@ -53,6 +53,13 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -213,6 +220,7 @@ class ChangeRequestService(ServiceBase):
     # ---------- CRUD ----------
 
     @transaction.atomic
+    @rule_write()
     def create_change_request(
         self,
         workspace_id: UUID,
@@ -356,9 +364,11 @@ class ChangeRequestService(ServiceBase):
                 payload={"title": title},
             )
         )
+        note_write(ctx, cr, "ChangeRequest", {}, chosen_names({"title": title, "description": description, "impact_assessment": impact_assessment, "change_reason": change_reason, "assigned_reviewer_id": assigned_reviewer_id, "custom_fields": custom_fields, "impact_override_reason": impact_override_reason}))
         return cr
 
     @transaction.atomic
+    @rule_write()
     def update_change_request(
         self,
         cr_id: UUID,
@@ -427,6 +437,7 @@ class ChangeRequestService(ServiceBase):
 
         assert_expected_version(cr, expected_version, entity_type="ChangeRequest")
 
+        _attributes_before = attribute_values(cr)
         if title is not None:
             if not title or len(title.strip()) < 3:
                 raise ValidationError(
@@ -499,6 +510,7 @@ class ChangeRequestService(ServiceBase):
             )
         )
         self._queue_on_write_analysis(cr, ctx)
+        note_write(ctx, cr, "ChangeRequest", _attributes_before, chosen_names({"title": title, "description": description, "impact_assessment": impact_assessment, "change_reason": change_reason, "assigned_reviewer_id": assigned_reviewer_id, "custom_fields": custom_fields, "impact_override_reason": impact_override_reason}))
         return cr
 
     def _queue_on_write_analysis(self, cr: ChangeRequest, ctx) -> None:
@@ -698,6 +710,7 @@ class ChangeRequestService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of a queryset-level hard delete.
+        before_delete(ctx, cr.artifact_id)
         from workflow.services import outdate
 
         outdate(

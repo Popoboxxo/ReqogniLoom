@@ -304,6 +304,10 @@ from .views_common import (
     list_schema,
     soft_delete_schema,
 )
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+)
 
 
 
@@ -504,19 +508,20 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            term = self._svc().create(
-                ctx,
-                data["workspace_id"],
-                data["term"],
-                data["definition"],
-                data.get("synonyms"),
-                data.get("abbreviation", ""),
-                # REQ-L2-AS-037 / Epic #934 WS1: extended attributes.
-                custom_fields=data.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on the
-            # term's backing Artifact; the DTO exposes it via ``.artifact``.
-            self._apply_artifact_system_fields(request, "GlossaryTerm", term, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                term = self._svc().create(
+                    ctx,
+                    data["workspace_id"],
+                    data["term"],
+                    data["definition"],
+                    data.get("synonyms"),
+                    data.get("abbreviation", ""),
+                    # REQ-L2-AS-037 / Epic #934 WS1: extended attributes.
+                    custom_fields=data.get("custom_fields"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on the
+                # term's backing Artifact; the DTO exposes it via ``.artifact``.
+                self._apply_artifact_system_fields(request, "GlossaryTerm", term, ctx)
             return Response(
                 GlossaryTermSerializer(term).data, status=status.HTTP_201_CREATED
             )
@@ -718,21 +723,22 @@ class GlossaryTermViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # #82: `term` was previously dropped here — PATCH silently
             # ignored the label field that POST accepts, so a term's name
             # could never be corrected after creation.
-            term = self._svc().update(
-                ctx,
-                term_id,
-                term=data.get("term"),
-                definition=data.get("definition"),
-                synonyms=data.get("synonyms"),
-                abbreviation=data.get("abbreviation"),
-                # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
-                # stale expected_version → OptimisticLockError → 409 CONFLICT.
-                expected_version=data.get("expected_version"),
-                **update_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on the
-            # term's backing Artifact; the DTO exposes it via ``.artifact``.
-            self._apply_artifact_system_fields(request, "GlossaryTerm", term, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                term = self._svc().update(
+                    ctx,
+                    term_id,
+                    term=data.get("term"),
+                    definition=data.get("definition"),
+                    synonyms=data.get("synonyms"),
+                    abbreviation=data.get("abbreviation"),
+                    # Optimistic locking (SYSTEMAUDIT_2026-08-29, REST finding 1):
+                    # stale expected_version → OptimisticLockError → 409 CONFLICT.
+                    expected_version=data.get("expected_version"),
+                    **update_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on the
+                # term's backing Artifact; the DTO exposes it via ``.artifact``.
+                self._apply_artifact_system_fields(request, "GlossaryTerm", term, ctx)
             return Response(GlossaryTermSerializer(term).data)
         except Exception as e:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(e, lang)

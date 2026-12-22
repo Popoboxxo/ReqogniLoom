@@ -18,6 +18,7 @@ from mcp_server.tools.ai_derivation import (
 )
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     ToolResult,
     artifact_custom_fields,
     optional_uuid,
@@ -34,6 +35,10 @@ from mcp_server.tools.system_fields import (
     apply_system_fields,
     schema_for,
     system_field_values,
+)
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
 )
 
 # ADR-006: this group serves exactly one item type, so the advertised field set
@@ -368,23 +373,24 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
             return definition_error
 
         try:
-            need = self._service.create(
-                ctx=auth_context,
-                workspace_id=workspace_id,
-                title=title,
-                description=description,
-                category=category,
-                moscow_priority=moscow_priority,
-                custom_fields=custom_fields,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "StakeholderNeed", need, system_field_values(params), auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                need = self._service.create(
+                    ctx=auth_context,
+                    workspace_id=workspace_id,
+                    title=title,
+                    description=description,
+                    category=category,
+                    moscow_priority=moscow_priority,
+                    custom_fields=custom_fields,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "StakeholderNeed", need, system_field_values(params), auth_context
+                )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
             
         return ToolResult.ok({"need": _need_to_dict(need)})
 
@@ -429,20 +435,21 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
             if definition_error is not None:
                 return definition_error
 
-            need = self._service.update(
-                ctx=auth_context,
-                need_id=need_id,
-                change_reason=change_reason,
-                **kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "StakeholderNeed", need, system_values, auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                need = self._service.update(
+                    ctx=auth_context,
+                    need_id=need_id,
+                    change_reason=change_reason,
+                    **kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "StakeholderNeed", need, system_values, auth_context
+                )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
             
         return ToolResult.ok({
             "need": _need_to_dict(need),

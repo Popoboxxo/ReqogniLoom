@@ -15,7 +15,6 @@ from __future__ import annotations
 #: its strict xfail parametrizations then have to pass.
 PENDING_TASKS: frozenset[str] = frozenset(
     {
-        "Task 7",
         "Task 8",
     }
 )

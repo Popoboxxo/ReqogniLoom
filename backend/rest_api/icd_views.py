@@ -58,7 +58,7 @@ from application.artifact_diff_service import (
     ArtifactDiffService,
     creation_baseline_entry,
 )
-from application.base import NotFoundError
+from application.base import NotFoundError, ValidationError
 from application.workspace_context_service import get_tenant, get_user
 from icd.models import Icd, IcdDirection, IcdParameter, IcdRevision
 from icd.services import (
@@ -105,7 +105,11 @@ from rest_api.serializers_diagram import (
     WorkflowTransitionResultSerializer,
     WorkflowTransitionsResponseSerializer,
 )
-from rest_api.views import _SYSTEM_FIELD_NAMES, BaseEntityViewSet
+from rest_api.views import _SYSTEM_FIELD_NAMES, BaseEntityViewSet, _service_error_response
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -988,10 +992,12 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 invariants=request.data.get("invariants", []),
                 created_by_id=str(user.id) if user else None,
                 custom_fields=custom_fields,
+                ctx=ctx,
             )
-            result = create_icd(dto)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                result = create_icd(dto)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
             return Response(
                 {
                     "id": str(result.icd.id),
@@ -1020,6 +1026,8 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("CONFLICT", lang, message=str(exc)),
                 status=status.HTTP_409_CONFLICT,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except ValueError as exc:
             # #104: create_icd() raises ValueError on ContractValidator syntax
             # failures (missing fields, wrong types, oversized free-text —
@@ -1111,10 +1119,12 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 invariants=request.data.get("invariants"),
                 modified_by_id=str(user.id) if user else None,
                 custom_fields=request.data.get("custom_fields"),
+                ctx=ctx,
             )
-            result = update_icd(icd_id=UUID(pk), payload=dto, tenant_id=ctx.tenant_id)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                result = update_icd(icd_id=UUID(pk), payload=dto, tenant_id=ctx.tenant_id)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
             return Response({
                 "id": str(result.icd.id),
                 "name": result.icd.name,
@@ -1134,6 +1144,8 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except ValueError as exc:
             # #104: see create() — syntax/size validation errors are client
             # errors (400), not server faults.

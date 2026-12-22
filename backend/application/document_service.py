@@ -82,6 +82,13 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -356,6 +363,7 @@ class DocumentService(ServiceBase):
     # ---------- Create ----------
 
     @atomic_transaction
+    @rule_write()
     def create_document(
         self,
         workspace_id: UUID,
@@ -494,11 +502,13 @@ class DocumentService(ServiceBase):
                 },
             )
         )
+        note_write(ctx, document, "Document", {}, chosen_names({"title": title, "kind": kind, "description": description, "body": body, "doc_date": doc_date, "uid": uid, "custom_fields": custom_fields}))
         return document
 
     # ---------- Update ----------
 
     @atomic_transaction
+    @rule_write()
     def update_document(
         self,
         document_id: UUID,
@@ -584,6 +594,7 @@ class DocumentService(ServiceBase):
         self._assert_fields_writable(document, supplied)
         assert_expected_version(document, expected_version, entity_type="Document")
 
+        _attributes_before = attribute_values(document)
         before = snapshot_versioned_fields(document)
         custom_fields_changed = False
 
@@ -659,6 +670,7 @@ class DocumentService(ServiceBase):
             entity_id=document.id,
             change_reason=change_reason,
         )
+        note_write(ctx, document, "Document", _attributes_before, chosen_names({"title": title, "kind": kind, "description": description, "body": body, "doc_date": doc_date, "custom_fields": custom_fields}))
         return document
 
     # ---------- Release / re-open ----------
@@ -1118,6 +1130,7 @@ class DocumentService(ServiceBase):
                     "document. Please describe why it is being deleted."
                 )
 
+        before_delete(ctx, document.artifact_id)
         from workflow.services import outdate
 
         outdate(

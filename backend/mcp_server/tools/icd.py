@@ -63,6 +63,7 @@ from icd.services import (
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     artifact_custom_fields,
     require_param,
     require_uuid,
@@ -79,6 +80,10 @@ from mcp_server.tools.system_fields import (
     add_system_fields,
     apply_system_fields,
     system_field_values,
+)
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
 )
 
 #: The item type Icd is keyed by in the resolved AttributeDefinition (the same
@@ -565,15 +570,17 @@ class IcdToolGroup(BaseToolGroup):
             invariants=params.get("invariants") or [],
             created_by_id=str(auth_context.user_id) if auth_context.user_id else None,
             custom_fields=params.get("custom_fields"),
+            ctx=auth_context,
         )
         try:
-            result = create_icd(payload)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                _ITEM_TYPE, result.icd, system_field_values(params), auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                result = create_icd(payload)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    _ITEM_TYPE, result.icd, system_field_values(params), auth_context
+                )
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok({"icd": _icd_to_dict(result.icd)})
 
     def _handle_update(
@@ -624,19 +631,21 @@ class IcdToolGroup(BaseToolGroup):
         payload = IcdUpdateDTO(
             modified_by_id=str(auth_context.user_id) if auth_context.user_id else None,
             **changed_fields,
+            ctx=auth_context,
         )
         try:
-            result = update_icd(
-                icd_id=icd_id, payload=payload, tenant_id=auth_context.tenant_id
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                _ITEM_TYPE, result.icd, system_values, auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                result = update_icd(
+                    icd_id=icd_id, payload=payload, tenant_id=auth_context.tenant_id
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    _ITEM_TYPE, result.icd, system_values, auth_context
+                )
         except Icd.DoesNotExist:
             return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok({"icd": _icd_to_dict(result.icd)})
 
     # ---- Soft-delete / restore (#1381) -----------------------------------
@@ -656,7 +665,7 @@ class IcdToolGroup(BaseToolGroup):
         except Icd.DoesNotExist:
             return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok({"id": str(icd_id), "status": "outdated"})
 
     def _handle_reactivate(
@@ -671,7 +680,7 @@ class IcdToolGroup(BaseToolGroup):
         except Icd.DoesNotExist:
             return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok({"icd": _icd_to_dict(icd)})
 
     # ---- Structured interface parameters (REQ-L2-ICD-002) ----------------
@@ -750,7 +759,7 @@ class IcdToolGroup(BaseToolGroup):
         except Icd.DoesNotExist:
             return ToolResult.error("NOT_FOUND", f"ICD {icd_id} not found.")
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         write_mcp_audit(
             ctx=auth_context,
             operation="create",
@@ -790,7 +799,7 @@ class IcdToolGroup(BaseToolGroup):
         except IcdParameterNotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         write_mcp_audit(
             ctx=auth_context,
             operation="update",
@@ -814,7 +823,7 @@ class IcdToolGroup(BaseToolGroup):
         except IcdParameterNotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except (ValueError, ValidationError) as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         write_mcp_audit(
             ctx=auth_context,
             operation="delete",

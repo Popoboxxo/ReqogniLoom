@@ -44,38 +44,38 @@ Probes in `reaction_rules_probes.py` eintragen.
 | `application/risk_service::RiskService.update_risk` | Task 6 | `@rule_write` + `note_write`; one run at the end of the outermost `rule_write` block |
 | `rest_api/views_common::BaseEntityViewSet._apply_artifact_system_fields` | Task 6 | system-field write is noted; the caller's block covers it and the service write |
 | `mcp_server/tools/system_fields::apply_system_fields` | Task 6 | system-field write is noted; the caller's block covers it and the service write |
-| `application/adr_service::AdrService.create_adr` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/adr_service::AdrService.update_adr` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/architecture_service::ArchitectureService.create_architecture_element` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/architecture_service::ArchitectureService.update_architecture_element` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/change_request_service::ChangeRequestService.create_change_request` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/change_request_service::ChangeRequestService.update_change_request` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/document_service::DocumentService.create_document` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/document_service::DocumentService.update_document` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/glossary_service::GlossaryService.create` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/glossary_service::GlossaryService.update` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/goal_service::GoalService.create_version` | Task 7 | B: apply_on_write on the new version; carry manual_overrides over |
-| `application/interview_artifact_adapters::_stakeholder_need` | Task 7 | C: hull write outside the typed service; own engine run with the hull names, one transaction with the service write |
-| `application/issue_service::IssueService.create_issue` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/issue_service::IssueService.update_issue` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/issue_service::IssueService.assign_issue` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/main_goal_service::MainGoalService._insert_with_next_sequence` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/stakeholder_need_service::StakeholderNeedService.create` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/stakeholder_need_service::StakeholderNeedService.update` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/test_plan_service::TestPlanService.create_test_plan` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/test_plan_service::TestPlanService.update_test_plan` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/test_service::TestService.create_test_case` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/test_service::TestService.update_test_case` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/test_service::TestService.update_test_status` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/test_service::TestService.mark_reviewed` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/work_item_service::WorkItemService.create_work_item` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `application/work_item_service::WorkItemService.update_work_item` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `application/work_item_service::WorkItemService.set_progress` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `diagram/manager::DiagramManager.create_diagram` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `diagram/manager::DiagramManager.update_diagram` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `icd/icd_manager::IcdManager.create_icd` | Task 7 | B: apply_on_write after insert, same transaction; rule writer saves, no extra version |
-| `icd/icd_manager::IcdManager.update_icd` | Task 7 | A: apply_on_write after field assignment, before the service saves; same version |
-| `icd/icd_manager::_apply_custom_fields` | Task 7 | A: part of IcdManager create/update, one run |
+| `application/adr_service::AdrService.create_adr` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/adr_service::AdrService.update_adr` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/architecture_service::ArchitectureService.create_architecture_element` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/architecture_service::ArchitectureService.update_architecture_element` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/change_request_service::ChangeRequestService.create_change_request` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/change_request_service::ChangeRequestService.update_change_request` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/document_service::DocumentService.create_document` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/document_service::DocumentService.update_document` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/glossary_service::GlossaryService.create` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/glossary_service::GlossaryService.update` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/goal_service::GoalService.create_version` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/interview_artifact_adapters::_stakeholder_need` | Task 7 | own `rule_write` block around service and hull write; `note_write` for the hull name |
+| `application/issue_service::IssueService.create_issue` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/issue_service::IssueService.update_issue` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/issue_service::IssueService.assign_issue` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/main_goal_service::MainGoalService._insert_with_next_sequence` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/stakeholder_need_service::StakeholderNeedService.create` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/stakeholder_need_service::StakeholderNeedService.update` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_plan_service::TestPlanService.create_test_plan` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_plan_service::TestPlanService.update_test_plan` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_service::TestService.create_test_case` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_service::TestService.update_test_case` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_service::TestService.update_test_status` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/test_service::TestService.mark_reviewed` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/work_item_service::WorkItemService.create_work_item` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/work_item_service::WorkItemService.update_work_item` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `application/work_item_service::WorkItemService.set_progress` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `diagram/manager::DiagramManager.create_diagram` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `diagram/manager::DiagramManager.update_diagram` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `icd/icd_manager::IcdManager.create_icd` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `icd/icd_manager::IcdManager.update_icd` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
+| `icd/icd_manager::_apply_custom_fields` | Task 7 | `@rule_write` + `note_write` (same mechanism as Task 6) |
 
 ## Ausnahmen
 
@@ -114,7 +114,11 @@ bestehen. Task 9 registriert dort den Neuberechnungs-Job
 `delete_adr`, `delete_architecture_element`, `delete_change_request`,
 `delete_document`, `GlossaryService.delete`, `delete_issue`,
 `StakeholderNeedService.delete`, `delete_test_plan`, `delete_test_case`,
-`delete_work_item`, `diagram.services.delete_diagram`, `icd.services.delete_icd`.
+`delete_work_item`, `diagram.services.delete_diagram`, `icd.services.delete_icd`,
+`GoalService.archive` (Goals haben kein Delete).
+
+Icd und Diagram haben keinen `ctx`: Aufrufer geben ihn mit (`ctx=`); ohne ihn
+laufen keine Regeln.
 
 ## Offen fuer Task 8
 

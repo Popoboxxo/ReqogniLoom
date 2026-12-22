@@ -73,6 +73,8 @@ class _Scope:
     revisions: dict[UUID, int] = field(default_factory=dict)
     #: Artifact id -> its loaded instances, also those that changed nothing.
     instances: dict[UUID, list[Model]] = field(default_factory=dict)
+    #: Run after the rules, see :func:`after_rules`.
+    callbacks: list[Callable[[], None]] = field(default_factory=list)
 
 
 #: Evaluates and stores the rules of one written item.
@@ -97,9 +99,9 @@ def register_delete_hook(hook: DeleteHook) -> None:
     _delete_hook = hook
 
 
-def before_delete(ctx: AuthContext, artifact_id: UUID) -> None:
+def before_delete(ctx: AuthContext, artifact_id: UUID | None) -> None:
     """Every delete path calls this while the links of the item still exist."""
-    if _delete_hook is not None and not rules_suspended():
+    if _delete_hook is not None and artifact_id is not None and not rules_suspended():
         _delete_hook(ctx, artifact_id)
 
 
@@ -154,6 +156,31 @@ def rule_write(*, sent: Iterable[str] | None = None) -> Iterator[None]:
             if _runner is None:
                 raise RuntimeError("No reaction rule runner is registered")
             _runner(artifact_id, written)
+        for callback in scope.callbacks:
+            callback()
+
+
+def after_rules(callback: Callable[[], None]) -> None:
+    """Call *callback* once the rules of this write have run.
+
+    For an answer that copies values out of an item, such as a dict.
+    """
+    scope = _scope.get()
+    if scope is not None:
+        scope.callbacks.append(callback)
+
+
+def chosen_names(values: Mapping[str, Any], **defaults: Any) -> set[str]:
+    """:func:`sent_names` for a service: an empty or default value was not chosen."""
+    return sent_names(
+        {
+            name: value
+            for name, value in values.items()
+            if value is not UNSET
+            and not is_empty(value)
+            and not (name in defaults and value == defaults[name])
+        }
+    )
 
 
 def sent_names(payload: Mapping[str, Any]) -> set[str]:
@@ -170,10 +197,14 @@ def attribute_values(entity: Any, relations: Iterable[str] = ()) -> dict[str, An
     Args:
         relations: Multi-value relations to include (one query each).
     """
-    if not isinstance(entity, Model):
-        return {}  # a test double
     artifact = artifact_of(entity)
     values: dict[str, Any] = {}
+    if not isinstance(entity, Model):
+        # A DTO only shows the Artifact row behind it; a test double nothing.
+        if isinstance(artifact, Artifact):
+            values.update(coerce_custom_fields(artifact.custom_fields))
+            values.update(_columns(artifact))
+        return values
     if artifact is not None:
         values.update(coerce_custom_fields(artifact.custom_fields))
         # Owner, reporter, priority; the rest names no attribute and is harmless.
@@ -207,10 +238,10 @@ def note_write(
         explicit: Names the client sent, as far as the caller knows them.
     """
     scope = _scope.get()
-    if scope is None or rules_suspended() or not isinstance(entity, Model):
+    if scope is None or rules_suspended():
         return
     artifact = artifact_of(entity)
-    if artifact is None:
+    if not isinstance(artifact, Artifact):
         return  # a legacy row, which has no rules
     # Even if this call changed nothing: the caller may answer with *entity*.
     track_reload(entity)
@@ -233,8 +264,8 @@ def note_write(
 def track_reload(entity: Any) -> None:
     """Let this instance show the computed values if its item is written."""
     scope = _scope.get()
-    artifact = artifact_of(entity) if isinstance(entity, Model) else None
-    if scope is not None and artifact is not None:
+    artifact = artifact_of(entity)
+    if scope is not None and isinstance(artifact, Artifact):
         scope.instances.setdefault(artifact.id, []).append(entity)
 
 
@@ -268,6 +299,8 @@ def artifact_of(entity: Model) -> Artifact | None:
 
 __all__ = [
     "WrittenItem",
+    "after_rules",
+    "chosen_names",
     "artifact_of",
     "attribute_values",
     "before_delete",

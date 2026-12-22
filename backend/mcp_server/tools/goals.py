@@ -30,6 +30,7 @@ from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     artifact_custom_fields,
     require_uuid,
     resolve_engine_status,
@@ -46,6 +47,11 @@ from mcp_server.tools.system_fields import (
     system_field_values,
 )
 from workflow.definition_store import PRESET_SCHEMAS, PROPOSED_STATE
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+    track_reload,
+)
 
 
 # Issue #270 finding 5: ``target_state`` used to be an unconstrained string, so
@@ -438,25 +444,27 @@ class GoalToolGroup(BaseToolGroup):
         if definition_error is not None:
             return definition_error
         try:
-            result = GoalService().create_version(
-                workspace_id=workspace_id,
-                title=params.get("title", ""),
-                description=params.get("description", ""),
-                lineage_id=None,
-                ctx=auth_context,
-                custom_fields=params.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on the
-            # version's dedicated backing Artifact.
-            goal = GoalService().get(UUID(result["id"]), auth_context)
-            apply_system_fields(
-                "Goal", goal, system_field_values(params), auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                result = GoalService().create_version(
+                    workspace_id=workspace_id,
+                    title=params.get("title", ""),
+                    description=params.get("description", ""),
+                    lineage_id=None,
+                    ctx=auth_context,
+                    custom_fields=params.get("custom_fields"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on the
+                # version's dedicated backing Artifact.
+                goal = GoalService().get(UUID(result["id"]), auth_context)
+                track_reload(goal)
+                apply_system_fields(
+                    "Goal", goal, system_field_values(params), auth_context
+                )
             add_system_fields(result, goal)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         return ToolResult.ok(result)
@@ -473,28 +481,30 @@ class GoalToolGroup(BaseToolGroup):
         if definition_error is not None:
             return definition_error
         try:
-            result = GoalService().create_version(
-                workspace_id=workspace_id,
-                title=params.get("title", ""),
-                # #2023: omitting description must reach the service as None so
-                # a new version inherits its lineage's latest description.
-                # An explicitly supplied "" still clears it.
-                description=params.get("description"),
-                lineage_id=lineage_id,
-                ctx=auth_context,
-                custom_fields=params.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on the
-            # version's dedicated backing Artifact.
-            goal = GoalService().get(UUID(result["id"]), auth_context)
-            apply_system_fields(
-                "Goal", goal, system_field_values(params), auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                result = GoalService().create_version(
+                    workspace_id=workspace_id,
+                    title=params.get("title", ""),
+                    # #2023: omitting description must reach the service as None so
+                    # a new version inherits its lineage's latest description.
+                    # An explicitly supplied "" still clears it.
+                    description=params.get("description"),
+                    lineage_id=lineage_id,
+                    ctx=auth_context,
+                    custom_fields=params.get("custom_fields"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on the
+                # version's dedicated backing Artifact.
+                goal = GoalService().get(UUID(result["id"]), auth_context)
+                track_reload(goal)
+                apply_system_fields(
+                    "Goal", goal, system_field_values(params), auth_context
+                )
             add_system_fields(result, goal)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         return ToolResult.ok(result)
@@ -570,26 +580,28 @@ class GoalToolGroup(BaseToolGroup):
             if definition_error is not None:
                 return definition_error
 
-            result = GoalService().update(
-                goal_id,
-                auth_context,
-                title=title,
-                description=description,
-                **update_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority are applied to the
-            # newly appended version's Artifact.
-            goal = GoalService().get(UUID(result["id"]), auth_context)
-            apply_system_fields(
-                "Goal", goal, system_values, auth_context
-            )
+            with rule_write(sent=sent_names(params)):
+                result = GoalService().update(
+                    goal_id,
+                    auth_context,
+                    title=title,
+                    description=description,
+                    **update_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority are applied to the
+                # newly appended version's Artifact.
+                goal = GoalService().get(UUID(result["id"]), auth_context)
+                track_reload(goal)
+                apply_system_fields(
+                    "Goal", goal, system_values, auth_context
+                )
             add_system_fields(result, goal)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok(result)
 
     def _handle_list_versions(
@@ -1042,7 +1054,7 @@ class MainGoalToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         return ToolResult.ok({"main_goal": result})

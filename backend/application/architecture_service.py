@@ -47,6 +47,13 @@ from persistence.transactions import atomic_transaction
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -109,6 +116,7 @@ class ArchitectureService(ServiceBase):
     # ---------- CRUD (REQ-L2-AS-004) ----------
 
     @atomic_transaction
+    @rule_write()
     def create_architecture_element(
         self,
         workspace_id: UUID,
@@ -227,9 +235,11 @@ class ArchitectureService(ServiceBase):
                 payload={"title": title, "element_type": element_type, "artifact_id": str(artifact.id)},
             )
         )
+        note_write(ctx, arch_el, "ArchitectureElement", {}, chosen_names({"title": title, "description": description, "element_type": element_type, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}, element_type=ElementType.COMPONENT))
         return arch_el
 
     @atomic_transaction
+    @rule_write()
     def update_architecture_element(
         self,
         arch_el_id: UUID,
@@ -282,6 +292,7 @@ class ArchitectureService(ServiceBase):
             arch_el, expected_version, entity_type="ArchitectureElement"
         )
 
+        _attributes_before = attribute_values(arch_el)
         changed_fields: dict = {}
         if title is not None:
             arch_el.title = title
@@ -395,6 +406,7 @@ class ArchitectureService(ServiceBase):
                 payload={"artifact_id": str(arch_el.artifact_id)},
             )
         )
+        note_write(ctx, arch_el, "ArchitectureElement", _attributes_before, chosen_names({"title": title, "description": description, "element_type": element_type, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}))
         return arch_el
 
     @atomic_transaction
@@ -425,6 +437,7 @@ class ArchitectureService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of writing lifecycle_status directly.
+        before_delete(ctx, arch_el.artifact_id)
         from workflow.services import outdate
 
         outdate(
