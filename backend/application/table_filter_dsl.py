@@ -412,7 +412,13 @@ def _as_reference(field: str, value: Any) -> Any:
     raise ValidationError(f"Field '{field}': expected a UUID reference")
 
 
-def _coerce(field: str, value_type: str, value: Any) -> Any:
+def _coerce(
+    field: str,
+    value_type: str,
+    value: Any,
+    *,
+    actor_resolver: Any | None = None,
+) -> Any:
     if value_type == "number":
         return _as_number(field, value)
     if value_type == "date":
@@ -424,6 +430,13 @@ def _coerce(field: str, value_type: str, value: Any) -> Any:
                 "(the string 'true' is not a boolean)"
             )
         return value
+    if value_type in ("user", "actor") and actor_resolver is not None:
+        # A hand-typed filter language must accept a *name*: the resolver maps
+        # a display name / e-mail / username / 'me' to the Actor id and refuses
+        # anything the workspace actor set does not contain (never a silent
+        # ignore). Without a resolver the historical UUID-only behaviour stands,
+        # so the pure-Python contract of this module is preserved.
+        return actor_resolver.resolve(field, value)
     if value_type in ("reference", "user", "actor"):
         return _as_reference(field, value)
     if value_type in ("text", "textarea") and not isinstance(value, str):
@@ -567,6 +580,7 @@ def compile_filters(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     """Compile the ``filters`` document into one ``Q`` (AND over all fields).
 
@@ -578,6 +592,12 @@ def compile_filters(
         tenant_id: Tenant for the workaround lookups (``status`` link,
             ``allocated``).
         workspace_id: Workspace the rows are read from (``status`` projection).
+        actor_resolver: Optional :class:`application.filter_values.
+            ActorValueResolver`. When present, ``user``/``actor`` constraints
+            accept a display name, an e-mail, a username or ``me`` in addition
+            to an id; without it only an id is accepted (the historical
+            behaviour, kept so this module stays callable without a database
+            context).
 
     Raises:
         ValidationError: unknown item type/field, disallowed operator, wrong
@@ -624,6 +644,7 @@ def compile_filters(
                     entry,
                     tenant_id=tenant_id,
                     workspace_id=workspace_id,
+                    actor_resolver=actor_resolver,
                 )
     return combined
 
@@ -687,6 +708,7 @@ def _compile_attribute_constraint(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     attribute = _attribute_by_name(attributes, name, item_type)
     operators = allowed_operators(attribute)
@@ -737,19 +759,22 @@ def _compile_attribute_constraint(
             raise ValidationError(
                 f"Field '{name}': 'in' accepts at most {MAX_IN_VALUES} values"
             )
-        coerced = [_coerce(name, value_type, entry) for entry in value]
+        coerced = [
+            _coerce(name, value_type, entry, actor_resolver=actor_resolver)
+            for entry in value
+        ]
         if _is_array_field(model, path):
             # A multi-valued column has no equality: "in" means "overlaps".
             return Q(**{f"{path}__overlap": coerced})
         return Q(**{f"{path}__in": coerced})
 
     if canonical == "==":
-        coerced = _coerce(name, value_type, value)
+        coerced = _coerce(name, value_type, value, actor_resolver=actor_resolver)
         if _is_relation_field(model, path):
             return Q(**{f"{path}__in": [coerced]})
         return Q(**{path: coerced})
     if canonical == "!=":
-        coerced = _coerce(name, value_type, value)
+        coerced = _coerce(name, value_type, value, actor_resolver=actor_resolver)
         if _is_relation_field(model, path):
             return ~Q(**{f"{path}__in": [coerced]})
         return ~Q(**{path: coerced})
@@ -890,6 +915,7 @@ def compile_filter_node(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     """Compile a dialect-neutral AST into one ``Q``.
 
@@ -912,6 +938,7 @@ def compile_filter_node(
         node,
         tenant_id=tenant_id,
         workspace_id=workspace_id,
+        actor_resolver=actor_resolver,
     )
 
 
@@ -923,37 +950,45 @@ def _compile_node(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     if isinstance(node, And):
         return _compile_node(
             item_type, model, attributes, node.left,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         ) & _compile_node(
             item_type, model, attributes, node.right,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         )
     if isinstance(node, Or):
         return _compile_node(
             item_type, model, attributes, node.left,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         ) | _compile_node(
             item_type, model, attributes, node.right,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         )
     if isinstance(node, Not):
         return ~_compile_node(
             item_type, model, attributes, node.operand,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         )
     if isinstance(node, Compare):
         return _compile_compare(
             item_type, model, attributes, node,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         )
     if isinstance(node, InList):
         return _compile_in(
             item_type, model, attributes, node,
             tenant_id=tenant_id, workspace_id=workspace_id,
+            actor_resolver=actor_resolver,
         )
     if isinstance(node, Call):
         return _compile_call(item_type, model, attributes, node)
@@ -966,6 +1001,18 @@ def _compile_node(
             0,
         )
     )
+
+
+def _value_error_code(exc: ValidationError) -> str:
+    """Return the ``FILTER_*`` code a coercion failure should carry.
+
+    A value that names nobody (the actor resolver's
+    ``UnknownActorValueError``) is a *value* problem, not a type problem, and
+    the editor branches on the code to offer the known values instead of a type
+    hint. Everything else keeps the historical ``FILTER_TYPE_MISMATCH``.
+    """
+    code = getattr(exc, "filter_code", None)
+    return str(code) if code else FILTER_TYPE_MISMATCH
 
 
 def _unknown_field(name: str, position: int) -> FilterError:
@@ -1013,6 +1060,7 @@ def _compile_compare(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     kind, spec = _field_parts(item_type, attributes, node.field, node.position)
     if kind == "pseudo":
@@ -1035,12 +1083,16 @@ def _compile_compare(
     value_type = str(attribute.get("type", "text"))
     try:
         if node.op == "==":
-            coerced = _coerce(node.field, value_type, node.value)
+            coerced = _coerce(
+                node.field, value_type, node.value, actor_resolver=actor_resolver
+            )
             if _is_relation_field(model, path):
                 return Q(**{f"{path}__in": [coerced]})
             return Q(**{path: coerced})
         if node.op == "!=":
-            coerced = _coerce(node.field, value_type, node.value)
+            coerced = _coerce(
+                node.field, value_type, node.value, actor_resolver=actor_resolver
+            )
             if _is_relation_field(model, path):
                 return ~Q(**{f"{path}__in": [coerced]})
             return ~Q(**{path: coerced})
@@ -1066,7 +1118,7 @@ def _compile_compare(
         return Q(**{f"{path}__{lookup}": _coerce(node.field, value_type, node.value)})
     except ValidationError as exc:
         raise FilterError(
-            FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+            FilterIssue(_value_error_code(exc), str(exc), node.position)
         ) from None
 
 
@@ -1078,6 +1130,7 @@ def _compile_in(
     *,
     tenant_id: UUID,
     workspace_id: UUID,
+    actor_resolver: Any | None = None,
 ) -> Q:
     kind, spec = _field_parts(item_type, attributes, node.field, node.position)
     if kind == "pseudo":
@@ -1101,10 +1154,13 @@ def _compile_in(
     )
     value_type = str(attribute.get("type", "text"))
     try:
-        coerced = [_coerce(node.field, value_type, entry) for entry in node.values]
+        coerced = [
+            _coerce(node.field, value_type, entry, actor_resolver=actor_resolver)
+            for entry in node.values
+        ]
     except ValidationError as exc:
         raise FilterError(
-            FilterIssue(FILTER_TYPE_MISMATCH, str(exc), node.position)
+            FilterIssue(_value_error_code(exc), str(exc), node.position)
         ) from None
     if _is_array_field(model, path):
         return Q(**{f"{path}__overlap": coerced})

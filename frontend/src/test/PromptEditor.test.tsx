@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   localPromptIssues,
   MAX_PROMPT_LENGTH,
+  placeholderFallbackNames,
   promptCompletionSource,
   remotePromptFindings,
 } from "../components/WorkspaceSettings/prompt-editor-support";
@@ -99,6 +100,36 @@ function Harness({
   );
 }
 
+/** The live completion popup, wherever CodeMirror parented it. */
+function completionPopup(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".cm-tooltip-autocomplete");
+}
+
+/** Labels currently offered in the popup, in render order. */
+function completionLabels(): string[] {
+  return Array.from(document.querySelectorAll(".cm-tooltip-autocomplete .cm-completionLabel")).map(
+    (node) => node.textContent ?? ""
+  );
+}
+
+/** A minimal completion context: the source only reads these three members. */
+function completionContext(
+  text: string,
+  options: { explicit?: boolean; pos?: number } = {}
+): Parameters<ReturnType<typeof promptCompletionSource>>[0] {
+  const pos = options.pos ?? text.length;
+  const before = text.slice(0, pos);
+  return {
+    pos,
+    explicit: options.explicit ?? false,
+    matchBefore: (pattern: RegExp) => {
+      const match = before.match(pattern);
+      if (!match || match.index === undefined) return null;
+      return { from: match.index, to: pos, text: match[0] };
+    },
+  } as unknown as Parameters<ReturnType<typeof promptCompletionSource>>[0];
+}
+
 beforeEach(() => {
   validateMock.mockReset();
   signals.length = 0;
@@ -116,24 +147,57 @@ describe("prompt editor — pure rules", () => {
       { name: "need_title", varType: "str", description: "Titel" },
       { name: "n" },
     ]);
-    const context = {
-      pos: 2,
-      explicit: false,
-      matchBefore: () => ({ from: 0, to: 2 }),
-    };
-    // The source only reads `matchBefore`/`explicit`; a full EditorState is not
-    // needed to pin the option contract.
-    const result = await source(context as unknown as Parameters<typeof source>[0]);
+    // Inside a placeholder the typed text carries the brace, so the labels must
+    // too — otherwise CodeMirror's own filter never matches.
+    const result = await source(completionContext("{"));
     expect(result).not.toBeNull();
     expect(result?.options.map((option) => option.label)).toEqual(["{need_title}", "{n}"]);
+    expect(result?.options.map((option) => option.apply)).toEqual(["{need_title}", "{n}"]);
   });
 
-  it("does not offer completion without a brace", async () => {
-    expect(
-      await promptCompletionSource([])({ matchBefore: () => null } as unknown as Parameters<
-        ReturnType<typeof promptCompletionSource>
-      >[0])
-    ).toBeNull();
+  /**
+   * The regression this file exists to pin (#2263 shipped `{` as the *only*
+   * trigger, which is what "no IntelliSense while typing" meant): a bare word
+   * must suggest the matching variables and insert the braces itself.
+   */
+  it("offers matching variables for a bare word typed without a brace", async () => {
+    const source = promptCompletionSource([{ name: "need_title" }, { name: "n" }]);
+    const result = await source(completionContext("Use need"));
+    expect(result).not.toBeNull();
+    // Offered as the bare name (what the author typed), applied with braces.
+    expect(result?.options.map((option) => option.label)).toEqual(["need_title"]);
+    expect(result?.options[0].apply).toBe("{need_title}");
+    // Replaces the typed word rather than appending after it.
+    expect(result?.from).toBe(4);
+  });
+
+  it("matches a segment of a dotted/underscored name", async () => {
+    const source = promptCompletionSource([{ name: "need_title" }]);
+    const result = await source(completionContext("title"));
+    expect(result?.options.map((option) => option.label)).toEqual(["need_title"]);
+  });
+
+  it("stays silent on prose that only fuzzy-matches a variable", async () => {
+    // CodeMirror's own filter is a subsequence match and would offer
+    // `test_header` for "the"; the prefix pre-filter is what keeps the popup
+    // out of ordinary prose.
+    const source = promptCompletionSource([{ name: "test_header" }]);
+    expect(await source(completionContext("the"))).toBeNull();
+  });
+
+  it("answers an explicit request (Ctrl-Space) with the full list", async () => {
+    const source = promptCompletionSource([{ name: "need_title" }, { name: "n" }]);
+    const empty = await source(completionContext("", { explicit: true }));
+    expect(empty?.options.map((option) => option.label)).toEqual(["need_title", "n"]);
+    // Even over a word that matches nothing: offered at the cursor, so the
+    // non-matching word is kept instead of being silently replaced.
+    const prose = await source(completionContext("zzz", { explicit: true }));
+    expect(prose?.from).toBe(3);
+    expect(prose?.options).toHaveLength(2);
+  });
+
+  it("does not open unprompted on an empty document", async () => {
+    expect(await promptCompletionSource([{ name: "n" }])(completionContext(""))).toBeNull();
   });
 
   it("marks unknown, duplicate and unbalanced placeholders", () => {
@@ -173,6 +237,24 @@ describe("prompt editor — pure rules", () => {
     expect(mapped).toHaveLength(1);
     expect(mapped[0].code).toBe("PROMPT_CONTRACT_MISSING");
   });
+
+  it("passes server findings through when no local rule covered them", () => {
+    // Fallback mode (a slot that declares nothing): the local unknown rule is
+    // suppressed, so the server's finding must not be dropped as a duplicate.
+    const mapped = remotePromptFindings(
+      [{ code: "PROMPT_UNKNOWN_VAR", severity: "error", message: "unknown", variable: "nope" }],
+      "{nope} hello",
+      new Set<string>()
+    );
+    expect(mapped.map((finding) => finding.code)).toEqual(["PROMPT_UNKNOWN_VAR"]);
+    expect(mapped[0].from).toBe(0);
+    expect(mapped[0].to).toBe(6);
+  });
+
+  it("derives fallback names from the placeholders a body already uses", () => {
+    expect(placeholderFallbackNames("{a} {b} {a}")).toEqual(["a", "b"]);
+    expect(placeholderFallbackNames("no placeholders")).toEqual([]);
+  });
 });
 
 describe("prompt editor — wired", () => {
@@ -208,6 +290,62 @@ describe("prompt editor — wired", () => {
     );
     expect(screen.getByTestId("prompt-slot-var-a")).toBeDisabled();
     expect(screen.getByTestId("prompt-slot-var-b")).toBeDisabled();
+  });
+
+  it("opens the completion popup while typing a bare word", async () => {
+    render(<Harness />);
+    const input = screen.getByTestId("prompt-slot-input");
+    input.focus();
+    await userEvent.type(input, "need", { delay: null });
+
+    await waitFor(() => expect(completionPopup()).not.toBeNull(), { timeout: 3000 });
+    expect(completionLabels()).toContain("need_title");
+  });
+
+  it("renders the popup outside the clipping editor frame", async () => {
+    render(<Harness />);
+    const input = screen.getByTestId("prompt-slot-input");
+    input.focus();
+    await userEvent.type(input, "need", { delay: null });
+
+    await waitFor(() => expect(completionPopup()).not.toBeNull(), { timeout: 3000 });
+    // `CodeEditor.module.css .host` sets `overflow: hidden`, which clipped the
+    // popup while CodeMirror parented it inside `.cm-editor`. It must now hang
+    // off the body instead (#2263 follow-up).
+    const host = screen.getByTestId("prompt-slot-input-editor");
+    expect(host.contains(completionPopup())).toBe(false);
+    expect(completionPopup()?.closest("body")).toBe(document.body);
+  });
+
+  it("opens the popup on Ctrl-Space in an empty body", async () => {
+    render(<Harness />);
+    const input = screen.getByTestId("prompt-slot-input");
+    input.focus();
+    await userEvent.keyboard("{Control>} {/Control}");
+
+    await waitFor(() => expect(completionPopup()).not.toBeNull(), { timeout: 3000 });
+    expect(completionLabels()).toEqual(expect.arrayContaining(["need_title", "n"]));
+  });
+
+  it("falls back to the body's own placeholders when the slot declares none", async () => {
+    render(<Harness initial="Hello {custom_var}" allowed={[]} />);
+    // The chip row is still populated — not an empty, unexplained surface.
+    expect(screen.getByTestId("prompt-slot-var-custom_var")).toBeInTheDocument();
+    // …and the suppressed local rule means no bogus "unknown placeholder".
+    expect(screen.queryByTestId("prompt-slot-lint")).toBeNull();
+  });
+
+  it("explains an editor that has no variables at all", () => {
+    render(<Harness initial="plain text" allowed={[]} />);
+    expect(screen.getByTestId("prompt-slot-variables-empty")).toBeInTheDocument();
+  });
+
+  it("describes the completion shortcut for assistive technology", () => {
+    render(<Harness />);
+    const input = screen.getByTestId("prompt-slot-input");
+    expect(input).toHaveAttribute("aria-keyshortcuts", "Control+Space");
+    expect(input).toHaveAttribute("aria-describedby", "prompt-slot-completion-hint");
+    expect(screen.getByTestId("prompt-slot-completion-hint")).toBeInTheDocument();
   });
 
   it("aborts a superseded backend validation instead of applying it", async () => {

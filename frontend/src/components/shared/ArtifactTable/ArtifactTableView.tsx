@@ -29,6 +29,7 @@ import { ColumnPicker } from "./ColumnPicker";
 import { SavedViewBar } from "./SavedViewBar";
 import { buildColumns, formatCell } from "./columnModel";
 import { InlineCellEditor, updateCellValue } from "./InlineCellEditor";
+import { FilterExpressionField } from "../FilterExpressionField/FilterExpressionField";
 import { constraintsFor, withConstraints } from "./filters";
 import { useTableViewState } from "./useTableViewState";
 import styles from "./ArtifactTable.module.css";
@@ -79,6 +80,10 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
   const [statusReason, setStatusReason] = useState("");
   const [statusError, setStatusError] = useState<string | null>(null);
   const [columnPickerOpen, setColumnPickerOpen] = useState(false);
+  // #2477: the exchangeable filter language next to the per-column filters.
+  // Draft state lives in FilterExpressionField; only a committed, server-valid
+  // expression reaches the query.
+  const [filterExpression, setFilterExpression] = useState("");
 
   const filters = state.filters;
   const sort = state.sort;
@@ -90,7 +95,14 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
     [definition, state, i18n.language]
   );
 
-  const rowsQuery = useTableRows(workspaceId, itemType, filters, sort, page);
+  const rowsQuery = useTableRows(
+    workspaceId,
+    itemType,
+    filters,
+    sort,
+    page,
+    filterExpression
+  );
   const rows = rowsQuery.data?.results ?? [];
   const count = rowsQuery.data?.count ?? 0;
 
@@ -98,7 +110,7 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
   // new result set. (Derived string keys avoid an effect on object identity.)
   useEffect(() => {
     setPage(1);
-  }, [filterKey, sortKey]);
+  }, [filterKey, sortKey, filterExpression]);
 
   const activeFilterFields = useMemo(() => new Set(Object.keys(filters)), [filters]);
 
@@ -181,6 +193,16 @@ export function ArtifactTableView({ itemType, onOpenRow }: ArtifactTableViewProp
             onApply={applyView}
           />
         )}
+      </div>
+
+      <div className={styles.expressionRow}>
+        <FilterExpressionField
+          workspaceId={workspaceId ?? null}
+          itemType={itemType}
+          value={filterExpression}
+          onCommit={setFilterExpression}
+          testIdPrefix="artifact-table"
+        />
       </div>
 
       <ActiveFilterChips

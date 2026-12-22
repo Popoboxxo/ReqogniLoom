@@ -51,7 +51,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 187 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 193 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 142 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 185 | Decorators × Router-Präfix |
@@ -500,6 +500,12 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/system/memory/workspaces/` | `SystemMemoryWorkspaceOverviewView` |
 | `/api/v1/system/memory/workspaces/{workspace_id}/` | `SystemMemoryWorkspaceDeleteView` |
 | `/api/v1/system/preference-values/` | `GlobalPreferenceLevelView` |
+| `/api/v1/system/prompt-sources/` | `PromptSourceListView` |
+| `/api/v1/system/prompt-sources/{source_id}/` | `PromptSourceDetailView` |
+| `/api/v1/system/prompt-sources/{source_id}/prompts/` | `PromptSourceLibraryView` |
+| `/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/` | `PromptSourceLibraryBodyView` |
+| `/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/import/` | `PromptSourceLibraryImportView` |
+| `/api/v1/system/prompt-sources/{source_id}/test/` | `PromptSourceTestView` |
 | `/api/v1/system/theme-default/` | `TenantThemeDefaultView` |
 | `/api/v1/system/tree-display-config/` | `TreeDisplayConfigGlobalView` |
 | `/api/v1/traceability/suggest-links-status/{task_id}/` | `TraceabilitySuggestLinksStatusView` |

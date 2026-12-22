@@ -28,6 +28,7 @@ from typing import Any, Final, Literal
 
 __all__ = [
     "DEFAULT_LIMITS",
+    "FILTER_AMBIGUOUS_VALUE",
     "FILTER_LIMIT_EXCEEDED",
     "FILTER_SYNTAX_ERROR",
     "FILTER_TYPE_MISMATCH",
@@ -60,6 +61,10 @@ FILTER_TYPE_MISMATCH: Final = "FILTER_TYPE_MISMATCH"
 #: An allow-listed field is compared against a value of the wrong type, or a
 #: workflow state is used on the lifecycle axis (e.g. ``status == "outdated"``).
 FILTER_UNKNOWN_VALUE: Final = "FILTER_UNKNOWN_VALUE"
+#: The value is a valid name but more than one row answers to it (two actors
+#: sharing a display name). Refused rather than silently resolved to the first
+#: match: picking one would answer 200 with rows the caller did not select.
+FILTER_AMBIGUOUS_VALUE: Final = "FILTER_AMBIGUOUS_VALUE"
 #: A function/operator outside the closed allow-list.
 FILTER_UNKNOWN_OPERATOR: Final = "FILTER_UNKNOWN_OPERATOR"
 #: A depth/term/length ceiling was exceeded.

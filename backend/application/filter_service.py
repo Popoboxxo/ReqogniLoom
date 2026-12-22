@@ -34,6 +34,7 @@ from application.filter_dialect import (
     get_dialect,
     list_dialects,
 )
+from application.filter_values import ActorValueResolver, value_suggestions
 from application.permissions import assert_read_permission
 from application.table_filter_dsl import compile_filter_node
 from application.table_query_service import TableQueryService, clean_item_type
@@ -58,17 +59,33 @@ class FilterService(ServiceBase):
         resolved workspace attribute definition with the built-in fallback. A
         hidden or absent attribute is therefore not filterable, regardless of
         what the database model has.
+
+        Each field additionally carries ``values``: the value suggestions the
+        editor's completion offers (workflow states, enum options, boolean
+        literals and the workspace actor set — see
+        :func:`application.filter_values.value_suggestions`). The list is
+        advisory and bounded; the parser and the compiler remain the authority,
+        so a stale suggestion can never widen what a filter reaches.
         """
         self._set_tenant_context(ctx)
         assert_read_permission(ctx, what="reading filter capabilities")
         item_type = clean_item_type(item_type)
         attributes = TableQueryService().attributes(ctx, workspace_id, item_type)
         caps = build_capabilities(item_type, attributes)
+        document = caps.to_dict()
+        suggestions = value_suggestions(
+            item_type,
+            attributes,
+            workspace_id=workspace_id,
+            resolver=ActorValueResolver.for_context(ctx, workspace_id),
+        )
+        for entry in document.get("fields", []):
+            entry["values"] = suggestions.get(entry.get("name"), [])
         return {
             "item_type": item_type,
             "dialect": DEFAULT_DIALECT_ID,
             "dialects": list_dialects(),
-            **caps.to_dict(),
+            **document,
         }
 
     def validate(
@@ -127,4 +144,8 @@ class FilterService(ServiceBase):
             node,
             tenant_id=ctx.tenant_id,
             workspace_id=workspace_id,
+            # A typed expression names people by name, not by uuid; the
+            # resolver is scoped to this workspace's actor set so it cannot
+            # become a tenant-wide user directory (see application.filter_values).
+            actor_resolver=ActorValueResolver.for_context(ctx, workspace_id),
         )

@@ -1714,6 +1714,42 @@
       "patch"
     ],
     [
+      "/api/v1/system/prompt-sources/",
+      "get"
+    ],
+    [
+      "/api/v1/system/prompt-sources/",
+      "post"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/",
+      "delete"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/",
+      "get"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/prompts/",
+      "get"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/",
+      "get"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/prompts/{slot_name}/import/",
+      "post"
+    ],
+    [
+      "/api/v1/system/prompt-sources/{source_id}/test/",
+      "post"
+    ],
+    [
       "/api/v1/system/theme-default/",
       "get"
     ],

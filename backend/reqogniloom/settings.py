@@ -1669,6 +1669,32 @@ PROMPT_SOURCE_TIMEOUT_SECONDS: float = config(
 )
 PROMPT_SOURCE_AUTH_TOKEN: str = config("PROMPT_SOURCE_AUTH_TOKEN", default="")
 
+# Admin-configured prompt libraries (database rows, /api/v1/system/prompt-sources/)
+# are fetched server-side from a URL an admin typed, so they are an SSRF surface
+# exactly like LLM_BASE_URL. Same policy, same escape hatches, separate switches
+# — enabling a self-hosted Ollama must not also open the prompt-library fetcher.
+# Default mirrors LLM_ALLOW_PRIVATE_BASE_URL: permissive outside production
+# (a GitLab on the dev machine's private network is the normal case there),
+# deny in production, where an operator opts in deliberately — preferably via
+# the narrower host list below. The admin-configured URL is https-only and may
+# carry no credentials (application/prompt_source.validate_remote_repo_url);
+# the env-driven PROMPT_SOURCE_REPO above is NOT affected by either switch,
+# because configuring it already requires deployment access.
+PROMPT_SOURCE_ALLOW_PRIVATE_REPO: bool = config(
+    "PROMPT_SOURCE_ALLOW_PRIVATE_REPO", default=_IS_NON_PROD, cast=bool
+)
+# Comma-separated hosts that may resolve to a private address regardless of the
+# flag above, e.g. "gitlab.internal".
+PROMPT_SOURCE_ALLOWED_HOSTS: str = config("PROMPT_SOURCE_ALLOWED_HOSTS", default="")
+# Escape hatch for the test suite and local experiments: allows an
+# admin-configured (database) prompt source to point at a local repository path
+# instead of an https URL. Default False in EVERY environment — the strict
+# policy is what keeps an admin-editable field from reading the container's
+# filesystem. Not to be enabled in a deployment.
+PROMPT_SOURCE_ALLOW_LOCAL_DB_REPO: bool = config(
+    "PROMPT_SOURCE_ALLOW_LOCAL_DB_REPO", default=False, cast=bool
+)
+
 try:
     _validate_prompt_source_config(
         _PromptSourceConfig(

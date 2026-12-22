@@ -24,12 +24,30 @@ export interface FilterDialectsResponse {
   default: string;
 }
 
+/**
+ * One suggested right-hand-side value for a field.
+ *
+ * Advisory only: the server's parser and compiler stay the authority, so a
+ * stale suggestion can never widen what a filter reaches.
+ */
+export interface FilterValueSuggestion {
+  /** Literal to insert into the expression (the editor adds the quotes). */
+  value: string;
+  label: string;
+  /** Underlying id for actor values; absent for enums and workflow states. */
+  id?: string;
+  /** Other spellings the server resolves to the same entry (username, e-mail). */
+  aliases?: string[];
+}
+
 /** One filterable field (name/type/kind + the operators it supports). */
 export interface FilterCapabilityField {
   name: string;
   type: string;
   kind: string;
   operators: string[];
+  /** Workflow states, enum options, boolean literals or the actor set. */
+  values?: FilterValueSuggestion[];
 }
 
 export interface FilterLimits {
@@ -66,7 +84,7 @@ export const filtersApi = {
     return apiClient.get<FilterDialectsResponse>(`${BASE}/dialects/`);
   },
 
-  capabilities(workspaceId: string, itemType = "Requirement") {
+  capabilities(workspaceId: string, itemType: string) {
     const query = new URLSearchParams({
       workspace_id: workspaceId,
       item_type: itemType,
@@ -77,7 +95,7 @@ export const filtersApi = {
   validate(
     workspaceId: string,
     expression: string,
-    itemType = "Requirement",
+    itemType: string,
     dialect?: string
   ): Promise<FilterValidationResult> {
     return apiClient.post<FilterValidationResult>(`${BASE}/validate/`, {

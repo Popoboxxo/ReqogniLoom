@@ -64,6 +64,7 @@ from application.artifact_attribute_gateway import (
 )
 from application.attribute_definition_service import AttributeDefinitionService
 from application.base import ServiceBase, ValidationError
+from application.filter_values import ActorValueResolver
 from application.permissions import assert_read_permission
 from application.table_filter_dsl import (
     TABLE_ITEM_TYPES,
@@ -305,6 +306,7 @@ class TableQueryService(ServiceBase):
         sort: Sequence[Mapping[str, Any]] | None = None,
         *,
         include_deleted: bool = False,
+        filter_q: Q | None = None,
     ) -> QuerySet:
         """Return the lazy entity queryset for one table page.
 
@@ -315,6 +317,12 @@ class TableQueryService(ServiceBase):
             filters: Filter DSL document (see :mod:`application.table_filter_dsl`).
             sort: Sort document; empty means :data:`DEFAULT_ORDER`.
             include_deleted: Surface soft-deleted rows too.
+            filter_q: Already-compiled predicate from the exchangeable filter
+                language (``?filter=<expression>``), ANDed with the JSON filter
+                document. Layer 3 composes it through
+                :meth:`application.filter_service.FilterService.compile_expression_q`
+                so this service stays dialect-agnostic — the same split the
+                requirements list endpoint uses.
 
         Raises:
             ValidationError: unsupported ``item_type``/field/operator/value.
@@ -341,10 +349,18 @@ class TableQueryService(ServiceBase):
                     filters,
                     tenant_id=ctx.tenant_id,
                     workspace_id=workspace_id,
+                    # The column filters address the same actor fields as the
+                    # expression language, so they accept the same values
+                    # (name / e-mail / 'me' / id) instead of ids only.
+                    actor_resolver=ActorValueResolver.for_context(
+                        ctx, workspace_id
+                    ),
                 )
             )
-            .filter(self._item_read_rule_q(ctx, workspace_id))
+            .filter(self.item_read_rule_q(ctx.user_id, workspace_id))
         )
+        if filter_q is not None:
+            qs = qs.filter(filter_q)
         if not include_deleted:
             from workflow import state_reader
 
@@ -446,7 +462,12 @@ class TableQueryService(ServiceBase):
         return entity.artifact.workspace_id
 
     @staticmethod
-    def _item_read_rule_q(ctx: AuthContext, workspace_id: UUID) -> Q:
+    def item_read_rule_q(
+        user_id: UUID | None,
+        workspace_id: UUID,
+        *,
+        artifact_field: str = "artifact_id",
+    ) -> Q:
         """Return the ``Q`` hiding rows an explicit ``none`` rule denies.
 
         Precedence of
@@ -454,11 +475,22 @@ class TableQueryService(ServiceBase):
         overrides the workspace-wide rule, only an explicit rule has an
         opinion, ``read``/``write`` never hide. Applied inside the queryset so
         ``count`` does not leak a hidden row's existence.
+
+        ``artifact_field`` names the column that points at the artifact, so the
+        same rule can be applied to an entity queryset (``artifact_id``, the
+        default) **and** to an ``Artifact`` queryset (``id``). That second form
+        is what :class:`application.filter_values.ActorValueResolver` uses, so
+        the actor set it derives from attributions can never include an
+        artifact this very rule hides.
+
+        Takes the bare ``user_id`` rather than the whole context: the only thing
+        the rule needs is the subject, and the actor resolver has no
+        :class:`~auth_tenancy.context.AuthContext` to hand.
         """
         from auth_tenancy.models import ITEM_PERMISSION_NONE, ItemPermission
 
         rules = ItemPermission.objects.filter(
-            user_id=ctx.user_id, workspace_id=workspace_id
+            user_id=user_id, workspace_id=workspace_id
         )
         workspace_none = rules.filter(
             artifact__isnull=True, permission_level=ITEM_PERMISSION_NONE
@@ -472,8 +504,8 @@ class TableQueryService(ServiceBase):
                 .exclude(permission_level=ITEM_PERMISSION_NONE)
                 .values("artifact_id")
             )
-            return Q(artifact_id__in=kept)
-        return ~Q(artifact_id__in=denied)
+            return Q(**{f"{artifact_field}__in": kept})
+        return ~Q(**{f"{artifact_field}__in": denied})
 
     @staticmethod
     def _carrier_prefetches(

@@ -672,6 +672,16 @@ _TENANT_SCOPED = {
     "SystemMemoryEntriesListView": "system-admin memory entries",
     "SystemMemoryProjectionView": "system-admin memory projection",
     "SystemMemoryEntriesExportView": "system-admin memory export",
+    # ADR-034: git prompt libraries are tenant-owned configuration rows (no
+    # workspace-owned object behind them) — the same class as the LLM/memory
+    # configuration surfaces above. The views additionally require the Admin
+    # role on every method and the ADMIN-tier API-key capability on mutations.
+    "PromptSourceListView": "system-admin prompt library configuration",
+    "PromptSourceDetailView": "system-admin prompt library configuration",
+    "PromptSourceTestView": "system-admin prompt library connection test",
+    "PromptSourceLibraryView": "system-admin prompt library contents",
+    "PromptSourceLibraryBodyView": "system-admin prompt library contents",
+    "PromptSourceLibraryImportView": "system-admin prompt library import",
     # #2224: the dialect registry is static, tenant-independent metadata (no
     # workspace-owned object behind it), so it is tenant-scoped like the theme
     # palette catalogue.

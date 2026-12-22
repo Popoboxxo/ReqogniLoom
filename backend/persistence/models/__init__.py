@@ -3267,6 +3267,130 @@ class PromptTemplate(TenantScopedModel):
             super().save(*args, **kwargs)
 
 
+class PromptGitSource(TenantScopedModel):
+    """Admin-configured git prompt library for one tenant (issue #2265 follow-up).
+
+    ``application.prompt_source`` could only be configured through the
+    ``PROMPT_SOURCE_*`` environment variables, which means a prompt library can
+    only be attached by an operator with shell access and a redeploy. This model
+    is the database half of that configuration: rows here are tenant-scoped,
+    editable by an admin in the system administration UI and take precedence
+    over the environment (which stays the fallback for a tenant with no row).
+
+    Security contract (the reason the fields look the way they do):
+
+    * ``repo_url`` is an **https** URL only — never ``ssh://``/``git@``, never a
+      local path. A local path would let an admin read arbitrary repositories
+      off the application container's filesystem, and an ssh remote would use
+      the container's own deploy key. It also carries no userinfo, so a
+      credential cannot be smuggled into the URL (and from there into git's
+      stderr or a log line). Validation plus the SSRF guard live in
+      :func:`application.prompt_source.validate_remote_repo_url`.
+    * ``ref`` must resolve to a tag or a commit SHA — enforced by
+      :func:`application.prompt_source.validate_pinned_ref`, unchanged from the
+      env-driven path, so "pin to main" stays impossible on both halves.
+    * ``auth_token`` is write-only at the API boundary and Fernet-encrypted at
+      rest (REQ-081, same mechanism as :class:`LlmSettings.api_key`). It is
+      handed to git through ``GIT_CONFIG_*`` env, never through ``argv``.
+
+    Several rows may exist per tenant; the enabled ones are consulted in
+    ``priority`` order (ascending, ties broken by ``created_at``) and the first
+    source that actually contains a slot wins. ``last_checked_*`` caches the
+    outcome of the explicit "test connection" action so the UI can show whether
+    a configured source was ever reachable without probing on every page load.
+    """
+
+    label = models.CharField(
+        max_length=100,
+        help_text="Human-readable name of this prompt library (unique per tenant).",
+    )
+    repo_url = models.TextField(
+        help_text=(
+            "https:// clone URL of the prompt library repository. ssh/git/file "
+            "URLs and local paths are refused; the URL must not contain "
+            "credentials."
+        ),
+    )
+    ref = models.CharField(
+        max_length=255,
+        help_text=(
+            "Pinned git ref: an explicit tag (e.g. 'v1.4.2') or a full commit "
+            "SHA. A branch name is refused — it is not reproducible."
+        ),
+    )
+    path = models.CharField(
+        max_length=255,
+        default="slots/",
+        help_text="Relative directory inside the repository holding <slot>.md files.",
+    )
+    #: Fernet ciphertext, not plaintext (REQ-081). Never read/write directly —
+    #: use the :attr:`auth_token` property.
+    auth_token_encrypted = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "Encrypted HTTP auth token for a private repository (Fernet "
+            "ciphertext, REQ-081). Never returned via the REST API."
+        ),
+    )
+    is_enabled = models.BooleanField(
+        default=True,
+        help_text="Whether this source participates in prompt resolution.",
+    )
+    priority = models.IntegerField(
+        default=100,
+        help_text="Resolution order among this tenant's sources (ascending).",
+    )
+    last_checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the connection was last tested (NULL = never tested).",
+    )
+    last_check_ok = models.BooleanField(
+        null=True,
+        blank=True,
+        help_text="Outcome of the last connection test (NULL = never tested).",
+    )
+    last_check_message = models.TextField(
+        blank=True,
+        default="",
+        help_text="Secret-free summary of the last connection test.",
+    )
+    last_resolved_sha = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Commit SHA the pinned ref resolved to during the last test.",
+    )
+
+    class Meta:
+        db_table = "pl_prompt_git_source"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "label"], name="uq_prompt_git_source_label"
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "is_enabled", "priority"],
+                name="ix_prompt_git_source_order",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"PromptGitSource(label={self.label!r}, ref={self.ref!r})"
+
+    @property
+    def auth_token(self) -> str:
+        """Return the decrypted HTTP auth token (``""`` when unset, REQ-081)."""
+        return decrypt_secret(self.auth_token_encrypted)
+
+    @auth_token.setter
+    def auth_token(self, value: str) -> None:
+        """Encrypt *value* into ``auth_token_encrypted`` (REQ-081)."""
+        self.auth_token_encrypted = encrypt_secret(value or "")
+
+
 # Prompt-variable catalog (spec §3.1). Two kinds:
 #   "config" — pure configuration values (numeric caps, thresholds). Fully
 #              CRUD-able from the admin UI, no code deploy needed.
@@ -6761,6 +6885,7 @@ __all__ = [
     "InterviewSession",
     "InterviewSessionArtifact",
     "PromptTemplate",
+    "PromptGitSource",
     "PROMPT_TEMPLATE_DEFAULTS",
     "DEFAULT_NEED_TO_SYSREQ",
     "DEFAULT_SYSREQ_TO_ARCH_ASSIGN",

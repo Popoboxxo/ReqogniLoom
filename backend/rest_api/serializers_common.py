@@ -123,6 +123,10 @@ _ERROR_MESSAGES: dict[str, dict[str, str]] = {
         "en": "The filter expression uses a value that does not belong to this field.",
         "de": "Der Filterausdruck verwendet einen Wert, der nicht zu diesem Feld gehört.",
     },
+    "FILTER_AMBIGUOUS_VALUE": {
+        "en": "The filter expression uses a value that matches more than one entry.",
+        "de": "Der Filterausdruck verwendet einen Wert, der auf mehrere Einträge passt.",
+    },
     "FILTER_UNKNOWN_OPERATOR": {
         "en": "The filter expression uses an unsupported operator or function.",
         "de": "Der Filterausdruck verwendet einen nicht unterstützten Operator oder eine Funktion.",

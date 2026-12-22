@@ -3,8 +3,8 @@
 One route, one Layer-2 call chain, **zero ORM lines** here (ADR-01 — the ratchet
 in ``rest_api/tests/test_architecture.py`` measures this file):
 
-    GET /api/v1/artifacts/table/?workspace_id=&item_type=&filters=&sort=
-                                 &include_deleted=&page=&page_size=
+    GET /api/v1/artifacts/table/?workspace_id=&item_type=&filters=&filter=
+                                 &dialect=&sort=&include_deleted=&page=&page_size=
 
 Why an ``APIView`` and not a ``ViewSet`` action
 -----------------------------------------------
@@ -48,8 +48,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from application.base import ValidationError
+from application.filter_ast import FilterError
+from application.filter_service import FilterService
 from application.table_query_service import TableQueryService, clean_item_type
 from rest_api.auth_enforcer import get_auth_context
+from rest_api.filter_views import filter_error_response
 from rest_api.query_params import (
     parse_include_outdated,
     parse_workspace_id,
@@ -70,6 +73,8 @@ ALLOWED_QUERY_PARAMS: tuple[str, ...] = (
     "workspace_id",
     "item_type",
     "filters",
+    "filter",
+    "dialect",
     "sort",
     "include_outdated",
     "include_deleted",
@@ -163,6 +168,31 @@ class TableQueryView(APIView):
                 description=f"JSON filter document: {_FILTER_WIRE_FORMAT}",
             ),
             OpenApiParameter(
+                "filter",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Textual filter expression in the dialect named by "
+                    "`dialect` (default `cel@1`), e.g. "
+                    "`status in [\"draft\"] && owner == \"me\"`. ANDed with "
+                    "`filters`. Fields, operators and value suggestions come "
+                    "from GET /api/v1/filters/capabilities/; a rejection "
+                    "answers 400 with a stable FILTER_* code and a 0-based "
+                    "character position."
+                ),
+            ),
+            OpenApiParameter(
+                "dialect",
+                OpenApiTypes.STR,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Filter dialect id for `filter` (default `cel@1`); see "
+                    "GET /api/v1/filters/dialects/."
+                ),
+            ),
+            OpenApiParameter(
                 "sort",
                 OpenApiTypes.STR,
                 OpenApiParameter.QUERY,
@@ -252,6 +282,9 @@ class TableQueryView(APIView):
 
         include_deleted = parse_include_outdated(request.query_params)
 
+        filter_expression = request.query_params.get("filter") or None
+        dialect_id = request.query_params.get("dialect") or None
+
         service = TableQueryService()
         try:
             ctx = get_auth_context(request)
@@ -263,6 +296,20 @@ class TableQueryView(APIView):
                 filters,
                 sort,
                 include_deleted=include_deleted,
+                # #2224: layer 3 composes the exchangeable filter language and
+                # hands the compiled predicate down, so the table service stays
+                # dialect-agnostic (same split as the requirements list).
+                filter_q=(
+                    FilterService().compile_expression_q(
+                        ctx,
+                        workspace_id,
+                        item_type,
+                        filter_expression,
+                        dialect_id=dialect_id,
+                    )
+                    if filter_expression
+                    else None
+                ),
             )
             paginator = self.pagination_class()
             page = paginator.paginate_queryset(queryset, request, view=self)
@@ -275,5 +322,7 @@ class TableQueryView(APIView):
             if page is None:  # pragma: no cover - StandardPagination always pages
                 return Response({"results": rows})
             return paginator.get_paginated_response(rows)
+        except FilterError as exc:
+            return filter_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — mapped by _service_error_response
             return _service_error_response(exc, lang)
