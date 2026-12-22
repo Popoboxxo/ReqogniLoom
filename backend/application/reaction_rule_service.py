@@ -101,19 +101,42 @@ def _path(cycle: list[tuple[str, str]]) -> str:
     return " → ".join(f if single else f"{t}.{f}" for t, f in cycle)
 
 
+def _uuid(value: Any, name: str) -> UUID:
+    try:
+        return UUID(str(value))
+    except ValueError:
+        raise _invalid(f"'{name}' must be a UUID") from None
+
+
+def _lock(ctx: AuthContext) -> None:
+    """Serialise rule writes of a tenant until the transaction ends."""
+    acquire_tenant_advisory_lock(ctx.tenant_id, namespace="reaction-rules")
+
+
 def _check_shape(rule: ReactionRule) -> None:
     """Structural checks that need no database."""
     for name in ("key", "name"):
         value = getattr(rule, name)
         if not isinstance(value, str) or not value.strip():
             raise _invalid(f"'{name}' is required")
+        limit = ReactionRule._meta.get_field(name).max_length
+        if len(value) > limit:
+            raise _invalid(f"'{name}' is longer than {limit} characters")
+    if type(rule.order) is not int or not -(2**31) <= rule.order < 2**31:
+        raise _invalid("'order' must be a 32-bit integer")
+    if not isinstance(rule.active, bool):
+        raise _invalid("'active' must be true or false")
     if rule.item_type not in ITEM_TYPES:
         raise _invalid(f"Unknown item type '{rule.item_type}'")
     if not isinstance(rule.condition, str):
         raise _invalid("'condition' must be text")
     trigger = rule.trigger if isinstance(rule.trigger, dict) else {}
     kind = trigger.get("kind")
-    required = {"attributes_changed": "fields", "transition": "to"}.get(kind)
+    required = (
+        {"attributes_changed": "fields", "transition": "to"}.get(kind)
+        if isinstance(kind, str)
+        else None
+    )
     if required is None:
         raise _invalid("Trigger kind must be 'attributes_changed' or 'transition'")
     for name in (required, "from"):
@@ -165,18 +188,19 @@ class ReactionRuleService(ServiceBase):
     @staticmethod
     def _workspace_roles(ctx: AuthContext, workspace_id: UUID) -> tuple[str, ...]:
         """Roles of the caller in exactly this workspace (never the union)."""
-        if ctx.workspace_id == workspace_id:
-            return ctx.active_roles
         fence = ctx.api_key_workspace_ids
         if fence and str(workspace_id) not in fence:
             return ()
+        if ctx.workspace_id == workspace_id:
+            return ctx.active_roles
         return AuthorizationService().active_roles_for(
             user_id=ctx.user_id, workspace_id=workspace_id
         )
 
     def _require_write(self, ctx: AuthContext, workspace_id: UUID | None) -> None:
         if workspace_id is None:
-            if not is_tenant_admin(ctx):
+            # A workspace-fenced API key never reaches tenant-wide state.
+            if ctx.api_key_workspace_ids or not is_tenant_admin(ctx):
                 raise PermissionDeniedError(
                     "Tenant-wide reaction rules require a tenant administrator."
                 )
@@ -201,10 +225,15 @@ class ReactionRuleService(ServiceBase):
         self._set_tenant_context(ctx)
         readers = {ROLE_ADMIN, ROLE_EDITOR}
         tenant_admin = is_tenant_admin(ctx)
+        fence = ctx.api_key_workspace_ids
+
+        def readable(ws: UUID) -> bool:
+            if fence and str(ws) not in fence:
+                return False
+            return tenant_admin or bool(readers & set(self._workspace_roles(ctx, ws)))
+
         if workspace_id is not None:
-            if not tenant_admin and not readers & set(
-                self._workspace_roles(ctx, workspace_id)
-            ):
+            if not readable(workspace_id):
                 raise PermissionDeniedError("Admin or editor role required.")
             workspace_ids = [workspace_id]
         else:
@@ -213,7 +242,7 @@ class ReactionRuleService(ServiceBase):
             workspace_ids = [
                 ws
                 for ws in Workspace.objects.values_list("id", flat=True)
-                if tenant_admin or readers & set(self._workspace_roles(ctx, ws))
+                if readable(ws)
             ]
         rows = ReactionRule.objects.all()
         if item_type:
@@ -227,9 +256,12 @@ class ReactionRuleService(ServiceBase):
     ) -> list[ReactionRule]:
         """Active rules that apply to *item_type* in the workspace, in order."""
         self._set_tenant_context(ctx)
-        return _effective(
-            [*ReactionRule.objects.filter(item_type=item_type)], workspace_id
-        )
+        # Override first, type second: the same view the graph check has.
+        return [
+            r
+            for r in _effective([*ReactionRule.objects.all()], workspace_id)
+            if r.item_type == item_type
+        ]
 
     # ---------- write ----------
 
@@ -247,26 +279,30 @@ class ReactionRuleService(ServiceBase):
     @atomic_transaction
     def update(self, ctx: AuthContext, rule_id: UUID, **fields: Any) -> ReactionRule:
         self._set_tenant_context(ctx)
+        _lock(ctx)
         rule = self._get(rule_id)
         self._require_write(ctx, rule.workspace_id)
         previous = (rule.workspace_id, rule.key)
         self._apply(rule, fields)
         if rule.workspace_id != previous[0]:
             self._require_write(ctx, rule.workspace_id)
-        self._check(ctx, rule, previous=previous)
-        rule.error = ""
+        # Deactivating only removes a rule, so it cannot create a conflict and
+        # must work for a rule whose references are gone.
+        if not (set(fields) == {"active"} and rule.active is False):
+            self._check(ctx, rule, previous=previous)
+            rule.error = ""
         rule.version += 1
         rule.modified_by_id = ctx.user_id
-        rule.save()
+        rule.save(force_update=True)
         self._audit(ctx=ctx, operation="update", entity_type=_ENTITY, entity_id=rule.id)
         return rule
 
     @atomic_transaction
     def delete(self, ctx: AuthContext, rule_id: UUID) -> None:
         self._set_tenant_context(ctx)
+        _lock(ctx)
         rule = self._get(rule_id)
         self._require_write(ctx, rule.workspace_id)
-        acquire_tenant_advisory_lock(ctx.tenant_id, namespace="reaction-rules")
         # Removing an override re-exposes the tenant-wide rule of the same key.
         if rule.workspace_id is not None:
             rows = [r for r in ReactionRule.objects.all() if r.id != rule.id]
@@ -286,15 +322,15 @@ class ReactionRuleService(ServiceBase):
         self._set_tenant_context(ctx)
         fields = dict(payload)
         rule_id = fields.pop("rule_id", None)
-        previous = None
-        if rule_id:
-            rule = self._get(rule_id)
-            self._require_write(ctx, rule.workspace_id)
-            previous = (rule.workspace_id, rule.key)
-        else:
-            rule = ReactionRule(tenant_id=ctx.tenant_id)
         report = ValidationReport()
         try:
+            previous = None
+            if rule_id:
+                rule = self._get(rule_id)
+                self._require_write(ctx, rule.workspace_id)
+                previous = (rule.workspace_id, rule.key)
+            else:
+                rule = ReactionRule(tenant_id=ctx.tenant_id)
             self._apply(rule, fields)
             self._require_write(ctx, rule.workspace_id)
             self._check(ctx, rule, previous=previous)
@@ -309,7 +345,7 @@ class ReactionRuleService(ServiceBase):
 
     @staticmethod
     def _get(rule_id: UUID) -> ReactionRule:
-        rule = ReactionRule.objects.filter(id=rule_id).first()
+        rule = ReactionRule.objects.filter(id=_uuid(rule_id, "rule_id")).first()
         if rule is None:
             raise NotFoundError(f"Reaction rule '{rule_id}' not found")
         return rule
@@ -321,7 +357,7 @@ class ReactionRuleService(ServiceBase):
             raise _invalid(f"Unknown fields: {', '.join(sorted(unknown))}")
         for name, value in fields.items():
             if name == "workspace_id" and value is not None:
-                value = UUID(str(value))
+                value = _uuid(value, name)
             setattr(rule, name, value)
         return rule
 
@@ -333,7 +369,7 @@ class ReactionRuleService(ServiceBase):
     ) -> None:
         """Raise :class:`RuleValidationError` if *rule* must not be stored."""
         _check_shape(rule)
-        acquire_tenant_advisory_lock(ctx.tenant_id, namespace="reaction-rules")
+        _lock(ctx)
         rows = [r for r in ReactionRule.objects.all() if r.id != rule.id]
         if any(
             r.key == rule.key and r.workspace_id == rule.workspace_id for r in rows

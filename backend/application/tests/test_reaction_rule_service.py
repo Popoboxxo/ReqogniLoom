@@ -1,8 +1,12 @@
 """Reaction rule administration: gates, overrides, cycles (spec 6.2)."""
 from __future__ import annotations
 
+from dataclasses import replace
+from unittest.mock import patch
+
 import pytest
 from django.core.management import call_command
+from django.db import DatabaseError
 
 from application.reaction_rule_service import (
     ReactionRuleService,
@@ -12,7 +16,7 @@ from application.reaction_rules.graph import find_cycle
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import TenantRole, UserRole
 from persistence.errors import NotFoundError, PermissionDeniedError
-from persistence.models import Tenant, User, Workspace
+from persistence.models import ReactionRule, Tenant, User, Workspace
 from persistence.tenancy import TenantContext
 from workflow.models import WorkflowEngineDefinition
 
@@ -279,3 +283,193 @@ def test_changes_are_audited(env) -> None:
     service.delete(env.boss, rule.id)
 
     assert AuditEntry.objects.filter(entity_type="ReactionRule").count() == 3
+
+
+# ---------- fix round 1 ----------
+
+
+def _fenced(ctx, *workspaces):
+    return replace(
+        ctx,
+        auth_method=AuthMethod.API_KEY,
+        api_key_workspace_ids=tuple(str(w.id) for w in workspaces),
+    )
+
+
+def test_engine_sees_the_same_override_as_the_graph_check(env) -> None:
+    service.create(env.boss, **_rule(None, "shared"))
+    service.create(
+        env.boss,
+        **_rule(
+            env.ws_a,
+            "shared",
+            item_type="Risk",
+            trigger={"kind": "attributes_changed", "fields": ["impact"]},
+        ),
+    )
+
+    assert service.effective_rules(env.editor, env.ws_a.id, "Requirement") == []
+
+
+def _in(ctx, workspace):
+    """A request scoped to *workspace* in which the caller is admin."""
+    return replace(ctx, workspace_id=workspace.id)
+
+
+def test_fenced_tenant_admin_key_stays_inside_its_fence(env) -> None:
+    shared = service.create(env.boss, **_rule(None, "shared"))
+    other = service.create(_in(env.boss, env.ws_b), **_rule(env.ws_b, "b", "description",
+        trigger={"kind": "attributes_changed", "fields": ["priority"]}))
+    key = _fenced(env.boss, env.ws_a)
+
+    with pytest.raises(PermissionDeniedError):
+        service.create(key, **_rule(None, "new", "priority"))
+    with pytest.raises(PermissionDeniedError):
+        service.update(key, shared.id, name="n")
+    with pytest.raises(PermissionDeniedError):
+        service.delete(key, shared.id)
+    with pytest.raises(PermissionDeniedError):
+        service.create(key, **_rule(env.ws_b, "new", "priority"))
+    with pytest.raises(PermissionDeniedError):
+        service.list(key, workspace_id=env.ws_b.id)
+    assert other.id not in {r.id for r in service.list(key)}
+
+
+def test_request_scoped_roles_are_used_for_their_workspace(env) -> None:
+    # No UserRole in ws-b: the roles resolved for the request count.
+    scoped = replace(env.admin_a, workspace_id=env.ws_b.id)
+    assert service.create(scoped, **_rule(env.ws_b, "k")).workspace_id == env.ws_b.id
+    # Admin in the database, but the request resolved editor only.
+    downgraded = replace(
+        env.admin_a, workspace_id=env.ws_a.id, active_roles=("editor",)
+    )
+    with pytest.raises(PermissionDeniedError):
+        service.create(downgraded, **_rule(env.ws_a, "k"))
+
+
+@pytest.mark.parametrize("operation", ["update", "delete"])
+def test_lock_is_taken_before_the_rule_is_read(env, operation) -> None:
+    rule = service.create(env.boss, **_rule(env.ws_a, "k"))
+    calls: list[str] = []
+    real_get = ReactionRuleService._get
+    with patch(
+        "application.reaction_rule_service.acquire_tenant_advisory_lock",
+        lambda *a, **k: calls.append("lock"),
+    ), patch.object(
+        ReactionRuleService,
+        "_get",
+        staticmethod(lambda rule_id: calls.append("get") or real_get(rule_id)),
+    ):
+        getattr(service, operation)(env.boss, rule.id)
+
+    assert calls[:2] == ["lock", "get"]
+
+
+def test_update_never_resurrects_a_deleted_rule(env) -> None:
+    rule = service.create(env.boss, **_rule(env.ws_a, "k"))
+    with patch.object(
+        ReactionRuleService,
+        "_check",
+        lambda *a, **k: ReactionRule.objects.filter(id=rule.id).delete(),
+    ), pytest.raises(DatabaseError):
+        service.update(env.boss, rule.id, name="n")
+
+    # The patched delete rolled back together with the failed update.
+    assert ReactionRule.objects.get(id=rule.id).name == "k"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"trigger": {"kind": ["transition"]}},
+        {"workspace_id": "abc"},
+        {"order": "x"},
+        {"order": None},
+        {"order": 2**40},
+        {"active": "x"},
+        {"active": None},
+        {"key": "k" * 101},
+        {"name": "n" * 201},
+    ],
+)
+def test_malformed_payloads_are_validation_errors(env, bad) -> None:
+    payload = {**_rule(env.ws_a, "k"), **bad}
+    assert _code(env.boss, **payload) == "RULE_INVALID"
+    report = service.validate(env.boss, payload)
+    assert [e["code"] for e in report.errors] == ["RULE_INVALID"]
+
+
+def test_malformed_rule_id_is_a_validation_error(env) -> None:
+    report = service.validate(env.boss, {"rule_id": "abc"})
+    assert [e["code"] for e in report.errors] == ["RULE_INVALID"]
+    with pytest.raises(RuleValidationError):
+        service.update(env.boss, "abc", name="n")
+    with pytest.raises(RuleValidationError):
+        service.delete(env.boss, "abc")
+
+
+def test_recompute_linked_closes_a_cycle(env) -> None:
+    service.create(
+        env.boss,
+        **_rule(
+            env.ws_a,
+            "sum",
+            "description",
+            'sum(linked("mitigates","incoming").impact)',
+            trigger={"kind": "attributes_changed", "fields": ["priority"]},
+        ),
+    )
+    service.create(
+        env.boss,
+        **_rule(
+            env.ws_a,
+            "impact",
+            "impact",
+            item_type="Risk",
+            trigger={"kind": "attributes_changed", "fields": ["title"]},
+        ),
+    )
+    recompute = {
+        "type": "recompute_linked",
+        "link_type": "mitigates",
+        "direction": "incoming",
+        "item_type": "Risk",
+    }
+    assert (
+        _code(env.boss, **_rule(env.ws_a, "push", actions=[recompute]))
+        == "RULE_CYCLE"
+    )
+
+
+def test_tenant_rule_is_checked_against_workspace_rules(env) -> None:
+    service.create(
+        _in(env.boss, env.ws_b), **_rule(env.ws_b, "own", "title", "description")
+    )
+
+    assert (
+        _code(env.boss, **_rule(None, "shared", "description", "title"))
+        == "RULE_CYCLE"
+    )
+
+
+def test_activating_a_rule_that_closes_a_cycle_is_refused(env) -> None:
+    service.create(env.boss, **_rule(env.ws_a, "one", "title", "description"))
+    two = service.create(
+        env.boss,
+        **_rule(env.ws_a, "two", "description", "title", active=False),
+    )
+    with pytest.raises(RuleValidationError) as excinfo:
+        service.update(env.boss, two.id, active=True)
+    assert excinfo.value.code == "RULE_CYCLE"
+
+
+def test_a_broken_rule_can_still_be_deactivated(env) -> None:
+    rule = service.create(env.boss, **_rule(env.ws_a, "k"))
+    ReactionRule.objects.filter(id=rule.id).update(
+        actions=[{"type": "set_value", "attribute": "gone", "expression": '"x"'}],
+        error="missing attribute",
+    )
+
+    updated = service.update(env.boss, rule.id, active=False)
+
+    assert (updated.active, updated.error) == (False, "missing attribute")
