@@ -84,6 +84,7 @@ def fallback_attributes(item_type: str) -> list[dict[str, Any]]:
     """
     from django.db import models
 
+    from attribute_definitions.field_aliases import ATTRIBUTE_FIELD_ALIASES
     from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
 
     if item_type not in ARTIFACT_TYPE_MODELS:
@@ -116,16 +117,26 @@ def fallback_attributes(item_type: str) -> list[dict[str, Any]]:
         add(name, attribute_type)
     system = _SYSTEM_COLUMNS.get(item_type, frozenset())
     workflow = _WORKFLOW_COLUMNS.get(item_type, frozenset())
+    aliases = ATTRIBUTE_FIELD_ALIASES.get(item_type, {})
     for field in model_for(item_type)._meta.concrete_fields:
-        if field.is_relation or field.many_to_many or field.name in _SYSTEM_FIELDS:
+        if field.name in _SYSTEM_FIELDS:
             continue
+        aliased = field.name in aliases
+        if (field.is_relation or field.many_to_many) and not aliased:
+            continue
+        name = aliases.get(field.name, field.name)
         if field.name in _BOOKKEEPING_COLUMNS or field.name in system:
             editable: bool | str = "system"
         elif field.name in workflow:
             editable = "workflow"
         else:
             editable = True
-        add(field.name, _column_type(field, models), editable)
+        attribute_type = (
+            "reference"
+            if field.is_relation
+            else _column_type(field, models)
+        )
+        add(name, attribute_type, editable)
     return attributes
 
 

@@ -32,6 +32,7 @@ from django.db.models import Model
 
 from application.artifact_attribute_gateway import ARTIFACT_SYSTEM_FIELD_NAMES
 from application.sentinels import UNSET
+from attribute_definitions.field_aliases import ATTRIBUTE_FIELD_ALIASES
 from auth_tenancy.context import AuthContext
 from persistence.custom_fields import coerce_custom_fields
 from persistence.models import Artifact
@@ -62,12 +63,10 @@ _BOOKKEEPING = frozenset(
     }
 )
 
-#: Model field name -> attribute-definition name, where the two differ
-#: (mirrors ``bootstrap_attribute_definitions.WIDGET_FIELD_ALIASES`` for the
-#: reaction-rule attribute path). Artifact system fields keep their own names.
-_COLUMN_ALIASES: dict[str, dict[str, str]] = {
-    "ArchitectureElement": {"parent": "parent_id"},
-}
+#: Model field name -> attribute-definition name, where the two differ.
+#: Shared with the bootstrap introspector; Artifact system fields keep their
+#: own names.
+_COLUMN_ALIASES: dict[str, dict[str, str]] = ATTRIBUTE_FIELD_ALIASES
 
 #: Payload names that write another attribute as well.
 _ALSO_WRITES = {
@@ -273,9 +272,10 @@ def note_write(
     # Even if this call changed nothing: the caller may answer with *entity*.
     track_reload(entity)
     after = attribute_values(entity, relations)
+    bookkeeping = _bookkeeping_names(entity, artifact)
     changed = {
         name
-        for name in (before.keys() | after.keys()) - _BOOKKEEPING
+        for name in (before.keys() | after.keys()) - bookkeeping
         if not same_value(before.get(name), after.get(name))
     }
     if not changed:
@@ -353,13 +353,37 @@ def _columns(row: Model) -> dict[str, Any]:
     }
 
 
-def column_field(row: Model, name: str):
+def _column_attribute_names(model: type[Model]) -> set[str]:
+    """Attribute names backed by real model columns of *model*."""
+    aliases = _COLUMN_ALIASES.get(model.__name__, {})
+    return {
+        aliases.get(column.name, column.name)
+        for column in model._meta.concrete_fields
+    }
+
+
+def _bookkeeping_names(entity: Any, artifact: Artifact) -> set[str]:
+    """Bookkeeping names that are real columns here, not extended keys.
+
+    ``attribute_values`` flattens ``custom_fields`` into the same mapping as
+    model columns. A user-defined extended attribute may legitimately be named
+    like another type's bookkeeping column (e.g. ``sequence_number``); only
+    names backed by a column of *this* item are excluded from change tracking.
+    """
+    names = _column_attribute_names(Artifact)
+    if isinstance(entity, Model):
+        names |= _column_attribute_names(type(entity))
+    return _BOOKKEEPING & names
+
+
+def column_field(row: Model | type[Model], name: str):
     """The model field behind attribute *name*, honouring field aliases."""
-    aliases = _COLUMN_ALIASES.get(type(row).__name__, {})
+    model = row if isinstance(row, type) else type(row)
+    aliases = _COLUMN_ALIASES.get(model.__name__, {})
     field_name = next(
         (field for field, alias in aliases.items() if alias == name), name
     )
-    return row._meta.get_field(field_name)
+    return model._meta.get_field(field_name)
 
 
 def artifact_of(entity: Model) -> Artifact | None:

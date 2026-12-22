@@ -236,7 +236,7 @@ class ArchitectureService(ServiceBase):
                 payload={"title": title, "element_type": element_type, "artifact_id": str(artifact.id)},
             )
         )
-        note_write(ctx, arch_el, "ArchitectureElement", {}, chosen_names({"title": title, "description": description, "element_type": element_type, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}, element_type=ElementType.COMPONENT))
+        note_write(ctx, arch_el, "ArchitectureElement", {}, chosen_names({"title": title, "description": description, "element_type": element_type, "parent_id": parent_id, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}, element_type=ElementType.COMPONENT))
         return arch_el
 
     @atomic_transaction

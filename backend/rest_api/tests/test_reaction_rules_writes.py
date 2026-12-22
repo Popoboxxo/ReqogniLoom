@@ -18,7 +18,7 @@ from application.bulk_update_service import BulkEntry, BulkUpdateService
 from application.capture_update import apply_update
 from application.models import Comment
 from application.notification_service import notify_assigned
-from application.reaction_rules import engine, runner
+from application.reaction_rules import engine, runner, writes
 from application.reaction_rules.engine import RuleBlocked
 from application.reaction_rules.writes import rule_write, rules_off, updated_names
 from application.stakeholder_need_service import StakeholderNeedService
@@ -30,7 +30,14 @@ from mcp_server.tools.interview import InterviewToolGroup
 from mcp_server.tools.suggestion import SuggestionToolGroup
 from persistence.artifact_backing import model_for
 from persistence.errors import ValidationError
-from persistence.models import Actor, Artifact, ArtifactVersion, Requirement, Risk
+from persistence.models import (
+    Actor,
+    Artifact,
+    ArtifactVersion,
+    Requirement,
+    Risk,
+    WorkItem,
+)
 from rest_api.serializers_governance import BulkUpdateErrorSerializer
 from rest_api.tests.reaction_rules_probes import (
     RULE_NAME,
@@ -655,6 +662,95 @@ def test_clearing_parent_id_counts_as_explicit() -> None:
     assert updated_names({}, parent_id=None) == {"parent_id"}
 
 
+def test_architecture_create_marks_parent_id_explicit_for_the_rules(env) -> None:
+    root = env.root()
+    other = env.element()
+    env.rule(
+        "ArchitectureElement",
+        [{**_set("parent_id", f'"{other.id}"'), "overridable": False}],
+        "title",
+    )
+    before = env.stored()
+    with pytest.raises(ValidationError):
+        env.service("ArchitectureElement").create_architecture_element(
+            workspace_id=env.workspace.id,
+            title="Child",
+            ctx=env.ctx,
+            parent_id=root.id,
+        )
+    env.arm()
+    assert env.stored() == before
+
+
+def test_work_item_condition_reads_the_approved_by_column(env) -> None:
+    item = env.item("WorkItem")
+    WorkItem.objects.filter(id=item.id).update(approved_by="alice")
+    env.rule(
+        "WorkItem",
+        [{"type": "block", "text": "No"}],
+        "next_action",
+        condition='approved_by == "alice"',
+    )
+    before = env.stored()
+    with pytest.raises(RuleBlocked):
+        env.service("WorkItem").update_work_item(
+            item.id, env.ctx, next_action="Next"
+        )
+    env.arm()
+    assert env.stored() == before
+
+
+def test_linked_architecture_parent_id_uses_the_alias(env) -> None:
+    env.root()
+    child = env.element()
+    requirement = env.item("Requirement")
+    TraceLinkService().allocate(
+        requirement_id=requirement.id,
+        architecture_element_id=child.id,
+        ctx=env.ctx,
+    )
+    env.rule(
+        "Requirement",
+        [{"type": "block", "text": "No"}],
+        "title",
+        condition='count(linked("allocated-to","outgoing").parent_id) == 1',
+    )
+    before = env.stored()
+    with pytest.raises(RuleBlocked):
+        env.service("Requirement").update_requirement(
+            requirement.id, env.ctx, title="After"
+        )
+    env.arm()
+    assert env.stored() == before
+
+
+def test_custom_field_with_bookkeeping_name_still_counts_as_changed(env) -> None:
+    requirement = env.item("Requirement")
+    definition = {
+        "attributes": [
+            {
+                **ATTRIBUTE_DEFAULTS,
+                "name": "sequence_number",
+                "kind": "extended",
+                "type": "text",
+            }
+        ],
+        "sections": [],
+    }
+    env.block("Requirement", "sequence_number")
+    before = env.stored()
+    with patch(
+        "application.attribute_definition_service.AttributeDefinitionService.resolve",
+        return_value=definition,
+    ):
+        with pytest.raises(RuleBlocked):
+            env.service("Requirement").update_requirement(
+                requirement.id, env.ctx, custom_fields={"sequence_number": "x"}
+            )
+    env.arm()
+    assert env.stored() == before
+
+
 def test_work_item_clearing_next_action_is_sent_by_the_client(
     env, monkeypatch
 ) -> None:
@@ -697,6 +793,24 @@ def test_new_main_goal_version_does_not_trigger_on_identity_keys(env) -> None:
     )
     env.arm()
     assert answer["sequence_number"] == 2
+
+
+def test_new_main_goal_version_has_no_version_before(env, monkeypatch) -> None:
+    env.item("MainGoal")
+    seen: list[int | None] = []
+    original = writes._runner
+    assert original is not None
+
+    def spy(artifact_id, written):
+        seen.append(written.version_before)
+        return original(artifact_id, written)
+
+    monkeypatch.setattr(writes, "_runner", spy)
+    env.service("MainGoal").create_manual(
+        ctx=env.ctx, workspace_id=env.workspace.id, content="Next"
+    )
+    env.arm()
+    assert seen == [None]
 
 
 # ---------- derive paths name the rule ----------

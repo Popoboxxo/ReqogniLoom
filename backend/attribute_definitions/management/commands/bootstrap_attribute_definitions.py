@@ -68,6 +68,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import models, transaction
 
 from application.cache_invalidation import invalidate_workspace_caches
+from attribute_definitions.field_aliases import WIDGET_FIELD_ALIASES
 from attribute_definitions.global_definition_store import GlobalAttributeDefinitionStore
 from attribute_definitions.mandatory_fields import LEGACY_MANDATORY_FIELDS_ITEM_TYPE
 from attribute_definitions.models import GlobalAttributeDefinition
@@ -750,11 +751,8 @@ WIDGET_ATTRIBUTES: dict[str, tuple[dict[str, Any], ...]] = {
 #     matching the model) — do not "fix" this by making it one; the wire
 #     translation belongs in the frontend adapter, same as Risk's
 #     `owner_user_id` alias or Issue's `tag_list`/`tags` split.
-WIDGET_FIELD_ALIASES: dict[str, dict[str, str]] = {
-    "TestCase": {"steps": "steps_data"},
-    "Risk": {"owner_user": "owner_user_id"},
-    "ArchitectureElement": {"parent": "parent_id"},
-}
+# ``WIDGET_FIELD_ALIASES`` is imported above from
+# ``attribute_definitions.field_aliases`` (shared with the reaction rules).
 
 
 def synthetic_status_attribute() -> dict[str, Any]:

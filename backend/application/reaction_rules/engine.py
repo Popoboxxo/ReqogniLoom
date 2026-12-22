@@ -663,12 +663,23 @@ class _Run:
         column.run_validators(value)
         return value
 
+    def _has_column(self, name: str) -> bool:
+        holder = self.artifact if name in ARTIFACT_SYSTEM_FIELD_NAMES else self.entity
+        try:
+            column_field(holder, name)
+        except FieldDoesNotExist:
+            return False
+        return True
+
     def _read(self, name: str) -> Any:
         if name not in self.known:
             attribute = self.attributes[name]
             if attribute["kind"] == "extended":
                 value = coerce_custom_fields(self.artifact.custom_fields).get(name)
-            elif attribute["editable"] == "workflow":
+            elif attribute["editable"] == "workflow" and not self._has_column(name):
+                # The synthetic workflow status has no model column; real
+                # workflow-owned columns (e.g. WorkItem.approved_by) read their
+                # stored value through the gateway.
                 value = state_reader.current_state(self.item_type, self.entity.id)
             else:
                 try:
@@ -730,11 +741,11 @@ class _Run:
                 columns[name] = f"artifact__{name}"
                 continue
             try:
-                column = model._meta.get_field(name)
+                column = column_field(model, name)
             except FieldDoesNotExist:
                 continue
             if column.concrete and not column.many_to_many:
-                columns[name] = name
+                columns[name] = column.attname
         rows = list(
             model.objects.filter(artifact_id__in=artifact_ids)
             .order_by()

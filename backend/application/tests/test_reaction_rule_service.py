@@ -250,6 +250,7 @@ def test_artifact_types_without_a_definition_use_the_model_columns(
         ("MainGoal", "content", "source"),
         ("MainGoal", "content", "generated_from_goal_ids"),
         ("MainGoal", "content", "created_by_name"),
+        ("WorkItem", "next_action", "uid"),
         ("WorkItem", "next_action", "last_activity_at"),
         ("WorkItem", "next_action", "last_actor"),
         ("WorkItem", "next_action", "approved_by"),
@@ -278,6 +279,14 @@ def test_fallback_capabilities_mark_server_and_workflow_fields(env) -> None:
     assert capabilities.fields["status"]["editable"] == "workflow"
     assert capabilities.fields["owner"]["multiple"] is False
     assert capabilities.fields["owner"]["allow_external"] is False
+
+
+def test_fallback_attributes_use_aliased_field_names() -> None:
+    from application.reaction_rules.capabilities import fallback_attributes
+
+    names = {attribute["name"] for attribute in fallback_attributes("ArchitectureElement")}
+    assert "parent_id" in names
+    assert "parent" not in names
 
 
 def test_fallback_types_expose_the_workflow_status(env) -> None:
