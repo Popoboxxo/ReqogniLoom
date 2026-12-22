@@ -6847,6 +6847,53 @@ class SystemArtifactVectorSettings(AuditableModel):
         return f"SystemArtifactVectorSettings({self.vector_backend or 'env'})"
 
 
+class ReactionRule(TenantScopedModel):
+    """Admin-configured reaction to attribute changes or transitions.
+
+    ``workspace`` NULL means tenant-wide; a workspace rule with the same ``key``
+    replaces it (SPEC-reaction-rules 3 and 6.2). Written only through
+    :class:`application.reaction_rule_service.ReactionRuleService`.
+    """
+
+    workspace = models.ForeignKey(
+        "persistence.Workspace",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="reaction_rules",
+    )
+    key = models.CharField(max_length=100)
+    name = models.CharField(max_length=200)
+    item_type = models.CharField(max_length=64)
+    active = models.BooleanField(default=True)
+    order = models.IntegerField(default=100)
+    trigger = models.JSONField(default=dict)
+    condition = models.TextField(blank=True, default="")
+    actions = models.JSONField(default=list)
+    matrices = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True, default="")
+
+    class Meta:
+        db_table = "pl_reaction_rule"
+        ordering = ["order", "key"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "workspace", "key"],
+                name="uq_reaction_rule_key",
+                nulls_distinct=False,
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "item_type", "workspace"],
+                name="ix_reaction_rule_type",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - debug helper
+        return f"ReactionRule({self.key})"
+
+
 # Public foundation surface. Other apps import from here.
 __all__ = [
     "AuditableModel",
@@ -6927,4 +6974,5 @@ __all__ = [
     "SAVED_VIEW_VISIBILITY_CHOICES",
     "SYSTEM_ARTIFACT_VECTOR_SETTINGS_ID",
     "SystemArtifactVectorSettings",
+    "ReactionRule",
 ]
