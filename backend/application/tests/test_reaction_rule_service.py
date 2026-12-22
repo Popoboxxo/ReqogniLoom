@@ -242,6 +242,58 @@ def test_artifact_types_without_a_definition_use_the_model_columns(
     assert excinfo.value.code == "RULE_UNKNOWN_FIELD"
 
 
+@pytest.mark.parametrize(
+    ("item_type", "trigger", "field"),
+    [
+        ("Diagram", "payload", "current_revision"),
+        ("MainGoal", "content", "sequence_number"),
+        ("MainGoal", "content", "source"),
+        ("MainGoal", "content", "generated_from_goal_ids"),
+        ("MainGoal", "content", "created_by_name"),
+        ("WorkItem", "next_action", "last_activity_at"),
+        ("WorkItem", "next_action", "last_actor"),
+        ("WorkItem", "next_action", "approved_by"),
+        ("WorkItem", "next_action", "approved_at"),
+        ("MainGoal", "content", "status"),
+    ],
+)
+def test_server_owned_fallback_fields_cannot_be_set_by_a_rule(
+    env, item_type, trigger, field
+) -> None:
+    payload = {
+        "workspace_id": env.ws_a.id,
+        "key": f"{item_type}-{field}",
+        "name": "Set server field",
+        "item_type": item_type,
+        "trigger": {"kind": "attributes_changed", "fields": [trigger]},
+        "actions": [{"type": "set_value", "attribute": field, "expression": '"x"'}],
+    }
+    assert _code(env.boss, **payload) == "RULE_INVALID"
+
+
+def test_fallback_capabilities_mark_server_and_workflow_fields(env) -> None:
+    capabilities = service._capabilities(env.boss, "WorkItem", env.ws_a.id)
+    assert capabilities.fields["approved_by"]["editable"] == "workflow"
+    assert capabilities.fields["last_actor"]["editable"] == "system"
+    assert capabilities.fields["status"]["editable"] == "workflow"
+    assert capabilities.fields["owner"]["multiple"] is False
+    assert capabilities.fields["owner"]["allow_external"] is False
+
+
+def test_fallback_types_expose_the_workflow_status(env) -> None:
+    rule = service.create(
+        env.boss,
+        workspace_id=env.ws_a.id,
+        key="status-check",
+        name="Status condition",
+        item_type="MainGoal",
+        condition='status == "Entwurf"',
+        trigger={"kind": "transition", "to": ["Freigegeben"]},
+        actions=[{"type": "block", "text": "No"}],
+    )
+    assert rule.condition == 'status == "Entwurf"'
+
+
 def test_aggregation_limit_counts_the_whole_rule(env) -> None:
     count = 'count(linked("mitigates","incoming"))'
     fields = _rule(env.ws_a, "a", expression=f"{count} + {count}")
@@ -428,6 +480,7 @@ def test_update_never_resurrects_a_deleted_rule(env) -> None:
     "bad",
     [
         {"trigger": {"kind": ["transition"]}},
+        {"item_type": []},
         {"workspace_id": "abc"},
         {"order": "x"},
         {"order": None},

@@ -149,6 +149,38 @@ class MainGoalServiceCreateManualTests(TestCase):
         self.assertIsNotNone(main_goal.artifact_id)
         self.assertEqual(main_goal.content, "Manually authored main goal.")
 
+    def test_create_manual_snapshots_the_predecessor_without_identity_keys(self):
+        workspace = Workspace.objects.create(
+            tenant=self.tenant, name="W-snapshot", goals_enabled=True
+        )
+        ctx = _make_ctx(tenant_id=self.tenant.id)
+        svc = MainGoalService()
+        with patch("application.main_goal_service.note_write") as note_write:
+            svc.create_manual(
+                workspace_id=workspace.id, content="Draft v1.", ctx=ctx
+            )
+            self.assertEqual(note_write.call_args.args[3], {})
+            svc.create_manual(
+                workspace_id=workspace.id, content="Draft v2.", ctx=ctx
+            )
+            before = note_write.call_args.args[3]
+        self.assertEqual(before["content"], "Draft v1.")
+        for key in (
+            "id",
+            "artifact",
+            "artifact_id",
+            "tenant",
+            "tenant_id",
+            "workspace",
+            "workspace_id",
+            "sequence_number",
+            "created_at",
+            "updated_at",
+            "modified_at",
+            "version",
+        ):
+            self.assertNotIn(key, before)
+
     def test_create_manual_increments_sequence_number(self):
         workspace = Workspace.objects.create(
             tenant=self.tenant, name="W-enabled-2", goals_enabled=True

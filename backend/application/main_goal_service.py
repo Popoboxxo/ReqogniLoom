@@ -79,6 +79,27 @@ _SEQUENCE_ALLOCATION_ATTEMPTS = 5
 # retried 5x for a collision that will never resolve itself.
 _SEQUENCE_CONSTRAINT_NAME = "uq_main_goal_workspace_sequence"
 
+#: Identity/bookkeeping keys a predecessor snapshot carries that must not be
+#: reported as changed attributes of a new MainGoal version.
+_PREDECESSOR_IGNORED_KEYS = frozenset(
+    {
+        "id",
+        "artifact",
+        "artifact_id",
+        "tenant",
+        "tenant_id",
+        "workspace",
+        "workspace_id",
+        "sequence_number",
+        "created_at",
+        "updated_at",
+        "modified_at",
+        "version",
+        "created_by",
+        "modified_by",
+    }
+)
+
 
 def _is_sequence_number_collision(exc: IntegrityError) -> bool:
     """Return True only if *exc* was raised by the sequence-number UNIQUE constraint.
@@ -394,7 +415,15 @@ class MainGoalService(ServiceBase):
                 .first()
             )
             sequence_number = (last.sequence_number + 1) if last else 1
-            before = attribute_values(last) if last else {}
+            before = (
+                {
+                    key: value
+                    for key, value in attribute_values(last).items()
+                    if key not in _PREDECESSOR_IGNORED_KEYS
+                }
+                if last
+                else {}
+            )
             try:
                 with transaction.atomic():
                     artifact = Artifact.objects.create(

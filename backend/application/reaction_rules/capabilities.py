@@ -36,6 +36,25 @@ _BOOKKEEPING_COLUMNS: frozenset[str] = frozenset(
     }
 )
 
+#: Server-owned columns per artifact type, non-editable ("system").
+_SYSTEM_COLUMNS: dict[str, frozenset[str]] = {
+    "Diagram": frozenset({"current_revision"}),
+    "MainGoal": frozenset(
+        {
+            "sequence_number",
+            "source",
+            "generated_from_goal_ids",
+            "created_by_name",
+        }
+    ),
+    "WorkItem": frozenset({"uid", "last_activity_at", "last_actor"}),
+}
+
+#: Workflow-owned columns per artifact type, non-editable ("workflow").
+_WORKFLOW_COLUMNS: dict[str, frozenset[str]] = {
+    "WorkItem": frozenset({"approved_by", "approved_at"}),
+}
+
 
 def _column_type(field: Any, models: Any) -> str:
     """Rule attribute type of one Django model field."""
@@ -87,19 +106,26 @@ def fallback_attributes(item_type: str) -> list[dict[str, Any]]:
                 "section": "",
                 "options": [],
                 "validation": {},
+                "multiple": False,
+                "allow_external": False,
             }
         )
 
+    add("status", "text", "workflow")
     for name, attribute_type in _SYSTEM_FIELDS.items():
         add(name, attribute_type)
+    system = _SYSTEM_COLUMNS.get(item_type, frozenset())
+    workflow = _WORKFLOW_COLUMNS.get(item_type, frozenset())
     for field in model_for(item_type)._meta.concrete_fields:
         if field.is_relation or field.many_to_many or field.name in _SYSTEM_FIELDS:
             continue
-        add(
-            field.name,
-            _column_type(field, models),
-            "system" if field.name in _BOOKKEEPING_COLUMNS else True,
-        )
+        if field.name in _BOOKKEEPING_COLUMNS or field.name in system:
+            editable: bool | str = "system"
+        elif field.name in workflow:
+            editable = "workflow"
+        else:
+            editable = True
+        add(field.name, _column_type(field, models), editable)
     return attributes
 
 
@@ -129,7 +155,10 @@ def build_rule_capabilities(
             "type": attribute.get("type", ""),
             "kind": attribute.get("kind", "core"),
             "visible": attribute.get("visible", True),
+            "editable": attribute.get("editable", True),
             "options": attribute.get("options") or [],
+            "multiple": attribute.get("multiple", False),
+            "allow_external": attribute.get("allow_external", False),
         }
         for attribute in attributes
         if attribute.get("name")

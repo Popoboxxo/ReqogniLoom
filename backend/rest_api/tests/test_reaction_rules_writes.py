@@ -20,7 +20,7 @@ from application.models import Comment
 from application.notification_service import notify_assigned
 from application.reaction_rules import engine, runner
 from application.reaction_rules.engine import RuleBlocked
-from application.reaction_rules.writes import rule_write, rules_off
+from application.reaction_rules.writes import rule_write, rules_off, updated_names
 from application.stakeholder_need_service import StakeholderNeedService
 from application.trace_link_service import TraceLinkService
 from attribute_definitions._schema_vocabulary import ATTRIBUTE_DEFAULTS
@@ -624,6 +624,37 @@ def test_service_refuses_to_clear_a_computed_value(env, item_type) -> None:
     assert env.stored() == before
 
 
+def test_architecture_parent_id_change_triggers_a_rule_and_is_explicit(
+    env, monkeypatch
+) -> None:
+    parent = env.root()
+    other = env.element()
+    level_one = env.item("ArchitectureElement")
+    item = env.item("ArchitectureElement", parent_id=str(level_one.id))
+    assert str(item.parent_id) == str(level_one.id) != str(parent.id)
+    env.block("ArchitectureElement", "parent_id")
+    explicit_seen: list[set[str]] = []
+    original = runner.apply_on_write
+
+    def spy(ctx, entity, item_type, changed, explicit, **kwargs):
+        explicit_seen.append(set(explicit))
+        return original(ctx, entity, item_type, changed, explicit, **kwargs)
+
+    monkeypatch.setattr(runner, "apply_on_write", spy)
+    before = env.stored()
+    with pytest.raises(RuleBlocked):
+        env.service("ArchitectureElement").update_architecture_element(
+            item.id, env.ctx, parent_id=other.id
+        )
+    env.arm()
+    assert any("parent_id" in explicit for explicit in explicit_seen)
+    assert env.stored() == before
+
+
+def test_clearing_parent_id_counts_as_explicit() -> None:
+    assert updated_names({}, parent_id=None) == {"parent_id"}
+
+
 def test_work_item_clearing_next_action_is_sent_by_the_client(
     env, monkeypatch
 ) -> None:
@@ -647,6 +678,27 @@ def test_work_item_clearing_next_action_is_sent_by_the_client(
     assert rule.active
 
 
+def test_new_main_goal_version_ignores_a_carried_field_trigger(env) -> None:
+    item = env.item("MainGoal")
+    Artifact.objects.filter(id=item.artifact_id).update(priority="high")
+    env.block("MainGoal", "priority")
+    answer = env.service("MainGoal").create_manual(
+        ctx=env.ctx, workspace_id=env.workspace.id, content="Next"
+    )
+    env.arm()
+    assert (answer["sequence_number"], answer["content"]) == (2, "Next")
+
+
+def test_new_main_goal_version_does_not_trigger_on_identity_keys(env) -> None:
+    env.item("MainGoal")
+    env.block("MainGoal", "sequence_number")
+    answer = env.service("MainGoal").create_manual(
+        ctx=env.ctx, workspace_id=env.workspace.id, content="Next"
+    )
+    env.arm()
+    assert answer["sequence_number"] == 2
+
+
 # ---------- derive paths name the rule ----------
 
 
@@ -664,6 +716,30 @@ def test_rest_adr_derivation_names_the_refusing_rule(env) -> None:
     assert response.status_code == 400, response.content
     assert response.json()["error"]["code"] == "RULE_BLOCKED"
     assert response.json()["error"]["details"] == {"rule_name": RULE_NAME}
+
+
+def test_mcp_mark_reviewed_names_the_refusing_rule(env) -> None:
+    item = env.item("TestCase")
+    env.block("TestCase", "reviewed")
+    before = env.stored()
+    result = env.mcp("test.mark_reviewed", test_case_id=str(item.id), reviewed=False)
+    assert result.error_code == "RULE_BLOCKED", result.message
+    assert result.details == {"rule_name": RULE_NAME}
+    assert env.stored() == before
+
+
+def test_mcp_main_goal_generate_names_the_refusing_rule(env) -> None:
+    goal = env.item("Goal")
+    env.service("Goal").transition_status(
+        goal.id, "Freigegeben", env.ctx, change_reason="Approved"
+    )
+    env.workspace.goals_ai_enabled = True
+    env.workspace.save(update_fields=["goals_ai_enabled"])
+    env.arm()
+    env.block("MainGoal", "content")
+    result = env.mcp("main_goal.generate", workspace_id=str(env.workspace.id))
+    assert result.error_code == "RULE_BLOCKED", result.message
+    assert result.details == {"rule_name": RULE_NAME}
 
 
 def test_mcp_test_derivation_names_the_refusing_rule(env) -> None:

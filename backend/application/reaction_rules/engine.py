@@ -44,7 +44,12 @@ from application.reaction_rules.expression import (
     evaluate,
     parse_expression,
 )
-from application.reaction_rules.writes import is_empty, rules_suspended, same_value
+from application.reaction_rules.writes import (
+    column_field,
+    is_empty,
+    rules_suspended,
+    same_value,
+)
 from attribute_definitions.field_validation import (
     FieldValidationError,
     validate_values,
@@ -631,13 +636,18 @@ class _Run:
         """*value* as the model column takes it, so the save cannot fail."""
         holder = self.artifact if name in ARTIFACT_SYSTEM_FIELD_NAMES else self.entity
         try:
-            column = holder._meta.get_field(name)
+            column = column_field(holder, name)
         except FieldDoesNotExist:
             raise EvaluationError(f"'{name}' cannot be computed") from None
+        null = column.null
         if column.is_relation:
-            raise EvaluationError(f"'{name}' cannot be computed")
+            # Only a raw FK id attribute (e.g. ArchitectureElement.parent_id)
+            # is a column of its own; the value follows the target field.
+            if name != column.attname:
+                raise EvaluationError(f"'{name}' cannot be computed")
+            column = column.target_field
         if is_empty(value):
-            if column.null:
+            if null:
                 return None
             if isinstance(column, (models.CharField, models.TextField)):
                 return ""

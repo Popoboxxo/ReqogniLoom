@@ -127,7 +127,7 @@ def _check_shape(rule: ReactionRule) -> None:
         raise _invalid("'order' must be a 32-bit integer")
     if not isinstance(rule.active, bool):
         raise _invalid("'active' must be true or false")
-    if rule.item_type not in ARTIFACT_TYPE_MODELS:
+    if not isinstance(rule.item_type, str) or rule.item_type not in ARTIFACT_TYPE_MODELS:
         raise _invalid(f"Unknown item type '{rule.item_type}'")
     if not isinstance(rule.condition, str):
         raise _invalid("'condition' must be text")
@@ -478,6 +478,9 @@ class ReactionRuleService(ServiceBase):
         for name in [*rule.trigger.get("fields", []), *targets]:
             if name not in capabilities.fields:
                 raise unknown_field(name, rule.item_type)
+        for name in targets:
+            if capabilities.fields[name].get("editable") in ("system", "workflow"):
+                raise _invalid(f"'{name}' is managed by the server")
 
         aggregations = 0
         texts = [rule.condition] + [

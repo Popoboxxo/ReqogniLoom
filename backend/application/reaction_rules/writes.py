@@ -41,7 +41,33 @@ from persistence.models import Artifact
 Derive = Callable[[Any, set[str]], Iterable[str]]
 
 #: Columns that move with every write; no change of an attribute.
-_BOOKKEEPING = frozenset({"version", "created_at", "modified_at"})
+_BOOKKEEPING = frozenset(
+    {
+        "id",
+        "version",
+        "artifact",
+        "artifact_id",
+        "tenant",
+        "tenant_id",
+        "workspace",
+        "workspace_id",
+        "created_at",
+        "modified_at",
+        "updated_at",
+        "created_by",
+        "created_by_id",
+        "modified_by",
+        "modified_by_id",
+        "sequence_number",
+    }
+)
+
+#: Model field name -> attribute-definition name, where the two differ
+#: (mirrors ``bootstrap_attribute_definitions.WIDGET_FIELD_ALIASES`` for the
+#: reaction-rule attribute path). Artifact system fields keep their own names.
+_COLUMN_ALIASES: dict[str, dict[str, str]] = {
+    "ArchitectureElement": {"parent": "parent_id"},
+}
 
 #: Payload names that write another attribute as well.
 _ALSO_WRITES = {
@@ -320,7 +346,20 @@ def same_value(left: Any, right: Any) -> bool:
 
 
 def _columns(row: Model) -> dict[str, Any]:
-    return {c.name: getattr(row, c.attname) for c in row._meta.concrete_fields}
+    aliases = _COLUMN_ALIASES.get(type(row).__name__, {})
+    return {
+        aliases.get(column.name, column.name): getattr(row, column.attname)
+        for column in row._meta.concrete_fields
+    }
+
+
+def column_field(row: Model, name: str):
+    """The model field behind attribute *name*, honouring field aliases."""
+    aliases = _COLUMN_ALIASES.get(type(row).__name__, {})
+    field_name = next(
+        (field for field, alias in aliases.items() if alias == name), name
+    )
+    return row._meta.get_field(field_name)
 
 
 def artifact_of(entity: Model) -> Artifact | None:
@@ -335,6 +374,7 @@ __all__ = [
     "artifact_of",
     "attribute_values",
     "carried_values",
+    "column_field",
     "before_delete",
     "is_empty",
     "note_revision",
