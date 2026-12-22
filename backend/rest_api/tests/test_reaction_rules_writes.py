@@ -28,6 +28,7 @@ from audit.models import AuditEntry
 from mcp_server.tools.base import write_mcp_audit
 from mcp_server.tools.interview import InterviewToolGroup
 from mcp_server.tools.suggestion import SuggestionToolGroup
+from persistence.artifact_backing import model_for
 from persistence.errors import ValidationError
 from persistence.models import Artifact, ArtifactVersion, Requirement, Risk
 from rest_api.serializers_governance import BulkUpdateErrorSerializer
@@ -506,3 +507,169 @@ def test_switched_off_rules_cost_no_item_load(env, settings, monkeypatch) -> Non
     risk = env.item("Risk")
     reports = AuditEntry.objects.filter(details__has_key="reaction_rules")
     assert [entry.entity_id for entry in reports] == [risk.id]
+
+
+# ---------- canvas and mermaid saves run the rules ----------
+
+
+@pytest.mark.parametrize("method", ["post", "put"])
+def test_rest_canvas_save_is_refused_by_a_rule(env, method) -> None:
+    item = env.item("Diagram")
+    env.block("Diagram", "payload")
+    before = env.stored()
+    response = env.rest(method, f"diagrams/{item.id}/canvas-strokes/", {"strokes": []})
+    assert response.status_code == 400, response.content
+    assert response.json()["error"]["code"] == "RULE_BLOCKED"
+    assert env.stored() == before
+
+
+def test_rest_mermaid_save_is_refused_by_a_rule(env) -> None:
+    item = env.item("Diagram")
+    env.block("Diagram", "payload")
+    before = env.stored()
+    response = env.rest(
+        "put", f"diagrams/{item.id}/mermaid-source/", {"source": "flowchart TD\n  C --> D"}
+    )
+    assert response.status_code == 400, response.content
+    assert response.json()["error"]["code"] == "RULE_BLOCKED"
+    assert env.stored() == before
+
+
+def test_mcp_canvas_save_is_refused_by_a_rule(env) -> None:
+    item = env.item("Diagram")
+    env.block("Diagram", "payload")
+    before = env.stored()
+    result = env.mcp("diagram.canvas_strokes", id=str(item.id), strokes=[])
+    assert result.error_code == "RULE_BLOCKED", result.message
+    assert env.stored() == before
+
+
+# ---------- a new lineage version keeps values set by hand ----------
+
+
+@pytest.mark.parametrize("item_type", ["Goal", "MainGoal"])
+def test_new_version_keeps_the_value_set_by_hand(env, item_type) -> None:
+    item = env.item(item_type)
+    Artifact.objects.filter(id=item.artifact_id).update(
+        priority="high", manual_overrides=["priority"]
+    )
+    trigger = "title" if item_type == "Goal" else "content"
+    env.rule(
+        item_type,
+        [{**_set("priority", '"low"'), "overridable": True}],
+        trigger,
+    )
+    if item_type == "Goal":
+        answer = env.service(item_type).update(item.id, env.ctx, title="Next")
+    else:
+        answer = env.service(item_type).create_manual(
+            ctx=env.ctx, workspace_id=env.workspace.id, content="Next"
+        )
+    env.arm()
+    version = model_for(item_type).objects.get(id=answer["id"]).artifact
+    assert (version.priority, version.manual_overrides) == ("high", ["priority"])
+
+
+# ---------- clearing a computed value is a change by the client ----------
+
+_CLEARED = {
+    "Adr": ("context", "update_adr"),
+    "ArchitectureElement": ("description", "update_architecture_element"),
+    "ChangeRequest": ("description", "update_change_request"),
+    "Document": ("description", "update_document"),
+    "GlossaryTerm": ("abbreviation", "update"),
+    "Issue": ("description", "update_issue"),
+    "TestCase": ("description", "update_test_case"),
+    "TestPlan": ("description", "update_test_plan"),
+}
+
+
+@pytest.mark.parametrize("item_type", _CLEARED)
+def test_service_refuses_to_clear_a_computed_value(env, item_type) -> None:
+    name, method = _CLEARED[item_type]
+    item = env.item(item_type, **{name: "Kept"})
+    env.rule(item_type, [_set(name, '"Kept"')], name)
+    before = env.stored()
+    ids = (env.ctx, item.id) if item_type == "GlossaryTerm" else (item.id, env.ctx)
+    with pytest.raises(ValidationError):
+        getattr(env.service(item_type), method)(*ids, **{name: ""})
+    env.arm()
+    assert env.stored() == before
+
+
+def test_work_item_clearing_next_action_is_sent_by_the_client(
+    env, monkeypatch
+) -> None:
+    """A WorkItem has no attribute definition to compute values on; the
+    cleared value must still reach the engine as an explicit client field."""
+    item = env.item("WorkItem", next_action="Kept")
+    rule = env.block("WorkItem", "next_action")
+    explicit_seen: list[set[str]] = []
+    original = runner.apply_on_write
+
+    def spy(ctx, entity, item_type, changed, explicit, **kwargs):
+        explicit_seen.append(set(explicit))
+        return original(ctx, entity, item_type, changed, explicit, **kwargs)
+
+    monkeypatch.setattr(runner, "apply_on_write", spy)
+    with pytest.raises(RuleBlocked):
+        env.service("WorkItem").update_work_item(
+            item.id, env.ctx, next_action=""
+        )
+    assert any("next_action" in explicit for explicit in explicit_seen)
+    assert rule.active
+
+
+# ---------- derive paths name the rule ----------
+
+
+def test_rest_adr_derivation_names_the_refusing_rule(env) -> None:
+    env.block("Adr", "title")
+    response = env.rest(
+        "post",
+        "adrs/derive-from-decision/",
+        {
+            "workspace_id": str(env.workspace.id),
+            "decision_description": "We use one database.",
+            "mode": "write",
+        },
+    )
+    assert response.status_code == 400, response.content
+    assert response.json()["error"]["details"] == {"rule_name": RULE_NAME}
+
+
+def test_mcp_test_derivation_names_the_refusing_rule(env) -> None:
+    requirement = env.item("Requirement")
+    env.block("TestCase", "title")
+    result = env.mcp(
+        "test.derive_from_requirement",
+        requirement_id=str(requirement.id),
+        mode="write",
+    )
+    assert result.error_code == "RULE_BLOCKED", result.message
+    assert result.details == {"rule_name": RULE_NAME}
+
+
+# ---------- nothing is queued for a refused change request ----------
+
+
+def test_refused_change_request_queues_no_analysis(
+    env, django_capture_on_commit_callbacks
+) -> None:
+    item = env.item("ChangeRequest")
+    rule = env.block("ChangeRequest", "title")
+    target = "application.change_impact_dispatch.maybe_enqueue_on_write_analysis"
+    with patch(target) as enqueue:
+        with django_capture_on_commit_callbacks(execute=True):
+            with pytest.raises(RuleBlocked):
+                env.service("ChangeRequest").update_change_request(
+                    item.id, env.ctx, title="After"
+                )
+        enqueue.assert_not_called()
+        env.arm()
+        rule.delete()
+        with django_capture_on_commit_callbacks(execute=True):
+            env.service("ChangeRequest").update_change_request(
+                item.id, env.ctx, title="After"
+            )
+        enqueue.assert_called_once()

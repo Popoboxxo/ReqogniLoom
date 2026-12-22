@@ -86,6 +86,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -670,7 +671,11 @@ class DocumentService(ServiceBase):
             entity_id=document.id,
             change_reason=change_reason,
         )
-        note_write(ctx, document, "Document", _attributes_before, chosen_names({"title": title, "kind": kind, "description": description, "body": body, "doc_date": doc_date, "custom_fields": custom_fields}))
+        note_write(ctx, document, "Document", _attributes_before, updated_names(
+            {"title": title, "kind": kind, "description": description, "body": body},
+            doc_date=doc_date,
+            custom_fields=custom_fields,
+        ))
         return document
 
     # ---------- Release / re-open ----------

@@ -31,6 +31,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
     track_reload,
@@ -403,7 +404,10 @@ class GlossaryService(ServiceBase):
             )
         )
 
-        note_write(ctx, gt, "GlossaryTerm", _attributes_before, chosen_names({"term": term, "definition": definition, "synonyms": synonyms, "abbreviation": abbreviation, "custom_fields": custom_fields}))
+        note_write(ctx, gt, "GlossaryTerm", _attributes_before, updated_names(
+            {"term": term, "definition": definition, "synonyms": synonyms, "abbreviation": abbreviation},
+            custom_fields=custom_fields,
+        ))
         dto = GlossaryTermDTO.from_orm(gt)
         track_reload(dto)
         return dto

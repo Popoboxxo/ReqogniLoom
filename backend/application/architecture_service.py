@@ -51,6 +51,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -406,7 +407,13 @@ class ArchitectureService(ServiceBase):
                 payload={"artifact_id": str(arch_el.artifact_id)},
             )
         )
-        note_write(ctx, arch_el, "ArchitectureElement", _attributes_before, chosen_names({"title": title, "description": description, "element_type": element_type, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}))
+        note_write(ctx, arch_el, "ArchitectureElement", _attributes_before, updated_names(
+            {"title": title, "description": description, "element_type": element_type},
+            asil_level=asil_level,
+            make_or_buy=make_or_buy,
+            uid=uid,
+            custom_fields=custom_fields,
+        ))
         return arch_el
 
     @atomic_transaction

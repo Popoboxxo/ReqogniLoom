@@ -56,6 +56,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -445,7 +446,10 @@ class TestPlanService(ServiceBase):
                 },
             )
         )
-        note_write(ctx, test_plan, "TestPlan", _attributes_before, chosen_names({"title": title, "description": description, "test_levels": test_levels, "entry_criteria": entry_criteria, "exit_criteria": exit_criteria, "risk_class": risk_class, "environments": environments, "custom_fields": custom_fields}))
+        note_write(ctx, test_plan, "TestPlan", _attributes_before, updated_names(
+            {"title": title, "description": description, "test_levels": test_levels, "entry_criteria": entry_criteria, "exit_criteria": exit_criteria, "risk_class": risk_class, "environments": environments},
+            custom_fields=custom_fields,
+        ))
         return test_plan
 
     @atomic_transaction

@@ -57,6 +57,7 @@ from persistence.transactions import atomic_transaction
 from workflow import state_reader
 from application.reaction_rules.writes import (
     after_rules,
+    carried_values,
     chosen_names,
     note_write,
     rule_write,
@@ -395,7 +396,10 @@ class MainGoalService(ServiceBase):
             try:
                 with transaction.atomic():
                     artifact = Artifact.objects.create(
-                        tenant=tenant, workspace=workspace, artifact_type="MainGoal"
+                        tenant=tenant,
+                        workspace=workspace,
+                        artifact_type="MainGoal",
+                        **(carried_values(last.artifact) if last else {}),
                     )
                     # Datenmodell-Konsolidierung: `status` is no longer written
                     # explicitly — WorkflowItemState.current_state (seeded

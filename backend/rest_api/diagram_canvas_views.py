@@ -32,6 +32,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from application.base import ValidationError
 from application.workspace_context_service import get_tenant, get_user
 from diagram.models import Diagram
 from diagram.services import (
@@ -51,6 +52,7 @@ from rest_api.serializers_diagram import (
     MermaidSourceResponseSerializer,
     MermaidSourceSerializer,
 )
+from rest_api.views import _service_error_response
 
 logger = logging.getLogger(__name__)
 
@@ -224,6 +226,7 @@ class CanvasStrokeView(APIView):
                 tenant=tenant,
                 diagram_id=_as_uuid(pk),
                 user=user,
+                ctx=ctx,
             )
 
             # Return updated canvas data
@@ -252,6 +255,8 @@ class CanvasStrokeView(APIView):
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc.detail)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except DiagramValidationError as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
@@ -303,6 +308,7 @@ class CanvasStrokeView(APIView):
                 tenant=tenant,
                 diagram_id=_as_uuid(pk),
                 user=user,
+                ctx=ctx,
             )
 
             export_result = get_canvas_diagram(diagram_id=diagram.id)
@@ -330,6 +336,8 @@ class CanvasStrokeView(APIView):
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc.detail)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except DiagramValidationError as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
@@ -442,6 +450,7 @@ class MermaidSourceView(APIView):
                 source=serializer.validated_data["source"],
                 tenant=tenant,
                 user=user,
+                ctx=ctx,
             )
 
             # Return updated source data.
@@ -470,6 +479,8 @@ class MermaidSourceView(APIView):
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc.detail)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except DiagramValidationError as exc:
             return Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),

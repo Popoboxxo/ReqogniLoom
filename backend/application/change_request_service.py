@@ -57,6 +57,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -509,8 +510,13 @@ class ChangeRequestService(ServiceBase):
                 payload={"change_reason": change_reason, "version": cr.version},
             )
         )
-        self._queue_on_write_analysis(cr, ctx)
-        note_write(ctx, cr, "ChangeRequest", _attributes_before, chosen_names({"title": title, "description": description, "impact_assessment": impact_assessment, "change_reason": change_reason, "assigned_reviewer_id": assigned_reviewer_id, "custom_fields": custom_fields, "impact_override_reason": impact_override_reason}))
+        # Only after commit: the debounce key lives in the cache and would
+        # survive a rollback, and a refusing rule rolls the write back.
+        transaction.on_commit(lambda: self._queue_on_write_analysis(cr, ctx))
+        note_write(ctx, cr, "ChangeRequest", _attributes_before, updated_names(
+            {"title": title, "description": description, "impact_assessment": impact_assessment, "change_reason": change_reason, "assigned_reviewer_id": assigned_reviewer_id, "impact_override_reason": impact_override_reason},
+            custom_fields=custom_fields,
+        ))
         return cr
 
     def _queue_on_write_analysis(self, cr: ChangeRequest, ctx) -> None:

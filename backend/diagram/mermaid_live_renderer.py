@@ -33,6 +33,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from auth_tenancy.context import AuthContext
 from diagram.manager import DiagramManager
 from diagram.models import Diagram, DiagramRevision, DiagramType, PayloadFormat
 from diagram.renderer import DiagramRenderer, RenderHints
@@ -129,6 +130,7 @@ class MermaidLiveRenderer:
         source: str,
         tenant: object,
         user: object | None = None,
+        ctx: AuthContext | None = None,
     ) -> DiagramRevision:
         """Handle Mermaid source update for an existing diagram.
 
@@ -165,6 +167,7 @@ class MermaidLiveRenderer:
             payload_format=PayloadFormat.MERMAID,
             content=source,
             modified_by=user,
+            ctx=ctx,
         )
 
     # ------------------------------------------------------------------

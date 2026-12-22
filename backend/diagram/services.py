@@ -381,6 +381,7 @@ def canvas_auto_save(
     user: object | None = None,
     target_id: uuid.UUID | None = None,
     workspace_id: uuid.UUID | None = None,
+    ctx: AuthContext | None = None,
 ) -> Diagram:
     """Auto-Save canvas stroke data (IF-L1-058 entry point).
 
@@ -414,6 +415,7 @@ def canvas_auto_save(
         name=name,
         target_id=target_id,
         workspace_id=workspace_id,
+        ctx=ctx,
     )
 
 
@@ -472,6 +474,7 @@ def update_mermaid_source(
     source: str,
     tenant: object,
     user: object | None = None,
+    ctx: AuthContext | None = None,
 ) -> DiagramRevision:
     """Update Mermaid source code for an existing diagram.
 
@@ -500,6 +503,7 @@ def update_mermaid_source(
         source=source,
         tenant=tenant,
         user=user,
+        ctx=ctx,
     )
 
 

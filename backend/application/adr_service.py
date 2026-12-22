@@ -52,6 +52,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -405,7 +406,10 @@ class AdrService(ServiceBase):
                 },
             )
         )
-        note_write(ctx, adr, "Adr", _attributes_before, chosen_names({"title": title, "description": description, "context": context, "decision": decision, "consequences": consequences, "custom_fields": custom_fields}))
+        note_write(ctx, adr, "Adr", _attributes_before, updated_names(
+            {"title": title, "description": description, "context": context, "decision": decision, "consequences": consequences},
+            custom_fields=custom_fields,
+        ))
         return adr
 
     @atomic_transaction

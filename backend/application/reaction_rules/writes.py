@@ -30,6 +30,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Model
 
+from application.artifact_attribute_gateway import ARTIFACT_SYSTEM_FIELD_NAMES
 from application.sentinels import UNSET
 from auth_tenancy.context import AuthContext
 from persistence.custom_fields import coerce_custom_fields
@@ -276,6 +277,36 @@ def note_revision(artifact_id: UUID, revision: int) -> None:
         scope.revisions[artifact_id] = revision
 
 
+def carried_values(
+    previous: Artifact, custom_fields: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Artifact columns a new lineage version takes over from *previous*.
+
+    A value set by hand stays manual, so it has to come along with its marker.
+    Values the client gives for the new version win over the carried ones.
+    """
+    kept = coerce_custom_fields(previous.custom_fields)
+    manual = previous.manual_overrides or []
+    columns = {
+        column.attname: getattr(previous, column.attname)
+        for column in Artifact._meta.concrete_fields
+        if column.name in (*ARTIFACT_SYSTEM_FIELD_NAMES, "manual_overrides")
+    }
+    columns["custom_fields"] = {
+        **{name: kept[name] for name in manual if name in kept},
+        **(custom_fields or {}),
+    }
+    return columns
+
+
+def updated_names(
+    omitted_as_none: Mapping[str, Any], **omitted_as_unset: Any
+) -> set[str]:
+    """:func:`sent_names` for a service update: a cleared value was sent too."""
+    sent = {k: v for k, v in omitted_as_none.items() if v is not None}
+    return sent_names({**sent, **omitted_as_unset})
+
+
 def is_empty(value: Any) -> bool:
     """Whether *value* counts as "not filled in"."""
     return value is None or value in ("", [], {})
@@ -303,6 +334,7 @@ __all__ = [
     "chosen_names",
     "artifact_of",
     "attribute_values",
+    "carried_values",
     "before_delete",
     "is_empty",
     "note_revision",
@@ -315,4 +347,5 @@ __all__ = [
     "same_value",
     "sent_names",
     "track_reload",
+    "updated_names",
 ]

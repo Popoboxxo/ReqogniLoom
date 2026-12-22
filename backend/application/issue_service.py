@@ -51,6 +51,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -435,7 +436,11 @@ class IssueService(ServiceBase):
                 payload={"change_reason": change_reason, "version": issue.version},
             )
         )
-        note_write(ctx, issue, "Issue", _attributes_before, chosen_names({"title": title, "description": description, "severity": severity, "category": category, "due_date": due_date, "tags": tags, "custom_fields": custom_fields}))
+        note_write(ctx, issue, "Issue", _attributes_before, updated_names(
+            {"title": title, "description": description, "severity": severity, "category": category, "tags": tags},
+            due_date=due_date,
+            custom_fields=custom_fields,
+        ))
         return issue
 
     @atomic_transaction

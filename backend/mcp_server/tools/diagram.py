@@ -548,8 +548,11 @@ class DiagramToolGroup(BaseToolGroup):
                 tenant=self._resolve_tenant(auth_context),
                 diagram_id=diagram_id,
                 user=self._resolve_user(auth_context),
+                ctx=auth_context,
             )
             export = get_canvas_diagram(diagram_id=diagram.id)
+        except ValidationError as exc:
+            return validation_error(exc)
         except DiagramValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
         except Diagram.DoesNotExist:

@@ -107,6 +107,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -723,7 +724,12 @@ class WorkItemService(ServiceBase):
                 "document_id": str(item.document_id),
             },
         )
-        note_write(ctx, item, "WorkItem", _attributes_before, chosen_names({"title": title, "kind": kind, "body": body, "progress": progress, "blocked_reason": blocked_reason, "next_action": next_action, "evidence_ref": evidence_ref, "due_date": due_date, "exit_criteria": exit_criteria, "custom_fields": custom_fields, "ordinal": ordinal}))
+        note_write(ctx, item, "WorkItem", _attributes_before, updated_names(
+            {"title": title, "kind": kind, "body": body, "blocked_reason": blocked_reason, "next_action": next_action, "evidence_ref": evidence_ref, "exit_criteria": exit_criteria, "ordinal": ordinal},
+            progress=progress,
+            due_date=due_date,
+            custom_fields=custom_fields,
+        ))
         return item
 
     # ---------- Progress ----------

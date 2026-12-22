@@ -77,6 +77,7 @@ from application.reaction_rules.writes import (
     attribute_values,
     before_delete,
     chosen_names,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -758,7 +759,12 @@ class TestService(ServiceBase):
                 payload={"artifact_id": str(test_case.artifact_id)},
             )
         )
-        note_write(ctx, test_case, "TestCase", _attributes_before, chosen_names({"title": title, "description": description, "steps": steps, "test_type": test_type, "custom_fields": custom_fields, "scenario_kind": scenario_kind}))
+        note_write(ctx, test_case, "TestCase", _attributes_before, updated_names(
+            {"title": title, "description": description, "steps": steps},
+            test_type=test_type,
+            custom_fields=custom_fields,
+            scenario_kind=scenario_kind,
+        ))
         return test_case
 
     @atomic_transaction

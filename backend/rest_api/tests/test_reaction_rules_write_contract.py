@@ -373,3 +373,37 @@ def test_system_fields_of_a_dto_type_run_the_rules(
     assert response.status_code == 400, response.content
     assert response.json()["error"]["details"] == {"rule_name": RULE_NAME}
     assert contract_env.stored() == before
+
+
+# ---------------------------------------------------------------------------
+# Icd and Diagram managers take no context of their own: a caller that leaves
+# ``ctx`` out silently runs no rules.
+# ---------------------------------------------------------------------------
+
+_CTX_CALLS = frozenset(
+    {
+        "create_diagram",
+        "update_diagram",
+        "canvas_auto_save",
+        "handle_stroke_update",
+        "handle_source_update",
+        "update_mermaid_source",
+        "IcdCreateDTO",
+        "IcdUpdateDTO",
+    }
+)
+
+
+def test_every_manager_caller_passes_the_context() -> None:
+    """Operator commands are the listed exception (spec 4.1)."""
+    missing = []
+    for path in _BACKEND.rglob("*.py"):
+        parts = path.relative_to(_BACKEND).parts
+        if {"tests", "migrations", "commands", ".venv", "venv"} & set(parts):
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if _called(node) in _CTX_CALLS and not any(
+                keyword.arg == "ctx" for keyword in node.keywords
+            ):
+                missing.append(f"{'/'.join(parts)}:{node.lineno} {_called(node)}")
+    assert not missing, sorted(missing)

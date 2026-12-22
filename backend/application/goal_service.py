@@ -52,7 +52,8 @@ from application.reaction_rules.writes import (
     after_rules,
     attribute_values,
     before_delete,
-    chosen_names,
+    carried_values,
+    updated_names,
     note_write,
     rule_write,
 )
@@ -232,17 +233,17 @@ class GoalService(ServiceBase):
 
             try:
                 with transaction.atomic():
+                    cleaned = _clean_custom_fields(custom_fields)
+                    carried = (
+                        {"custom_fields": cleaned}
+                        if previous is None or previous.artifact is None
+                        else carried_values(previous.artifact, cleaned)
+                    )
                     artifact_candidate = Artifact.objects.create(
                         tenant=tenant,
                         workspace=workspace,
                         artifact_type="Goal",
-                        # A value set by hand stays manual in the next version.
-                        **(
-                            {"manual_overrides": previous.artifact.manual_overrides}
-                            if previous is not None and previous.artifact is not None
-                            else {}
-                        ),
-                        custom_fields=_clean_custom_fields(custom_fields),
+                        **carried,
                     )
                     # Datenmodell-Konsolidierung: `status` is no longer written
                     # explicitly -- WorkflowItemState.current_state (seeded
@@ -360,8 +361,9 @@ class GoalService(ServiceBase):
             goal,
             "Goal",
             {} if previous is None else attribute_values(previous),
-            chosen_names(
-                {"title": title, "description": description, "custom_fields": custom_fields}
+            updated_names(
+                {"title": title, "description": description},
+                custom_fields=custom_fields or {},
             ),
         )
         answer = {
