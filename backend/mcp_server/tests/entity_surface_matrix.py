@@ -128,6 +128,12 @@ ENTITY_SPECS: dict[str, _Spec] = {
         "TestRun",
     ),
     "adr": _Spec("/api/v1/adrs/", ("adr.read", "adr.query"), "Adr"),
+    # SPEC-reaction-rules 6.7: admin/editor-readable rules; MCP v1 is read-only.
+    "reaction_rule": _Spec(
+        "/api/v1/reaction-rules/",
+        ("reaction_rule.get", "reaction_rule.list"),
+        "ReactionRule",
+    ),
     # Issue #2329: the TestPlan strategy artifact.
     "test_plan": _Spec(
         "/api/v1/test-plans/", ("test_plan.read", "test_plan.query"), "TestPlan"
@@ -514,6 +520,25 @@ def _writes(
 
 #: Write operations that are REST-only *on purpose* (#2214).
 REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
+    *_writes(
+        ("POST", "/api/v1/reaction-rules/"),
+        ("PUT", "/api/v1/reaction-rules/{rule_id}/"),
+        ("PATCH", "/api/v1/reaction-rules/{rule_id}/"),
+        ("DELETE", "/api/v1/reaction-rules/{rule_id}/"),
+        ("POST", "/api/v1/reaction-rules/validate/"),
+        ("POST", "/api/v1/reaction-rules/{rule_id}/dry-run/"),
+        ("POST", "/api/v1/reaction-rules/jobs/{job_id}/retry/"),
+        ("POST", "/api/v1/reaction-rules/jobs/{job_id}/cancel/"),
+        ("POST", "/api/v1/reaction-rules/recompute/"),
+        reason=(
+            "SPEC-reaction-rules 6.7 / REQ-L2-MC-022: MCP v1 deliberately "
+            "exposes reaction rules read-only (reaction_rule.list/get) because "
+            "a rule can rewrite artifact content across a workspace; rule "
+            "administration, validation, dry-run, job control and workspace "
+            "recompute stay human-admin REST surfaces."
+        ),
+        issue="#2598",
+    ),
     *_writes(
         ("POST", "/api/v1/api-keys/"),
         ("DELETE", "/api/v1/api-keys/{id}/"),
@@ -1506,6 +1531,8 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "requirement.derive": (("POST", "/api/v1/requirements/{id}/derive/"),),
     "requirement.get": (("GET", "/api/v1/requirements/{id}/"),),
+    "reaction_rule.get": (("GET", "/api/v1/reaction-rules/{rule_id}/"),),
+    "reaction_rule.list": (("GET", "/api/v1/reaction-rules/"),),
     "requirement.delete": (("DELETE", "/api/v1/requirements/{id}/"),),
     "requirement.outdate": (("DELETE", "/api/v1/requirements/{id}/"),),
     "requirement.query": (("GET", "/api/v1/requirements/"),),

@@ -258,6 +258,7 @@ def test_every_rest_exposed_entity_is_readable_over_mcp() -> None:
 #: fails loudly when a group renames or adds a collection tool.
 _COLLECTION_TOOLS = frozenset(
     {
+        "reaction_rule.list",
         "requirement.query",
         "needs.query",
         "architecture.query",

@@ -6548,6 +6548,256 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/reaction-rules/",
+      "operationId": "reaction_rules_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/",
+      "operationId": "reaction_rules_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/capabilities/",
+      "operationId": "reaction_rules_capabilities_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/jobs/",
+      "operationId": "reaction_rules_jobs_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/jobs/{job_id}/cancel/",
+      "operationId": "reaction_rules_jobs_cancel_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/jobs/{job_id}/retry/",
+      "operationId": "reaction_rules_jobs_retry_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/log/",
+      "operationId": "reaction_rules_log_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/recompute/",
+      "operationId": "reaction_rules_recompute_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/validate/",
+      "operationId": "reaction_rules_validate_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_destroy",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "put",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/{rule_id}/dry-run/",
+      "operationId": "reaction_rules_dry_run_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/requirements/",
       "operationId": "requirements_list",
       "requestContentTypes": [],
@@ -12451,6 +12701,7 @@
     "PatchedPreferenceUpdateRequest",
     "PatchedPromptSourceWriteRequest",
     "PatchedPromptTemplateRequest",
+    "PatchedReactionRuleWriteRequest",
     "PatchedRequirementRequest",
     "PatchedRiskRequest",
     "PatchedSavedViewPatchRequest",
@@ -12510,6 +12761,21 @@
     "RateLimitEffectiveResponse",
     "RateLimitOverridesWriteRequest",
     "RateLimitScope",
+    "ReactionJob",
+    "ReactionJobPage",
+    "ReactionRule",
+    "ReactionRuleBlocked",
+    "ReactionRuleCapabilities",
+    "ReactionRuleDryRunRequestRequest",
+    "ReactionRuleDryRunResponse",
+    "ReactionRuleLogEntry",
+    "ReactionRuleLogPage",
+    "ReactionRulePage",
+    "ReactionRuleRecomputeRequest",
+    "ReactionRuleValidateRequest",
+    "ReactionRuleValidationError",
+    "ReactionRuleValidationReport",
+    "ReactionRuleWriteRequest",
     "RecentAuditEvent",
     "ReembedRequestRequest",
     "ReembedResponse",
@@ -12652,6 +12918,7 @@
     "WorkflowTransitionsResponse",
     "Workspace",
     "WorkspaceAttributeDefinition",
+    "WorkspaceIssue",
     "WorkspaceLinkType",
     "WorkspaceLinkTypePage",
     "WorkspaceLocksResponse",

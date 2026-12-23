@@ -152,6 +152,7 @@ def apply_on_write(
     explicit: set[str],
     *,
     dry_run: bool = False,
+    only_rule_id: UUID | None = None,
 ) -> RuleOutcome:
     """Run the ``attributes_changed`` rules for a create or update.
 
@@ -165,7 +166,9 @@ def apply_on_write(
         FieldValidationError: the client changed a computed attribute that is
             not overridable to something else than its computed value.
     """
-    run = _start(ctx, entity, item_type, "write", dry_run)
+    run = _start(
+        ctx, entity, item_type, "write", dry_run, only_rule_id=only_rule_id
+    )
     return run.write(set(changed), set(explicit)) if run else RuleOutcome()
 
 
@@ -177,13 +180,21 @@ def apply_on_transition(
     to_state: str,
     *,
     dry_run: bool = False,
+    only_rule_id: UUID | None = None,
 ) -> RuleOutcome:
     """Run the ``transition`` rules in their configured order.
 
     Raises:
         RuleBlocked: a ``block`` rule applies (also in a dry run).
     """
-    run = _start(ctx, entity, item_type, "transition", dry_run)
+    run = _start(
+        ctx,
+        entity,
+        item_type,
+        "transition",
+        dry_run,
+        only_rule_id=only_rule_id,
+    )
     return run.transition(from_state, to_state) if run else RuleOutcome()
 
 
@@ -236,7 +247,13 @@ def rules_enabled(
 
 
 def _start(
-    ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
+    ctx: AuthContext,
+    entity: Any,
+    item_type: str,
+    kind: str,
+    dry_run: bool,
+    *,
+    only_rule_id: UUID | None = None,
 ) -> _Run | None:
     """Return the run, or ``None`` when the rules must not be evaluated."""
     if rules_suspended():
@@ -245,7 +262,7 @@ def _start(
         return None
     if entity.artifact is None:
         return None  # a legacy row: no workspace scope, links or overrides
-    return _Run(ctx, entity, item_type, kind, dry_run)
+    return _Run(ctx, entity, item_type, kind, dry_run, only_rule_id=only_rule_id)
 
 
 def _write_protocol(
@@ -256,6 +273,17 @@ def _write_protocol(
     lines: list[dict[str, Any]],
 ) -> None:
     """Record what the rules did in the item's audit trail."""
+    # Record the item/workspace context on every line so the protocol stays
+    # verifiable after the rule is moved or deleted (SPEC 6.7).
+    artifact = getattr(entity, "artifact", None)
+    workspace_id = getattr(artifact, "workspace_id", None)
+    artifact_id = getattr(artifact, "id", None)
+    context = {
+        "workspace_id": str(workspace_id) if workspace_id is not None else None,
+        "artifact_id": str(artifact_id) if artifact_id is not None else None,
+        "item_id": str(getattr(entity, "id", "")) or None,
+    }
+    decorated = [{**line, **context} for line in lines]
     # Not ``audit.services.log_write``: an MCP handler suppresses that for its
     # own duplicate entry, and this one is not a duplicate.
     get_writer().write(
@@ -266,7 +294,7 @@ def _write_protocol(
             entity_type=item_type,
             entity_id=entity.id,
             version=getattr(entity, "version", None),
-            details={"reaction_rules": lines},
+            details={"reaction_rules": decorated, **context},
             ctx={},
         )
     )
@@ -361,7 +389,14 @@ class _Run:
     """One evaluation of the effective rules for one item."""
 
     def __init__(
-        self, ctx: AuthContext, entity: Any, item_type: str, kind: str, dry_run: bool
+        self,
+        ctx: AuthContext,
+        entity: Any,
+        item_type: str,
+        kind: str,
+        dry_run: bool,
+        *,
+        only_rule_id: UUID | None = None,
     ) -> None:
         self.ctx = ctx
         self.entity = entity
@@ -369,6 +404,7 @@ class _Run:
         self.item_type = item_type
         self.kind = kind
         self.dry_run = dry_run
+        self.only_rule_id = only_rule_id
         self.outcome = RuleOutcome()
         self.protocol: list[dict[str, Any]] = []
         self.attributes: dict[str, dict[str, Any]] = {}
@@ -457,6 +493,10 @@ class _Run:
                         self.ctx, self.artifact.workspace_id, self.item_type
                     )
                     if rule.trigger.get("kind") == kind
+                    and (
+                        self.only_rule_id is None
+                        or rule.id == self.only_rule_id
+                    )
                 ]
                 if not rules:
                     return []

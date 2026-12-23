@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.15",
-  "tool_count": 377,
+  "generated_from": "reqogniloom==1.9.0-beta.16",
+  "tool_count": 379,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -7999,6 +7999,44 @@
           "entity_type",
           "entity_id"
         ]
+      }
+    },
+    {
+      "name": "reaction_rule.get",
+      "prefix": "reaction_rule",
+      "is_write": false,
+      "description": "Fetch one reaction rule by id (read-only). Requires an admin or editor role in the rule's workspace (tenant-wide rules: admin or editor in a readable workspace / tenant admin). Mirrors GET /api/v1/reaction-rules/{id}/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "description": "UUID of the reaction rule."
+          },
+          "id": {
+            "type": "string",
+            "description": "Deprecated alias of 'rule_id'."
+          }
+        }
+      }
+    },
+    {
+      "name": "reaction_rule.list",
+      "prefix": "reaction_rule",
+      "is_write": false,
+      "description": "List reaction rules visible to the caller (read-only). Returns the readable workspaces' rules and the tenant-wide rules. Requires an admin or editor role in a readable workspace; a viewer is denied. Optional filters: workspace_id (admin/editor in that workspace required) and item_type. Mirrors GET /api/v1/reaction-rules/.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "Optional workspace UUID filter."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Optional artifact type filter, e.g. 'Requirement'."
+          }
+        }
       }
     },
     {

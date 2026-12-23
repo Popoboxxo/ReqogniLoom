@@ -41,7 +41,7 @@ from audit.events import AuditableOperationOccurred
 from audit.writer import get_writer
 from auth_tenancy.admin_gates import is_tenant_admin
 from auth_tenancy.context import AuthContext, AuthMethod
-from auth_tenancy.models import ROLE_ADMIN, ROLE_EDITOR
+from auth_tenancy.models import ROLE_ADMIN
 from auth_tenancy.services.authorization import AuthorizationService
 from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
 from persistence.custom_fields import coerce_custom_fields
@@ -92,13 +92,20 @@ class _LoopDetected(Exception):
     """A ``(item, rule)`` pair repeated on the current path (spec 4.2)."""
 
     def __init__(
-        self, artifact_id: UUID, entity_id: UUID, item_type: str, rule: ReactionRule
+        self,
+        artifact_id: UUID,
+        entity_id: UUID,
+        item_type: str,
+        rule: ReactionRule,
+        *,
+        workspace_id: UUID | None = None,
     ) -> None:
         super().__init__(f"Reaction rule loop at {item_type} {artifact_id}")
         self.artifact_id = artifact_id
         self.entity_id = entity_id
         self.item_type = item_type
         self.rule = rule
+        self.workspace_id = workspace_id
 
 
 @dataclass
@@ -140,18 +147,40 @@ def _workspace_roles(ctx: AuthContext, workspace_id: UUID) -> tuple[str, ...]:
 
 
 def _require_workspace_write(ctx: AuthContext, workspace_id: UUID | None) -> None:
-    """Require admin/editor in the target workspace (workspace-scoped)."""
+    """Require the workspace admin role in exactly this workspace.
+
+    Tenant-wide state (``workspace_id is None``) requires a strict, unfenced
+    tenant administrator. A workspace-scoped job/recompute requires ``admin``
+    in that exact workspace — editors and a pure tenant administrator are not
+    workspace administrators (REQ-L2-AT-021).
+    """
     if workspace_id is None:
         if ctx.api_key_workspace_ids or not is_tenant_admin(ctx):
             raise PermissionDeniedError(
-                "Reaction jobs require the admin or editor role in the workspace."
+                "Tenant-wide reaction jobs require a tenant administrator."
             )
         return
-    roles = set(_workspace_roles(ctx, workspace_id))
-    if not ({ROLE_ADMIN, ROLE_EDITOR} & roles):
+    if ctx.api_key_workspace_ids and str(workspace_id) not in ctx.api_key_workspace_ids:
         raise PermissionDeniedError(
-            "Reaction jobs require the admin or editor role in this workspace."
+            "Reaction jobs require the admin role in this workspace."
         )
+    roles = set(_workspace_roles(ctx, workspace_id))
+    if ROLE_ADMIN not in roles:
+        raise PermissionDeniedError(
+            "Reaction jobs require the admin role in this workspace."
+        )
+
+
+def _require_job_write(ctx: AuthContext, job: ReactionJob) -> None:
+    """Job actions follow the job's rule scope (REQ-L2-AT-021)."""
+    rule = job.rule if job.rule_id else None
+    if rule is not None and rule.workspace_id is None:
+        _require_workspace_write(ctx, None)
+        return
+    if rule is not None and rule.workspace_id is not None:
+        _require_workspace_write(ctx, rule.workspace_id)
+        return
+    _require_workspace_write(ctx, _job_workspace_id(job))
 
 
 def _job_workspace_id(job: ReactionJob) -> UUID | None:
@@ -426,7 +455,12 @@ def enqueue(
             raise NotFoundError(f"Reaction rule '{rule}' not found")
     artifact = Artifact.objects.filter(id=source_id).first()
     workspace_id = artifact.workspace_id if artifact else rule.workspace_id
-    _require_workspace_write(ctx, workspace_id)
+    if rule.workspace_id is None:
+        _require_workspace_write(ctx, None)
+    else:
+        _require_workspace_write(ctx, rule.workspace_id)
+        if workspace_id is not None and workspace_id != rule.workspace_id:
+            _require_workspace_write(ctx, workspace_id)
     targets: set[str] = set()
     for action in _recompute_actions(rule):
         targets |= _targets_for_action(action, source_id, workspace_id)
@@ -479,7 +513,7 @@ def retry_failed(ctx: AuthContext, job_id: UUID | str) -> ReactionJob:
         job = ReactionJob.objects.select_for_update().filter(id=job_uuid).first()
         if job is None:
             raise NotFoundError(f"Reaction job '{job_id}' not found")
-        _require_workspace_write(ctx, _job_workspace_id(job))
+        _require_job_write(ctx, job)
         if job.status == ReactionJob.Status.RUNNING:
             raise ValidationError("Reaction job is running; it cannot be retried")
         if job.status == ReactionJob.Status.QUEUED:
@@ -538,7 +572,7 @@ def cancel(ctx: AuthContext, job_id: UUID | str) -> ReactionJob:
         job = ReactionJob.objects.select_for_update().filter(id=job_uuid).first()
         if job is None:
             raise NotFoundError(f"Reaction job '{job_id}' not found")
-        _require_workspace_write(ctx, _job_workspace_id(job))
+        _require_job_write(ctx, job)
         if job.status in (ReactionJob.Status.QUEUED, ReactionJob.Status.RUNNING):
             job.status = ReactionJob.Status.CANCELLED
             job.save(update_fields=["status", "modified_at"])
@@ -1394,6 +1428,7 @@ def _process_item_once(
                         getattr(entity, "id", artifact_id),
                         item_type,
                         rule,
+                        workspace_id=artifact.workspace_id,
                     )
         _persist_outcome(ctx, entity, artifact, outcome)
         return _ItemResult(
@@ -1482,6 +1517,20 @@ def _persist_outcome(
 
 
 def _write_loop_protocol(ctx: AuthContext, loop: _LoopDetected) -> None:
+    context = {
+        "workspace_id": (
+            str(loop.workspace_id) if loop.workspace_id is not None else None
+        ),
+        "artifact_id": str(loop.artifact_id) if loop.artifact_id else None,
+        "item_id": str(loop.entity_id) if loop.entity_id else None,
+    }
+    line = {
+        "rule": loop.rule.name,
+        "rule_id": str(loop.rule.id),
+        "code": LOOP_PROTOCOL_CODE,
+        "detail": "Reaction rule loop detected",
+        **context,
+    }
     get_writer().write(
         AuditableOperationOccurred(
             actor=str(ctx.user_id),
@@ -1490,16 +1539,7 @@ def _write_loop_protocol(ctx: AuthContext, loop: _LoopDetected) -> None:
             entity_type=loop.item_type,
             entity_id=loop.entity_id,
             version=None,
-            details={
-                "reaction_rules": [
-                    {
-                        "rule": loop.rule.name,
-                        "rule_id": str(loop.rule.id),
-                        "code": LOOP_PROTOCOL_CODE,
-                        "detail": "Reaction rule loop detected",
-                    }
-                ]
-            },
+            details={"reaction_rules": [line], **context},
             ctx={},
         )
     )

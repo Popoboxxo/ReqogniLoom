@@ -839,6 +839,13 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         }),
     ),
     _GroupSpec(
+        prefix="reaction_rule", group_key="reaction_rule",
+        read_only=frozenset({
+            "reaction_rule.get",
+            "reaction_rule.list",
+        }),
+    ),
+    _GroupSpec(
         prefix="tree_display_config", group_key="tree_display_config",
         read_only=frozenset({
             "tree_display_config.get",

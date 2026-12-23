@@ -1458,6 +1458,62 @@
       "get"
     ],
     [
+      "/api/v1/reaction-rules/",
+      "get"
+    ],
+    [
+      "/api/v1/reaction-rules/",
+      "post"
+    ],
+    [
+      "/api/v1/reaction-rules/capabilities/",
+      "get"
+    ],
+    [
+      "/api/v1/reaction-rules/jobs/",
+      "get"
+    ],
+    [
+      "/api/v1/reaction-rules/jobs/{job_id}/cancel/",
+      "post"
+    ],
+    [
+      "/api/v1/reaction-rules/jobs/{job_id}/retry/",
+      "post"
+    ],
+    [
+      "/api/v1/reaction-rules/log/",
+      "get"
+    ],
+    [
+      "/api/v1/reaction-rules/recompute/",
+      "post"
+    ],
+    [
+      "/api/v1/reaction-rules/validate/",
+      "post"
+    ],
+    [
+      "/api/v1/reaction-rules/{rule_id}/",
+      "delete"
+    ],
+    [
+      "/api/v1/reaction-rules/{rule_id}/",
+      "get"
+    ],
+    [
+      "/api/v1/reaction-rules/{rule_id}/",
+      "patch"
+    ],
+    [
+      "/api/v1/reaction-rules/{rule_id}/",
+      "put"
+    ],
+    [
+      "/api/v1/reaction-rules/{rule_id}/dry-run/",
+      "post"
+    ],
+    [
       "/api/v1/requirements/",
       "get"
     ],

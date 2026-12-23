@@ -306,11 +306,19 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_each("icd/services", "delete_icd"),
         ),
     ),
-    (_RULES, _each("application/reaction_rules/runner", "_store")),
+    (
+        _RULES,
+        _each(
+            "application/reaction_rules/runner",
+            "_store",
+        )
+        + _each("application/reaction_rules/jobs", "_persist_outcome"),
+    ),
     (
         _NOT_ARTIFACT,
         (
             *_each("application/group_service", "GroupService.create"),
+            *_each("application/reaction_rules/jobs", "_enqueue_job"),
             *_each(
                 "application/interview_session_service",
                 "InterviewSessionMixin._start_single_session",

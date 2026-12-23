@@ -114,6 +114,8 @@
     "prompt_template.validate",
     "prompt_variable.get",
     "prompt_variable.list",
+    "reaction_rule.get",
+    "reaction_rule.list",
     "requirement.acceptance_criteria.get",
     "requirement.check_consistency",
     "requirement.get",
