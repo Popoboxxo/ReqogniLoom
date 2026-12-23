@@ -11,7 +11,7 @@
  * req_id: REQ-010
  */
 
-import { useState, KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import styles from "./tag-input.module.css";
 

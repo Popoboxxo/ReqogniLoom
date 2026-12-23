@@ -34,7 +34,6 @@ _SUSPECT_RULES = [
     "source_change_flags_target",
     "parent_change_flags_children",
 ]
-_LANGUAGES = ["de", "en"]
 _PERSPECTIVES = ["downstream", "upstream", "neutral"]
 
 

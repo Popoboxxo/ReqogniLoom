@@ -19,6 +19,7 @@ import {
   setUnauthorizedHandler,
   setWorkspaceForbiddenHandler,
   parseRetryAfterMs,
+  readCookie,
   RequestTimeoutError,
 } from "./client";
 import { ApiRequestError, ForbiddenError, UnprocessableEntityError } from "./errors";
@@ -125,6 +126,25 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
     expect(err.status).toBe(403);
     expect(err.name).toBe("ForbiddenError");
     expect(err.message).toMatch(/permission/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readCookie (N-1196)
+// ---------------------------------------------------------------------------
+
+describe("readCookie", () => {
+  it("matches the cookie name literally, not as a regex", () => {
+    // Without escaping, "csrf.token" compiles to a pattern whose '.' also
+    // matches the 'X' in "csrfXtoken" and returns the wrong value.
+    document.cookie = "csrfXtoken=wrong";
+    expect(readCookie("csrf.token")).toBeNull();
+  });
+
+  it("reads the exact cookie even when a look-alike exists", () => {
+    document.cookie = "meta+X=wrong";
+    document.cookie = "meta.X=right";
+    expect(readCookie("meta.X")).toBe("right");
   });
 });
 

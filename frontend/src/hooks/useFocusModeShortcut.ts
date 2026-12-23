@@ -60,7 +60,10 @@ export function isFocusModeToggleEvent(event: KeyboardEvent): boolean {
       event.code === "KeyF") &&
     !event.ctrlKey &&
     !event.metaKey &&
-    !event.altKey
+    !event.altKey &&
+    // Shift+F is not the bare chord either; without this it would toggle
+    // because `event.key` is the uppercase "F" the check above accepts.
+    !event.shiftKey
   );
 }
 

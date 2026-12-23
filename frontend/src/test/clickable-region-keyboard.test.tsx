@@ -161,6 +161,21 @@ describe("useActivationKeys (APG button pattern)", () => {
     expect(onActivate).not.toHaveBeenCalled();
   });
 
+  it("does not re-activate on auto-repeat while the key is held", () => {
+    // N-0186: holding Enter/Space fires keydown repeatedly; activation is a
+    // one-shot action and must run once, not once per repeat.
+    const onActivate = vi.fn();
+    render(<ActivationHost onActivate={onActivate} />);
+    const host = screen.getByTestId("host");
+
+    fireEvent.keyDown(host, { key: "Enter", repeat: true });
+    fireEvent.keyDown(host, { key: " ", repeat: true });
+    expect(onActivate).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(host, { key: "Enter" });
+    expect(onActivate).toHaveBeenCalledTimes(1);
+  });
+
   it("does not re-activate the region for a key press on a nested control", () => {
     const onActivate = vi.fn();
     function WithButton(): JSX.Element {

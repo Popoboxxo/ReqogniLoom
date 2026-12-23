@@ -52,8 +52,3 @@ export function workItemStatusLabel(t: TFunction, status: string): string {
 export function workItemKindVariant(kind: WorkItemKind): BadgeVariant {
   return KIND_VARIANT[kind] ?? "neutral";
 }
-
-/** A checkpoint is a resume marker, not a work deliverable (spec §5). */
-export function isCheckpoint(kind: WorkItemKind): boolean {
-  return kind === "Checkpoint";
-}

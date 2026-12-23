@@ -40,7 +40,10 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** Read a cookie value by name (returns null when absent). */
 export function readCookie(name: string): string | null {
-  const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  // The name is a literal, not a pattern: escape regex metacharacters so a
+  // cookie named e.g. "csrf.token" cannot match "csrfXtoken".
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = document.cookie.match(new RegExp("(?:^|;\\s*)" + escaped + "=([^;]*)"));
   return match ? decodeURIComponent(match[1]) : null;
 }
 

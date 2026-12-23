@@ -136,7 +136,11 @@ export const resolveBadgeVariant = (
   status: string,
   badgeVariant?: BadgeVariant | null
 ): BadgeVariant => {
-  if (badgeVariant && badgeVariant in VARIANT_COLORS) return badgeVariant;
+  // Own-property check: `in` would accept inherited Object members such as
+  // "constructor" or "toString" and hand back a non-variant string.
+  if (badgeVariant && Object.prototype.hasOwnProperty.call(VARIANT_COLORS, badgeVariant)) {
+    return badgeVariant;
+  }
   return STATUS_VARIANT_MAP[status.toLowerCase().trim()] ?? "neutral";
 };
 
