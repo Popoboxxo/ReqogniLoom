@@ -19,10 +19,12 @@ The same role x auth-method matrix is applied to the credential/governance
 endpoints (#1731 evidence). Those endpoints deliberately do NOT all follow the
 workspace write rule:
 
-    /api/v1/api-keys/            -- self-service (#716/#723): every role may
-        GET its OWN keys, POST a read-scoped key and DELETE its own key; a
-        foreign pk answers 404 (not 403). A write-scoped key is bounded by the
-        creator's own effective rights (#1608): viewer -> 403, others -> 201.
+    /api/v1/api-keys/            -- self-service for reads/revokes (#716/#723):
+        every role may GET its OWN keys and DELETE its own key; a foreign pk
+        answers 404 (not 403). MINTING (POST) is admin-only governance
+        (#2601): viewer/editor/approver -> 403, admin -> 201. The capability
+        tier of the minted key is additionally bounded by the creator's own
+        rights (#1608).
     /api/v1/users/               -- tenant-admin gate (TenantRole), NOT the
         workspace RBAC matrix: tenant-admin -> 200/201, every workspace role
         (including workspace-admin) -> 403.
@@ -30,8 +32,9 @@ workspace write rule:
         admin -> 200, viewer/editor/approver -> 403. An explicit viewer-403
         assertion pins this boundary.
 
-These are regression guards only — the intentional viewer self-service on
-/api/v1/api-keys/ is preserved, never tightened to a blanket 403.
+These are regression guards only — the intentional self-service on
+/api/v1/api-keys/ for reads and revokes is preserved, while minting follows the
+admin governance rule (#2601).
 
 Why this reproduces the findings:
     * REQ-126 (Bearer): the JWT is minted with an EMPTY ``roles`` claim, so the
@@ -321,12 +324,13 @@ _API_KEYS = "/api/v1/api-keys/"
 def test_api_key_self_service_lifecycle_across_auth_methods(
     role: str, auth_method: str
 ) -> None:
-    """GET list + GET retrieve + POST(read) + DELETE all work for every role.
+    """List works for every role; mint+retrieve+revoke only for admin.
 
-    The #716/#723 self-service rule stays: no blanket viewer-403 here. The
-    api_key credential minted by ``_authed_client`` is write-scoped (tier 2),
-    so it clears the key-management capability gate (#865); the newly created
-    key is read-scoped, so #1608's creator-rights bound passes for every role.
+    Reads/revokes stay self-service (#716); minting is admin-only (#2601), so
+    a non-admin is refused at POST and the rest of the lifecycle is only
+    meaningful for the admin. The api_key credential minted by
+    ``_authed_client`` is write-scoped (tier 2), so the admin clears the
+    key-management capability gate (#865) as well.
     """
     user, tenant, _workspace = _setup_user_with_role(role)
     client = _authed_client(auth_method, user, tenant)
@@ -341,8 +345,15 @@ def test_api_key_self_service_lifecycle_across_auth_methods(
         {"name": f"{role}-{auth_method}-key", "scope": "read"},
         format="json",
     )
+    if role != ROLE_ADMIN:
+        assert created.status_code == 403, (
+            f"[{role}/{auth_method}] minting must be admin-only: {created.content!r}"
+        )
+        assert created.json()["error"]["code"] == "PERMISSION_DENIED"
+        return
+
     assert created.status_code == 201, (
-        f"[{role}/{auth_method}] create read-scoped key: {created.content!r}"
+        f"[{role}/{auth_method}] admin mint: {created.content!r}"
     )
     key_id = created.json()["id"]
 
@@ -362,13 +373,13 @@ def test_api_key_self_service_lifecycle_across_auth_methods(
 @override_settings(**_JWT_OVERRIDES)
 @pytest.mark.parametrize("auth_method", _AUTH_METHODS)
 def test_api_key_foreign_pk_answers_404_not_403(auth_method: str) -> None:
-    """A viewer never sees another user's key — not via detail, not via list.
+    """A non-owner never sees another user's key — not via detail, not via list.
 
     The #1731 "credential landscape" suspicion is refuted here: the lookup is
     scoped to the caller's own keys, so a foreign id answers 404 (it must not
     even confirm existence) while an empty listing still answers 200.
     """
-    owner, tenant, workspace = _setup_user_with_role(ROLE_VIEWER)
+    owner, tenant, workspace = _setup_user_with_role(ROLE_ADMIN)
     intruder = _second_workspace_member(tenant, workspace, ROLE_VIEWER)
     owner_client = _authed_client(auth_method, owner, tenant)
     intruder_client = _authed_client(auth_method, intruder, tenant)
@@ -397,11 +408,11 @@ def test_api_key_foreign_pk_answers_404_not_403(auth_method: str) -> None:
 def test_api_key_create_scope_gate_matches_across_auth_methods(
     role: str, auth_method: str
 ) -> None:
-    """A write-tier key is bounded by its creator's own rights (#1608).
+    """Minting is admin-only; the admin's key is still bounded by their rights.
 
-    viewer -> 403 PERMISSION_DENIED even though the endpoint is self-service;
-    admin/editor/approver -> 201. ``scope=read`` stays open to every role.
-    The verdict is identical for session, JWT and API-key credentials.
+    admin -> 201 for a write tier; viewer/editor/approver -> 403
+    PERMISSION_DENIED (#2601). The verdict is identical for session, JWT and
+    API-key credentials.
     """
     user, tenant, _workspace = _setup_user_with_role(role)
     client = _authed_client(auth_method, user, tenant)
@@ -411,14 +422,14 @@ def test_api_key_create_scope_gate_matches_across_auth_methods(
         {"name": f"{role}-{auth_method}-write", "scope": "write"},
         format="json",
     )
-    if _WRITE_ALLOWED[role]:
+    if role == ROLE_ADMIN:
         assert write.status_code == 201, (
             f"[{role}/{auth_method}] write-scoped key should be allowed: "
             f"{write.content!r}"
         )
     else:
         assert write.status_code == 403, (
-            f"[{role}/{auth_method}] viewer must not mint a write-scoped key: "
+            f"[{role}/{auth_method}] non-admin must not mint a key: "
             f"{write.status_code}: {write.content!r}"
         )
         assert write.json()["error"]["code"] == "PERMISSION_DENIED"

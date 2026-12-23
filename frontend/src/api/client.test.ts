@@ -65,6 +65,22 @@ describe("apiClient — 401 vs 403 handling (REQ-051)", () => {
     expect(unauthorizedHandler).not.toHaveBeenCalled();
   });
 
+  it("on 429 does NOT invoke the unauthorized handler (throttled is not logged out)", async () => {
+    // #2597: the session-restore probe is throttled before it is answered.
+    // Only a 401 may clear auth state / redirect to /login.
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 429,
+      headers: { get: () => "0" },
+      json: async () => ({}),
+    } as unknown as Response);
+
+    await expect(
+      apiClient.get("/auth/me/", { suppressUnauthorizedNotification: true })
+    ).rejects.toMatchObject({ status: 429 });
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+  });
+
   it("on 403 throws ForbiddenError and does NOT log the user out", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(mockResponse(403));
 

@@ -25,7 +25,7 @@ from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from auth_tenancy.models import ROLE_ADMIN, ROLE_VIEWER, UserRole
+from auth_tenancy.models import ROLE_ADMIN, UserRole
 from auth_tenancy.services import PasswordAuthenticationService
 from auth_tenancy.services.authentication import (
     ApiKeyPolicyError,
@@ -77,7 +77,9 @@ def staff_user(tenant, workspace) -> User:
 
 @pytest.fixture
 def plain_user(tenant, workspace) -> User:
-    return _user(tenant, workspace, "key-mfa-plain", is_staff=False, role=ROLE_VIEWER)
+    # Admin role: minting a key is admin-only (#2601), and these cases are
+    # about the MFA policy for a *non-staff* account, not about RBAC.
+    return _user(tenant, workspace, "key-mfa-plain", is_staff=False, role=ROLE_ADMIN)
 
 
 def _client(user: User, *, amr: tuple[str, ...]) -> APIClient:
@@ -157,12 +159,12 @@ def test_a_confirmed_non_staff_account_also_needs_the_step_up(
 def test_non_staff_key_needs_no_step_up_under_required(plain_user):
     """A non-staff account is not covered by the staff second-factor policy.
 
-    ``scope`` is explicit because #1608 bounds the key's scope by the
-    creator's own rights — this fixture is a Viewer, so the default ``write``
-    would be refused before the MFA gate this test is about.
+    The fixture holds the admin role (minting is admin-only, #2601), so the
+    RBAC gate passes and this test isolates the MFA policy: a non-staff
+    account needs no step-up even under ``required``.
     """
     resp = _client(plain_user, amr=("pwd",)).post(
-        _API_KEYS_URL, {"name": "viewer-key", "scope": "read"}, format="json"
+        _API_KEYS_URL, {"name": "plain-key", "scope": "read"}, format="json"
     )
 
     assert resp.status_code == 201

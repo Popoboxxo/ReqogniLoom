@@ -1,15 +1,15 @@
 # backend/rest_api/tests/test_api_key_views_rbac.py
-"""RBAC regression tests for ApiKeyViewSet (issue #716).
+"""RBAC regression tests for ApiKeyViewSet (issues #716 and #2601).
 
-A workspace Viewer previously had ZERO path to programmatic API access:
-``POST /api/v1/api-keys/`` demanded workspace ``write`` (the ``RbacPermission``
-HTTP-method default for POST), which only Editor/Approver/Admin hold. Since
-API-key creation/revocation is inherently self-scoped (a user only ever
-manages THEIR OWN keys — see ``ApiKeyViewSet``'s service calls), the fix
-declares ``required_operation = Operation.READ`` on the ViewSet so a Viewer
-(who does hold READ) can create and revoke their own key, while a user with
-no role anywhere in the tenant (who holds neither READ nor WRITE) remains
-correctly denied.
+Two rules coexist on ``/api/v1/api-keys/``:
+
+* **Self-service** (#716/#723): every role holding READ may list, retrieve,
+  update and revoke THEIR OWN keys. The ViewSet declares ``required_operation
+  = READ`` for those actions because the service calls are ``user_id``-filtered.
+* **Admin governance** (#2601): *minting* a key (POST) creates a new credential,
+  so it requires the ``admin`` RBAC role (``Operation.ASSIGN_ROLE``). The QA role
+  matrix showed editor/approver minting keys although the workspace permission
+  definition reserves that capability for admins.
 
 Uses the same real-login-via-APIClient pattern as
 ``rest_api/tests/test_user_management_views.py`` so the actual DRF
@@ -95,23 +95,36 @@ def _make_authed_client(
 
 
 @pytest.mark.django_db
-def test_create_api_key_succeeds_for_viewer_role(tenant, workspace):
-    """A Viewer (READ-only role) can create their own API key (#716).
+@pytest.mark.parametrize("role", [ROLE_VIEWER, ROLE_EDITOR, ROLE_APPROVER])
+def test_create_api_key_is_admin_only(tenant, workspace, role):
+    """Only an admin may mint a key (#2601).
 
-    #1608 bounds the *scope* of the key, not the ability to mint one: a
-    Viewer keeps the #716 access path by asking for a read-scoped key
-    explicitly. A Viewer asking for write is refused — see the
-    ``test_viewer_*`` cases below.
+    The credential is self-owned either way, but creating one is governance:
+    the workspace permission definition reserves it for admins. A non-admin is
+    refused with 403 before the view body runs.
     """
-    client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
+    client = _make_authed_client(tenant, workspace, role=role)
 
     resp = client.post(
-        "/api/v1/api-keys/", {"name": "my-viewer-key", "scope": "read"}, format="json"
+        "/api/v1/api-keys/", {"name": f"{role}-key", "scope": "read"}, format="json"
+    )
+
+    assert resp.status_code == 403, resp.content
+    assert resp.json()["error"]["code"] == "PERMISSION_DENIED"
+
+
+@pytest.mark.django_db
+def test_create_api_key_succeeds_for_admin(tenant, workspace):
+    """The admin keeps the minting capability (201 with the one-time plaintext)."""
+    client = _make_authed_client(tenant, workspace, role=ROLE_ADMIN)
+
+    resp = client.post(
+        "/api/v1/api-keys/", {"name": "my-admin-key", "scope": "read"}, format="json"
     )
 
     assert resp.status_code == 201, resp.content
     body = resp.json()
-    assert body["name"] == "my-viewer-key"
+    assert body["name"] == "my-admin-key"
     assert body["plaintext"].startswith("reqlo_")
     assert body["scope"] == "read"
 
@@ -128,21 +141,25 @@ def test_create_api_key_denied_for_user_with_no_role_anywhere(tenant, workspace)
 
 @pytest.mark.django_db
 def test_viewer_can_revoke_their_own_api_key(tenant, workspace):
-    """A Viewer can also revoke (DELETE) the key they just created.
+    """Revocation stays self-service: a Viewer may delete their own credential.
 
-    Without this, a Viewer could create a key but nobody (least of all
-    the Viewer themself, since revocation is scoped to the caller's own
-    user id) could ever revoke it again.
+    Minting is admin-only (#2601), so the key is provisioned through the
+    service here; the DELETE path under test is still the Viewer's own
+    session, and it must stay possible for every role.
     """
+    from auth_tenancy.services.authentication import AuthenticationService
+
     client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
+    set_request_tenant(tenant.id)
+    try:
+        viewer = User.objects.get(username="ak-rbac-viewer")
+        key = AuthenticationService().create_api_key(
+            user_id=viewer.id, tenant_id=tenant.id, name="revoke-me", scope="read"
+        )
+    finally:
+        clear_request_tenant()
 
-    create_resp = client.post(
-        "/api/v1/api-keys/", {"name": "revoke-me", "scope": "read"}, format="json"
-    )
-    assert create_resp.status_code == 201, create_resp.content
-    key_id = create_resp.json()["id"]
-
-    destroy_resp = client.delete(f"/api/v1/api-keys/{key_id}/")
+    destroy_resp = client.delete(f"/api/v1/api-keys/{key.api_key_id}/")
     assert destroy_resp.status_code == 204, destroy_resp.content
 
 
@@ -158,17 +175,17 @@ def test_viewer_can_list_their_own_api_keys(tenant, workspace):
 
 
 # ---------------------------------------------------------------------------
-# #1608 — the key's scope may not exceed its creator's own effective rights
+# #1608 (still the bound for admins) + #2601 (only admins reach creation)
 # ---------------------------------------------------------------------------
 #
-# ``POST /api/v1/api-keys/`` is deliberately self-service (READ, #716), which
-# also means the RBAC matrix does not answer "may this caller hand out a write
-# capability?". ``scope`` is a capability tier above the matrix, so an
-# unbounded create let a Viewer mint an ADMIN-tier credential. The rule
-# implemented below: any scope above read-only requires effective ``write`` in
-# at least one *addressed* workspace (the key's fence for agent keys; every
-# workspace where the owner holds a role otherwise). ``read`` stays open to
-# every role — no silent downgrade, a refusal is a 403 ``PERMISSION_DENIED``.
+# Minting a key requires the admin RBAC role (#2601), so a non-admin is now
+# refused by the permission layer before the view body. For the admin who does
+# reach it, ``scope`` may still not exceed their own effective rights (#1608):
+# any scope above read-only requires effective ``write`` in at least one
+# *addressed* workspace (the key's fence for agent keys; every workspace where
+# the owner holds a role otherwise). The helper itself
+# (``api_key_scope_creation_denial``) is exercised directly at the end of this
+# file, because it is the documented seam for any future issuing surface.
 
 _FUTURE_EXPIRY = "2999-01-01T00:00:00+00:00"
 
@@ -187,7 +204,7 @@ def _assert_scope_denied(resp: Any) -> None:
 
 @pytest.mark.django_db
 def test_viewer_cannot_create_write_scoped_key(tenant, workspace):
-    """The #1608 repro: viewer + scope=write must not mint a key."""
+    """A viewer may not mint a key at all, so certainly not a write-scoped one."""
     client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
 
     resp = _create(client, {"name": "escalation", "scope": "write"})
@@ -200,11 +217,7 @@ def test_viewer_cannot_create_write_scoped_key(tenant, workspace):
 
 @pytest.mark.django_db
 def test_viewer_cannot_create_key_with_the_default_scope(tenant, workspace):
-    """Omitting ``scope`` defaults to write — that default is bounded too.
-
-    Without this case a Viewer could dodge the bound by simply not naming a
-    scope, because user keys default to ``write`` in the service.
-    """
+    """Omitting ``scope`` defaults to write — and a viewer may not mint at all."""
     client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
 
     resp = _create(client, {"name": "implicit-write"})
@@ -213,43 +226,47 @@ def test_viewer_cannot_create_key_with_the_default_scope(tenant, workspace):
 
 
 @pytest.mark.django_db
-def test_viewer_can_create_read_scoped_key_with_both_spellings(tenant, workspace):
-    """``read`` and ``read_only`` stay available to every role in the tenant."""
-    client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
+@pytest.mark.parametrize("role", [ROLE_VIEWER, ROLE_EDITOR, ROLE_APPROVER])
+def test_non_admin_roles_cannot_create_read_scoped_key(tenant, workspace, role):
+    """#2601: even the harmless read-only key needs admin to mint.
+
+    The read *scope* stays available to every role for keys they already
+    hold; creating a new credential is the governance step.
+    """
+    client = _make_authed_client(tenant, workspace, role=role)
 
     legacy = _create(client, {"name": "read-legacy", "scope": "read"})
     canonical = _create(client, {"name": "read-canonical", "scope": "read_only"})
 
-    assert legacy.status_code == 201, legacy.content
-    assert canonical.status_code == 201, canonical.content
+    _assert_scope_denied(legacy)
+    _assert_scope_denied(canonical)
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("role", [ROLE_EDITOR, ROLE_APPROVER, ROLE_ADMIN])
-def test_write_capable_roles_can_create_write_scoped_key(tenant, workspace, role):
-    """Editor/Approver/Admin hold WRITE in the addressed workspace, so 201."""
-    client = _make_authed_client(tenant, workspace, role=role)
+def test_admin_can_create_write_scoped_key(tenant, workspace):
+    """The admin holds WRITE in the addressed workspace, so 201."""
+    client = _make_authed_client(tenant, workspace, role=ROLE_ADMIN)
 
-    resp = _create(client, {"name": f"{role}-write", "scope": "write"})
+    resp = _create(client, {"name": "admin-write", "scope": "write"})
 
     assert resp.status_code == 201, resp.content
     assert resp.json()["scope"] == "write"
 
 
 @pytest.mark.django_db
-def test_editor_can_create_author_scoped_key(tenant, workspace):
+def test_admin_can_create_author_scoped_key(tenant, workspace):
     """``author`` is a narrower write tier than ``write``; WRITE still covers it."""
-    client = _make_authed_client(tenant, workspace, role=ROLE_EDITOR)
+    client = _make_authed_client(tenant, workspace, role=ROLE_ADMIN)
 
-    resp = _create(client, {"name": "editor-author", "scope": "author"})
+    resp = _create(client, {"name": "admin-author", "scope": "author"})
 
     assert resp.status_code == 201, resp.content
     assert resp.json()["scope"] == "author"
 
 
 @pytest.mark.django_db
-def test_viewer_agent_key_is_bounded_by_the_creator_roles(tenant, workspace):
-    """``principal_type=agent`` inherits the same bound, not a loophole."""
+def test_viewer_agent_key_is_denied(tenant, workspace):
+    """``principal_type=agent`` is no loophole around the admin-only mint."""
     client = _make_authed_client(tenant, workspace, role=ROLE_VIEWER)
 
     resp = _create(
@@ -268,14 +285,14 @@ def test_viewer_agent_key_is_bounded_by_the_creator_roles(tenant, workspace):
 
 
 @pytest.mark.django_db
-def test_editor_agent_key_is_allowed_inside_the_fence(tenant, workspace):
-    """An editor's agent key may carry a write tier for the fenced workspace."""
-    client = _make_authed_client(tenant, workspace, role=ROLE_EDITOR)
+def test_admin_agent_key_is_allowed_inside_the_fence(tenant, workspace):
+    """An admin's agent key may carry a write tier for the fenced workspace."""
+    client = _make_authed_client(tenant, workspace, role=ROLE_ADMIN)
 
     resp = _create(
         client,
         {
-            "name": "editor-agent",
+            "name": "admin-agent",
             "principal_type": "agent",
             "agent_label": "probe",
             "scope": "author",
@@ -291,7 +308,7 @@ def test_editor_agent_key_is_allowed_inside_the_fence(tenant, workspace):
 def test_the_fence_is_the_addressed_workspace_not_every_membership(tenant, workspace):
     """Write rights elsewhere do not authorise a write tier for a foreign fence.
 
-    The rule is "write in at least one *addressed* workspace": an editor who
+    The rule is "write in at least one *addressed* workspace": an admin who
     is fenced to a workspace they hold no role in addresses only that
     workspace, so the key may be read-scoped but not write-scoped.
     """
@@ -302,7 +319,7 @@ def test_the_fence_is_the_addressed_workspace_not_every_membership(tenant, works
         )
     finally:
         clear_request_tenant()
-    client = _make_authed_client(tenant, workspace, role=ROLE_EDITOR)
+    client = _make_authed_client(tenant, workspace, role=ROLE_ADMIN)
 
     resp = _create(
         client,

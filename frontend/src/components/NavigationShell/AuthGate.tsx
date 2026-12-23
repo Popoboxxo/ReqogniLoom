@@ -34,15 +34,19 @@ export function AuthGate({ children }: AuthGateProps): JSX.Element {
     navigate("/login", { state: { from: location }, replace: true });
   };
 
-  // Deliberately explicit: `server` names the 5xx answer, everything else is
-  // the transport/deadline copy. The failed phase is only entered with a
-  // non-null failure today, so the `null` fallback is defensive — and when in
-  // doubt the network copy is the safe default, because it names the
-  // retryable cause instead of blaming the server.
+  // Deliberately explicit: `server` names the 5xx answer, `rate_limited` the
+  // 429 answer (issue #2597: the session stays valid, only the probe was
+  // throttled), everything else is the transport/deadline copy. The failed
+  // phase is only entered with a non-null failure today, so the `null`
+  // fallback is defensive — and when in doubt the network copy is the safe
+  // default, because it names the retryable cause instead of blaming the
+  // server.
   const restoreFailureMessage =
     restore.failure === "server"
       ? t("sessionRestore.serverError")
-      : t("sessionRestore.networkError");
+      : restore.failure === "rate_limited"
+        ? t("sessionRestore.rateLimitedError")
+        : t("sessionRestore.networkError");
 
   // The two restore actions. They are siblings of the message region (never
   // inside it) so assistive tech announces the message, not the buttons.

@@ -23,7 +23,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
-from auth_tenancy.models import ROLE_ADMIN, ROLE_EDITOR, UserRole
+from auth_tenancy.models import ROLE_ADMIN, ROLE_APPROVER, ROLE_EDITOR, ROLE_VIEWER, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
 from presets.models import WorkspacePresetConfig
@@ -506,6 +506,57 @@ def test_patch_unknown_workspace_returns_404() -> None:
         f"/api/v1/workspaces/{uuid.uuid4()}/", {"name": "x"}, format="json"
     )
     assert resp.status_code == 404, resp.content
+
+
+@pytest.mark.parametrize("role", [ROLE_EDITOR, ROLE_APPROVER, ROLE_VIEWER])
+def test_patch_workspace_requires_workspace_config(role: str) -> None:
+    """#2601: metadata is workspace configuration, so only an admin may write.
+
+    The QA matrix showed editor AND approver changing a workspace although the
+    workspace permission definition reserves ``workspace_config`` for admins;
+    a viewer must stay denied as before. The 403 comes from the service gate,
+    so MCP ``workspace.update`` is covered by the same rule.
+    """
+    tenant, _admin, workspace = _scenario()
+    suffix = uuid.uuid4().hex[:8]
+    set_request_tenant(tenant.id)
+    try:
+        user = User.objects.create(
+            username=f"cfg-{role}-{suffix}",
+            email=f"cfg-{role}-{suffix}@t.test",
+            tenant=tenant,
+        )
+        user.set_password(_PASSWORD)
+        user.save(update_fields=["password"])
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=role
+        )
+    finally:
+        clear_request_tenant()
+
+    resp = _client(user).patch(
+        f"/api/v1/workspaces/{workspace.id}/",
+        {"description": "QA-MATRIX-TEST"},
+        format="json",
+    )
+
+    assert resp.status_code == 403, resp.content
+    workspace.refresh_from_db()
+    assert workspace.description != "QA-MATRIX-TEST"
+
+
+def test_patch_workspace_allowed_for_admin() -> None:
+    """The admin role keeps the write path (control for the 403 matrix above)."""
+    _, user, workspace = _scenario()
+
+    resp = _client(user).patch(
+        f"/api/v1/workspaces/{workspace.id}/",
+        {"description": "admin edit"},
+        format="json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == "admin edit"
 
 
 def test_patch_of_foreign_tenant_workspace_is_refused() -> None:

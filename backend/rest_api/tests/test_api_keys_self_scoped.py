@@ -21,14 +21,14 @@ from __future__ import annotations
 import pytest
 from rest_framework.test import APIClient
 
-from auth_tenancy.models import ROLE_VIEWER, UserRole
+from auth_tenancy.models import ROLE_ADMIN, ROLE_VIEWER, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
 
 _URL = "/api/v1/api-keys/"
 
 
-def _make_member(tenant: Tenant, *, name: str, role: str = ROLE_VIEWER) -> User:
+def _make_member(tenant: Tenant, *, name: str, role: str = ROLE_ADMIN) -> User:
     set_request_tenant(tenant.id)
     try:
         workspace = Workspace.objects.create(
@@ -59,10 +59,8 @@ def _client_for(user: User) -> APIClient:
 
 
 def _create_key(client: APIClient, name: str) -> dict:
-    # `scope="read"` on purpose: all actors here are Viewers, and #1608 bounds
-    # the key's capability tier by the creator's own rights — a write-capable
-    # key from a Viewer is refused before this test's concern (isolation) is
-    # even reached.
+    # Admin actors by default: minting is admin-only since #2601. `scope="read"`
+    # keeps the credential minimal, which is all the isolation checks need.
     response = client.post(_URL, {"name": name, "scope": "read"}, format="json")
     assert response.status_code == 201, response.content
     return response.json()
@@ -95,16 +93,17 @@ def test_a_user_never_sees_another_users_keys(tenant_a):
 
 
 @pytest.mark.django_db
-def test_a_viewer_may_read_only_their_own_keys(tenant_a):
-    """The RBAC exemption from #716 is intentional and stays as-is."""
+def test_a_viewer_may_read_but_not_mint_keys(tenant_a):
+    """Listing stays self-service (#716); minting is admin-only (#2601)."""
     alice = _make_member(tenant_a, name="ak-viewer-alice", role=ROLE_VIEWER)
-    _create_key(_client_for(alice), "viewer-key")
+    client = _client_for(alice)
 
-    response = _client_for(alice).get(_URL)
+    denied = client.post(_URL, {"name": "viewer-key", "scope": "read"}, format="json")
+    assert denied.status_code == 403, denied.content
 
+    response = client.get(_URL)
     assert response.status_code == 200
-    assert response.json()["count"] == 1
-    assert response.json()["results"][0]["name"] == "viewer-key"
+    assert response.json()["count"] == 0
 
 
 @pytest.mark.django_db

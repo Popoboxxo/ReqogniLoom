@@ -154,22 +154,28 @@ def test_has_operation_permission_honours_required_scope_operation() -> None:
 
 
 def test_api_key_viewset_declares_governance_scope_for_mutations() -> None:
-    """Key management is ADMIN-tier for API keys, READ-tier for roles (#716)."""
+    """Minting is admin governance; reads/revokes stay self-service (#716/#2601)."""
     view = ApiKeyViewSet()
-    assert ApiKeyViewSet.required_operation is Operation.READ  # unchanged (#716)
 
     view.request = SimpleNamespace(method="POST")
+    assert view.required_operation is Operation.ASSIGN_ROLE
     assert view.required_scope_operation is Operation.ASSIGN_ROLE
+
     view.request = SimpleNamespace(method="DELETE")
+    assert view.required_operation is Operation.READ
     assert view.required_scope_operation is Operation.ASSIGN_ROLE
 
     view.request = SimpleNamespace(method="GET")
+    assert view.required_operation is Operation.READ
     assert view.required_scope_operation is None
 
 
 def test_api_key_viewset_without_request_fails_closed_to_reads_only() -> None:
     """``getattr(self, 'request', None)`` guard: no request -> no added gate."""
-    assert ApiKeyViewSet().required_scope_operation is None
+    view = ApiKeyViewSet()
+    assert view.required_scope_operation is None
+    # Without a request the property cannot see a POST, so it stays READ.
+    assert view.required_operation is Operation.READ
 
 
 def test_author_key_cannot_post_to_api_key_viewset() -> None:
