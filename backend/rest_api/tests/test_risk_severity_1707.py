@@ -1,25 +1,36 @@
-"""#1707 — one carrier, one type, a configurable write policy for ``Risk.severity``.
+"""#1707 / SPEC-reaction-rules 7.4 — ``Risk.severity`` on the REST surface.
 
-REST-level coverage of the contract: the value is writable on create and on
-update as an enum, an omitted value is initialised from the score, a PATCH that
-does not mention it never changes it, and a workspace that marks the attribute
-``editable="automation"`` refuses client values while still tolerating the
-unchanged echo a detail panel resends.
+The value is writable as an enum, its write policy belongs to the shipped
+``risk_severity`` reaction rule: an omitted value is computed, a matrix-
+conforming client value counts as computed and a deviating one is accepted,
+kept and marked as a manual override (the deliberate #1707 contract break).
+The former ``editable="automation"`` write lock no longer exists for severity.
 
 The definition shape (one carrier, ``enum`` type, per-preset visibility) is
-covered in ``attribute_definitions/tests/test_risk_severity_1707.py``.
+covered in ``attribute_definitions/tests/test_risk_severity_1707.py``; the rule
+itself in ``application/tests/test_risk_severity_rule.py``.
 """
 from __future__ import annotations
 
+import importlib
 import uuid
+from types import SimpleNamespace
 
 import pytest
+from django.apps import apps as django_apps
 from django.core.management import call_command
+from django.db import connection
 from rest_framework.test import APIClient
 
+from application.cache_invalidation import invalidate_workspace_caches
+from application.reaction_rules.severity import seed_risk_severity_rule
+from attribute_definitions.models import (
+    GlobalAttributeDefinition,
+    WorkspaceAttributeDefinition,
+)
 from auth_tenancy.models import ROLE_ADMIN, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
-from persistence.models import Tenant, User, Workspace
+from persistence.models import Artifact, Risk, Tenant, User, Workspace
 
 pytestmark = pytest.mark.django_db
 
@@ -49,6 +60,9 @@ def _admin_client(preset: str = "extended") -> tuple[APIClient, Workspace]:
         clear_request_tenant()
 
     call_command("bootstrap_attribute_definitions", tenant=str(tenant.id))
+    # The shipped rule is the write policy of severity
+    # (SPEC-reaction-rules 7.4); a real deployment always has it.
+    seed_risk_severity_rule(tenant.id)
 
     client = APIClient()
     login = client.post(
@@ -59,32 +73,6 @@ def _admin_client(preset: str = "extended") -> tuple[APIClient, Workspace]:
     assert login.status_code == 200, login.content
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {login.json()['token']}")
     return client, workspace
-
-
-def _set_severity_policy(workspace: Workspace, *, editable: object) -> None:
-    """Rewrite ``severity``'s ``editable`` value in the workspace definition."""
-    from application.cache_invalidation import invalidate_workspace_caches
-    from attribute_definitions.workspace_definition_store import (
-        WorkspaceAttributeDefinitionStore,
-    )
-
-    # The bootstrap writes the global defaults; the per-workspace row is
-    # materialized on first resolve.
-    row = WorkspaceAttributeDefinitionStore().resolve(
-        workspace.tenant_id, workspace.id, "Risk", "extended"
-    )
-    definition = dict(row.definition_json)
-    attributes = [dict(attribute) for attribute in definition["attributes"]]
-    for attribute in attributes:
-        if attribute["name"] == "severity":
-            attribute["editable"] = editable
-            break
-    else:  # pragma: no cover - bootstrap always carries the attribute
-        raise AssertionError("severity is absent from the bootstrapped definition")
-    definition["attributes"] = attributes
-    row.definition_json = definition
-    row.save(update_fields=["definition_json", "modified_at"])
-    invalidate_workspace_caches(workspace.id)
 
 
 def _create(client: APIClient, workspace: Workspace, **extra) -> object:
@@ -133,7 +121,7 @@ def test_numeric_severity_is_rejected_with_the_enum_message() -> None:
     assert any("valid choice" in message for message in details["severity"]), details
 
 
-def test_omitted_severity_is_initialised_from_the_score() -> None:
+def test_omitted_severity_is_computed_by_the_shipped_rule() -> None:
     client, workspace = _admin_client()
     created = _create(client, workspace, probability="high", impact="high")
 
@@ -160,64 +148,77 @@ def test_patch_without_severity_does_not_touch_it() -> None:
 
 
 # ---------------------------------------------------------------------------
-# automation policy
+# #1707 contract break (SPEC-reaction-rules 7.4 / section 13 decision 4)
 # ---------------------------------------------------------------------------
 
 
-def test_automation_rejects_a_differing_value() -> None:
+def _manual_overrides(client: APIClient, risk_id: str) -> list[str]:
+    detail = client.get(f"/api/v1/risks/{risk_id}/")
+    assert detail.status_code == 200, detail.content
+    artifact = Artifact.unscoped.get(id=detail.json()["artifact_id"])
+    return list(artifact.manual_overrides or [])
+
+
+def test_divergent_client_value_is_accepted_kept_and_marked_manual() -> None:
+    """It used to be a 400 under ``editable="automation"``; now it is manual."""
     client, workspace = _admin_client()
-    _set_severity_policy(workspace, editable="automation")
+    created = _create(
+        client, workspace, severity="low", probability="high", impact="high"
+    )
 
-    resp = _create(client, workspace, severity="low", probability="high", impact="high")
-
-    assert resp.status_code == 400, resp.content
-    details = {detail["field"]: detail["errors"] for detail in resp.json()["error"]["details"]}
-    assert "severity" in details
-    assert any("derived automatically" in message for message in details["severity"]), details
+    assert created.status_code == 201, created.content
+    body = created.json()
+    assert body["severity"] == "low", "the client value is kept"
+    assert _manual_overrides(client, body["id"]) == ["severity"]
 
 
-def test_automation_derives_the_value_from_the_score() -> None:
+def test_conforming_client_value_is_computed_not_manual() -> None:
     client, workspace = _admin_client()
-    _set_severity_policy(workspace, editable="automation")
-
-    created = _create(client, workspace, probability="high", impact="high")
+    created = _create(
+        client, workspace, severity="high", probability="high", impact="high"
+    )
 
     assert created.status_code == 201, created.content
     assert created.json()["severity"] == "high"
+    assert _manual_overrides(client, created.json()["id"]) == []
 
 
-def test_automation_tolerates_the_unchanged_echo_but_refuses_a_change() -> None:
+def test_divergent_patch_is_accepted_and_marked_manual() -> None:
     client, workspace = _admin_client()
-    _set_severity_policy(workspace, editable="automation")
-    risk_id = _create(client, workspace, probability="high", impact="high").json()["id"]
-
-    echoed = client.patch(
-        f"/api/v1/risks/{risk_id}/",
-        {"severity": "high", "mitigation_strategy": "mitigate"},
-        format="json",
-    )
-    assert echoed.status_code == 200, echoed.content
-    assert echoed.json()["mitigation_strategy"] == "mitigate"
-
-    changed = client.patch(
-        f"/api/v1/risks/{risk_id}/", {"severity": "low"}, format="json"
-    )
-    assert changed.status_code == 400, changed.content
-
-
-def test_automation_recomputes_severity_when_the_score_changes() -> None:
-    client, workspace = _admin_client()
-    _set_severity_policy(workspace, editable="automation")
     risk_id = _create(client, workspace, probability="high", impact="high").json()["id"]
 
     patched = client.patch(
-        f"/api/v1/risks/{risk_id}/",
-        {"probability": "low", "impact": "low"},
-        format="json",
+        f"/api/v1/risks/{risk_id}/", {"severity": "medium"}, format="json"
     )
 
     assert patched.status_code == 200, patched.content
-    assert patched.json()["severity"] == "low", "server-derived, not sticky"
+    assert patched.json()["severity"] == "medium"
+    assert _manual_overrides(client, risk_id) == ["severity"]
+
+
+def test_unassessed_severity_is_served_as_null() -> None:
+    """"Nicht bewertet" is a real read value: null, not an invented "low"."""
+    client, workspace = _admin_client()
+    artifact = Artifact.unscoped.create(
+        tenant_id=workspace.tenant_id,
+        workspace=workspace,
+        artifact_type="Risk",
+    )
+    risk = Risk.unscoped.create(
+        tenant_id=workspace.tenant_id,
+        workspace_id=workspace.id,
+        artifact=artifact,
+        title="Unassessed",
+        probability="high",
+        impact="high",
+        severity=None,
+        risk_score=9,
+    )
+
+    detail = client.get(f"/api/v1/risks/{risk.id}/")
+
+    assert detail.status_code == 200, detail.content
+    assert detail.json()["severity"] is None
 
 
 @pytest.mark.parametrize("preset", ["minimal", "standard", "extended"])
@@ -229,3 +230,81 @@ def test_severity_is_writable_in_every_rigor_preset(preset: str) -> None:
 
     assert created.status_code == 201, created.content
     assert created.json()["severity"] == "medium"
+
+
+# ---------------------------------------------------------------------------
+# Upgrade of a definition stored before 7.4
+# ---------------------------------------------------------------------------
+
+_SEVERITY_WRITABLE_MIGRATION = importlib.import_module(
+    "attribute_definitions.migrations.0015_risk_severity_writable"
+)
+
+
+def _severity(definition: WorkspaceAttributeDefinition | GlobalAttributeDefinition) -> dict:
+    return next(
+        attribute
+        for attribute in definition.definition_json["attributes"]
+        if attribute["name"] == "severity"
+    )
+
+
+def _store_automation_severity(
+    definition: WorkspaceAttributeDefinition | GlobalAttributeDefinition,
+) -> None:
+    """Simulate a definition stored before 7.4: the old automation write lock."""
+    _severity(definition)["editable"] = "automation"
+    definition.save(update_fields=["definition_json"])
+    workspace = getattr(definition, "workspace_id", None)
+    if workspace is not None:
+        invalidate_workspace_caches(workspace)
+
+
+def test_the_upgrade_migration_unlocks_a_stored_automation_severity() -> None:
+    """A stored ``editable="automation"`` is migrated, not just freshly seeded.
+
+    The generic attribute gate rejects every client value for an ``automation``
+    attribute -- including a PATCH that only resends the stored severity -- and
+    the bootstrap deliberately leaves existing rows alone. Without the upgrade
+    migration the #1707 contract break never reaches such a workspace.
+    """
+    client, workspace = _admin_client()
+    created = _create(
+        client, workspace, severity="low", probability="high", impact="high"
+    )
+    assert created.status_code == 201, created.content
+    risk_id = created.json()["id"]
+
+    # Both storage levels: the materialized workspace copy and a global default.
+    workspace_definition = WorkspaceAttributeDefinition.unscoped.get(
+        workspace_id=workspace.id, item_type="Risk"
+    )
+    global_definition = GlobalAttributeDefinition.unscoped.get(
+        tenant_id=workspace.tenant_id, item_type="Risk", preset="extended"
+    )
+    _store_automation_severity(workspace_definition)
+    _store_automation_severity(global_definition)
+
+    rejected = client.patch(
+        f"/api/v1/risks/{risk_id}/", {"severity": "low"}, format="json"
+    )
+    assert rejected.status_code == 400, rejected.content
+    assert "derived automatically" in rejected.content.decode()
+
+    # A second run is the documented no-op (idempotent data migration).
+    for _ in range(2):
+        _SEVERITY_WRITABLE_MIGRATION.forwards(
+            django_apps, SimpleNamespace(connection=connection)
+        )
+
+    for definition in (
+        WorkspaceAttributeDefinition.unscoped.get(pk=workspace_definition.pk),
+        GlobalAttributeDefinition.unscoped.get(pk=global_definition.pk),
+    ):
+        assert _severity(definition)["editable"] is True
+
+    patched = client.patch(
+        f"/api/v1/risks/{risk_id}/", {"severity": "low"}, format="json"
+    )
+    assert patched.status_code == 200, patched.content
+    assert patched.json()["severity"] == "low"

@@ -113,6 +113,17 @@ deklarativem, mandantengebundenem Modell (`ReactionRule`, `ReactionJob`):
   `editable="automation"` abgelehnt, sondern als manueller Override übernommen;
   `Risk.severity` ist nullable. Bestehende Clients/Tests, die die alte
   Ablehnung erwarten, müssen angepasst werden (Release-Note).
+- **Folgen des Nullable-Schnitts (SPEC 7.4, A-04/A-05):** `Risk.severity`
+  leer bedeutet „nicht bewertet"; es gibt keinen stillen `low`-Default mehr.
+  Bei der Einführung bleiben vorhandene Werte erhalten, von der Matrix
+  abweichende werden zusätzlich in `Artifact.manual_overrides` geführt — damit
+  endet deren automatische Neuberechnung. Ein matrixkonformer Client-Wert gilt
+  als berechnet, ein abweichender als manuell (ohne Begründungspflicht).
+  Lesestellen behandeln die leere Severity bewusst: SE-Metriken führen sie als
+  eigenen `unassessed`-Eimer (nie als `low`), Exporte schreiben eine leere
+  Zelle, die Severity-Abfrage kann sie explizit selektieren, Sortierung folgt
+  der PostgreSQL-NULL-Ordnung. `editable="automation"` bleibt als Fehlerform
+  für alle übrigen, nicht überschreibbaren Regeln bestehen.
 - **Negativ / akzeptiertes Restrisiko:** Regeln rechnen über alle Items des
   Workspace unabhängig vom lesenden Aufrufer. Berechnete Werte (auch
   Aggregationen) sind für jeden Leser des Ziel-Items sichtbar; der Probelauf

@@ -172,6 +172,35 @@ def _make_adr(env: SimpleNamespace, title: str = "Original ADR"):
     )
 
 
+def _make_risk(
+    env: SimpleNamespace,
+    *,
+    severity: str | None = "low",
+    probability: str = "high",
+    impact: str = "high",
+    manual: tuple[str, ...] = (),
+):
+    """A Risk written directly (no service, so no rule runs)."""
+    from persistence.models import Risk
+
+    artifact = Artifact.objects.create(
+        tenant=env.tenant,
+        workspace=env.workspace,
+        artifact_type="Risk",
+        manual_overrides=list(manual),
+    )
+    return Risk.objects.create(
+        tenant=env.tenant,
+        artifact=artifact,
+        workspace_id=env.workspace.id,
+        title="Original Risk",
+        probability=probability,
+        impact=impact,
+        severity=severity,
+        risk_score=9,
+    )
+
+
 def _baseline(env: SimpleNamespace, name: str = "B1") -> uuid.UUID:
     """Real project baseline through F4.1's build seam (no auditor gate)."""
     TenantContext.set_tenant(env.tenant.id)
@@ -955,6 +984,53 @@ def test_apply_restores_second_artifact_type(env):
     adr.refresh_from_db()
     assert adr.title == "Original ADR"
     assert result.restored == 1
+
+
+def test_apply_marks_a_restored_divergent_risk_severity_manual(env):
+    """The restored classification stays protected after the rollback.
+
+    ``_restore_item`` runs with the reaction rules suspended, so the
+    ``risk_severity`` rule cannot maintain ``Artifact.manual_overrides`` itself.
+    Without the recompute the artifact would be unmarked and the next
+    probability/impact change would silently overwrite the restored value.
+    """
+    from application.risk_service import RiskService
+
+    risk = _make_risk(env, severity="low", probability="high", impact="high")
+    baseline_id = _baseline(env)
+    # Post-baseline: a matrix-conforming value, so the marker is empty.
+    RiskService().update_risk(
+        risk.id, env.ctx, severity="high", change_reason="edit after baseline"
+    )
+    assert Artifact.unscoped.get(id=risk.artifact_id).manual_overrides == []
+
+    cr = _request_and_approve(env, baseline_id)
+    BaselineRollbackService().apply(baseline_id, cr.id, env.ctx)
+
+    risk.refresh_from_db()
+    assert risk.severity == "low", "the baseline value is restored"
+    assert Artifact.unscoped.get(id=risk.artifact_id).manual_overrides == ["severity"]
+
+
+def test_apply_clears_the_marker_of_a_restored_conforming_risk_severity(env):
+    """A restored value that equals the rule's matrix is computed, not manual."""
+    from application.risk_service import RiskService
+
+    risk = _make_risk(
+        env, severity="high", probability="high", impact="high", manual=("severity",)
+    )
+    baseline_id = _baseline(env)
+    RiskService().update_risk(
+        risk.id, env.ctx, severity="low", change_reason="edit after baseline"
+    )
+    assert Artifact.unscoped.get(id=risk.artifact_id).manual_overrides == ["severity"]
+
+    cr = _request_and_approve(env, baseline_id)
+    BaselineRollbackService().apply(baseline_id, cr.id, env.ctx)
+
+    risk.refresh_from_db()
+    assert risk.severity == "high", "the baseline value is restored"
+    assert Artifact.unscoped.get(id=risk.artifact_id).manual_overrides == []
 
 
 # ---------------------------------------------------------------------------

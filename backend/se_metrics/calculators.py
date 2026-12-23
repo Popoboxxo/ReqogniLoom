@@ -343,10 +343,16 @@ class RiskClassifier:
     - "high":     risks with severity="high" and risk_score < 9
     - "medium":   risks with severity="medium"
     - "low":      risks with severity="low"
+    - "unassessed": risks with an empty severity ("nicht bewertet",
+      SPEC-reaction-rules 7.4) -- they count as open, but must not be
+      silently bucketed as "low".
 
-    Note: The Risk model has severity choices low/medium/high only.
-    "critical" is a derived label for the maximum score (9) within "high".
-    This aligns the spec's 4-tier severity with the existing Risk model.
+    Note: The Risk model has severity choices low/medium/high only (plus the
+    empty "not assessed" value). "critical" is a derived label for the maximum
+    score (9) within "high". This aligns the spec's 4-tier severity with the
+    existing Risk model. The "unassessed" key appears only when at least one
+    open risk has no severity, so the historic four-key shape is unchanged for
+    fully assessed data.
 
     Acceptance criteria:
     - 2 critical, 5 high, 3 medium → {total: 10, by_severity: {critical:2, high:5, medium:3, low:0}}
@@ -362,8 +368,8 @@ class RiskClassifier:
         Args:
             risk_artifacts: List of Risk ORM objects from ApplicationService
                             IF-L1-047 (all severities combined, caller fetches all).
-                            Expected attributes: status (str), severity (str),
-                            risk_score (int).
+                            Expected attributes: status (str), severity
+                            (str | None), risk_score (int).
 
         Returns:
             RiskResult with total open count and breakdown by severity.
@@ -375,10 +381,13 @@ class RiskClassifier:
             if status in _CLOSED_STATUSES:
                 continue
 
-            severity = str(getattr(risk, "severity", "low"))
+            severity = getattr(risk, "severity", None)
             risk_score = int(getattr(risk, "risk_score", 0))
 
-            if severity == "high" and risk_score >= _CRITICAL_SCORE_THRESHOLD:
+            if not severity:
+                # "nicht bewertet": counted as open, never as "low".
+                counts["unassessed"] = counts.get("unassessed", 0) + 1
+            elif severity == "high" and risk_score >= _CRITICAL_SCORE_THRESHOLD:
                 counts["critical"] += 1
             elif severity == "high":
                 counts["high"] += 1

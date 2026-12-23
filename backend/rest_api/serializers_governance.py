@@ -390,6 +390,10 @@ class RiskSerializer(
     # express "not supplied → derive from the score") and would let a PATCH
     # that never mentions ``severity`` reset it to the default. ``required=False``
     # without a default is what makes "omitted means untouched" expressible.
+    # SPEC-reaction-rules 7.4: the value is nullable in storage ("nicht
+    # bewertet"), but ``null`` is deliberately not accepted as input -- a manual
+    # override is cleared through "back to computed" (reset), and the rule
+    # itself writes the empty value when the matrix has no result.
     severity = serializers.ChoiceField(
         choices=["low", "medium", "high"], required=False
     )

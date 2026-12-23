@@ -275,7 +275,9 @@ def _risk_to_dict(risk: Any) -> dict[str, Any]:
         "risk_score": getattr(risk, "risk_score", 1),
         # REQ-L1-029 (FMEA): Risk Priority Number, computed property on the model.
         "rpn": getattr(risk, "rpn", risk.risk_score),
-        "severity": getattr(risk, "severity", "low"),
+        # SPEC-reaction-rules 7.4: severity may legitimately be empty
+        # ("nicht bewertet"); the enum is nullable, so no invented fallback.
+        "severity": getattr(risk, "severity", None),
         "category": getattr(risk, "category", "technical"),
         # Attribut v3 WS7 (#940): legacy free-text owner column, renamed to
         # owner_name so the Artifact-level owner Actor FK (below) is no longer

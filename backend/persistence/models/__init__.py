@@ -3924,7 +3924,9 @@ class Risk(TenantScopedModel):
         ACCEPTED = "Accepted"
         CLOSED = "Closed"
 
-    # Severity is derived from risk_score: low=1-3, medium=4-8, high>=9
+    # Reference severity mapping used by the shipped ``risk_severity`` rule:
+    # low=1-3, medium=4-8, high>=9. Kept as the single mapping the rule's matrix
+    # is asserted against (and used by the legacy repair command).
     class Severity(models.TextChoices):
         LOW = "low"
         MEDIUM = "medium"
@@ -3963,9 +3965,24 @@ class Risk(TenantScopedModel):
         max_length=16, choices=Impact.choices, default=Impact.LOW
     )
     risk_score = models.IntegerField(default=1)
-    # Persisted severity (low/medium/high) derived from risk_score
+    # Persisted severity (low/medium/high), computed by the shipped tenant-wide
+    # ``risk_severity`` reaction rule from probability x impact (SPEC-reaction-
+    # rules 7.4). Nullable on purpose: ``None`` is "nicht bewertet" (not
+    # assessed) -- a Risk whose probability/impact cannot be evaluated has no
+    # honest severity. There is deliberately no ``low`` default: a default would
+    # invent an assessment nobody made (A-05). A value that deviates from the
+    # rule's matrix is a manual override and is listed in
+    # ``Artifact.manual_overrides``; the rule never overwrites it.
     severity = models.CharField(
-        max_length=16, choices=Severity.choices, default=Severity.LOW
+        max_length=16,
+        choices=Severity.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "Computed by the 'risk_severity' reaction rule from probability x "
+            "impact; empty means 'not assessed'. A manually set value is kept "
+            "in the backing Artifact's manual_overrides."
+        ),
     )
     # Attribut v3 WS7 (#940): the legacy free-text owner column is renamed to
     # ``owner_name`` so it no longer shadows the Artifact-level ``owner`` Actor
@@ -4060,7 +4077,13 @@ class Risk(TenantScopedModel):
 
     @staticmethod
     def score_to_severity(score: int) -> str:
-        """Map numeric score to severity label (REQ-L3-RISK-007)."""
+        """Map numeric score to severity label (REQ-L3-RISK-007).
+
+        Reference mapping only: the shipped ``risk_severity`` reaction rule owns
+        the value now, and its matrix is asserted to equal this function for
+        every probability x impact pair. The legacy repair command still uses it
+        to fold a numeric RPN onto the enum.
+        """
         if score >= 9:
             return Risk.Severity.HIGH
         if score >= 4:

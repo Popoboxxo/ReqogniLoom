@@ -326,6 +326,11 @@ ARTIFACT_UPDATE_ADAPTERS: dict[str, UpdateAdapter] = {
         ("title", "description", "context", "decision", "consequences"),
         _adr,
     ),
+    # ``severity`` is deliberately absent from the Risk allowlist: it is
+    # computed by the shipped ``risk_severity`` reaction rule and written
+    # through the typed service (which keeps a deviating value and marks it
+    # manual), never through this bulk/inline seam
+    # (SPEC-reaction-rules 7.4).
     "Risk": _adapter(
         "Risk",
         "risk",

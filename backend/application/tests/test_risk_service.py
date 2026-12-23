@@ -246,7 +246,12 @@ class TestRiskDTO:
 
 class TestCreateRisk:
     def test_creates_risk_with_correct_score(self):
-        """create_risk sets risk_score and severity before save."""
+        """create_risk sets risk_score and a client-supplied severity before save.
+
+        Without a client severity the service leaves the column untouched --
+        the shipped ``risk_severity`` rule computes it afterwards
+        (SPEC-reaction-rules 7.4).
+        """
         svc = RiskService()
         ctx = _make_ctx(tenant_id=TENANT_ID)
 
@@ -279,7 +284,6 @@ class TestCreateRisk:
             mock_instance.workspace_id = WS_ID
             mock_instance.compute_score.return_value = 9
             mock_risk_cls.return_value = mock_instance
-            mock_risk_cls.score_to_severity = Risk.score_to_severity
 
             svc.create_risk(
                 workspace_id=WS_ID,
@@ -287,6 +291,7 @@ class TestCreateRisk:
                 probability="high",
                 impact="high",
                 ctx=ctx,
+                severity="high",
             )
 
         # score and severity should be set
@@ -334,7 +339,6 @@ class TestCreateRisk:
             mock_instance.workspace_id = WS_ID
             mock_instance.compute_score.return_value = 9
             mock_risk_cls.return_value = mock_instance
-            mock_risk_cls.score_to_severity = Risk.score_to_severity
 
             svc.create_risk(
                 workspace_id=WS_ID,
@@ -392,7 +396,6 @@ class TestCreateRisk:
             mock_instance.workspace_id = WS_ID
             mock_instance.compute_score.return_value = 1
             mock_risk_cls.return_value = mock_instance
-            mock_risk_cls.score_to_severity = Risk.score_to_severity
 
             result = svc.create_risk(
                 workspace_id=WS_ID,
@@ -430,7 +433,6 @@ class TestCreateRisk:
             mock_instance.workspace_id = WS_ID
             mock_instance.compute_score.return_value = 1
             mock_risk_cls.return_value = mock_instance
-            mock_risk_cls.score_to_severity = Risk.score_to_severity
 
             svc.create_risk(
                 workspace_id=WS_ID,
@@ -475,7 +477,6 @@ class TestCreateRisk:
             mock_instance.workspace_id = WS_ID
             mock_instance.compute_score.return_value = 1
             mock_risk_cls.return_value = mock_instance
-            mock_risk_cls.score_to_severity = Risk.score_to_severity
 
             svc.create_risk(
                 workspace_id=WS_ID,
@@ -519,7 +520,7 @@ class TestCreateRisk:
 
 class TestUpdateRisk:
     def test_score_recalculated_on_probability_change(self):
-        """Updating probability triggers score and severity recalculation."""
+        """Updating probability recomputes the score; severity belongs to the rule."""
         svc = RiskService()
         ctx = _make_ctx(tenant_id=TENANT_ID)
         existing = _make_risk(probability="low", impact="low", risk_score=1, severity="low", version=1)
@@ -529,7 +530,6 @@ class TestUpdateRisk:
 
         with (
             patch("application.risk_service.Risk.objects") as mock_mgr,
-            patch("application.risk_service.Risk.score_to_severity", side_effect=Risk.score_to_severity),
             patch("application.risk_service.RiskService._set_tenant_context"),
             patch("application.risk_service.RiskService._assert_write_permission"),
             patch("application.risk_service.RiskService._audit"),
@@ -541,7 +541,48 @@ class TestUpdateRisk:
 
         assert result.probability == "high"
         assert result.risk_score == 3  # high(3) × low(1)
-        assert result.severity == "low"  # 3 < 4 → low
+        # The service no longer derives it -- the shipped rule does, on the
+        # write path (SPEC-reaction-rules 7.4).
+        assert result.severity == "low"
+
+    def test_omitted_severity_keeps_the_stored_value(self):
+        svc = RiskService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        existing = _make_risk(severity="medium")
+        existing.save = MagicMock()
+
+        with (
+            patch("application.risk_service.Risk.objects") as mock_mgr,
+            patch("application.risk_service.RiskService._set_tenant_context"),
+            patch("application.risk_service.RiskService._assert_write_permission"),
+            patch("application.risk_service.RiskService._audit"),
+            patch("application.risk_service.RiskService._emit_event"),
+            patch("application.risk_service.RiskService._make_event", return_value=MagicMock()),
+        ):
+            mock_mgr.filter.return_value.first.return_value = existing
+            result = svc.update_risk(risk_id=RISK_ID, ctx=ctx, title="New title")
+
+        assert result.severity == "medium"
+
+    def test_severity_none_clears_the_value(self):
+        """"Nicht bewertet" is an explicit clear, not "keep" (None sentinel)."""
+        svc = RiskService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+        existing = _make_risk(severity="medium")
+        existing.save = MagicMock()
+
+        with (
+            patch("application.risk_service.Risk.objects") as mock_mgr,
+            patch("application.risk_service.RiskService._set_tenant_context"),
+            patch("application.risk_service.RiskService._assert_write_permission"),
+            patch("application.risk_service.RiskService._audit"),
+            patch("application.risk_service.RiskService._emit_event"),
+            patch("application.risk_service.RiskService._make_event", return_value=MagicMock()),
+        ):
+            mock_mgr.filter.return_value.first.return_value = existing
+            result = svc.update_risk(risk_id=RISK_ID, ctx=ctx, severity=None)
+
+        assert result.severity is None
 
     def test_not_found_raises(self):
         svc = RiskService()
@@ -569,7 +610,6 @@ class TestUpdateRisk:
 
         with (
             patch("application.risk_service.Risk.objects") as mock_mgr,
-            patch("application.risk_service.Risk.score_to_severity", side_effect=Risk.score_to_severity),
             patch("application.risk_service.RiskService._set_tenant_context"),
             patch("application.risk_service.RiskService._assert_write_permission"),
             patch("application.risk_service.RiskService._audit"),
@@ -783,6 +823,26 @@ class TestQueryRisksBySeverity:
             severity="medium",
         )
         assert result == []
+
+    def test_empty_severity_selects_unassessed_risks(self):
+        """"Nicht bewertet" is reachable: it belongs to no label bucket."""
+        svc = RiskService()
+        ctx = _make_ctx(tenant_id=TENANT_ID)
+
+        with (
+            patch("application.risk_service.Risk.objects") as mock_mgr,
+            patch("application.risk_service.RiskService._set_tenant_context"),
+        ):
+            mock_mgr.filter.return_value.order_by.return_value = []
+            for empty in (None, ""):
+                svc.query_risks_by_severity(WS_ID, empty, ctx)
+
+        for call in mock_mgr.filter.call_args_list:
+            assert call.kwargs == {
+                "workspace_id": WS_ID,
+                "tenant_id": ctx.tenant_id,
+                "severity__isnull": True,
+            }
 
     def test_invalid_severity_raises_validation_error(self):
         """Non-enum severity value raises ValidationError."""
