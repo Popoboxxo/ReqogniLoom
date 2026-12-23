@@ -341,10 +341,13 @@ describe("ArtifactForm decomposition — save payload & change-reason gate", () 
     await userEvent.click(screen.getByTestId("artifact-form-save"));
 
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({
-        title: "T",
-        change_reason: "clarify title",
-      })
+      expect(onSave).toHaveBeenCalledWith(
+        {
+          title: "T",
+          change_reason: "clarify title",
+        },
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 });

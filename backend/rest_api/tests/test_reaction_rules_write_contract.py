@@ -35,11 +35,13 @@ from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
 from persistence.models import Artifact
 from rest_api.tests.reaction_rules_probes import (
     CELL_PROBES,
+    SPECS,
     WRITER_PROBES,
     Cell,
     RULE_NAME,
     ContractEnv,
     contract_env,  # noqa: F401 -- fixture of the probes
+    rest_collection,
 )
 from rest_api.tests.reaction_rules_write_paths import (
     BLIND_SPOTS,
@@ -53,24 +55,11 @@ from rest_api.tests.reaction_rules_write_paths import (
 _BACKEND = Path(__file__).resolve().parents[2]
 _OPEN_BASELINE = _BACKEND / "mcp_server/tests/rest_write_surface_baseline.json"
 
-#: item type -> canonical REST collection (aliases share the same views).
+#: item type -> canonical REST collection (aliases share the same views). The
+#: registered collection paths come from ``rest_api.urls.router`` via the
+#: probes' specs, so no plural collection name is hardcoded a second time.
 _COLLECTIONS: dict[str, str] = {
-    "Requirement": "requirements",
-    "StakeholderNeed": "needs",
-    "ArchitectureElement": "architecture",
-    "TestCase": "test-cases",
-    "GlossaryTerm": "glossary",
-    "Adr": "adrs",
-    "Risk": "risks",
-    "Issue": "issues",
-    "Goal": "goals",
-    "MainGoal": "main-goals",
-    "ChangeRequest": "change-requests",
-    "Diagram": "diagrams",
-    "Icd": "icds",
-    "Document": "documents",
-    "WorkItem": "work-items",
-    "TestPlan": "test-plans",
+    item_type: rest_collection(spec.basename) for item_type, spec in SPECS.items()
 }
 
 _OPERATIONS: dict[str, tuple[str, str]] = {
@@ -139,6 +128,7 @@ def _cells() -> list:
     return params
 
 
+@pytest.mark.django_db
 @pytest.mark.parametrize("cell", _cells())
 def test_write_cell_runs_the_reaction_rules(cell: Cell, request: pytest.FixtureRequest) -> None:
     probe = CELL_PROBES.get(cell)
@@ -297,6 +287,11 @@ def _writer_params(owners: dict[str, str]) -> list:
     ]
 
 
+# The probe fixture is fetched dynamically, so pytest-django cannot see the
+# database requirement from the fixture closure; without this marker an
+# isolated run (`-k`, a single module) never creates the test database and the
+# probes would write into the empty real one.
+@pytest.mark.django_db
 @pytest.mark.parametrize("writer", _writer_params(CONNECTED))
 def test_connected_writer_runs_the_reaction_rules(
     writer: str, request: pytest.FixtureRequest

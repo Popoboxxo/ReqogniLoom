@@ -1145,9 +1145,9 @@ export function RuleEditor({
                 >
                   <thead>
                     <tr>
-                      <th>{t("reactionRules.matrixRow")}</th>
+                      <th scope="col">{t("reactionRules.matrixRow")}</th>
                       {matrix.columns.map((column, columnIndex) => (
-                        <th key={columnIndex}>
+                        <th key={columnIndex} scope="col">
                           <div className={styles.field}>
                             <input
                               aria-label={`${t("reactionRules.matrixColumn")} ${columnIndex + 1}`}

@@ -34,6 +34,7 @@ from mcp_server.tests.entity_surface_matrix import (
     TOOL_REST_TWINS,
     WRITE_METHODS,
 )
+from persistence.artifact_backing import ARTIFACT_TYPE_MODELS
 from rest_api.schema import (
     UNTYPED_VIEW_ALLOWLIST,
     untyped_operation_count,
@@ -207,25 +208,38 @@ def test_every_operation_with_a_body_response_declares_content(
 # Reaction-rule warning envelope (SPEC-reaction-rules 6.4, AC-18)
 # ---------------------------------------------------------------------------
 
+#: Deprecated REST alias prefixes that map onto the canonical collections.
+_PATH_ALIASES = {
+    "testcases": "test-cases",
+    "changerequests": "change-requests",
+    "tracelinks": "trace-links",
+    "maingoals": "main-goals",
+}
+
+
+def _artifact_collections() -> tuple[str, ...]:
+    """Canonical REST collections of the 16 artifact types, from the router.
+
+    ``rest_api.urls.router`` is the single source of the registered collection
+    paths; the alias spellings (:data:`_PATH_ALIASES`) are dropped so every
+    artifact type is checked under its canonical route. A renamed or removed
+    collection therefore fails here instead of living on as a stale literal.
+    """
+    from rest_api.urls import router
+
+    viewsets = {f"{item_type}ViewSet" for item_type in ARTIFACT_TYPE_MODELS}
+    return tuple(
+        sorted(
+            prefix
+            for prefix, viewset, _basename in router.registry
+            if viewset.__name__ in viewsets
+            and _PATH_ALIASES.get(prefix, prefix) == prefix
+        )
+    )
+
+
 #: Canonical REST collections of the 16 artifact types.
-_ARTIFACT_COLLECTIONS = (
-    "requirements",
-    "risks",
-    "needs",
-    "architecture",
-    "test-cases",
-    "glossary",
-    "adrs",
-    "issues",
-    "goals",
-    "main-goals",
-    "change-requests",
-    "diagrams",
-    "icds",
-    "documents",
-    "work-items",
-    "test-plans",
-)
+_ARTIFACT_COLLECTIONS = _artifact_collections()
 
 #: Collections whose PATCH updates in place (Goal answers 405 by design and
 #: MainGoal publishes no PATCH at all).
@@ -350,14 +364,6 @@ _OPEN_BASELINE = _BACKEND / "mcp_server/tests/rest_write_surface_baseline.json"
 
 #: Write methods the REST warning middleware can enrich (DELETE has no body).
 _ENRICHED_WRITE_METHODS = tuple(m for m in WRITE_METHODS if m != "DELETE")
-
-#: Deprecated REST alias prefixes that map onto the canonical collections.
-_PATH_ALIASES = {
-    "testcases": "test-cases",
-    "changerequests": "change-requests",
-    "tracelinks": "trace-links",
-    "maingoals": "main-goals",
-}
 
 #: Rule item type collections (+ the generic Artifact backing model): derived
 #: write routes under these prefixes persist rule-bearing artifacts.

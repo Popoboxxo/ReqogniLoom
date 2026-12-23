@@ -1,6 +1,6 @@
 """R4 / plan §7 — mandatory artifact-transfer test matrix.
 
-Every one of the 25 entries in :data:`TRANSFER_SPECS` is exercised through the
+Every one of the 27 entries in :data:`TRANSFER_SPECS` is exercised through the
 real services: ``WorkspaceSnapshotService.export_snapshot`` followed by
 ``import_snapshot`` into a new workspace, then a field-by-field and
 relation-by-relation comparison. The additional tests cover every target mode
@@ -248,7 +248,7 @@ def _assert_relation_remap(
 
 
 # ---------------------------------------------------------------------------
-# 1. Parametrized round-trip over all 25 entities (field + relation parity)
+# 1. Parametrized round-trip over all 27 entities (field + relation parity)
 # ---------------------------------------------------------------------------
 
 
@@ -267,7 +267,7 @@ def test_round_trip_field_and_relation_parity_for_every_entity(entity_key: str) 
             # from the per-workspace artifact snapshot and never round-tripped.
             assert spec.roundtrip is False
             assert entity_key not in snapshot["entities"]
-            if entity_key == "link_type":
+            if entity_key in ("link_type", "reaction_rule"):
                 assert spec.scope == "workspace_config"
             else:
                 assert spec.scope == "global_config"

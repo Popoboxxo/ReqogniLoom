@@ -197,6 +197,11 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         _each(
             "application/baseline_rollback_service",
             "BaselineRollbackService._write_hull_fields",
+            # #1707 follow-up: the manual-override marker of a restored Risk
+            # severity is re-derived here, inside the same suspended
+            # ``_restore_item`` transaction -- it is restoration bookkeeping,
+            # not a client write.
+            "BaselineRollbackService._sync_risk_severity_override",
         ),
     ),
     (

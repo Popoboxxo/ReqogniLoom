@@ -223,7 +223,7 @@ variables:
       baseline/                              # Layer 1 (Snapshot-Baselines, Diff-Engine)
       context_graph/                         # abgeleiteter Soft-Edge-Layer (Issue #377)
       memory/                                # AI Long-Term Memory (Workspace + Tenant-global)
-      application/                           # Layer 2 (108 *_service.py Domain-Services, Single Entry Point; Zählbasis: `find backend -name '*_service.py' -not -path '*/tests/*'` = SSOT in scripts/generate_doc_counts.py)
+      application/                           # Layer 2 (109 *_service.py Domain-Services, Single Entry Point; Zählbasis: `find backend -name '*_service.py' -not -path '*/tests/*'` = SSOT in scripts/generate_doc_counts.py)
       rest_api/                              # Layer 3 (DRF ViewSets + drf-spectacular OpenAPI)
       mcp_server/                            # Layer 3 (MCP-Tool-Registry: 379 Tools, 52 Gruppen)
       diagram/                               # Ext (SVG/PNG/Mermaid/PlantUML Renderer)
@@ -247,7 +247,7 @@ variables:
       src/{__tests__,__mocks__}/             # Vitest 5 Unit-Tests
       package.json                           # React 19, Vite 8, react-i18next, Vitest 5, ESLint 10
     e2e/
-      tests/**/*.spec.ts                     # Playwright/Chromium E2E-Tests (105 Spec-Dateien)
+      tests/**/*.spec.ts                     # Playwright/Chromium E2E-Tests (106 Spec-Dateien)
       playwright.config.ts                   # 4 Shards, globalTimeout 10 min
     deploy/
       docker-compose.yml                    # Full-Stack-Basis: 9 Default-Services (postgres, postgres-backup, redis, backend, llm-preflight, migrate, celery, celery-beat, frontend) + Profile honcho (5 Services) und qdrant (1 Service); pinnt fertige GHCR-Images
@@ -261,14 +261,14 @@ variables:
     backend/             # Django REST API (20 Apps in REQFLOW_APPS)
                          #   Layer 0: persistence, auth_tenancy, presets, audit
                          #   Layer 1: llm_adapter, traceability, workflow, link_types, attribute_definitions, baseline
-                         #   Layer 2: application (108 *_service.py)
+                         #   Layer 2: application (109 *_service.py)
                          #   Layer 3: rest_api, mcp_server
                          #   Ext: diagram, icd, context_graph, memory, se_metrics, resilience, admin_ops
     backend/reqogniloom/ # Django-Projekt (settings.py, urls.py, wsgi.py, asgi.py, version.py, health.py)
     frontend/            # React 19 + TS 5.5+ SPA (Vite 8, Vitest 5, ESLint 10)
                          #   src/api/  src/components/  src/config/  src/constants/  src/context/
                          #   src/hooks/  src/i18n/  src/queries/  src/styles/  src/types/  src/utils/
-    e2e/                 # Playwright/Chromium E2E-Tests (105 Spec-Dateien, 4 CI-Shards)
+    e2e/                 # Playwright/Chromium E2E-Tests (106 Spec-Dateien, 4 CI-Shards)
     docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports, Funktionskatalog (FEATURE_CATALOG.md, generiert)
     deploy/              # Deployment: docker-compose.yml (Basis), .override.yml (Dev), .minimal.yml, .env, README.md
     testing/             # docker-compose.test.yml (Standalone-Test-Stack, kein Overlay, kein Deployment-File)
@@ -296,7 +296,7 @@ variables:
       scripts/generate_feature_catalog.py --write, Drift-Gate: scripts/tests/test_feature_catalog_drift.py
       (--check ist Byte-Gleichheit) im CI-Job agent-templates-test
     - drf-spectacular für OpenAPI 3.0 (Schema, Swagger-UI, ReDoc)
-    - Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (108 *_service.py)
+    - Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (109 *_service.py)
     - TenantContext als Thread-Local Singleton + Row-Level-Security (ADR-03)
     - Configurable Rigor (ADR-04): 3 Presets (minimal/standard/extended) mit gleichem Datenmodell
     - LLM-Provider-Abstraktion (ADR-02): Capability-Interface mit graceful degradation
@@ -490,7 +490,7 @@ variables:
     6. git tag v<version> (z.B. v1.9.0-beta.15) und Tag pushen — der Tag-Push ist der Release-Trigger für ZWEI voneinander unabhängige Pipelines: .github/workflows/docker-publish.yml publiziert die Server-Images nach GHCR, .github/workflows/android-release.yml baut Debug- und Release-APK (`gradle :app:assembleDebug :app:assembleRelease -PappVersion=<version>` in android/) und hängt den signierten Release-APK an das GitHub-Release des Tags. VORAUSSETZUNG für den Android-Teil: VERSION muss exakt dem Tag ohne "v"-Präfix entsprechen (der Job bricht sonst mit "bump VERSION before tagging" ab, DEV-07) UND alle vier Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD müssen im Repository hinterlegt sein — fehlen sie, schlägt der Job absichtlich fehl (Signatur-Gate gegen 03:7F:47:FC…) und das Release bleibt unvollständig. ZWEITE VORAUSSETZUNG: das `release`-Environment muss die Schutzregel `required_reviewers` tragen — der `release-apks`-Job deklariert `environment: release` und fährt vor jedem Write einen fail-closed Preflight, der ohne diese Regel abbricht (gleicher Mechanismus wie das `staging`-Gate in docker-publish.yml). Ein Tag-Push released den APK deshalb NICHT mehr automatisch: er wartet auf ein freigegebenes Deployment im `release`-Environment. Die vier Secrets UND die Reviewer-Regel sind beide Voraussetzungen; wer die Schutzregel löscht, bekommt einen fehlschlagenden Job statt einer stillen Publikation.
     7. Verifikation nach dem Tag-Push: beide CI-Läufe (docker-publish, android-release) grün — docker-publish erst nach Freigabe des `staging`-Deployments, android-release erst nach Freigabe des `release`-Deployments (ein Tag-Push allein released keinen APK); am GitHub-Release des Tags hängt `reqogniloom-android-<version>-release.apk` (signiert), der Debug-APK liegt nur als CI-Artifact vor; GET /api/v1/version/ liefert APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME. Client-Publishing (npm, Marketplace, MCP-Registry, Client-Artefakte) ist NICHT Teil des Tag-Push-Pfads — es bleibt manuell per `workflow_dispatch` (`enable_publish=false`).
     8. `docker compose -f deploy/docker-compose.yml --project-directory . push` (optional, Self-Hosted-First)
-    Stand VERSION 1.9.0-beta.16: 105 E2E-Spec-Dateien unter e2e/tests/ (4 CI-Shards), MCP-Katalog 379 Tools in 52 Gruppen. Die Dateizahlen der Unit-Test-Suiten (Backend `test_*.py` unter backend/, Frontend `*.test.ts`/`*.test.tsx` unter frontend/src/) stehen bewusst NICHT hier: sie sind volatil — jeder PR, der eine Testdatei hinzufügt, würde die Angabe still veralten lassen — und werden bei Bedarf gemessen, Single Source of Truth ist `python3 scripts/generate_doc_counts.py` (Schlüssel `backend_test_files`/`frontend_test_files`, am HEAD gemessen). Release-Reports liegen unter docs/se/reports/ — der jüngste ist RELEASE_v1.9.0-beta.15.md, davor RELEASE_v1.9.0-beta.12.md, RELEASE_v1.9.0-beta.8.md, RELEASE_v1.9.0-beta.6.md und RELEASE_v1.9.0-beta.1.md sowie (bis beta.18) RELEASE_v1.8.0-beta.x.md; für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt ein Report. Anzahl der pytest-/Playwright-Testfälle ist ebenfalls bewusst NICHT hier hinterlegt — sie nur per Testlauf ermitteln (`make test-backend`, `make test-frontend`, `npm run test:e2e` in e2e/), CI-Zahlen stehen im jeweiligen Release-Report.
+    Stand VERSION 1.9.0-beta.16: 106 E2E-Spec-Dateien unter e2e/tests/ (4 CI-Shards), MCP-Katalog 379 Tools in 52 Gruppen. Die Dateizahlen der Unit-Test-Suiten (Backend `test_*.py` unter backend/, Frontend `*.test.ts`/`*.test.tsx` unter frontend/src/) stehen bewusst NICHT hier: sie sind volatil — jeder PR, der eine Testdatei hinzufügt, würde die Angabe still veralten lassen — und werden bei Bedarf gemessen, Single Source of Truth ist `python3 scripts/generate_doc_counts.py` (Schlüssel `backend_test_files`/`frontend_test_files`, am HEAD gemessen). Release-Reports liegen unter docs/se/reports/ — der jüngste ist RELEASE_v1.9.0-beta.15.md, davor RELEASE_v1.9.0-beta.12.md, RELEASE_v1.9.0-beta.8.md, RELEASE_v1.9.0-beta.6.md und RELEASE_v1.9.0-beta.1.md sowie (bis beta.18) RELEASE_v1.8.0-beta.x.md; für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt ein Report. Anzahl der pytest-/Playwright-Testfälle ist ebenfalls bewusst NICHT hier hinterlegt — sie nur per Testlauf ermitteln (`make test-backend`, `make test-frontend`, `npm run test:e2e` in e2e/), CI-Zahlen stehen im jeweiligen Release-Report.
   SE_MIN_DEPTH: 1
   SE_MAX_DEPTH: 4
   SE_MAX_CRITIC_ITERATIONS: 1

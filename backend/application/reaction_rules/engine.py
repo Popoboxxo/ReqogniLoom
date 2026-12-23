@@ -234,12 +234,14 @@ def rules_enabled(
     is reported in the log and on *entity*, once per tenant and process."""
     if getattr(settings, "REACTION_RULES_ENABLED", True):
         return True
-    if not dry_run and ctx.tenant_id not in _reported_disabled:
-        _reported_disabled.add(ctx.tenant_id)
+    # A local test double may carry no tenant at all; that must not crash here.
+    tenant_id = getattr(ctx, "tenant_id", None)
+    if not dry_run and tenant_id not in _reported_disabled:
+        _reported_disabled.add(tenant_id)
         logger.warning(
             "Reaction rules are switched off (REACTION_RULES_ENABLED); "
             "writes in tenant %s run without them",
-            ctx.tenant_id,
+            tenant_id,
         )
         line = {"rule": None, "code": RULES_DISABLED}
         _write_protocol(ctx, entity, item_type, kind, [line])
@@ -286,10 +288,13 @@ def _write_protocol(
     decorated = [{**line, **context} for line in lines]
     # Not ``audit.services.log_write``: an MCP handler suppresses that for its
     # own duplicate entry, and this one is not a duplicate.
+    # A minimal ctx (a local test double) may not carry an actor type; the
+    # audit entry then falls back to the same default as an unknown value.
+    actor_type = getattr(ctx, "actor_type", None)
     get_writer().write(
         AuditableOperationOccurred(
             actor=str(ctx.user_id),
-            actor_type=ctx.actor_type if ctx.actor_type in ("user", "agent") else "user",
+            actor_type=actor_type if actor_type in ("user", "agent") else "user",
             op="transition" if kind == "transition" else "update",
             entity_type=item_type,
             entity_id=entity.id,

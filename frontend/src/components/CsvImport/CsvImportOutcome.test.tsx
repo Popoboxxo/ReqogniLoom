@@ -27,6 +27,13 @@ vi.mock("../../context/WorkspaceContext", () => ({
   useOptionalWorkspace: () => ({ activeWorkspace: { id: "ws-001", name: "Test Workspace" } }),
 }));
 
+// ReactionRecomputeNotice (rendered inside the import result panel) gates its
+// recompute button on useHasRole -> useAuth; these tests render without an
+// AuthProvider, so the context is stubbed like in the other component tests.
+vi.mock("../../context/AuthContext", () => ({
+  useAuth: () => ({ roles: [] }),
+}));
+
 vi.mock("../../api/import", () => ({
   importApi: { importCsv: vi.fn(), importReqif: vi.fn() },
 }));

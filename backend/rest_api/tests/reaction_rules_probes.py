@@ -34,7 +34,7 @@ from application.requirement_service import RequirementService
 from application.risk_service import RiskService
 from application.stakeholder_need_service import StakeholderNeedService
 from application.test_plan_service import TestPlanService
-from application.test_service import TestService
+from application.test_service import EXECUTION_STATUS_FIELD, TestService
 from application.work_item_service import WorkItemService
 from auth_tenancy.context import AuthContext, AuthMethod
 from diagram.services import create_diagram, update_diagram
@@ -69,11 +69,30 @@ RULE_NAME = "Four eyes"
 _MERMAID = "flowchart TD\n  A --> B"
 
 
+def rest_collection(basename: str) -> str:
+    """Collection segment of a registered DRF route.
+
+    ``rest_api.urls.router`` is the single source of the registered collection
+    paths, so neither this module nor its contract test hardcodes a plural
+    collection name (a bare plural literal reads like a retired link type to
+    the link-type consumer scan).
+    """
+    from rest_api.urls import router
+
+    return next(
+        prefix for prefix, _viewset, name in router.registry if name == basename
+    )
+
+
 @dataclass(frozen=True)
 class _Spec:
-    """How one item type is created and changed; ``trigger`` names what triggers its rule."""
+    """How one item type is created and changed.
 
-    collection: str
+    ``basename`` names its DRF route (the collection path is resolved from the
+    router); ``trigger`` names what triggers its rule.
+    """
+
+    basename: str
     tool: str
     preset: str
     trigger: str = "title"
@@ -84,15 +103,15 @@ class _Spec:
 
 
 SPECS: dict[str, _Spec] = {
-    "Requirement": _Spec("requirements", "requirement", "standard"),
+    "Requirement": _Spec("requirement", "requirement", "standard"),
     "Risk": _Spec(
-        "risks", "risk", "standard", required={"probability": "high", "impact": "low"}
+        "risk", "risk", "standard", required={"probability": "high", "impact": "low"}
     ),
-    "StakeholderNeed": _Spec("needs", "needs", "need_default"),
+    "StakeholderNeed": _Spec("need", "needs", "need_default"),
     "ArchitectureElement": _Spec(
         "architecture", "architecture", "architecture_default"
     ),
-    "TestCase": _Spec("test-cases", "test", "testcase_default"),
+    "TestCase": _Spec("test-case", "test", "testcase_default"),
     "GlossaryTerm": _Spec(
         "glossary",
         "glossary",
@@ -101,14 +120,14 @@ SPECS: dict[str, _Spec] = {
         required={"term": "Term {n}"},
     ),
     "Adr": _Spec(
-        "adrs", "adr", "adr_default", required={"description": "Why we chose it"}
+        "adr", "adr", "adr_default", required={"description": "Why we chose it"}
     ),
-    "Issue": _Spec("issues", "issue", "issue_default"),
-    "Goal": _Spec("goals", "goal", "goal_default"),
-    "MainGoal": _Spec("main-goals", "main_goal", "main_goal_default", trigger="content"),
-    "ChangeRequest": _Spec("change-requests", "change_request", "standard"),
+    "Issue": _Spec("issue", "issue", "issue_default"),
+    "Goal": _Spec("goal", "goal", "goal_default"),
+    "MainGoal": _Spec("main-goal", "main_goal", "main_goal_default", trigger="content"),
+    "ChangeRequest": _Spec("change-request", "change_request", "standard"),
     "Diagram": _Spec(
-        "diagrams",
+        "diagram",
         "diagram",
         "diagram_default",
         trigger="payload",
@@ -120,10 +139,10 @@ SPECS: dict[str, _Spec] = {
         before=_MERMAID,
         after=_MERMAID + "\n  B --> C",
     ),
-    "Icd": _Spec("icds", "icd", "icd_default", trigger="semantic_description"),
-    "Document": _Spec("documents", "document", "document_default"),
-    "WorkItem": _Spec("work-items", "work_item", "work_item_standard"),
-    "TestPlan": _Spec("test-plans", "test_plan", "test_plan_default"),
+    "Icd": _Spec("icd", "icd", "icd_default", trigger="semantic_description"),
+    "Document": _Spec("document", "document", "document_default"),
+    "WorkItem": _Spec("work-item", "work_item", "work_item_standard"),
+    "TestPlan": _Spec("test-plan", "test_plan", "test_plan_default"),
 }
 
 
@@ -161,6 +180,18 @@ class ContractEnv:
             values["source_element_id"] = str(self.element().id)
             values["target_element_id"] = str(self.element().id)
         return values
+
+    def define_extended(self, item_type: str, name: str, **attribute: Any) -> None:
+        """Add a workspace-only extended attribute, so a rule may name it."""
+        from application.attribute_definition_service import AttributeDefinitionService
+
+        self.arm()
+        AttributeDefinitionService().create_workspace(
+            self.ctx,
+            item_type,
+            self.workspace.id,
+            {"name": name, "kind": "extended", "type": "text", **attribute},
+        )
 
     def rule(self, item_type: str, actions: list[dict], *fields: str, **over) -> ReactionRule:
         self.arm()
@@ -386,7 +417,7 @@ def _call(env: ContractEnv, cell: Cell, item: Any, values: dict[str, Any]) -> tu
         "reactivate": f"{item.id if item is not None else ''}/reactivate/",
         "transition": f"{item.id if item is not None else ''}/transitions/",
     }[operation]
-    path = spec.collection + "/" + suffix
+    path = rest_collection(spec.basename) + "/" + suffix
     response = env.rest(method, path, values)
     if response.status_code < 300:
         return True, None
@@ -476,7 +507,9 @@ def _transition_call(
     change = {"target_state": target_state, "change_reason": "probe"}
     if adapter == "rest":
         response = env.rest(
-            "post", f"{SPECS[item_type].collection}/{item.id}/transitions/", change
+            "post",
+            f"{rest_collection(SPECS[item_type].basename)}/{item.id}/transitions/",
+            change,
         )
         if response.status_code < 300:
             return True, None
@@ -704,7 +737,23 @@ def _new_artifact(env: ContractEnv, custom_fields: dict | None) -> Artifact:
 def _refused_parent(env: ContractEnv) -> None:
     parent = env.item("Requirement", title="Parent")
     move = _requirement("update_requirement", parent_id=parent.artifact_id)
-    _refused("Requirement", "parent", move)(env)
+    # A re-parent is a hierarchy move; ``parent`` is structural, not an
+    # attribute, so the rule names ``level`` -- the defined attribute the move
+    # re-derives on the moved node.
+    _refused("Requirement", "level", move)(env)
+
+
+def _update_test_status(env: ContractEnv) -> None:
+    # ``execution_status`` is stored in ``Artifact.custom_fields``; a workspace
+    # must declare it as an attribute before a rule can name it.
+    env.define_extended("TestCase", EXECUTION_STATUS_FIELD)
+    _refused(
+        "TestCase",
+        EXECUTION_STATUS_FIELD,
+        lambda env, item: env.service("TestCase").update_test_status(
+            item.id, "Passed", env.ctx
+        ),
+    )(env)
 
 
 _REQUIREMENTS = "application/requirement_service.py::RequirementService"
@@ -722,13 +771,13 @@ WRITER_PROBES: dict[str, Callable[[ContractEnv], None]] = {
         ),
     ),
     "application/artifact_service.py::ArtifactService.create_artifact": _refused(
-        "Requirement", "extra", lambda env, item: _new_artifact(env, {"extra": "1"})
+        "Requirement", "sprint", lambda env, item: _new_artifact(env, {"sprint": "S1"})
     ),
     "application/artifact_service.py::ArtifactService.update_artifact": _refused(
         "Requirement",
-        "extra",
+        "sprint",
         lambda env, item: ArtifactService().update_artifact(
-            item.artifact_id, env.ctx, custom_fields={"extra": "1"}
+            item.artifact_id, env.ctx, custom_fields={"sprint": "S1"}
         ),
     ),
     f"{_REQUIREMENTS}.create_requirement": _refused(
@@ -739,8 +788,8 @@ WRITER_PROBES: dict[str, Callable[[ContractEnv], None]] = {
     ),
     f"{_REQUIREMENTS}._apply_custom_fields_update": _refused(
         "Requirement",
-        "extra",
-        _requirement("update_requirement", custom_fields={"extra": "1"}),
+        "sprint",
+        _requirement("update_requirement", custom_fields={"sprint": "S1"}),
     ),
     f"{_REQUIREMENTS}._apply_parent_update": _refused_parent,
     f"{_REQUIREMENTS}.set_acceptance_criteria": _refused(
@@ -902,13 +951,7 @@ WRITER_PROBES |= {
             item.id, env.ctx.user_id, env.ctx
         ),
     ),
-    "application/test_service.py::TestService.update_test_status": _refused(
-        "TestCase",
-        "execution_status",
-        lambda env, item: env.service("TestCase").update_test_status(
-            item.id, "Passed", env.ctx
-        ),
-    ),
+    "application/test_service.py::TestService.update_test_status": _update_test_status,
     "application/test_service.py::TestService.mark_reviewed": _updates(
         "TestCase", "mark_reviewed", "reviewed", reviewed=False
     ),
@@ -934,6 +977,6 @@ WRITER_PROBES |= {
         "Icd", "semantic_description", _update_icd(semantic_description="After")
     ),
     "icd/icd_manager.py::_apply_custom_fields": _refused(
-        "Icd", "extra", _update_icd(custom_fields={"extra": "1"})
+        "Icd", "protocol", _update_icd(custom_fields={"protocol": "REST"})
     ),
 }

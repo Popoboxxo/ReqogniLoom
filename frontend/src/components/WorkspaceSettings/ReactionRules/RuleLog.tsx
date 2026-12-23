@@ -154,12 +154,12 @@ export function RuleLog({
           <table className={styles.logTable} data-testid="rule-log-table">
             <thead>
               <tr>
-                <th>{t("reactionRules.log.time")}</th>
-                <th>{t("reactionRules.log.rule")}</th>
-                <th>{t("reactionRules.log.item")}</th>
-                <th>{t("reactionRules.log.actor")}</th>
-                <th>{t("reactionRules.log.change")}</th>
-                <th>{t("reactionRules.log.detail")}</th>
+                <th scope="col">{t("reactionRules.log.time")}</th>
+                <th scope="col">{t("reactionRules.log.rule")}</th>
+                <th scope="col">{t("reactionRules.log.item")}</th>
+                <th scope="col">{t("reactionRules.log.actor")}</th>
+                <th scope="col">{t("reactionRules.log.change")}</th>
+                <th scope="col">{t("reactionRules.log.detail")}</th>
               </tr>
             </thead>
             <tbody>

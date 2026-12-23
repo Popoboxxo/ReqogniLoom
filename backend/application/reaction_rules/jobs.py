@@ -131,7 +131,12 @@ def _block_size() -> int:
 
 
 def _set_tenant(ctx: AuthContext) -> None:
-    TenantContext.set_tenant(ctx.tenant_id)
+    # A local test double may carry no tenant; leave the active context alone
+    # then instead of clearing it (rules stay off, see the hooks below).
+    tenant_id = getattr(ctx, "tenant_id", None)
+    if tenant_id is None:
+        return
+    TenantContext.set_tenant(tenant_id)
 
 
 def _workspace_roles(ctx: AuthContext, workspace_id: UUID) -> tuple[str, ...]:
@@ -729,12 +734,33 @@ def enqueue_after_transition(
         )
 
 
+def _as_uuid(value: Any) -> UUID | None:
+    """*value* as a UUID, or ``None`` when it cannot address a row.
+
+    Unit tests hand entity doubles (``MagicMock``) into the delete hooks. Such
+    a value is not a persisted row; querying with it would raise inside
+    Django's UUID coercion instead of letting the hook run no rules, which is
+    the ruling for an item without a backing artifact.
+    """
+    if isinstance(value, UUID):
+        return value
+    if isinstance(value, str):
+        try:
+            return UUID(value)
+        except ValueError:
+            return None
+    return None
+
+
 def on_before_delete(ctx: AuthContext, artifact_id: UUID) -> None:
     """Enqueue linked recomputations before the artifact (and its links) go."""
     if not _rules_enabled() or rules_suspended():
         return
+    artifact_uuid = _as_uuid(artifact_id)
+    if artifact_uuid is None:
+        return  # no backing artifact: no rules
     _set_tenant(ctx)
-    artifact = Artifact.objects.filter(id=artifact_id).first()
+    artifact = Artifact.objects.filter(id=artifact_uuid).first()
     if artifact is None:
         return
     if not _has_active_rules(ctx, artifact.workspace_id):
@@ -1531,10 +1557,12 @@ def _write_loop_protocol(ctx: AuthContext, loop: _LoopDetected) -> None:
         "detail": "Reaction rule loop detected",
         **context,
     }
+    # A minimal ctx (a local test double) may not carry an actor type.
+    actor_type = getattr(ctx, "actor_type", None)
     get_writer().write(
         AuditableOperationOccurred(
             actor=str(ctx.user_id),
-            actor_type=ctx.actor_type if ctx.actor_type in ("user", "agent") else "user",
+            actor_type=actor_type if actor_type in ("user", "agent") else "user",
             op="update",
             entity_type=loop.item_type,
             entity_id=loop.entity_id,

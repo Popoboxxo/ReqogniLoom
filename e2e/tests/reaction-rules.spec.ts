@@ -122,9 +122,15 @@ test.describe('[SPEC-reaction-rules] set_value computes an attribute on save', (
     // The rule writes in the same transaction; a reload reads the persisted
     // value instead of relying on the client-side echo.
     await page.reload();
-    await expect(page.locator('[data-testid="artifact-field-description"]')).toHaveValue(
-      COMPUTED_VALUE,
-      { timeout: 15000 }
-    );
+    // The description is a CodeMirror `contenteditable` (#2267), not a form
+    // control, so its content is asserted as text: the bound field exposes no
+    // `artifact-field-description` element (the markdown widget owns it), but
+    // the widget's stable testid scopes the editor's `role=textbox`
+    // (accessible name "Beschreibung"). The check still reads the persisted
+    // value back out of the editor after the reload.
+    const description = page
+      .getByTestId('artifact-widget-description_editor')
+      .getByRole('textbox');
+    await expect(description).toHaveText(COMPUTED_VALUE, { timeout: 15000 });
   });
 });

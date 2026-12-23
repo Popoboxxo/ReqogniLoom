@@ -491,7 +491,8 @@ describe("ArtifactForm", () => {
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ custom_fields: { sap_id: "S-2" } })
+        expect.objectContaining({ custom_fields: { sap_id: "S-2" } }),
+        expect.objectContaining({ attributes: expect.any(Array) })
       )
     );
   });
@@ -753,7 +754,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(save).toBeEnabled();
     await userEvent.click(save);
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "Visible title" }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "Visible title" }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 
@@ -809,7 +813,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
 
     await userEvent.click(save);
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ note: "filled" }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ note: "filled" }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 
@@ -846,7 +853,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(save).toBeEnabled();
     await userEvent.click(save);
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "T" }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "T" }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 
@@ -920,7 +930,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(screen.getByTestId("artifact-form-save")).toBeEnabled();
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "T", priority: "high" }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "T", priority: "high" }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 
@@ -951,7 +964,8 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ title: "T", custom_fields: { severity: "major" } })
+        expect.objectContaining({ title: "T", custom_fields: { severity: "major" } }),
+        expect.objectContaining({ attributes: expect.any(Array) })
       )
     );
   });
@@ -982,7 +996,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     expect(await screen.findByTestId("artifact-field-priority")).toHaveValue("low");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: "T", priority: "low" }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "T", priority: "low" }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 
@@ -1013,7 +1030,10 @@ describe("ArtifactForm create required gate (issue #583)", () => {
     await screen.findByTestId("artifact-field-priority");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ priority: null }))
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ priority: null }),
+        expect.objectContaining({ attributes: expect.any(Array) })
+      )
     );
   });
 

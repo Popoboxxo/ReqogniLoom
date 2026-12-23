@@ -110,7 +110,7 @@ def _spec(
     )
 
 
-#: All 25 entities listed by the REST/MCP entity-surface matrix. Keys are the
+#: All 27 entities listed by the REST/MCP entity-surface matrix. Keys are the
 #: stable ids from ``mcp_server/tests/entity_surface_matrix.py``; the ratchet
 #: test asserts both sets stay identical.
 TRANSFER_SPECS: dict[str, ArtifactTransferSpec] = {
@@ -137,6 +137,21 @@ TRANSFER_SPECS: dict[str, ArtifactTransferSpec] = {
     "baseline": _spec("baseline", "Baseline"),
     "interview_session": _spec("interview_session", "InterviewSession"),
     "comment": _spec("comment", "Comment"),
+    # SPEC-reaction-rules 6.7: admin-configured rules. A workspace rule
+    # overrides the tenant-wide default (workspace NULL), so the rows belong to
+    # the workspace configuration rather than to one artifact. MCP v1 exposes
+    # them read-only (reaction_rule.list/get), hence no roundtrip; a snapshot
+    # carries the rows as JSON.
+    "reaction_rule": _spec(
+        "reaction_rule",
+        "ReactionRule",
+        scope="workspace_config",
+        formats=("json",),
+        relations=(),
+        status_reconcile=None,
+        roundtrip=False,
+        note="Workspace-scoped rule config (SPEC-reaction-rules 6.7); MCP v1 read-only.",
+    ),
     "link_type": _spec(
         "link_type",
         "WorkspaceLinkType",
@@ -204,7 +219,7 @@ def spec_for_type(type_name: str) -> ArtifactTransferSpec | None:
 
 
 def artifact_specs() -> tuple[ArtifactTransferSpec, ...]:
-    """Every workspace-artifact entity (24 minus the two config entities)."""
+    """Every workspace-artifact entity (27 minus the four configuration entities)."""
     return tuple(s for s in TRANSFER_SPECS.values() if s.is_artifact)
 
 

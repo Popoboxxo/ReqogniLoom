@@ -268,6 +268,9 @@ class TestSourceUpdate:
             payload_format=PayloadFormat.MERMAID,
             content=source,
             modified_by=user,
+            # ctx is a documented keyword of DiagramManager.update_diagram and
+            # handle_source_update forwards it (default None).
+            ctx=None,
         )
 
     def test_handle_source_update_invalid_raises(
