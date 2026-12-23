@@ -209,7 +209,7 @@ describe("ArchitectureArtifactForm", () => {
   // banner state could never become non-empty from any production adapter.
   it("shows the shared warning banner for write-response warnings, without resending them", async () => {
     vi.mocked(architectureApi.update).mockResolvedValue({
-      ...ELEMENT,
+      ...(ELEMENT as unknown as Record<string, unknown>),
       warnings: [{ code: "RULE_WARNING", detail: "Budget fehlt", rule: "Kostenregel" }],
     } as never);
     render(<ArchitectureArtifactForm element={ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />);
