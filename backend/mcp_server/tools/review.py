@@ -64,6 +64,7 @@ from mcp_server.tools.base import (
     mcp_audit_handoff,
     require_param,
     require_uuid,
+    validation_error,
     write_mcp_audit,
 )
 
@@ -371,6 +372,8 @@ class ReviewToolGroup(BaseToolGroup):
             )
         except WorkflowItemNotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         except Exception:
             # #697 (CWE-209): mask the unmapped cause, log it server-side.
             logger.exception("review.reject failed")
@@ -464,7 +467,7 @@ class ReviewToolGroup(BaseToolGroup):
             # Spec §4.5: keep the dedicated gate code/details (see approve).
             raise
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -603,7 +606,7 @@ class ReviewToolGroup(BaseToolGroup):
             # VALIDATION_ERROR.
             raise
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,

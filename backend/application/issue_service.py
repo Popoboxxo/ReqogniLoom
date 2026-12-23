@@ -47,6 +47,14 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    updated_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -170,6 +178,7 @@ class IssueService(ServiceBase):
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_issue(
         self,
         workspace_id: UUID,
@@ -290,9 +299,11 @@ class IssueService(ServiceBase):
                 payload={"title": title, "severity": severity},
             )
         )
+        note_write(ctx, issue, "Issue", {}, chosen_names({"title": title, "description": description, "severity": severity, "category": category, "assignee_id": assignee_id, "due_date": due_date, "tags": tags, "uid": uid, "custom_fields": custom_fields}, severity="medium", category="defect"))
         return issue
 
     @atomic_transaction
+    @rule_write()
     def update_issue(
         self,
         issue_id: UUID,
@@ -353,6 +364,7 @@ class IssueService(ServiceBase):
 
         # #269 finding 5: snapshot BEFORE any assignment so the version bump
         # below can be gated on a real value change.
+        _attributes_before = attribute_values(issue)
         _before = snapshot_versioned_fields(issue)
         _custom_fields_changed = False
 
@@ -424,6 +436,11 @@ class IssueService(ServiceBase):
                 payload={"change_reason": change_reason, "version": issue.version},
             )
         )
+        note_write(ctx, issue, "Issue", _attributes_before, updated_names(
+            {"title": title, "description": description, "severity": severity, "category": category, "tags": tags},
+            due_date=due_date,
+            custom_fields=custom_fields,
+        ))
         return issue
 
     @atomic_transaction
@@ -457,6 +474,7 @@ class IssueService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of hard-deleting the row.
+        before_delete(ctx, issue.artifact_id)
         from workflow.services import outdate
 
         outdate(
@@ -684,6 +702,7 @@ class IssueService(ServiceBase):
     # ---------- Assignee Management (REQ-L3-ISSUE-008, ADR-L3-ISSUE-02) ----------
 
     @atomic_transaction
+    @rule_write()
     def assign_issue(
         self,
         issue_id: UUID,
@@ -718,6 +737,7 @@ class IssueService(ServiceBase):
             ctx, issue.artifact_id, workspace_id=issue.workspace_id
         )
 
+        _attributes_before = attribute_values(issue)
         old_assignee = issue.assignee_id
         issue.assignee_id = assignee_id
         issue.assignee_changed_date = timezone.now()
@@ -725,6 +745,13 @@ class IssueService(ServiceBase):
         issue.save()
         Issue.objects.filter(id=issue.id).update(version=F("version") + 1)
         issue.refresh_from_db(fields=["version"])
+        if issue.assignee_id != old_assignee:
+            ArtifactVersionService().record(
+                issue.artifact_id,
+                snapshot_fields(issue, "Issue"),
+                ctx,
+                change_reason=change_reason or "",
+            )
 
         self._audit(
             ctx=ctx,
@@ -737,6 +764,7 @@ class IssueService(ServiceBase):
                 "new_assignee": str(assignee_id) if assignee_id else None,
             },
         )
+        note_write(ctx, issue, "Issue", _attributes_before, ["assignee_id"])
         return issue
 
     # ---------- Status Transition (REQ-L3-ISSUE-005, IF-AS-INT-003) ----------

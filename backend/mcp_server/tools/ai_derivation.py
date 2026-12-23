@@ -81,7 +81,11 @@ entity needs a derive tool.
 from typing import Any
 from uuid import UUID
 
-from application.ai_derivation_service import AiDerivationService, LlmResponseError
+from application.ai_derivation_service import (
+    AiDerivationService,
+    LlmResponseError,
+    draft_failure,
+)
 from application.base import NotFoundError, ValidationError
 from application.requirement_service import RequirementService
 from application.risk_service import RiskService
@@ -92,6 +96,7 @@ from mcp_server.tools.base import (
     ToolResult,
     mcp_audit_handoff,
     require_uuid,
+    validation_error,
     write_mcp_audit,
 )
 from traceability.types import LinkType
@@ -292,7 +297,7 @@ def derive_requirements_from_need(
     except NotFoundError as exc:
         return ToolResult.error("NOT_FOUND", str(exc))
     except ValidationError as exc:
-        return ToolResult.error("VALIDATION_ERROR", str(exc))
+        return validation_error(exc)
     except LlmResponseError as exc:
         return _llm_error_result(exc)
 
@@ -372,7 +377,7 @@ def derive_requirements_from_need(
                 new_entity_is_link_source=True,
             )
         except (ValidationError, NotFoundError) as exc:
-            failed.append({"draft": draft, "error": str(exc)})
+            failed.append(draft_failure(draft, exc))
             continue
         written.append(result)
         write_mcp_audit(
@@ -647,7 +652,7 @@ class AiDerivationToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except LlmResponseError as exc:
             return _llm_error_result(exc)
 
@@ -726,7 +731,7 @@ class AiDerivationToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except LlmResponseError as exc:
             return _llm_error_result(exc)
 
@@ -793,7 +798,7 @@ class AiDerivationToolGroup(BaseToolGroup):
                     new_entity_is_link_source=True,
                 )
             except (ValidationError, NotFoundError) as exc:
-                failed.append({"draft": draft, "error": str(exc)})
+                failed.append(draft_failure(draft, exc))
                 continue
             written.append(result)
             write_mcp_audit(
@@ -837,7 +842,7 @@ class AiDerivationToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except LlmResponseError as exc:
             return _llm_error_result(exc)
 
@@ -860,7 +865,7 @@ class AiDerivationToolGroup(BaseToolGroup):
                 policy=policy,
             )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
 
@@ -893,7 +898,7 @@ class AiDerivationToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except LlmResponseError as exc:
             return _llm_error_result(exc)
 
@@ -919,7 +924,7 @@ class AiDerivationToolGroup(BaseToolGroup):
                 policy=policy,
             )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
 
@@ -955,7 +960,7 @@ class AiDerivationToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except LlmResponseError as exc:
             return _llm_error_result(exc)
 
@@ -984,7 +989,7 @@ class AiDerivationToolGroup(BaseToolGroup):
                     policy=policy,
                 )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
 

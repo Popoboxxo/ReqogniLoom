@@ -407,6 +407,12 @@ class WorkflowFacade(ServiceBase):
                     ctx=ctx,
                 )
             except ValueError as exc:
+                if getattr(exc, "code", None) == "RULE_BLOCKED":
+                    # A block rule is a domain refusal (code + rule name) — it
+                    # must not be flattened into the generic "not outdated"
+                    # ValueError branch below. Checked by code so the workflow
+                    # facade stays free of an engine import (R2S-009).
+                    raise
                 # workflow.services.reactivate() signals "not outdated" with a
                 # bare ValueError; surface it as a 400, not a 500.
                 raise ValidationError(str(exc)) from exc

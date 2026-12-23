@@ -27,6 +27,15 @@ from persistence.transactions import atomic_transaction
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    updated_names,
+    note_write,
+    rule_write,
+    track_reload,
+)
 
 
 
@@ -199,6 +208,7 @@ class GlossaryService(ServiceBase):
         return [GlossaryTermDTO.from_orm(t) for t in qs.order_by("term")]
 
     @atomic_transaction
+    @rule_write()
     def create(
         self,
         ctx: AuthContext,
@@ -281,9 +291,13 @@ class GlossaryService(ServiceBase):
             )
         )
 
-        return GlossaryTermDTO.from_orm(gt)
+        note_write(ctx, gt, "GlossaryTerm", {}, chosen_names({"term": term, "definition": definition, "synonyms": synonyms, "abbreviation": abbreviation, "custom_fields": custom_fields}))
+        dto = GlossaryTermDTO.from_orm(gt)
+        track_reload(dto)
+        return dto
 
     @atomic_transaction
+    @rule_write()
     def update(
         self,
         ctx: AuthContext,
@@ -332,6 +346,7 @@ class GlossaryService(ServiceBase):
             ctx, gt.artifact_id, workspace_id=gt.workspace_id
         )
 
+        _attributes_before = attribute_values(gt)
         changed = False
         if term is not None and term != gt.term:
             gt.term = term
@@ -389,7 +404,13 @@ class GlossaryService(ServiceBase):
             )
         )
 
-        return GlossaryTermDTO.from_orm(gt)
+        note_write(ctx, gt, "GlossaryTerm", _attributes_before, updated_names(
+            {"term": term, "definition": definition, "synonyms": synonyms, "abbreviation": abbreviation},
+            custom_fields=custom_fields,
+        ))
+        dto = GlossaryTermDTO.from_orm(gt)
+        track_reload(dto)
+        return dto
 
     @atomic_transaction
     def delete(
@@ -416,6 +437,7 @@ class GlossaryService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of writing lifecycle_status directly.
+        before_delete(ctx, gt.artifact_id)
         from workflow.services import outdate
 
         outdate(

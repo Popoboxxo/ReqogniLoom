@@ -14,6 +14,7 @@ import type {
   UUID,
   ArtifactDiffResult,
   ArtifactVersion,
+  RuleWarning,
   SimilarRequirement,
 } from "../types";
 
@@ -44,6 +45,8 @@ export interface RequirementTransitionResult {
   previous_state: string;
   new_state: string;
   requirement: Requirement;
+  /** Additive reaction-rule warnings; absent when empty, never on GET. */
+  warnings?: RuleWarning[];
 }
 
 /**

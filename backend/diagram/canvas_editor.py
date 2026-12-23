@@ -40,6 +40,7 @@ import math
 import uuid
 from dataclasses import dataclass
 
+from auth_tenancy.context import AuthContext
 from diagram.manager import DiagramManager, DiagramResult
 from diagram.models import Diagram, DiagramRevision, DiagramType, PayloadFormat
 from diagram.svg_safety import escape_xml_text
@@ -501,6 +502,7 @@ class CanvasEditor:
         name: str = "Canvas Drawing",
         target_id: uuid.UUID | None = None,
         workspace_id: uuid.UUID | None = None,
+        ctx: AuthContext | None = None,
     ) -> Diagram:
         """Validate and persist canvas stroke data (Auto-Save entry point).
 
@@ -559,6 +561,7 @@ class CanvasEditor:
                 target_id=target_id,
                 canvas_json=canvas_json,
                 workspace_id=workspace_id,
+                ctx=ctx,
             )
         else:
             # IF-DS-INT-005: update existing canvas diagram (new version)
@@ -569,6 +572,7 @@ class CanvasEditor:
                 modified_by=user,
                 target_id=target_id,
                 canvas_json=canvas_json,
+                ctx=ctx,
             )
             diagram = Diagram.objects.get(id=diagram_id)
 

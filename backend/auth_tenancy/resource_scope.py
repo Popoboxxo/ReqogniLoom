@@ -686,9 +686,45 @@ _TENANT_SCOPED = {
     # workspace-owned object behind it), so it is tenant-scoped like the theme
     # palette catalogue.
     "FilterDialectsView": "filter dialect registry (static metadata)",
+    # Reaction rules (SPEC-reaction-rules 6.7): a flat surface whose rows may
+    # be workspace-scoped or tenant-wide (workspace_id NULL). The service owns
+    # the per-scope admin/editor gates and the API-key workspace fence, so the
+    # central seam classifies the routes tenant-scoped and defers to it.
+    "ReactionRuleCollectionView": "reaction rules; scope and fence enforced in service",
+    "ReactionRuleValidateView": "reaction rule validation; write gate in service",
+    "ReactionRuleJobsListView": "reaction jobs list; workspace scope enforced in service",
+    "ReactionRuleLogView": "reaction rule protocol; readable scope enforced in service",
+    "ReactionRuleRecomputeView": "workspace recompute; workspace-admin gate in service",
+    "ReactionRuleCapabilitiesView": "reaction rule capabilities; workspace read gate in service",
 }
 for _name, _reason in _TENANT_SCOPED.items():
     _declare(_name, ResourceClassification(ResourceScope.TENANT, reason=_reason))
+
+# -- reaction-rule object routes: owning workspace from the rule row ---------
+# A workspace rule resolves its owning workspace through the rule row; a
+# tenant-wide rule has workspace_id NULL and resolves to nothing, so the seam
+# defers to the service-level tenant-admin/readable-workspace gate (a fenced
+# key stays fail-closed on tenant-wide state via the fence precheck).
+for _name in ("ReactionRuleDetailView", "ReactionRuleDryRunView"):
+    _declare(
+        _name,
+        ResourceClassification(
+            ResourceScope.WORKSPACE,
+            entity_key="reaction_rule",
+            id_kwargs=("rule_id",),
+            reason="owning workspace derived from the named reaction rule",
+        ),
+    )
+for _name in ("ReactionRuleJobRetryView", "ReactionRuleJobCancelView"):
+    _declare(
+        _name,
+        ResourceClassification(
+            ResourceScope.WORKSPACE,
+            entity_key="reaction_job",
+            id_kwargs=("job_id",),
+            reason="owning workspace derived from the named reaction job",
+        ),
+    )
 
 # -- named exceptions ----------------------------------------------------------
 # Framework/public/infrastructure or handler-enforced resources that are

@@ -91,6 +91,7 @@ from mcp_server.tools.base import (
     optional_uuid,
     require_param,
     require_uuid,
+    validation_error,
     write_mcp_audit,
 )
 from mcp_server.tools.cross_cutting_schemas import (
@@ -609,7 +610,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except Exception:
             logger.exception(
                 "traceability.query_links failed for workspace=%s", workspace_id
@@ -781,7 +782,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1071,7 +1072,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                 include_outdated=include_outdated,
             )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except Exception:
@@ -1200,7 +1201,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except Exception:
             logger.exception("artifact.summary failed for artifact=%s", artifact_id)
             # #697 (CWE-209): mask the unmapped cause toward the caller.
@@ -1281,7 +1282,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1316,9 +1317,11 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         """artifact.bulk_update — write several artifacts in one transaction.
 
         All or nothing (R3): the service rolls the batch back on the first
-        refusal. A refusal is reported as ``CONFLICT`` with the *same* per-entry
-        ``errors[]`` payload REST answers with a 409, so an agent can tell WHICH
-        entry it has to re-read instead of retrying the whole page blindly.
+        refusal; only entries a reaction rule refuses are left out and listed in
+        ``errors`` while the others are written. A refusal is reported as
+        ``CONFLICT`` with the *same* per-entry ``errors[]`` payload REST answers
+        with a 409, so an agent can tell WHICH entry it has to re-read instead of
+        retrying the whole page blindly.
 
         The typed services write one audit entry per artifact on their own; the
         handoff suppresses those duplicates and this handler writes the MCP
@@ -1345,7 +1348,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
-        if result.errors:
+        if result.errors and not result.updated:
             return ToolResult.error(
                 "CONFLICT",
                 result.errors[0]["message"],
@@ -1404,7 +1407,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                     change_reason,
                 )
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -1451,7 +1454,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         return ToolResult.ok(payload)
@@ -1474,7 +1477,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1522,7 +1525,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1541,7 +1544,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1563,7 +1566,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
@@ -1853,7 +1856,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except Exception:
             logger.exception(
                 "workspace.resolve_references failed for workspace=%s", workspace_id
@@ -2498,7 +2501,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         return ToolResult.ok({
             "artifact": result.artifact,

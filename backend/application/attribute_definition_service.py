@@ -21,6 +21,8 @@ and 500s the whole transaction *after* the mutation succeeded (issue #265).
 """
 from __future__ import annotations
 
+import importlib
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -63,6 +65,8 @@ from attribute_definitions.workspace_definition_store import (
 from audit.models import AuditEntry
 from auth_tenancy.context import AuthContext
 
+logger = logging.getLogger(__name__)
+
 #: Resolved definitions are read on every form load; 10 minutes is long enough
 #: to matter and short enough that a missed invalidation self-heals.
 _CACHE_TTL_SECONDS = 600
@@ -72,6 +76,72 @@ _CACHE_TTL_SECONDS = 600
 _EXPORT_SCHEMA_VERSION = 1
 
 _ON_COLLISION_CHOICES = frozenset({"skip", "overwrite", "rename"})
+
+#: Definition properties a reaction rule reference depends on.
+_RULE_RELEVANT_ATTRIBUTE_KEYS = (
+    "kind",
+    "type",
+    "visible",
+    "editable",
+    "options",
+    "multiple",
+    "validation",
+    "locked",
+    "deprecated",
+)
+
+
+def rule_relevant_attribute_changes(
+    before: list[dict[str, Any]], after: list[dict[str, Any]]
+) -> list[str]:
+    """Attribute names added, removed or changed in a rule-relevant way."""
+    old = {
+        attribute["name"]: attribute
+        for attribute in before
+        if isinstance(attribute, dict) and attribute.get("name")
+    }
+    new = {
+        attribute["name"]: attribute
+        for attribute in after
+        if isinstance(attribute, dict) and attribute.get("name")
+    }
+    names: list[str] = []
+    for name in dict.fromkeys([*old, *new]):
+        if name not in old or name not in new:
+            names.append(name)
+        elif any(
+            old[name].get(key) != new[name].get(key)
+            for key in _RULE_RELEVANT_ATTRIBUTE_KEYS
+        ):
+            names.append(name)
+    return names
+
+
+def revalidate_rule_attribute_changes(
+    ctx: AuthContext, item_type: str, names: list[str]
+) -> None:
+    """Tell reaction rules that attribute references may have gone stale.
+
+    Imported lazily through the module path: ``reaction_rule_service`` imports
+    this module at top level, so a static import would create an import cycle
+    (``tests/test_architecture_contracts.py``). Fail-open by contract: a
+    broken rule or lookup never aborts the attribute change.
+    """
+    for name in dict.fromkeys(names):
+        if not isinstance(name, str) or not name:
+            continue
+        try:
+            service_module = importlib.import_module(
+                "application.reaction_rule_service"
+            )
+            with transaction.atomic():
+                service_module.ReactionRuleService().revalidate_for_attribute(
+                    ctx, item_type, name
+                )
+        except Exception:  # noqa: BLE001 — invalidation must never block the write
+            logger.exception(
+                "Reaction rule revalidation failed for %s.%s", item_type, name
+            )
 
 
 class AttributeDefinitionService(ServiceBase):
@@ -376,6 +446,12 @@ class AttributeDefinitionService(ServiceBase):
         """
         ServiceBase._assert_permission(ctx, "admin")
         self._set_tenant_context(ctx)
+        previous_row = self._global.get(ctx.tenant_id, item_type, preset)
+        before = (
+            stored_attributes(previous_row.definition_json)
+            if previous_row is not None
+            else []
+        )
         with transaction.atomic():
             row, propagated = self._global.update(
                 ctx.tenant_id, item_type, preset, attributes, sections, section_flow
@@ -391,8 +467,12 @@ class AttributeDefinitionService(ServiceBase):
                     "propagated_workspace_count": propagated,
                 },
             )
+        after = stored_attributes(row.definition_json)
         for workspace_id in self._global.list_derived_workspace_ids(row):
             invalidate_workspace_caches(str(workspace_id))
+        revalidate_rule_attribute_changes(
+            ctx, item_type, rule_relevant_attribute_changes(before, after)
+        )
         return self._global_payload(item_type, preset, row, propagated=propagated)
 
     def update_workspace(
@@ -411,6 +491,12 @@ class AttributeDefinitionService(ServiceBase):
         """
         ServiceBase._assert_permission(ctx, "admin")
         self._set_tenant_context(ctx)
+        previous_row = self._workspace.get(ctx.tenant_id, workspace_id, item_type)
+        before = (
+            stored_attributes(previous_row.definition_json)
+            if previous_row is not None
+            else []
+        )
         with transaction.atomic():
             row = self._workspace.update(
                 ctx.tenant_id, workspace_id, item_type, attributes, sections,
@@ -423,7 +509,11 @@ class AttributeDefinitionService(ServiceBase):
                 entity_id=row.id,
                 details={"item_type": item_type, "workspace_id": str(workspace_id)},
             )
+        after = stored_attributes(row.definition_json)
         invalidate_workspace_caches(str(workspace_id))
+        revalidate_rule_attribute_changes(
+            ctx, item_type, rule_relevant_attribute_changes(before, after)
+        )
         return self._workspace_payload(row)
 
     @staticmethod
@@ -760,6 +850,12 @@ class AttributeDefinitionService(ServiceBase):
         """Discard the override and re-copy the global default."""
         ServiceBase._assert_permission(ctx, "admin")
         self._set_tenant_context(ctx)
+        previous_row = self._workspace.get(ctx.tenant_id, workspace_id, item_type)
+        before = (
+            stored_attributes(previous_row.definition_json)
+            if previous_row is not None
+            else []
+        )
         with transaction.atomic():
             row = self._workspace.reset(ctx.tenant_id, workspace_id, item_type)
             self._audit(
@@ -773,7 +869,11 @@ class AttributeDefinitionService(ServiceBase):
                     "reset": True,
                 },
             )
+        after = stored_attributes(row.definition_json)
         invalidate_workspace_caches(str(workspace_id))
+        revalidate_rule_attribute_changes(
+            ctx, item_type, rule_relevant_attribute_changes(before, after)
+        )
         return self._workspace_payload(row)
 
     # ---- Apply ------------------------------------------------------------

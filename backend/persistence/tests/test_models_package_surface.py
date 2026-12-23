@@ -20,7 +20,7 @@ tests rely on:
 * ``apps.get_models()`` exposes the pre-split concrete models in the same
   registration order under app label ``persistence`` — only ``QualityAssessment``
   moved to ``persistence.models.quality_assessment`` — plus the models added
-  since (``POST_SPLIT_ADDED_NAMES``), currently 55 in total;
+  since (``POST_SPLIT_ADDED_NAMES``), currently 57 in total;
 * ``mock.patch("persistence.models.<Name>")`` works and restores for moved and
   unmoved names;
 * the package replaces the old ``models.py`` module (no parallel file) and the
@@ -180,6 +180,10 @@ MOVED_CLUSTER_NAMES = (
 POST_SPLIT_ADDED_NAMES = (
     # Admin-managed git prompt libraries (ADR-034, issue #2265 follow-up).
     "PromptGitSource",
+    # Reaction rules (SPEC-reaction-rules 6.2).
+    "ReactionRule",
+    # Reaction jobs (SPEC-reaction-rules 4.4/6.5).
+    "ReactionJob",
 )
 
 # Names re-exported by the facade from another module, with their canonical origin.
@@ -285,6 +289,8 @@ EXPECTED_ALL = [
     "SAVED_VIEW_VISIBILITY_CHOICES",
     "SYSTEM_ARTIFACT_VECTOR_SETTINGS_ID",
     "SystemArtifactVectorSettings",
+    "ReactionRule",
+    "ReactionJob",
 ]
 
 # Pre-split concrete model registration order under app label ``persistence``.
@@ -345,6 +351,8 @@ EXPECTED_APP_MODEL_ORDER = (
     "UserTableViewState",
     "SavedView",
     "SystemArtifactVectorSettings",
+    "ReactionRule",
+    "ReactionJob",
 )
 
 _QUALITY_ASSESSMENT_MODULE = "persistence.models.quality_assessment"
@@ -419,7 +427,7 @@ def test_all_is_unchanged_and_star_import_matches() -> None:
     """``__all__`` content/order/type and star-import output are unchanged."""
     assert type(facade.__all__) is list
     assert facade.__all__ == EXPECTED_ALL
-    assert len(facade.__all__) == len(set(facade.__all__)) == 68
+    assert len(facade.__all__) == len(set(facade.__all__)) == 70
 
     namespace: dict[str, object] = {}
     exec("from persistence.models import *", namespace)
@@ -430,13 +438,13 @@ def test_all_is_unchanged_and_star_import_matches() -> None:
 
 
 def test_apps_registry_inventory() -> None:
-    """All 55 models stay registered under ``persistence`` in original order."""
+    """All 57 models stay registered under ``persistence`` in original order."""
     registered = [
         model
         for model in apps.get_models()
         if model._meta.app_label == "persistence"
     ]
-    assert len(registered) == len(EXPECTED_APP_MODEL_ORDER) == 55
+    assert len(registered) == len(EXPECTED_APP_MODEL_ORDER) == 57
     assert tuple(model.__name__ for model in registered) == EXPECTED_APP_MODEL_ORDER
 
     for model in registered:

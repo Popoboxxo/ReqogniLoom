@@ -938,8 +938,12 @@ class TestTestToolGroup:
         _, kwargs = trace_svc.create_trace_link.call_args
         assert kwargs["link_type"] == "verifies"
 
+    @pytest.mark.django_db
     @patch("mcp_server.tools.tests.write_mcp_audit")
     def test_test_update_status_calls_update_test_status(self, mock_audit):
+        # django_db: the status branch runs inside rule_write (reaction rules),
+        # whose transaction.atomic() needs a DB connection even with the
+        # service mocked.
         group, svc, _, _ = self._group()
         tc = _mock_test_case()
         svc.update_test_status.return_value = tc

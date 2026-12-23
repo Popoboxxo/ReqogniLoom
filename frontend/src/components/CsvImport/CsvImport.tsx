@@ -39,6 +39,7 @@ import { useCsvExports } from "./use-csv-exports";
 import { useReqifImport } from "./use-reqif-import";
 import { PageHeader } from "../shared/PageHeader";
 import { Spinner } from "../shared/Spinner/Spinner";
+import { ReactionRecomputeNotice } from "../shared/ReactionRecomputeNotice/ReactionRecomputeNotice";
 import { ENTITY_TYPE_I18N_KEYS } from "../../constants/entityTypeLabels";
 import {
   buildCsvPreview,
@@ -309,12 +310,18 @@ interface ImportResultPanelProps {
   result: ImportResult;
   showAllErrors: boolean;
   onToggleShowAllErrors: () => void;
+  /** Active workspace, for the reaction-rule recompute action. */
+  workspaceId: string;
+  /** Entity type the CSV was imported as; the recompute targets the same type. */
+  entityType: EntityType;
 }
 
 function ImportResultPanel({
   result,
   showAllErrors,
   onToggleShowAllErrors,
+  workspaceId,
+  entityType,
 }: ImportResultPanelProps): JSX.Element {
   const { t } = useTranslation();
   // ADR-014 §5 / issue #1178: the skipped rows are read defensively — a
@@ -457,6 +464,9 @@ function ImportResultPanel({
           )}
         </>
       )}
+
+      {/* AC-17: imports never run reaction rules; an admin can recompute. */}
+      <ReactionRecomputeNotice workspaceId={workspaceId} itemType={entityType} testIdPrefix="csv" />
     </div>
   );
 }
@@ -473,6 +483,8 @@ interface ReqifImportSectionProps {
   importResult: ReqifImportResult | null;
   importError: string | null;
   onReset: () => void;
+  /** Active workspace, for the reaction-rule recompute action. */
+  workspaceId: string;
 }
 
 function ReqifImportSection({
@@ -487,6 +499,7 @@ function ReqifImportSection({
   importResult,
   importError,
   onReset,
+  workspaceId,
 }: ReqifImportSectionProps): JSX.Element {
   const { t } = useTranslation();
   return (
@@ -662,6 +675,16 @@ function ReqifImportSection({
                 </ul>
               </div>
             )}
+
+            {/* AC-17: imports never run reaction rules; an admin can
+                recompute. A ReqIF file carries Needs, Requirements and
+                relations at once, so the recompute targets the dominant
+                artifact type, Requirement. */}
+            <ReactionRecomputeNotice
+              workspaceId={workspaceId}
+              itemType="Requirement"
+              testIdPrefix="reqif"
+            />
           </div>
         )}
       </section>
@@ -1020,6 +1043,8 @@ export function CsvImport(): JSX.Element {
           result={result}
           showAllErrors={showAllErrors}
           onToggleShowAllErrors={handleToggleShowAllErrors}
+          workspaceId={activeWorkspace.id}
+          entityType={entityType}
         />
       )}
 
@@ -1035,6 +1060,7 @@ export function CsvImport(): JSX.Element {
         importResult={reqifImportResult}
         importError={reqifImportError}
         onReset={handleReqifReset}
+        workspaceId={activeWorkspace.id}
       />
 
       <CsvExportSection

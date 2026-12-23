@@ -38,6 +38,8 @@ consecutive codes, so the reserved block is **-32021…-32030** — the spec's
 are appended at the end of that block; a code is never renumbered, because the
 numeric value is part of the wire contract. ``test_change_impact_error_codes``
 asserts that the whole map has no duplicate numeric value.
+
+``-32031`` is ``RULE_BLOCKED`` (reaction rules); the next free code is ``-32032``.
 """
 from __future__ import annotations
 
@@ -235,6 +237,8 @@ ERROR_CODES = {
     # ``result.isError == true`` with the string ``error_code``. The numeric
     # ``ERROR_CODE_MAP`` entries below keep the direct-method dispatch path
     # from collapsing them into -32603 (the #1082 failure mode).
+    # A ``block`` reaction rule refused the write; the message names the rule.
+    "RULE_BLOCKED": "A reaction rule of this workspace refused the write.",
     "CHANGE_IMPACT_MISSING": (
         "No completed change-impact analysis exists for this change request. "
         "Run the analysis before submitting."
@@ -369,6 +373,7 @@ ERROR_CODE_MAP = {
     "CHANGE_IMPACT_POLICY_UNAVAILABLE": -32028,  # Server-defined: policy unresolvable
     "CHANGE_SET_FROZEN": -32029,               # Server-defined: change set frozen
     "CHANGE_IMPACT_RATE_LIMITED": -32030,      # Server-defined: analyze rate limit
+    "RULE_BLOCKED": -32031,                    # Server-defined: reaction rule refused
 }
 
 

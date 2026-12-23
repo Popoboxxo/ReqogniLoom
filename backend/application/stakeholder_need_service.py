@@ -36,6 +36,15 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    note_write,
+    rule_write,
+    sent_names,
+    track_reload,
+)
 
 
 
@@ -135,6 +144,7 @@ class StakeholderNeedService(ServiceBase):
         self.preset_policy_service = preset_policy_service
 
     @atomic_transaction
+    @rule_write()
     def create(
         self,
         ctx: AuthContext,
@@ -219,7 +229,10 @@ class StakeholderNeedService(ServiceBase):
                 payload={"title": need.title, "artifact_id": str(artifact.id)},
             )
         )
-        return StakeholderNeedDTO.from_orm(need)
+        note_write(ctx, need, "StakeholderNeed", {}, chosen_names({"title": title, "description": description, "category": category, "moscow_priority": moscow_priority, "custom_fields": custom_fields}))
+        dto = StakeholderNeedDTO.from_orm(need)
+        track_reload(dto)
+        return dto
 
     def get(self, ctx: AuthContext, need_id: UUID | str) -> StakeholderNeedDTO:
         try:
@@ -296,6 +309,7 @@ class StakeholderNeedService(ServiceBase):
         ]
 
     @atomic_transaction
+    @rule_write()
     def update(
         self,
         ctx: AuthContext,
@@ -354,6 +368,7 @@ class StakeholderNeedService(ServiceBase):
         # which is what the emitted event should name — but it is not a safe
         # trigger for the version bump, because re-sending a field with its
         # current value is a no-op. Snapshot the real column values instead.
+        _attributes_before = attribute_values(need)
         _before = snapshot_versioned_fields(need)
         _custom_fields_changed = False
 
@@ -416,7 +431,10 @@ class StakeholderNeedService(ServiceBase):
                 )
             )
 
-        return StakeholderNeedDTO.from_orm(need)
+        note_write(ctx, need, "StakeholderNeed", _attributes_before, sent_names({**changes, "custom_fields": custom_fields}))
+        dto = StakeholderNeedDTO.from_orm(need)
+        track_reload(dto)
+        return dto
 
     @atomic_transaction
     def delete(
@@ -449,6 +467,7 @@ class StakeholderNeedService(ServiceBase):
 
         workspace_id = need.artifact.workspace_id
 
+        before_delete(ctx, need.artifact_id)
         from workflow.services import outdate
 
         outdate(

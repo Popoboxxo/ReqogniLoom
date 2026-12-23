@@ -169,6 +169,7 @@ def _run_create_case(case: _CreateCase) -> dict[str, bool]:
         # mocked here, so no real transaction (and no test DB) is needed.
         patch("django.db.transaction.atomic", return_value=nullcontext()),
         patch("application.artifact_version_service.ArtifactVersionService.record", return_value=1),
+        patch("baseline.state_capture.capture_envelope_fields", return_value={}),
         patch(f"{case.module_path}.ServiceBase._set_tenant_context") as mock_set_ctx,
         patch(f"{case.module_path}.ServiceBase._assert_write_permission") as mock_perm,
         patch("persistence.models.Tenant.objects") as mock_tenant,

@@ -52,6 +52,7 @@ from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     reject_unknown_params,
     require_param,
     require_uuid,
@@ -199,6 +200,8 @@ def _validation_error(exc: Exception) -> ToolResult:
     diagnosable with one vocabulary instead of collapsing both into
     ``VALIDATION_ERROR``.
     """
+    if getattr(exc, "code", None) == "RULE_BLOCKED":
+        return validation_error(exc)
     code = getattr(exc, "error_code", None) or "VALIDATION_ERROR"
     details = getattr(exc, "details", None)
     return ToolResult.error(

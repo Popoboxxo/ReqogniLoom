@@ -59,6 +59,47 @@ export interface SystemFieldValues {
 }
 
 // ---------------------------------------------------------------------------
+// Reaction-rule warning envelope (SPEC-reaction-rules 6.4, AC-18)
+// ---------------------------------------------------------------------------
+
+/**
+ * One warning produced by a reaction rule on a write.
+ * Mirrors the backend `RuleWarning` (`{code, detail, rule}`).
+ */
+export interface RuleWarning {
+  code: string;
+  detail: string;
+  rule: string | null;
+}
+
+/**
+ * Additive top-level `warnings` key of a write response (create/update/
+ * transition). Present **only** when non-empty and never on a GET.
+ */
+export interface WriteWarnings {
+  warnings?: RuleWarning[];
+}
+
+/** The unchanged entity payload of a write action plus its optional warnings. */
+export type WriteResponse<T> = T & WriteWarnings;
+
+// ---------------------------------------------------------------------------
+// Manual overrides (SPEC-reaction-rules)
+// ---------------------------------------------------------------------------
+
+/**
+ * Names of computed (`editable: "automation"`) attributes whose value a user
+ * deliberately kept instead of the rule's. Stored on the backing Artifact
+ * (`Artifact.manual_overrides`), which is **not serialized on artifact
+ * payloads yet** — hence the optional field, normally `undefined` today. The
+ * shared artifact form renders the `manual` badge and (when a transport
+ * exists) the "Zurück auf berechnet" action from it.
+ */
+export interface ManualOverrideFields {
+  manual_overrides?: string[];
+}
+
+// ---------------------------------------------------------------------------
 // Paginated response (mirrors StandardPagination format)
 // ---------------------------------------------------------------------------
 

@@ -140,9 +140,11 @@ class RiskResult:
     leaf_id: COMP-SM-006
     req_id: REQ-L2-SM-006
 
-    Severity breakdown: critical, high, medium, low.
-    Note: Risk model uses low/medium/high — 'critical' is a virtual bucket
-    that maps to risks with risk_score == 9 (max severity within 'high').
+    Severity breakdown: critical, high, medium, low, plus "unassessed" for
+    risks whose severity is empty ("nicht bewertet", only present when at least
+    one such risk was classified).
+    Note: Risk model uses low/medium/high (or empty) -- 'critical' is a virtual
+    bucket that maps to risks with risk_score == 9 (max severity within 'high').
     """
 
     total: int

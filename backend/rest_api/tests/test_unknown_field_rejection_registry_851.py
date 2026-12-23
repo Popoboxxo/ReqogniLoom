@@ -742,6 +742,15 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "read-only 200 body of GET /workspaces/{id}/memory/sessions/{session_id}/summaries/; "
         "the route accepts no request body at all, so there is nothing to guard (T-A4-5)"
     ),
+    # views_entity_core.DocumentViewSet.adopt (Phase G / #1374): the serializer
+    # only describes the 200 body, declared via @extend_schema(responses=...).
+    # The action reads its request body (file_sha256/source_path/freeze)
+    # key-by-key from request.data, so no serializer validates the write.
+    "DocumentAdoptWriteResponseSerializer": (
+        "read-only 200 body of POST /api/v1/documents/{id}/adopt/ (Phase G / "
+        "#1374); the action reads request.data key-by-key and this class is "
+        "only referenced in @extend_schema(responses=...)"
+    ),
     # --- rest_api.serializers_governance (P0.1 OpenAPI contract) ------------
     # P0.1 documented ``WorkflowDefinitionViewSet``. None of these classes is
     # ever bound to a request body: the view declares
@@ -1159,8 +1168,14 @@ def _post_icd(payload: dict, create_icd: MagicMock) -> Any:
         return view(req)
 
 
+@pytest.mark.django_db
 def test_icd_create_with_full_payload_returns_201() -> None:
-    """Positive control: every key the create handler reads still passes."""
+    """Positive control: every key the create handler reads still passes.
+
+    The create path runs inside ``rule_write`` (reaction rules), which opens
+    ``transaction.atomic()`` and therefore needs a DB connection even though
+    ``create_icd`` itself is mocked here.
+    """
     response = _post_icd(
         dict(_ICD_CREATE_PAYLOAD), MagicMock(return_value=_icd_result_stub())
     )
@@ -1198,8 +1213,13 @@ def _patch_icd(payload: dict, update_icd: MagicMock) -> Any:
         return view(req, pk=str(_FAKE_ICD_ID))
 
 
+@pytest.mark.django_db
 def test_icd_partial_update_with_full_payload_returns_200() -> None:
-    """Positive control: the update handler's accepted keys still pass."""
+    """Positive control: the update handler's accepted keys still pass.
+
+    Same as the create control: the update path is wrapped in ``rule_write``
+    (reaction rules), whose ``transaction.atomic()`` needs a DB connection.
+    """
     response = _patch_icd(
         {"semantic_description": "v2", "name": "Renamed ICD"},
         MagicMock(return_value=_icd_result_stub()),

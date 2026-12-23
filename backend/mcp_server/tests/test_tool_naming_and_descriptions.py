@@ -94,8 +94,9 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # #2334's nine REST-DELETE parity aliases (366 -> 375), #2329's seven
     # TestPlan tools (375 -> 382) and AUD-043's removal of the six duplicate
     # ``delete`` tools plus the TestPlan ``delete`` spelling (382 -> 375) and
-    # #2592's interview workflow pair (375 -> 377).
-    assert len(published) == 377
+    # #2592's interview workflow pair (375 -> 377); reaction rules added the
+    # two read-only tools reaction_rule.list/get (377 -> 379).
+    assert len(published) == 379
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

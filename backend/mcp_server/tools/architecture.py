@@ -58,6 +58,7 @@ from mcp_server.tools.base import (
     soft_delete_reason_properties,
     validate_artifact_write,
     workspace_query_required,
+    validation_error,
     write_mcp_audit,
 )
 from mcp_server.tools.system_fields import (
@@ -65,6 +66,10 @@ from mcp_server.tools.system_fields import (
     add_system_fields,
     apply_system_fields,
     system_field_values,
+)
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
 )
 
 logger = logging.getLogger(__name__)
@@ -507,29 +512,30 @@ class ArchitectureToolGroup(BaseToolGroup):
             # Codeberg #313: suppress create_architecture_element's single
             # internal _audit() call for the same entity — write_mcp_audit
             # below is the sole entry.
-            with mcp_audit_handoff():
-                el = self._service.create_architecture_element(
-                    workspace_id=workspace_id,
-                    title=str(title),
-                    ctx=auth_context,
-                    description=description,
-                    element_type=element_type,
-                    parent_id=parent_id,
-                    asil_level=asil_level,
-                    make_or_buy=make_or_buy,
-                    custom_fields=custom_fields,
+            with rule_write(sent=sent_names(params)):
+                with mcp_audit_handoff():
+                    el = self._service.create_architecture_element(
+                        workspace_id=workspace_id,
+                        title=str(title),
+                        ctx=auth_context,
+                        description=description,
+                        element_type=element_type,
+                        parent_id=parent_id,
+                        asil_level=asil_level,
+                        make_or_buy=make_or_buy,
+                        custom_fields=custom_fields,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                apply_system_fields(
+                    "ArchitectureElement",
+                    el,
+                    system_field_values(params),
+                    auth_context,
                 )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            apply_system_fields(
-                "ArchitectureElement",
-                el,
-                system_field_values(params),
-                auth_context,
-            )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -632,24 +638,25 @@ class ArchitectureToolGroup(BaseToolGroup):
             # Codeberg #313: suppress update_architecture_element's single
             # internal _audit() call for the same entity — write_mcp_audit
             # below is the sole entry.
-            with mcp_audit_handoff():
-                el = self._service.update_architecture_element(
-                    arch_el_id=arch_id,
-                    ctx=auth_context,
-                    expected_version=expected_version,
-                    **update_kwargs,
+            with rule_write(sent=sent_names(data)):
+                with mcp_audit_handoff():
+                    el = self._service.update_architecture_element(
+                        arch_el_id=arch_id,
+                        ctx=auth_context,
+                        expected_version=expected_version,
+                        **update_kwargs,
+                    )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact;
+                # the nested `data` object carries them for this tool group.
+                apply_system_fields(
+                    "ArchitectureElement", el, system_values, auth_context
                 )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact;
-            # the nested `data` object carries them for this tool group.
-            apply_system_fields(
-                "ArchitectureElement", el, system_values, auth_context
-            )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except OptimisticLockError as exc:
             return ToolResult.error("VALIDATION_ERROR", f"Version conflict: {exc}")
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -702,7 +709,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
@@ -827,6 +834,8 @@ class ArchitectureToolGroup(BaseToolGroup):
                 workspace_id=el.artifact.workspace_id,
                 ctx=auth_context,
             )
+        except ValidationError as exc:
+            return validation_error(exc)
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
 
@@ -866,7 +875,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except ReleaseTooLargeError as exc:
             return ToolResult.error("RELEASE_TOO_LARGE", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
@@ -919,7 +928,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         return ToolResult.ok({"draft": draft.to_dict()})
@@ -957,7 +966,7 @@ class ArchitectureToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 

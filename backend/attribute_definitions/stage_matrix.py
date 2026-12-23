@@ -906,9 +906,13 @@ MATRIX_OVERRIDES: Mapping[str, Mapping[str, Mapping[str, Any]]] = {
         "risk_matrix": {"visible": {2, 3}, "mandatory": {3}},
         "mitigation_strategy": {"visible": {1, 2, 3}, "mandatory": {2, 3}},
         # #1707: `severity` is now the introspected core column (enum
-        # `low|medium|high`, no extended twin). Its staged visibility/mandatory
-        # flags are carried here exactly as the matrix document specifies.
-        "severity": {"visible": {2, 3}, "mandatory": {3}},
+        # `low|medium|high`, no extended twin). Its staged visibility flags are
+        # carried here exactly as the matrix document specifies.
+        # SPEC-reaction-rules 7.4 (A-05): no longer stage-mandatory -- the
+        # shipped rule computes it and an empty severity is the legitimate
+        # "nicht bewertet" state, so demanding it from the client would make
+        # that state unsaveable.
+        "severity": {"visible": {2, 3}, "mandatory": {}},
     },
     "Issue": {
         "description": {"visible": {1, 2, 3}, "mandatory": {2, 3}},

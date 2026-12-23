@@ -139,6 +139,7 @@ class TestIssueToDictTags:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.django_db
 class TestIssueViewSetTagsPartialUpdate:
     """partial_update must forward tags from serializer to IssueService."""
 

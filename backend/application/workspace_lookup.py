@@ -136,6 +136,11 @@ ENTITY_SPECS: dict[str, EntityWorkspaceSpec] = {
     # caller's authority from the view row (a private view of another user is
     # filtered by the service, not by this fence).
     "saved_view": EntityWorkspaceSpec("persistence.models.SavedView"),
+    # Reaction rules may be workspace-scoped or tenant-wide (workspace_id
+    # NULL); a tenant-wide rule resolves to None and falls through to the
+    # caller's service-level read check.
+    "reaction_rule": EntityWorkspaceSpec("persistence.models.ReactionRule"),
+    "reaction_job": EntityWorkspaceSpec("persistence.models.ReactionJob"),
 }
 
 

@@ -8,7 +8,7 @@ author_agent: se-migration
 # ReqogniLoom Traceability Matrix
 
 > **AUTOGENERIERT — NICHT MANUELL EDITIEREN.**
-> Generiert von `scripts/generate_traceability_matrix.py` am 2026-12-05T02:16:58+00:00 aus 134 Requirement-Dokumenten und 19 Architektur-Dokumenten.
+> Generiert von `scripts/generate_traceability_matrix.py` am 2026-12-23T14:08:03+00:00 aus 142 Requirement-Dokumenten und 19 Architektur-Dokumenten.
 > Neu erzeugen: `python3 scripts/generate_traceability_matrix.py` — Aenderungen gehoeren in die
 > Quelldokumente unter `docs/se/L0/` und `docs/se/L1/`, nicht in diese Datei.
 >
@@ -108,19 +108,19 @@ author_agent: se-migration
 | REQ-L1-002 | Requirements CRUD mit konfigurierbarem Status-Workflow | Implemented | ApplicationServiceSystem, PersistenceLayerSystem | REQ-L2-AS-003, REQ-L2-AS-024, REQ-L2-PL-004 | 12 |
 | REQ-L1-003 | Traceability-Engine mit bidirektionalen Links | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, TraceabilityEngineSystem | REQ-L2-AS-010, REQ-L2-PL-004, REQ-L2-TE-001, REQ-L2-TE-003, REQ-L2-TE-004, REQ-L2-TE-005, REQ-L2-TE-009, REQ-L2-TE-013, REQ-L2-TE-019, REQ-L2-TE-020 | 12 |
 | REQ-L1-004 | ArchitectureElement als eigenständiger, schreibbarer Artefakttyp | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, TraceabilityEngineSystem | REQ-L2-AS-004, REQ-L2-PL-004, REQ-L2-TE-007 | 6 |
-| REQ-L1-005 | MCP Server mit vollständigem Read/Write-Zugriff auf alle Artefakttypen | Implemented | AuthAndTenancySystem, McpServerSystem, PersistenceLayerSystem | REQ-L2-AT-002, REQ-L2-AT-007, REQ-L2-AT-009, REQ-L2-MC-001, REQ-L2-MC-002, REQ-L2-MC-003, REQ-L2-MC-004, REQ-L2-MC-005, REQ-L2-MC-006, REQ-L2-MC-009, REQ-L2-MC-011, REQ-L2-PL-004 | 5 |
-| REQ-L1-006 | Synchrone maschinenlesbare API mit Spezifikation für alle Entitäten | Implemented | AuthAndTenancySystem, PersistenceLayerSystem, RestApiAdapterSystem | REQ-L2-AT-001, REQ-L2-AT-007, REQ-L2-AT-010, REQ-L2-PL-004, REQ-L2-RA-001, REQ-L2-RA-002, REQ-L2-RA-005, REQ-L2-RA-009, REQ-L2-RA-010, REQ-L2-RA-012 | 8 |
+| REQ-L1-005 | MCP Server mit vollständigem Read/Write-Zugriff auf alle Artefakttypen | Implemented | AuthAndTenancySystem, McpServerSystem, PersistenceLayerSystem | REQ-L2-AT-002, REQ-L2-AT-007, REQ-L2-AT-009, REQ-L2-MC-001, REQ-L2-MC-002, REQ-L2-MC-003, REQ-L2-MC-004, REQ-L2-MC-005, REQ-L2-MC-006, REQ-L2-MC-009, REQ-L2-MC-011, REQ-L2-MC-022, REQ-L2-PL-004 | 5 |
+| REQ-L1-006 | Synchrone maschinenlesbare API mit Spezifikation für alle Entitäten | Implemented | AuthAndTenancySystem, PersistenceLayerSystem, RestApiAdapterSystem | REQ-L2-AT-001, REQ-L2-AT-007, REQ-L2-AT-010, REQ-L2-PL-004, REQ-L2-RA-001, REQ-L2-RA-002, REQ-L2-RA-005, REQ-L2-RA-009, REQ-L2-RA-010, REQ-L2-RA-012, REQ-L2-RA-029 | 8 |
 | REQ-L1-007 | Configurable-Rigor-Presets (Minimal / Standard / Extended) | Implemented | ApplicationServiceSystem, McpServerSystem, PersistenceLayerSystem, PresetConfigEngineSystem, ReactFrontendSystem, RestApiAdapterSystem, WorkflowEngineSystem | REQ-L2-AS-020, REQ-L2-MC-008, REQ-L2-PC-001, REQ-L2-PC-002, REQ-L2-PC-003, REQ-L2-PC-004, REQ-L2-PC-005, REQ-L2-PC-006, REQ-L2-PC-007, REQ-L2-PC-008, REQ-L2-PC-011, REQ-L2-PC-012, REQ-L2-PC-014, REQ-L2-PL-004, REQ-L2-RA-008, REQ-L2-RF-007, REQ-L2-WE-007 | 8 |
 | REQ-L1-008 | Multi-Level-Baselines (Dokument / Projekt / Global) | Implemented | ApplicationServiceSystem, BaselineServiceSystem, PersistenceLayerSystem, TraceabilityEngineSystem | REQ-L2-AS-011, REQ-L2-BL-001, REQ-L2-BL-002, REQ-L2-BL-003, REQ-L2-BL-004, REQ-L2-BL-005, REQ-L2-BL-006, REQ-L2-BL-007, REQ-L2-BL-008, REQ-L2-BL-009, REQ-L2-BL-012, REQ-L2-PL-004, REQ-L2-TE-008 | 4 |
-| REQ-L1-009 | Konfigurierbarer Item-Level-Workflow mit Audit-Trail | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, WorkflowEngineSystem | REQ-L2-AS-012, REQ-L2-PL-004, REQ-L2-WE-001, REQ-L2-WE-002, REQ-L2-WE-003, REQ-L2-WE-004, REQ-L2-WE-005, REQ-L2-WE-009 | 9 |
-| REQ-L1-010 | Rollenbasierte Zugriffskontrolle (Admin, Editor, Viewer, Approver) | Implemented | ApplicationServiceSystem, AuthAndTenancySystem, McpServerSystem, PersistenceLayerSystem, RestApiAdapterSystem | REQ-L2-AS-021, REQ-L2-AT-001, REQ-L2-AT-002, REQ-L2-AT-003, REQ-L2-AT-004, REQ-L2-AT-005, REQ-L2-AT-006, REQ-L2-AT-007, REQ-L2-AT-009, REQ-L2-MC-007, REQ-L2-PL-004, REQ-L2-RA-006 | 7 |
-| REQ-L1-011 | Vollständiger Audit-Trail für alle Änderungen | Implemented | ApplicationServiceSystem, AuditLogSystem, LlmAdapterSystem, McpServerSystem, PersistenceLayerSystem, RestApiAdapterSystem, TraceabilityEngineSystem | REQ-L2-AL-001, REQ-L2-AL-002, REQ-L2-AL-003, REQ-L2-AL-005, REQ-L2-AL-009, REQ-L2-AS-019, REQ-L2-AS-029, REQ-L2-LA-006, REQ-L2-MC-012, REQ-L2-PL-004, REQ-L2-PL-005, REQ-L2-RA-007, REQ-L2-TE-010 | 16 |
+| REQ-L1-009 | Konfigurierbarer Item-Level-Workflow mit Audit-Trail | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, WorkflowEngineSystem | REQ-L2-AS-012, REQ-L2-AS-046, REQ-L2-AS-047, REQ-L2-AS-048, REQ-L2-PL-004, REQ-L2-WE-001, REQ-L2-WE-002, REQ-L2-WE-003, REQ-L2-WE-004, REQ-L2-WE-005, REQ-L2-WE-009 | 10 |
+| REQ-L1-010 | Rollenbasierte Zugriffskontrolle (Admin, Editor, Viewer, Approver) | Implemented | ApplicationServiceSystem, AuthAndTenancySystem, McpServerSystem, PersistenceLayerSystem, RestApiAdapterSystem | REQ-L2-AS-021, REQ-L2-AT-001, REQ-L2-AT-002, REQ-L2-AT-003, REQ-L2-AT-004, REQ-L2-AT-005, REQ-L2-AT-006, REQ-L2-AT-007, REQ-L2-AT-009, REQ-L2-AT-021, REQ-L2-MC-007, REQ-L2-PL-004, REQ-L2-RA-006 | 10 |
+| REQ-L1-011 | Vollständiger Audit-Trail für alle Änderungen | Implemented | ApplicationServiceSystem, AuditLogSystem, LlmAdapterSystem, McpServerSystem, PersistenceLayerSystem, RestApiAdapterSystem, TraceabilityEngineSystem | REQ-L2-AL-001, REQ-L2-AL-002, REQ-L2-AL-003, REQ-L2-AL-005, REQ-L2-AL-009, REQ-L2-AS-019, REQ-L2-AS-029, REQ-L2-LA-006, REQ-L2-MC-012, REQ-L2-PL-004, REQ-L2-PL-005, REQ-L2-RA-007, REQ-L2-TE-010 | 20 |
 | REQ-L1-012 | Testmanagement mit Coverage-Tracking | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, TraceabilityEngineSystem | REQ-L2-AS-005, REQ-L2-AS-025, REQ-L2-PL-004, REQ-L2-TE-006 | 7 |
 | REQ-L1-013 | LLM-Capabilities als konfigurierbare, optionale Features | Implemented | AndroidClientSystem, ApplicationServiceSystem, LlmAdapterSystem, PersistenceLayerSystem | REQ-L2-AND-002, REQ-L2-AND-003, REQ-L2-AS-013, REQ-L2-AS-024, REQ-L2-LA-001, REQ-L2-LA-002, REQ-L2-LA-003, REQ-L2-LA-004, REQ-L2-LA-005, REQ-L2-LA-007, REQ-L2-LA-008, REQ-L2-LA-009, REQ-L2-LA-010, REQ-L2-PL-004 | 3 |
 | REQ-L1-014 | Konfigurierbare Terminologie-Profile (Dev-Modus / SE-Modus) | Implemented | ApplicationServiceSystem, PersistenceLayerSystem, PresetConfigEngineSystem, ReactFrontendSystem | REQ-L2-AS-007, REQ-L2-PC-009, REQ-L2-PC-010, REQ-L2-PL-004, REQ-L2-RF-008 | 3 |
 | REQ-L1-015 | Mandantenfähigkeit ohne spätere Datenmigration | Implemented | ApplicationServiceSystem, AuditLogSystem, AuthAndTenancySystem, PersistenceLayerSystem, RestApiAdapterSystem, TraceabilityEngineSystem, WorkflowEngineSystem | REQ-L2-AL-006, REQ-L2-AS-022, REQ-L2-AT-008, REQ-L2-PL-001, REQ-L2-PL-004, REQ-L2-PL-010, REQ-L2-RA-011, REQ-L2-TE-011, REQ-L2-WE-006 | 4 |
-| REQ-L1-016 | Zweisprachige Benutzeroberfläche (Deutsch und Englisch) | Implemented | AndroidClientSystem, ReactFrontendSystem, RestApiAdapterSystem | REQ-L2-AND-006, REQ-L2-RA-004, REQ-L2-RF-001, REQ-L2-RF-011 | 4 |
-| REQ-L1-017 | Grafische Benutzeroberfläche (GUI) für manuelle Workflows | Implemented | AndroidClientSystem, ReactFrontendSystem | REQ-L2-AND-005, REQ-L2-RF-002, REQ-L2-RF-003, REQ-L2-RF-004, REQ-L2-RF-005, REQ-L2-RF-006, REQ-L2-RF-010, REQ-L2-RF-011, REQ-L2-RF-012, REQ-L2-RF-209, REQ-L2-RF-210, REQ-L2-RF-212 | 4 |
+| REQ-L1-016 | Zweisprachige Benutzeroberfläche (Deutsch und Englisch) | Implemented | AndroidClientSystem, ReactFrontendSystem, RestApiAdapterSystem | REQ-L2-AND-006, REQ-L2-RA-004, REQ-L2-RF-001, REQ-L2-RF-011 | 5 |
+| REQ-L1-017 | Grafische Benutzeroberfläche (GUI) für manuelle Workflows | Implemented | AndroidClientSystem, ReactFrontendSystem | REQ-L2-AND-005, REQ-L2-RF-002, REQ-L2-RF-003, REQ-L2-RF-004, REQ-L2-RF-005, REQ-L2-RF-006, REQ-L2-RF-010, REQ-L2-RF-011, REQ-L2-RF-012, REQ-L2-RF-209, REQ-L2-RF-210, REQ-L2-RF-212, REQ-L2-RF-216 | 4 |
 | REQ-L1-018 | Eigenständiges Deployment für Self-Hosted-Betrieb | Implemented | PersistenceLayerSystem, ReactFrontendSystem | REQ-L2-PL-006, REQ-L2-RF-213, REQ-L2-RF-214 | 1 |
 | REQ-L1-019 | Export in JSON und CSV für alle Entitäten | Implemented | ApplicationServiceSystem | REQ-L2-AS-006, REQ-L2-AS-007 | — |
 | REQ-L1-020 | Volltextsuche über alle Artefakttypen | Implemented | AndroidClientSystem, ApplicationServiceSystem | REQ-L2-AND-004, REQ-L2-AS-008, REQ-L2-AS-009 | 3 |
@@ -128,11 +128,11 @@ author_agent: se-migration
 | REQ-L1-022 | GitHub-Integration für Requirement-Issue/PR-Verknüpfung | Not Implemented | ApplicationServiceSystem | REQ-L2-AS-015 | — |
 | REQ-L1-023 | PDF-Report-Export für Anforderungsdokumente und Traceability-Matrizen | Implemented | ApplicationServiceSystem | REQ-L2-AS-016 | — |
 | REQ-L1-024 | Webhook-Support für Anforderungsänderungen | Implemented | ApplicationServiceSystem | REQ-L2-AS-017 | — |
-| REQ-L1-025 | Transaktionale Konsistenz (ACID) | Implemented | ApplicationServiceSystem, AuditLogSystem, PersistenceLayerSystem | REQ-L2-AL-004, REQ-L2-AS-018, REQ-L2-PL-002, REQ-L2-PL-009 | 6 |
+| REQ-L1-025 | Transaktionale Konsistenz (ACID) | Implemented | ApplicationServiceSystem, AuditLogSystem, PersistenceLayerSystem | REQ-L2-AL-004, REQ-L2-AS-018, REQ-L2-PL-002, REQ-L2-PL-009 | 7 |
 | REQ-L1-026 | Übergreifende Performance-Anforderung | Implemented | ApplicationServiceSystem, AuditLogSystem, BaselineServiceSystem, McpServerSystem, PersistenceLayerSystem, PresetConfigEngineSystem, ReactFrontendSystem, RestApiAdapterSystem, SeMetricsSystem, TraceabilityEngineSystem, WorkflowEngineSystem | REQ-L2-AL-007, REQ-L2-AL-008, REQ-L2-AS-023, REQ-L2-AS-029, REQ-L2-BL-008, REQ-L2-MC-010, REQ-L2-PC-013, REQ-L2-PL-003, REQ-L2-PL-007, REQ-L2-PL-008, REQ-L2-RA-003, REQ-L2-RA-013, REQ-L2-RF-009, REQ-L2-SM-013, REQ-L2-TE-012, REQ-L2-WE-008 | 11 |
 | REQ-L1-027 | Integrierte Diagramm- und Grafik-Verwaltung | Implemented | DiagramServiceSystem | REQ-L2-DS-001, REQ-L2-DS-002, REQ-L2-DS-003, REQ-L2-DS-004, REQ-L2-DS-005 | 1 |
 | REQ-L1-028 | ICD-Verwaltung mit Versionierung und Design-by-Contract | Implemented | IcdManagementSystem | REQ-L2-ICD-001, REQ-L2-ICD-002, REQ-L2-ICD-003, REQ-L2-ICD-004, REQ-L2-ICD-005, REQ-L2-ICD-006 | — |
-| REQ-L1-029 | ADR-, Risiko- und Issue-Verwaltung mit Artefakt-Verknüpfung | Implemented | ApplicationServiceSystem | REQ-L2-AS-026, REQ-L2-AS-027, REQ-L2-AS-028 | 1 |
+| REQ-L1-029 | ADR-, Risiko- und Issue-Verwaltung mit Artefakt-Verknüpfung | Implemented | ApplicationServiceSystem | REQ-L2-AS-026, REQ-L2-AS-027, REQ-L2-AS-028, REQ-L2-AS-049 | 1 |
 | REQ-L1-030 | Projektübergreifende Traceability (Cross-Projekt-Links) | Implemented | TraceabilityEngineSystem | REQ-L2-TE-014, REQ-L2-TE-015 | — |
 | REQ-L1-031 | SE-Prozess-Metrikmodul | Implemented | SeMetricsSystem | REQ-L2-SM-001, REQ-L2-SM-002, REQ-L2-SM-003, REQ-L2-SM-004, REQ-L2-SM-005, REQ-L2-SM-006, REQ-L2-SM-007, REQ-L2-SM-008, REQ-L2-SM-009, REQ-L2-SM-010, REQ-L2-SM-011, REQ-L2-SM-012 | 1 |
 | REQ-L1-032 | Resilienz-Anforderung — Fehlertoleranz und Graceful Degradation | Implemented | ResilienceOrchestratorSystem | REQ-L2-RO-001, REQ-L2-RO-002, REQ-L2-RO-003, REQ-L2-RO-004, REQ-L2-RO-005, REQ-L2-RO-006 | — |
@@ -189,13 +189,13 @@ author_agent: se-migration
 | REQ-L1-090 | VersionPanel inside ArtifactInspector | Not Implemented | ReactFrontendSystem | REQ-L2-RF-035 | — |
 | REQ-L1-091 | DiffPanel inside ArtifactInspector (field-level diff) | Not Implemented | ReactFrontendSystem | REQ-L2-RF-036 | — |
 | REQ-L1-092 | TracePanel inside ArtifactInspector (inbound/outbound links, type filter) | Not Implemented | ReactFrontendSystem | REQ-L2-RF-037 | — |
-| REQ-L1-093 | Accessibility baseline for ArtifactInspector | Not Implemented | ReactFrontendSystem | REQ-L2-RF-034, REQ-L2-RF-036, REQ-L2-RF-215 | 1 |
+| REQ-L1-093 | Accessibility baseline for ArtifactInspector | Not Implemented | ReactFrontendSystem | REQ-L2-RF-034, REQ-L2-RF-036, REQ-L2-RF-215 | 2 |
 | REQ-L1-094 | i18n key naming convention for ArtifactInspector (DE/EN) | Not Implemented | ReactFrontendSystem | REQ-L2-RF-034, REQ-L2-RF-035, REQ-L2-RF-036, REQ-L2-RF-037 | — |
 | REQ-L1-095 | Adoption of ArtifactInspector on all 10 artifact types | Not Implemented | — | — | — |
 | REQ-L1-096 | API Security & Secret Management | Planned | — | — | — |
-| REQ-L1-097 | Transactional Integrity & Concurrency | Planned | — | — | — |
-| REQ-L1-098 | Data Integrity & Tenant Isolation | Planned | — | — | — |
-| REQ-L1-099 | System Performance & Constraints | Planned | — | — | — |
+| REQ-L1-097 | Transactional Integrity & Concurrency | Planned | ApplicationServiceSystem | — | 1 |
+| REQ-L1-098 | Data Integrity & Tenant Isolation | Planned | AuthAndTenancySystem | — | 1 |
+| REQ-L1-099 | System Performance & Constraints | Planned | ApplicationServiceSystem | — | 1 |
 | REQ-L1-100 | Node Graph Diagram Payload Format | Implemented | — | — | — |
 | REQ-L1-101 | DIAGRAM_REF Trace Link Type for Reconciler-Owned Diagram-Artifact References | Implemented | — | — | — |
 
@@ -239,7 +239,7 @@ author_agent: se-migration
 | REQ-L2-AND-005 | Android-Auto- und AAOS-Oberflaeche mit TTS, einem Primaer-Tap und Assistant-Fallback | COMP-AND-005, COMP-AND-008, COMP-AND-009 | Teilweise Implementiert | Sonstige (Freitext) |
 | REQ-L2-AND-006 | Barrierefreiheit, Zweisprachigkeit und Cleartext-Trennung (Debug/Release) | COMP-AND-001, COMP-AND-008, COMP-AND-009 | Teilweise Implementiert | Sonstige (Freitext) |
 
-### 3.3 ApplicationServiceSystem (44 REQ-L2 → 19 Komponenten, 115 REQ-L3)
+### 3.3 ApplicationServiceSystem (48 REQ-L2 → 19 Komponenten, 115 REQ-L3)
 
 *Komponenten:* COMP-AS-001 (ArtifactService), COMP-AS-002 (RequirementService), COMP-AS-003 (ArchitectureService), COMP-AS-004 (TestService), COMP-AS-005 (TraceLinkService), COMP-AS-006 (BaselineFacade), COMP-AS-007 (WorkflowFacade), COMP-AS-008 (ExportService), COMP-AS-009 (ImportService), COMP-AS-010 (SearchService), COMP-AS-011 (WebhookDispatcher), COMP-AS-012 (PresetPolicyService), COMP-AS-013 (AdrService), COMP-AS-014 (RiskService), COMP-AS-015 (IssueService), COMP-AS-016 (DomainEventBus), COMP-AS-017 (TestRunService) ⚠ nur Verzeichnis, COMP-AS-018 (TestResultIngestion) ⚠ nur Verzeichnis, COMP-AS-019 (ArtifactDiffService) ⚠ nur Verzeichnis
 
@@ -289,6 +289,10 @@ author_agent: se-migration
 | REQ-L2-AS-042 | Konsistente Fachlogik & Bugfixes | — | Planned | Untested |
 | REQ-L2-AS-043 | Resilienz bei Drittsystemen (LLM & Webhooks) | — | Planned | Untested |
 | REQ-L2-AS-044 | Exporte und Datenkonsistenz | — | Planned | Untested |
+| REQ-L2-AS-046 | Reaktionsregeln — Deklaratives Regelmodell, Ausdruckssprache und Zyklusprüfung | — | Not Implemented | Missing |
+| REQ-L2-AS-047 | Reaktionsregeln — Ausführung auf Schreib- und Workflow-Pfaden, berechnete Attribute und Warnungen | — | Not Implemented | Missing |
+| REQ-L2-AS-048 | Reaktionsregeln — Aggregationen, Reaktionsjobs und Ressourcenbudget | — | Not Implemented | Missing |
+| REQ-L2-AS-049 | Risk.severity als ausgelieferte Reaktionsregel mit manueller Überschreibung | — | Not Implemented | Missing |
 
 ### 3.4 AuditLogSystem (9 REQ-L2 → 3 Komponenten, 12 REQ-L3)
 
@@ -306,7 +310,7 @@ author_agent: se-migration
 | REQ-L2-AL-008 | Table-Partitionierung der Audit-Tabelle | COMP-AL-001 | Implemented | Untested |
 | REQ-L2-AL-009 | Cold-Storage-Archivierung (Datenlebenszyklus) | COMP-AL-003 | Implemented | Untested |
 
-### 3.5 AuthAndTenancySystem (20 REQ-L2 → 6 Komponenten, 15 REQ-L3)
+### 3.5 AuthAndTenancySystem (21 REQ-L2 → 6 Komponenten, 15 REQ-L3)
 
 *Komponenten:* COMP-AT-001 (AuthenticationService), COMP-AT-002 (AuthorizationService), COMP-AT-003 (TenantContextService), COMP-AT-004 (CredentialAuthenticationService), COMP-AT-005 (ItemPermissionStore) ⚠ nur Verzeichnis, COMP-AT-006 (TokenService) ⚠ nur Verzeichnis
 
@@ -332,6 +336,7 @@ author_agent: se-migration
 | REQ-L2-AT-018 | Item-Level Permission Enforcement | — | Not Implemented | Missing |
 | REQ-L2-AT-019 | (NEU): Item-Level-Berechtigungs-UI (Admin-Oberfläche) | — | Not Implemented | Missing |
 | REQ-L2-AT-020 | Persistierung und Validierung von PATs | COMP-AT-006 (via L3) | Not Implemented | Missing |
+| REQ-L2-AT-021 | Reaktionsregeln — Administrationsberechtigung für mandantenweite und Workspace-Regeln | — | Not Implemented | Missing |
 
 ### 3.6 BaselineServiceSystem (12 REQ-L2 → 4 Komponenten, 15 REQ-L3)
 
@@ -411,7 +416,7 @@ author_agent: se-migration
 | REQ-L2-LA-009 | LlmSettings — Mandanten-konfigurierbarer LLM-Provider | COMP-LA-002, COMP-LA-003 | Not Implemented | (kein Marker) |
 | REQ-L2-LA-010 | PromptTemplate — Admin-editierbare Prompt-Slots | COMP-LA-001, COMP-LA-003 | Not Implemented | (kein Marker) |
 
-### 3.11 McpServerSystem (21 REQ-L2 → 7 Komponenten, 24 REQ-L3)
+### 3.11 McpServerSystem (22 REQ-L2 → 7 Komponenten, 24 REQ-L3)
 
 *Komponenten:* COMP-MC-001 (ProtocolHandler), COMP-MC-002 (ToolRegistry), COMP-MC-003 (RequirementsToolGroup), COMP-MC-004 (ArchitectureToolGroup), COMP-MC-005 (TestToolGroup), COMP-MC-006 (CrossCuttingToolGroup), COMP-MC-007 (GenericCrudToolGroup)
 
@@ -438,6 +443,7 @@ author_agent: se-migration
 | REQ-L2-MC-019 | MCP Protocol Compliance & Schemas | — | Planned | Untested |
 | REQ-L2-MC-020 | MCP Performance & Concurrency | — | Planned | Untested |
 | REQ-L2-MC-021 | MCP Audit Logging für Needs | — | Planned | Untested |
+| REQ-L2-MC-022 | Reaktionsregeln — MCP-Lesetools und Warnungen in MCP-Schreibantworten | — | Not Implemented | Missing |
 
 ### 3.12 PersistenceLayerSystem (15 REQ-L2 → 6 Komponenten, 20 REQ-L3)
 
@@ -482,7 +488,7 @@ author_agent: se-migration
 | REQ-L2-PC-013 | Preset-Query-Performance | COMP-PC-003 | Implemented | Covered |
 | REQ-L2-PC-014 | Benutzerdefinierte Presets (Extended-Modus) | COMP-PC-001 | Implemented | Covered |
 
-### 3.14 ReactFrontendSystem (42 REQ-L2 → 10 Komponenten, 24 REQ-L3)
+### 3.14 ReactFrontendSystem (43 REQ-L2 → 10 Komponenten, 24 REQ-L3)
 
 *Komponenten:* COMP-RF-001 (NavigationShell), COMP-RF-002 (DashboardViews), COMP-RF-003 (RequirementEditors), COMP-RF-004 (ArchitectureEditors), COMP-RF-005 (TraceabilityViews), COMP-RF-006 (I18nService), COMP-RF-007 (SystemAnnouncementBanner) ⚠ nur Verzeichnis, COMP-RF-008 (HierarchyTreeView) ⚠ nur Verzeichnis, COMP-RF-009 (SplitViewLayout) ⚠ nur Verzeichnis, COMP-RF-010 (ListToolbar) ⚠ nur Verzeichnis
 
@@ -530,6 +536,7 @@ author_agent: se-migration
 | REQ-L2-RF-213 | Installierbare PWA mit Manifest, Icons und Installationsweg (M1/M3, ex REQ-213) | — | Teilweise Implementiert | Sonstige (Freitext) |
 | REQ-L2-RF-214 | Service Worker cached keine Fachdaten und wird beim Logout geleert (M2, ex REQ-214) | — | Implemented | Covered |
 | REQ-L2-RF-215 | Mobiler Abnahme-Nachweis über Geräteprofile (M0/M9, ex REQ-215) | — | Teilweise Implementiert | Sonstige (Freitext) |
+| REQ-L2-RF-216 | Reaktionsregeln — Verwaltung, Probelauf, Jobs und Integration in Artefakt-Editoren | — | Not Implemented | Missing |
 
 ### 3.15 ReqIFServiceSystem (2 REQ-L2 → 2 Komponenten, 0 REQ-L3)
 
@@ -553,7 +560,7 @@ author_agent: se-migration
 | REQ-L2-RO-005 | Graceful Degradation und Kernverfügbarkeit | COMP-RO-004 | Implemented | Covered |
 | REQ-L2-RO-006 | Audit-Logging für Resilienz-Events | COMP-RO-005 | Implemented | Covered |
 
-### 3.17 RestApiAdapterSystem (27 REQ-L2 → 8 Komponenten, 27 REQ-L3)
+### 3.17 RestApiAdapterSystem (28 REQ-L2 → 8 Komponenten, 27 REQ-L3)
 
 *Komponenten:* COMP-RA-001 (HttpEndpointController), COMP-RA-002 (DataSerializer), COMP-RA-003 (AuthEnforcer), COMP-RA-004 (PresetGuard), COMP-RA-005 (OpenApiGenerator), COMP-RA-006 (QuerysetOptimizer), COMP-RA-007 (TokenEndpoints) ⚠ nur Verzeichnis, COMP-RA-008 (SystemSettingsEndpoints) ⚠ nur Verzeichnis
 
@@ -586,6 +593,7 @@ author_agent: se-migration
 | REQ-L2-RA-026 | REST API Query Performance | — | Planned | Untested |
 | REQ-L2-RA-027 | OpenAPI Spec & Error Consistency | — | Planned | Untested |
 | REQ-L2-RA-028 | API Filter & Search Fields Declaration | — | Planned | Untested |
+| REQ-L2-RA-029 | Reaktionsregeln — REST-API, Validierung, Probelauf und Job-Steuerung | — | Not Implemented | Missing |
 
 ### 3.18 SeMetricsSystem (13 REQ-L2 → 9 Komponenten, 13 REQ-L3)
 
@@ -677,8 +685,8 @@ author_agent: se-migration
 | Ebene | Gesamt | mit Parent-Link | zerlegt (Kind-Links) | Zerlegungsgrad |
 |-------|--------|-----------------|----------------------|----------------|
 | REQ-L0 (Stakeholder Needs) | 58 | — | 53 | 91% |
-| REQ-L1 (System) | 94 | 86 | 63 | 67% |
-| REQ-L2 (Subsystem) | 303 | 245 | 34 | 11% |
+| REQ-L1 (System) | 94 | 86 | 66 | 70% |
+| REQ-L2 (Subsystem) | 311 | 253 | 34 | 11% |
 | REQ-L3 (Komponente) | 369 | 116 | — | — |
 | Components (COMP-*) | 125 | 115 | — | 92% |
 
@@ -688,7 +696,7 @@ author_agent: se-migration
 |---|---|---|---|---|---|---|---|---|---|---|
 | REQ-L0 (Stakeholder Needs) | 28 | 27 | 0 | 0 | 0 | 2 | 0 | 1 | 0 | 58 |
 | REQ-L1 (System) | 40 | 23 | 4 | 23 | 1 | 0 | 2 | 1 | 0 | 94 |
-| REQ-L2 (Subsystem) | 187 | 61 | 19 | 15 | 0 | 7 | 1 | 0 | 13 | 303 |
+| REQ-L2 (Subsystem) | 187 | 69 | 19 | 15 | 0 | 7 | 1 | 0 | 13 | 311 |
 | REQ-L3 (Komponente) | 221 | 114 | 22 | 0 | 0 | 0 | 0 | 2 | 10 | 369 |
 
 > Die Marker werden **unveraendert** aus den Requirement-Dokumenten uebernommen. Ob ein Marker den tatsaechlichen Code-Stand trifft, prueft dieses Skript nicht.
@@ -699,7 +707,7 @@ author_agent: se-migration
 |---|---|---|---|---|---|---|
 | REQ-L0 (Stakeholder Needs) | 24 | 32 | 0 | 2 | 0 | 58 |
 | REQ-L1 (System) | 40 | 50 | 4 | 0 | 0 | 94 |
-| REQ-L2 (Subsystem) | 155 | 88 | 27 | 10 | 23 | 303 |
+| REQ-L2 (Subsystem) | 155 | 96 | 27 | 10 | 23 | 311 |
 | REQ-L3 (Komponente) | 146 | 168 | 22 | 0 | 33 | 369 |
 
 ### 4.3 System-Zusammenfassung
@@ -708,26 +716,26 @@ author_agent: se-migration
 |--------|--------|-------------|--------|---|---|
 | AiOrchestrationSystem | 8 | 4 | 11 | 0 | 0 |
 | AndroidClientSystem | 6 | 9 | 0 | 4 | 1 |
-| ApplicationServiceSystem | 44 | 19 | 115 | 26 | 22 |
+| ApplicationServiceSystem | 48 | 19 | 115 | 26 | 22 |
 | AuditLogSystem | 9 | 3 | 12 | 9 | 5 |
-| AuthAndTenancySystem | 20 | 6 | 15 | 17 | 10 |
+| AuthAndTenancySystem | 21 | 6 | 15 | 17 | 10 |
 | BaselineServiceSystem | 12 | 4 | 15 | 8 | 8 |
 | CommentServiceSystem | 3 | 3 | 0 | 0 | 0 |
 | DiagramServiceSystem | 12 | 7 | 13 | 12 | 7 |
 | IcdManagementSystem | 6 | 4 | 8 | 6 | 6 |
 | LlmAdapterSystem | 10 | 5 | 19 | 8 | 7 |
-| McpServerSystem | 21 | 7 | 24 | 3 | 3 |
+| McpServerSystem | 22 | 7 | 24 | 3 | 3 |
 | PersistenceLayerSystem | 15 | 6 | 20 | 9 | 8 |
 | PresetConfigEngineSystem | 14 | 3 | 11 | 14 | 14 |
-| ReactFrontendSystem | 42 | 10 | 24 | 16 | 13 |
+| ReactFrontendSystem | 43 | 10 | 24 | 16 | 13 |
 | ReqIFServiceSystem | 2 | 2 | 0 | 0 | 0 |
 | ResilienceOrchestratorSystem | 6 | 5 | 16 | 6 | 6 |
-| RestApiAdapterSystem | 27 | 8 | 27 | 13 | 10 |
+| RestApiAdapterSystem | 28 | 8 | 27 | 13 | 10 |
 | SeMetricsSystem | 13 | 9 | 13 | 13 | 13 |
 | TraceabilityEngineSystem | 20 | 4 | 13 | 14 | 13 |
 | VectorSearchServiceSystem | 4 | 3 | 0 | 0 | 0 |
 | WorkflowEngineSystem | 9 | 4 | 13 | 9 | 9 |
-| **Gesamt** | **303** | **125** | **369** | **187** | **155** |
+| **Gesamt** | **311** | **125** | **369** | **187** | **155** |
 
 ---
 
@@ -740,10 +748,10 @@ author_agent: se-migration
 |--------|--------|-----|
 | REQ-L0 ohne REQ-L1-Zerlegung | 5 | REQ-L0-050, REQ-L0-051, REQ-L0-052, REQ-L0-053, REQ-L0-054 |
 | REQ-L1 ohne REQ-L0-Parent | 8 | REQ-L1-048, REQ-L1-081, REQ-L1-082, REQ-L1-083, REQ-L1-084, REQ-L1-096, REQ-L1-097, REQ-L1-098 |
-| REQ-L1 ohne REQ-L2-Zerlegung | 31 | REQ-L1-042, REQ-L1-044, REQ-L1-048, REQ-L1-058, REQ-L1-063, REQ-L1-065, REQ-L1-067, REQ-L1-068, REQ-L1-069, REQ-L1-071, REQ-L1-072, REQ-L1-073, REQ-L1-074, REQ-L1-075, REQ-L1-076, REQ-L1-077, REQ-L1-078, REQ-L1-079, REQ-L1-080, REQ-L1-081, REQ-L1-082, REQ-L1-083, REQ-L1-085, REQ-L1-087, REQ-L1-095, REQ-L1-096, REQ-L1-097, REQ-L1-098, REQ-L1-099, REQ-L1-100, REQ-L1-101 |
+| REQ-L1 ohne REQ-L2-Zerlegung | 28 | REQ-L1-042, REQ-L1-044, REQ-L1-048, REQ-L1-058, REQ-L1-063, REQ-L1-065, REQ-L1-067, REQ-L1-068, REQ-L1-069, REQ-L1-071, REQ-L1-072, REQ-L1-073, REQ-L1-074, REQ-L1-075, REQ-L1-076, REQ-L1-077, REQ-L1-078, REQ-L1-079, REQ-L1-080, REQ-L1-081, REQ-L1-082, REQ-L1-083, REQ-L1-085, REQ-L1-087, REQ-L1-095, REQ-L1-096, REQ-L1-100, REQ-L1-101 |
 | REQ-L2 ohne REQ-L1-Parent | 58 | REQ-L2-AI-001, REQ-L2-AI-002, REQ-L2-AI-003, REQ-L2-AI-004, REQ-L2-AI-005, REQ-L2-AI-006, REQ-L2-AI-007, REQ-L2-AI-008, REQ-L2-AS-040, REQ-L2-AS-041, REQ-L2-AS-042, REQ-L2-AS-043, REQ-L2-AS-044, REQ-L2-AT-020, REQ-L2-MC-014, REQ-L2-MC-015, REQ-L2-MC-016, REQ-L2-MC-017, REQ-L2-MC-018, REQ-L2-MC-019, REQ-L2-MC-020, REQ-L2-MC-021, REQ-L2-PL-011, REQ-L2-PL-012, REQ-L2-PL-013, REQ-L2-PL-014, REQ-L2-PL-015, REQ-L2-RA-014, REQ-L2-RA-015, REQ-L2-RA-016, REQ-L2-RA-017, REQ-L2-RA-018, REQ-L2-RA-019, REQ-L2-RA-020, REQ-L2-RA-022, REQ-L2-RA-023, REQ-L2-RA-024, REQ-L2-RA-025, REQ-L2-RA-026, REQ-L2-RA-027, … (+18) |
-| REQ-L2 ohne Zuordnung im Architektur-Dokument | 94 | REQ-L2-AS-018, REQ-L2-AS-019, REQ-L2-AS-021, REQ-L2-AS-022, REQ-L2-AS-023, REQ-L2-AS-027, REQ-L2-AS-028, REQ-L2-AS-029, REQ-L2-AS-030, REQ-L2-AS-031, REQ-L2-AS-032, REQ-L2-AS-033, REQ-L2-AS-034, REQ-L2-AS-035, REQ-L2-AS-036, REQ-L2-AS-037, REQ-L2-AS-038, REQ-L2-AS-040, REQ-L2-AS-041, REQ-L2-AS-042, REQ-L2-AS-043, REQ-L2-AS-044, REQ-L2-AT-017, REQ-L2-AT-018, REQ-L2-AT-019, REQ-L2-AT-020, REQ-L2-BL-010, REQ-L2-BL-011, REQ-L2-CM-001, REQ-L2-CM-002, REQ-L2-CM-003, REQ-L2-MC-010, REQ-L2-MC-013, REQ-L2-MC-014, REQ-L2-MC-015, REQ-L2-MC-016, REQ-L2-MC-017, REQ-L2-MC-018, REQ-L2-MC-019, REQ-L2-MC-020, … (+54) |
-| REQ-L2 ohne Komponente (auch nach L3-Ableitung) | 81 | REQ-L2-AS-018, REQ-L2-AS-019, REQ-L2-AS-021, REQ-L2-AS-022, REQ-L2-AS-023, REQ-L2-AS-027, REQ-L2-AS-028, REQ-L2-AS-029, REQ-L2-AS-030, REQ-L2-AS-031, REQ-L2-AS-032, REQ-L2-AS-033, REQ-L2-AS-034, REQ-L2-AS-035, REQ-L2-AS-036, REQ-L2-AS-037, REQ-L2-AS-038, REQ-L2-AS-040, REQ-L2-AS-041, REQ-L2-AS-042, REQ-L2-AS-043, REQ-L2-AS-044, REQ-L2-AT-017, REQ-L2-AT-018, REQ-L2-AT-019, REQ-L2-BL-010, REQ-L2-BL-011, REQ-L2-CM-001, REQ-L2-CM-002, REQ-L2-CM-003, REQ-L2-MC-013, REQ-L2-MC-014, REQ-L2-MC-015, REQ-L2-MC-017, REQ-L2-MC-018, REQ-L2-MC-019, REQ-L2-MC-020, REQ-L2-MC-021, REQ-L2-PL-011, REQ-L2-PL-012, … (+41) |
+| REQ-L2 ohne Zuordnung im Architektur-Dokument | 102 | REQ-L2-AS-018, REQ-L2-AS-019, REQ-L2-AS-021, REQ-L2-AS-022, REQ-L2-AS-023, REQ-L2-AS-027, REQ-L2-AS-028, REQ-L2-AS-029, REQ-L2-AS-030, REQ-L2-AS-031, REQ-L2-AS-032, REQ-L2-AS-033, REQ-L2-AS-034, REQ-L2-AS-035, REQ-L2-AS-036, REQ-L2-AS-037, REQ-L2-AS-038, REQ-L2-AS-040, REQ-L2-AS-041, REQ-L2-AS-042, REQ-L2-AS-043, REQ-L2-AS-044, REQ-L2-AS-046, REQ-L2-AS-047, REQ-L2-AS-048, REQ-L2-AS-049, REQ-L2-AT-017, REQ-L2-AT-018, REQ-L2-AT-019, REQ-L2-AT-020, REQ-L2-AT-021, REQ-L2-BL-010, REQ-L2-BL-011, REQ-L2-CM-001, REQ-L2-CM-002, REQ-L2-CM-003, REQ-L2-MC-010, REQ-L2-MC-013, REQ-L2-MC-014, REQ-L2-MC-015, … (+62) |
+| REQ-L2 ohne Komponente (auch nach L3-Ableitung) | 89 | REQ-L2-AS-018, REQ-L2-AS-019, REQ-L2-AS-021, REQ-L2-AS-022, REQ-L2-AS-023, REQ-L2-AS-027, REQ-L2-AS-028, REQ-L2-AS-029, REQ-L2-AS-030, REQ-L2-AS-031, REQ-L2-AS-032, REQ-L2-AS-033, REQ-L2-AS-034, REQ-L2-AS-035, REQ-L2-AS-036, REQ-L2-AS-037, REQ-L2-AS-038, REQ-L2-AS-040, REQ-L2-AS-041, REQ-L2-AS-042, REQ-L2-AS-043, REQ-L2-AS-044, REQ-L2-AS-046, REQ-L2-AS-047, REQ-L2-AS-048, REQ-L2-AS-049, REQ-L2-AT-017, REQ-L2-AT-018, REQ-L2-AT-019, REQ-L2-AT-021, REQ-L2-BL-010, REQ-L2-BL-011, REQ-L2-CM-001, REQ-L2-CM-002, REQ-L2-CM-003, REQ-L2-MC-013, REQ-L2-MC-014, REQ-L2-MC-015, REQ-L2-MC-017, REQ-L2-MC-018, … (+49) |
 | Komponenten ohne REQ-L2-Zuordnung | 10 | COMP-AS-017, COMP-AS-018, COMP-AS-019, COMP-AT-005, COMP-CM-001, COMP-CM-002, COMP-CM-003, COMP-MC-007, COMP-RQ-001, COMP-RQ-002 |
 | Komponenten ohne Zeile im Architektur-Dokument | 16 | COMP-AS-017, COMP-AS-018, COMP-AS-019, COMP-AT-005, COMP-AT-006, COMP-CM-001, COMP-CM-002, COMP-CM-003, COMP-RA-007, COMP-RA-008, COMP-RF-007, COMP-RF-008, COMP-RF-009, COMP-RF-010, COMP-RQ-001, COMP-RQ-002 |
 | Zugeordnete, aber voellig unbekannte Komponenten | 0 | — |

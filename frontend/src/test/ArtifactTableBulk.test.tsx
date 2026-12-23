@@ -183,6 +183,55 @@ describe("BulkActionBar", () => {
     expect(screen.queryByTestId("bulk-edit-dialog")).not.toBeInTheDocument();
   });
 
+  it("refreshes after a partial write and retries only the refused row", async () => {
+    const user = userEvent.setup();
+    const refresh = vi.fn();
+    bulkUpdate.mockResolvedValueOnce({
+      committed: false,
+      updated: [{ artifact_id: "artifact-1", version: 5 }],
+      failed: [
+        {
+          index: 1,
+          artifact_id: "artifact-2",
+          code: "RULE_BLOCKED",
+          message: "Four eyes: not like this",
+        },
+      ],
+    });
+
+    // What ArtifactTableView does: keep the named rows selected and refetch.
+    function Host(): JSX.Element | null {
+      const [rows, setRows] = useState([row(1), row(2)]);
+      if (rows.length === 0) return null;
+      return (
+        <BulkActionBar
+          workspaceId={WS}
+          selectedRows={rows}
+          columns={COLUMNS}
+          onDone={(keep = []) => {
+            refresh();
+            setRows((current) => current.filter((r) => keep.includes(r.artifact_id)));
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    await user.click(screen.getByTestId("bulk-edit-fields"));
+    await user.type(screen.getByTestId("bulk-field-title"), "New");
+    await user.click(screen.getByTestId("bulk-submit"));
+
+    const failures = await screen.findByTestId("bulk-failures");
+    expect(failures).toHaveTextContent("artifact-2");
+    expect(failures).toHaveTextContent("Four eyes: not like this");
+    expect(screen.getByTestId("bulk-result-message")).toHaveTextContent("1 of 2");
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByTestId("bulk-submit"));
+    expect(bulkUpdate.mock.calls[1][0].entries).toEqual([
+      { artifact_id: "artifact-2", expected_version: 5, fields: { title: "New" } },
+    ]);
+  });
+
   it("offers a reload on an all-conflict failure", async () => {
     const user = userEvent.setup();
     bulkUpdate.mockResolvedValue({

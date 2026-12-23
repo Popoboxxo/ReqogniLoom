@@ -55,6 +55,14 @@ from application.models import DomainEventOutbox, MainGoal
 from persistence.models import Artifact, Tenant, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
+from application.reaction_rules.writes import (
+    after_rules,
+    attribute_values,
+    carried_values,
+    chosen_names,
+    note_write,
+    rule_write,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +78,27 @@ _SEQUENCE_ALLOCATION_ATTEMPTS = 5
 # a NOT NULL violation, ...) must propagate immediately instead of being
 # retried 5x for a collision that will never resolve itself.
 _SEQUENCE_CONSTRAINT_NAME = "uq_main_goal_workspace_sequence"
+
+#: Identity/bookkeeping keys a predecessor snapshot carries that must not be
+#: reported as changed attributes of a new MainGoal version.
+_PREDECESSOR_IGNORED_KEYS = frozenset(
+    {
+        "id",
+        "artifact",
+        "artifact_id",
+        "tenant",
+        "tenant_id",
+        "workspace",
+        "workspace_id",
+        "sequence_number",
+        "created_at",
+        "updated_at",
+        "modified_at",
+        "version",
+        "created_by",
+        "modified_by",
+    }
+)
 
 
 def _is_sequence_number_collision(exc: IntegrityError) -> bool:
@@ -386,10 +415,22 @@ class MainGoalService(ServiceBase):
                 .first()
             )
             sequence_number = (last.sequence_number + 1) if last else 1
+            before = (
+                {
+                    key: value
+                    for key, value in attribute_values(last).items()
+                    if key not in _PREDECESSOR_IGNORED_KEYS
+                }
+                if last
+                else {}
+            )
             try:
                 with transaction.atomic():
                     artifact = Artifact.objects.create(
-                        tenant=tenant, workspace=workspace, artifact_type="MainGoal"
+                        tenant=tenant,
+                        workspace=workspace,
+                        artifact_type="MainGoal",
+                        **(carried_values(last.artifact) if last else {}),
                     )
                     # Datenmodell-Konsolidierung: `status` is no longer written
                     # explicitly — WorkflowItemState.current_state (seeded
@@ -407,6 +448,13 @@ class MainGoalService(ServiceBase):
                         created_by_name=str(ctx.user_id),
                     )
                     main_goal.save()
+                note_write(
+                    ctx,
+                    main_goal,
+                    "MainGoal",
+                    before,
+                    chosen_names({"content": content}),
+                )
                 return main_goal
             except IntegrityError as exc:
                 if not _is_sequence_number_collision(exc):
@@ -425,6 +473,7 @@ class MainGoalService(ServiceBase):
         assert last_error is not None  # loop body either returns or sets it
         raise last_error
 
+    @rule_write()
     def _create_row(
         self,
         *,
@@ -516,7 +565,7 @@ class MainGoalService(ServiceBase):
             )
         )
 
-        return {
+        answer = {
             "id": str(main_goal.id),
             "sequence_number": main_goal.sequence_number,
             "content": main_goal.content,
@@ -532,6 +581,8 @@ class MainGoalService(ServiceBase):
             or state_reader.initial_state("MainGoal"),
             "generated_from_goal_ids": list(main_goal.generated_from_goal_ids),
         }
+        after_rules(lambda: answer.update(content=main_goal.content))
+        return answer
 
     # ---------- Approval ----------
 

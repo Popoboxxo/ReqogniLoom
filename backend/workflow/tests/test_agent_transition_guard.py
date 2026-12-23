@@ -201,7 +201,10 @@ def _outdate_ctx(actor_type: str):
     )
 
 
+@pytest.mark.django_db
 def test_outdate_blocks_an_agent_on_a_proposed_item():
+    # django_db: outdate() opens transaction.atomic() (workflow/services.py),
+    # so the DB is touched even though the lifecycle is mocked.
     # NOTE: deviates from the plan's snippet, which asserted
     # ``lifecycle.force_transition.assert_not_called()`` — that method exists
     # on StateLifecycleManager but current outdate() (post Datenmodell-
@@ -221,14 +224,22 @@ def test_outdate_blocks_an_agent_on_a_proposed_item():
     set_status.assert_not_called()
 
 
+@pytest.mark.django_db
 def test_outdate_allows_a_human_on_a_proposed_item():
+    # django_db: outdate() opens transaction.atomic() (workflow/services.py),
+    # so the DB is touched even though the lifecycle is mocked.
+    # The reaction-rule hook is neutralized on purpose: it queries the item
+    # tenant-scoped, and this test pins the proposal guard (not the rules),
+    # without setting up a TenantContext.
     from workflow.services import outdate
 
     lifecycle = MagicMock()
     lifecycle.get_item_state.return_value = MagicMock(current_state="proposed")
-    with patch("workflow.services._get_lifecycle", return_value=lifecycle), patch(
-        "workflow.services._set_lifecycle_status"
-    ) as set_status:
+    with (
+        patch("workflow.services._get_lifecycle", return_value=lifecycle),
+        patch("workflow.services._set_lifecycle_status") as set_status,
+        patch("workflow.services._run_transition_hook"),
+    ):
         result = outdate(uuid4(), "Requirement", WS, _outdate_ctx("user"))
     assert result.new_state == "outdated"
     assert result.previous_state == "proposed"

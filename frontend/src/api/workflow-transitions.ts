@@ -23,7 +23,7 @@
  */
 
 import { apiClient, getList } from "./client";
-import type { UUID, ArtifactDiffResult, ArtifactVersion } from "../types";
+import type { UUID, ArtifactDiffResult, ArtifactVersion, RuleWarning } from "../types";
 import type { WorkflowTransitionStateChange } from "../types/workflow";
 
 /**
@@ -172,6 +172,8 @@ export interface WorkflowTransitionResult extends WorkflowTransitionStateChange 
    * stays on the specialised wrappers' result types.
    */
   version?: number;
+  /** Additive reaction-rule warnings; absent when empty, never on GET. */
+  warnings?: RuleWarning[];
 }
 
 /**

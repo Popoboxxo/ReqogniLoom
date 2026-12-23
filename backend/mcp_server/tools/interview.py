@@ -34,6 +34,7 @@ from mcp_server.tools.base import (
     require_uuid,
     resolve_engine_status,
     resolve_status_map,
+    validation_error,
     write_mcp_audit,
 )
 from persistence.models import InterviewSession
@@ -490,7 +491,7 @@ class InterviewToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         # AuditLog.op is a fixed vocabulary (audit/models.py OP_CHOICES) --
         # "start"/"answer" are not members. A session is a newly created
@@ -564,7 +565,7 @@ class InterviewToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -628,7 +629,7 @@ class InterviewToolGroup(BaseToolGroup):
             # rejected proposal is a validation answer, never a bare message.
             return _proposal_error_result(exc)
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -649,7 +650,7 @@ class InterviewToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -671,7 +672,7 @@ class InterviewToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -709,7 +710,7 @@ class InterviewToolGroup(BaseToolGroup):
         except ProposalValidationError as exc:
             return _proposal_error_result(exc)
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
         return ToolResult.ok(result)
 
     def _handle_chat(
@@ -736,7 +737,7 @@ class InterviewToolGroup(BaseToolGroup):
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,
@@ -796,7 +797,7 @@ class InterviewToolGroup(BaseToolGroup):
         except OptimisticLockError as exc:
             return ToolResult.error("CONFLICT", str(exc))
         except ValidationError as exc:
-            return ToolResult.error("VALIDATION_ERROR", str(exc))
+            return validation_error(exc)
 
         write_mcp_audit(
             ctx=auth_context,

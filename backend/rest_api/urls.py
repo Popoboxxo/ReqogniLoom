@@ -106,6 +106,18 @@ from rest_api.summary_views import (
     WorkspaceSummaryListView,
     WorkspaceSummaryRefreshView,
 )
+from rest_api.reaction_rule_views import (
+    ReactionRuleCapabilitiesView,
+    ReactionRuleCollectionView,
+    ReactionRuleDetailView,
+    ReactionRuleDryRunView,
+    ReactionRuleJobCancelView,
+    ReactionRuleJobRetryView,
+    ReactionRuleJobsListView,
+    ReactionRuleLogView,
+    ReactionRuleRecomputeView,
+    ReactionRuleValidateView,
+)
 from rest_api.release_views import (
     ElementReleaseImpactView,
     ElementReleaseStatusView,
@@ -1597,6 +1609,57 @@ urlpatterns = [
         "requirements/<uuid:requirement_id>/release/",
         RequirementReleaseView.as_view(),
         name="api-v1-requirement-release",
+    ),
+    # Reaction rules (SPEC-reaction-rules 6.7)
+    path(
+        "reaction-rules/",
+        ReactionRuleCollectionView.as_view(),
+        name="api-v1-reaction-rules",
+    ),
+    path(
+        "reaction-rules/validate/",
+        ReactionRuleValidateView.as_view(),
+        name="api-v1-reaction-rules-validate",
+    ),
+    path(
+        "reaction-rules/jobs/",
+        ReactionRuleJobsListView.as_view(),
+        name="api-v1-reaction-rules-jobs",
+    ),
+    path(
+        "reaction-rules/jobs/<uuid:job_id>/retry/",
+        ReactionRuleJobRetryView.as_view(),
+        name="api-v1-reaction-rule-job-retry",
+    ),
+    path(
+        "reaction-rules/jobs/<uuid:job_id>/cancel/",
+        ReactionRuleJobCancelView.as_view(),
+        name="api-v1-reaction-rule-job-cancel",
+    ),
+    path(
+        "reaction-rules/log/",
+        ReactionRuleLogView.as_view(),
+        name="api-v1-reaction-rules-log",
+    ),
+    path(
+        "reaction-rules/recompute/",
+        ReactionRuleRecomputeView.as_view(),
+        name="api-v1-reaction-rules-recompute",
+    ),
+    path(
+        "reaction-rules/capabilities/",
+        ReactionRuleCapabilitiesView.as_view(),
+        name="api-v1-reaction-rules-capabilities",
+    ),
+    path(
+        "reaction-rules/<uuid:rule_id>/",
+        ReactionRuleDetailView.as_view(),
+        name="api-v1-reaction-rule-detail",
+    ),
+    path(
+        "reaction-rules/<uuid:rule_id>/dry-run/",
+        ReactionRuleDryRunView.as_view(),
+        name="api-v1-reaction-rule-dry-run",
     ),
     # CRUD endpoints — all 7 domain entities
     path("", include(router.urls)),

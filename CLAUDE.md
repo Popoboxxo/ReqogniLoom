@@ -40,7 +40,7 @@ Hier kannst du eigene, projektspezifische Notizen eintragen. Dieser Bereich wird
 **Name:** ReqogniLoom
 **Präfix:** ReqLo
 **Plattform:** Django 6.1+ (Backend) + React 19 + TypeScript 5.5+ (Frontend) + PostgreSQL 16 via pgvector/pgvector:pg16 (Django ORM + pgvector) + Redis 8 (Cache/Celery-Broker) + Celery 5.6+ (Async) + Docker Compose (9 Default-Services: postgres, postgres-backup, redis, backend, llm-preflight, migrate, celery, celery-beat, frontend; optionale Profile: honcho (+5 Services), qdrant (+1 Service))
-**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (51 Tool-Gruppen-Präfixe, 377 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN). Generiertes Funktionsinventar in docs/FEATURE_CATALOG.md (aus den Registries erzeugt, CI-drift-gated, dient Agenten als Beleg für jede Funktion; neu erzeugen mit `python3 scripts/generate_feature_catalog.py --write`).
+**Beschreibung:** AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler Artefakt-Zerlegung, REST API + nativem MCP Server (52 Tool-Gruppen-Präfixe, 379 Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation, 20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes) mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets (minimal/standard/extended) und i18n (DE/EN). Generiertes Funktionsinventar in docs/FEATURE_CATALOG.md (aus den Registries erzeugt, CI-drift-gated, dient Agenten als Beleg für jede Funktion; neu erzeugen mit `python3 scripts/generate_feature_catalog.py --write`).
 
 > Struktur: siehe Verzeichnisstruktur im Repo (`ls`/`find`); deklarativ: `.meta-config/project.yaml` → `variables.PROJECT_STRUCTURE`.
 
@@ -49,14 +49,14 @@ Hier kannst du eigene, projektspezifische Notizen eintragen. Dieser Bereich wird
 backend/             # Django REST API (20 Apps in REQFLOW_APPS)
                      #   Layer 0: persistence, auth_tenancy, presets, audit
                      #   Layer 1: llm_adapter, traceability, workflow, link_types, attribute_definitions, baseline
-                     #   Layer 2: application (107 *_service.py)
+                     #   Layer 2: application (109 *_service.py)
                      #   Layer 3: rest_api, mcp_server
                      #   Ext: diagram, icd, context_graph, memory, se_metrics, resilience, admin_ops
 backend/reqogniloom/ # Django-Projekt (settings.py, urls.py, wsgi.py, asgi.py, version.py, health.py)
 frontend/            # React 19 + TS 5.5+ SPA (Vite 8, Vitest 5, ESLint 10)
                      #   src/api/  src/components/  src/config/  src/constants/  src/context/
                      #   src/hooks/  src/i18n/  src/queries/  src/styles/  src/types/  src/utils/
-e2e/                 # Playwright/Chromium E2E-Tests (105 Spec-Dateien, 4 CI-Shards)
+e2e/                 # Playwright/Chromium E2E-Tests (106 Spec-Dateien, 4 CI-Shards)
 docs/                # Anforderungen, Architektur, SE-Kaskade (docs/se/), Pläne (docs/plans/, docs/superpowers/), Konzepte, Release-Reports, Funktionskatalog (FEATURE_CATALOG.md, generiert)
 deploy/              # Deployment: docker-compose.yml (Basis), .override.yml (Dev), .minimal.yml, .env, README.md
 testing/             # docker-compose.test.yml (Standalone-Test-Stack, kein Overlay, kein Deployment-File)
@@ -81,7 +81,7 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
 
 **Besondere Patterns:**
 - Django REST Framework (DRF): 31 ViewSets über 36 Router-Registrierungen plus explizite APIView-Routen
-- MCP-Server (JSON-RPC 2.0) mit 51 Tool-Gruppen-Präfixen und 377 Tools (kanonisches Manifest:
+- MCP-Server (JSON-RPC 2.0) mit 52 Tool-Gruppen-Präfixen und 379 Tools (kanonisches Manifest:
   docs/agent-templates/tool-manifest.json, Drift-Gate: backend/mcp_server/tests/test_tool_manifest_drift.py);
   kanonischer Pfad /mcp/, /api/v1/mcp/ nur noch deprecated Alias
 - Funktionskatalog docs/FEATURE_CATALOG.md: generiertes Inventar (UI-Routen, Entities, REST-Pfade,
@@ -89,7 +89,7 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   scripts/generate_feature_catalog.py --write, Drift-Gate: scripts/tests/test_feature_catalog_drift.py
   (--check ist Byte-Gleichheit) im CI-Job agent-templates-test
 - drf-spectacular für OpenAPI 3.0 (Schema, Swagger-UI, ReDoc)
-- Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (107 *_service.py)
+- Single-Entry-Point Pattern (ADR-01): Layer 2 application/ ist die einzige Domain-Fassade (109 *_service.py)
 - TenantContext als Thread-Local Singleton + Row-Level-Security (ADR-03)
 - Configurable Rigor (ADR-04): 3 Presets (minimal/standard/extended) mit gleichem Datenmodell
 - LLM-Provider-Abstraktion (ADR-02): Capability-Interface mit graceful degradation
@@ -122,7 +122,7 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
   echo)`, `Dependency Audit (npm + pip-audit)`) und werden nicht umbenannt.
   Drift-Gate: scripts/tests/test_workflow_naming.py (CI-Job agent-templates-test).
 - Release-Namenskonvention (GitHub-Releases): Release-Titel == Tag exakt (`{tag}`,
-  z. B. `v1.9.0-beta.12`); Tag-Format `v<semver>`, das `v` existiert nur im Tag
+  z. B. `v1.9.0-beta.15`); Tag-Format `v<semver>`, das `v` existiert nur im Tag
   (`VERSION` trägt keins). Suffixe `alpha`/`beta`/`rc` müssen als Pre-Release
   veröffentlicht werden, stabile Releases nicht. Deklarative Quelle:
   `conventions.release.github_release` in `.meta-config/project.yaml` (Suffix-Liste
@@ -141,6 +141,20 @@ scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_
 - AI-Long-Term-Memory: MemoryEntry pro Workspace/Tenant, Embeddings via pgvector
   (optional Honcho/Qdrant), Digest/Search/Ask-Endpoints
 - Audit-Log auf Operationsebene inkl. Finding-Waivern
+- Item-Level-Permissions (read/write/none) werden an JEDEM Write-/Transition-Seam
+  durchgesetzt (`_assert_item_write_permission`: ArtifactLifecycleService.apply_transition,
+  WorkflowFacade.transition, workflow.services.outdate sowie Update/Delete von
+  StakeholderNeed/Document/WorkItem) — Statuswechsel umgeht eine `none`-Regel nicht
+- Artifact-Table (ArtifactTableView, Saved Views, Table-View-State) deckt 10 Typen ab,
+  inkl. ChangeRequest und TestPlan (TABLE_ITEM_TYPES in application/table_filter_dsl.py)
+- Installer schreiben Secret-Configs (Antigravity `mcp_config.json`) und deren Backups
+  ausschließlich mit Modus 0600
+- Jeder Fabrik-Prompt-Slot muss `validate_prompt_template_static` bestehen (30/30 valide;
+  Gate: backend/application/tests/test_prompt_slots_registry.py)
+- DOMAIN_MODEL.md listet die 20 echten Link-Typen; Drift-Gate gegen BUILTIN_LINK_TYPES
+  (scripts/tests/test_client_plugin_parity.py)
+- Dialoge sind während laufender Mutationen vollständig nicht-dismissible
+  (`dismissible={!isSaving}` in den Dialog-Primitives)
 - V-Modell-Traceability L0-L4 (Stakeholder Needs → System Req → Subsystems → Components → Presentation)
 
 ## Code-Konventionen
@@ -169,7 +183,7 @@ Kategorien für Anforderungen (`docs/REQUIREMENTS.md`):
 
 - **Functional** — Features, User Stories, CRUD auf Requirements/Architecture/TestCases/ADRs/Risks/Issues
 - **Non-Functional** — Performance, Sicherheit, Skalierbarkeit, Audit-Compliance, Multi-Tenancy
-- **API** — REST API (/api/v1/, JWT-Auth, OpenAPI) und MCP Server (/mcp/ und /api/v1/mcp/, JSON-RPC 2.0, 51 Tool-Gruppen-Präfixe)
+- **API** — REST API (/api/v1/, JWT-Auth, OpenAPI) und MCP Server (/mcp/ und /api/v1/mcp/, JSON-RPC 2.0, 52 Tool-Gruppen-Präfixe)
 - **UI/UX** — Frontend (React 19 SPA), 46 Component-Bereiche, i18n (DE/EN), Barrierefreiheit
 - **Data** — Generic Artifact Model, Multi-Tenancy via Row-Level-Security, Configurable Rigor
 - **Integration** — Externe Systeme, CSV-Bulk-Import, PDF-Report-Export, ReqIF 1.2-Import/Export, LLM-Provider (Anthropic/OpenAI/Ollama/Azure/mock)

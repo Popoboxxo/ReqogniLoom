@@ -196,6 +196,12 @@ function DiffLines({ lines }: { lines: string[] }): JSX.Element {
 // Field diff row
 // ---------------------------------------------------------------------------
 
+/** Objects and lists are not valid React children: show them as JSON. */
+function fieldValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
 function FieldDiffRow({ field }: { field: DiffField }): JSX.Element {
   const { t } = useTranslation();
   const showLines = field.status === "modified" && field.lines && field.lines.length > 0;
@@ -218,20 +224,24 @@ function FieldDiffRow({ field }: { field: DiffField }): JSX.Element {
         </span>
       </div>
 
-      {field.status === "added" && <div className={styles.addedValue}>{field.to}</div>}
+      {field.status === "added" && <div className={styles.addedValue}>{fieldValue(field.to)}</div>}
 
-      {field.status === "removed" && <div className={styles.removedValue}>{field.from}</div>}
+      {field.status === "removed" && (
+        <div className={styles.removedValue}>{fieldValue(field.from)}</div>
+      )}
 
       {field.status === "modified" && !showLines && (
         <div className={styles.modifiedWrapper}>
-          <div className={styles.modifiedFrom}>{field.from}</div>
-          <div className={styles.modifiedTo}>{field.to}</div>
+          <div className={styles.modifiedFrom}>{fieldValue(field.from)}</div>
+          <div className={styles.modifiedTo}>{fieldValue(field.to)}</div>
         </div>
       )}
 
       {showLines && <DiffLines lines={field.lines!} />}
 
-      {field.status === "unchanged" && <div className={styles.unchangedValue}>{field.from}</div>}
+      {field.status === "unchanged" && (
+        <div className={styles.unchangedValue}>{fieldValue(field.from)}</div>
+      )}
     </div>
   );
 }

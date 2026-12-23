@@ -48,6 +48,15 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    after_rules,
+    attribute_values,
+    before_delete,
+    carried_values,
+    updated_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -101,6 +110,7 @@ class GoalService(ServiceBase):
     """
 
     @atomic_transaction
+    @rule_write()
     def create_version(
         self,
         *,
@@ -182,6 +192,7 @@ class GoalService(ServiceBase):
         goal: Goal | None = None
         artifact: Artifact | None = None
         sequence_number = 1
+        previous: Goal | None = None
         for _ in range(_SEQUENCE_ALLOCATION_ATTEMPTS):
             if lineage_id is not None:
                 last = (
@@ -204,6 +215,7 @@ class GoalService(ServiceBase):
                     raise NotFoundError(
                         self._unknown_lineage_message(workspace.id, lineage_id)
                     )
+                previous = last
                 sequence_number = last.sequence_number + 1
                 # #2023: a new version of an existing lineage inherits the
                 # latest version's description when the caller omitted it.
@@ -221,11 +233,17 @@ class GoalService(ServiceBase):
 
             try:
                 with transaction.atomic():
+                    cleaned = _clean_custom_fields(custom_fields)
+                    carried = (
+                        {"custom_fields": cleaned}
+                        if previous is None or previous.artifact is None
+                        else carried_values(previous.artifact, cleaned)
+                    )
                     artifact_candidate = Artifact.objects.create(
                         tenant=tenant,
                         workspace=workspace,
                         artifact_type="Goal",
-                        custom_fields=_clean_custom_fields(custom_fields),
+                        **carried,
                     )
                     # Datenmodell-Konsolidierung: `status` is no longer written
                     # explicitly -- WorkflowItemState.current_state (seeded
@@ -338,7 +356,17 @@ class GoalService(ServiceBase):
             )
         )
 
-        return {
+        note_write(
+            ctx,
+            goal,
+            "Goal",
+            {} if previous is None else attribute_values(previous),
+            updated_names(
+                {"title": title, "description": description},
+                custom_fields=custom_fields or {},
+            ),
+        )
+        answer = {
             "id": str(goal.id),
             # Artifact backing PK (Variante A: one dedicated Artifact per Goal
             # version). Exposed so callers that need the Artifact row -- e.g.
@@ -363,6 +391,14 @@ class GoalService(ServiceBase):
             "status": state_reader.current_state("Goal", goal.id)
             or state_reader.initial_state("Goal"),
         }
+        after_rules(
+            lambda: answer.update(
+                title=goal.title,
+                description=goal.description,
+                custom_fields=dict(goal.artifact.custom_fields or {}),
+            )
+        )
+        return answer
 
     @staticmethod
     def _unknown_lineage_message(
@@ -667,6 +703,7 @@ class GoalService(ServiceBase):
             OptimisticLockError: A concurrent transition won the race.
         """
         goal = self.get(goal_id, ctx)
+        before_delete(ctx, goal.artifact_id)
         archived = self.transition_status(
             goal.id,
             self._resolve_archive_state(goal),

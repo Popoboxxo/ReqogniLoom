@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- refactor(risk): `Risk.severity` is computed by the one shipped tenant-wide `risk_severity` reaction rule (same matrix as `Risk.score_to_severity`) and is nullable — empty means "nicht bewertet" (SPEC-reaction-rules 7.4, A-04/A-05). **Deliberate contract break (#1707):** a client-supplied severity that deviates from the matrix is no longer rejected via `editable="automation"` but accepted, kept and recorded in `Artifact.manual_overrides`; a matrix-conforming value counts as computed (an explicit empty severity on a service path clears the value). `editable="automation"` keeps refusing non-overridable computed fields for every other rule. Existing values stay; ones that deviate from the matrix are marked manual at introduction, which ends their automatic recomputation. Read surfaces treat an empty severity as "not assessed": SE metrics report an extra `unassessed` bucket instead of counting it as `low`, exports emit an empty cell, and the severity query can select the unassessed rows.
+
 ## [1.9.0-beta.16] — 2026-12-21
 
 ### Added

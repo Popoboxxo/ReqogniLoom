@@ -31,6 +31,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from rest_api.serializers_write_envelope import RuleWarningSerializer
+
 from application.architecture_decompose_service import (
     ArchitectureDecomposeService,
     DecompositionAuditError,
@@ -40,6 +42,7 @@ from application.architecture_decompose_service import (
     DecompositionNotAvailableError,
 )
 from application.base import NotFoundError, PermissionDeniedError, ValidationError
+from application.reaction_rules.engine import RULE_BLOCKED, RuleBlocked
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.serializers import (
     UnknownFieldRejectionMixin,
@@ -131,6 +134,7 @@ class DecompositionCommitResultSerializer(serializers.Serializer):
     created_link_ids = serializers.ListField(child=serializers.CharField())
     verified_rules = serializers.ListField(child=serializers.CharField())
     counts = serializers.DictField(child=serializers.IntegerField())
+    warnings = RuleWarningSerializer(many=True, required=False)
 
 
 class WorkspaceArchitectureDecomposeView(APIView):
@@ -292,8 +296,14 @@ class WorkspaceArchitectureDecomposeCommitView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         except ValidationError as exc:
+            blocked = isinstance(exc, RuleBlocked)
             return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
+                build_error_response(
+                    RULE_BLOCKED if blocked else "VALIDATION_ERROR",
+                    lang,
+                    message=str(exc),
+                    details=exc.details if blocked else None,
+                ),
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except PermissionDeniedError as exc:

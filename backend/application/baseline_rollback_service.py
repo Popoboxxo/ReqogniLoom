@@ -105,6 +105,7 @@ from application.base import (
     ValidationError,
 )
 from application.change_request_service import ChangeRequestService
+from application.reaction_rules.writes import rules_off
 from auth_tenancy.context import AuthContext, AuthMethod
 from baseline.restorable_fields import RESTORABLE_FIELDS
 from baseline.state_capture import capture_states
@@ -196,6 +197,10 @@ _CONTENT_FIELDS: dict[str, frozenset[str]] = {
             "impact",
             "detection",
             "mitigation_strategy",
+            # #1707/SPEC-reaction-rules 7.4: a restorable enum like any other.
+            # Its manual-override marker is re-derived after the write (see
+            # ``_sync_risk_severity_override``).
+            "severity",
             "owner",
             "owner_user_id",
         }
@@ -1390,6 +1395,7 @@ class BaselineRollbackService(ServiceBase):
             recreate.append(entry)
         return recreate, skipped
 
+    @rules_off()
     def _recreate_links(self, links: list[dict[str, str]], ctx: AuthContext) -> int:
         """Re-insert the missing links through the manual service path (R1/R4)."""
         if not links:
@@ -1412,8 +1418,12 @@ class BaselineRollbackService(ServiceBase):
 
     # ------------------------------------------------------------------
     # Writes (R1/R4)
+    #
+    # ``rules_off``: recorded values are restored verbatim, although the
+    # services used here run the reaction rules (SPEC-reaction-rules 4.1).
     # ------------------------------------------------------------------
 
+    @rules_off()
     def _reactivate_if_outdated(self, member: _Member, ctx: AuthContext) -> bool:
         """Soft-deleted item -> active via ``WorkflowFacade.reactivate`` (R4)."""
         if member.lifecycle_status != "outdated" or not member.entity_id:
@@ -1429,6 +1439,7 @@ class BaselineRollbackService(ServiceBase):
         )
         return True
 
+    @rules_off()
     def _restore_item(
         self, member: _Member, ctx: AuthContext, change_reason: str
     ) -> tuple[bool, list[dict[str, Any]]]:
@@ -1464,6 +1475,8 @@ class BaselineRollbackService(ServiceBase):
         written = self._call_update_service(
             item_type, member, kwargs, ctx, change_reason
         )
+        if written and item_type == "Risk" and "severity" in kwargs:
+            self._sync_risk_severity_override(member, ctx)
 
         if criteria_items is not None:
             from application.requirement_service import RequirementService
@@ -1592,6 +1605,67 @@ class BaselineRollbackService(ServiceBase):
         else:  # pragma: no cover - guarded by the caller (unsupported types)
             raise ValidationError(f"Rollback does not support '{item_type}'")
         return True
+
+    def _sync_risk_severity_override(self, member: _Member, ctx: AuthContext) -> None:
+        """Keep the manual-override marker consistent with a restored severity.
+
+        ``_restore_item`` runs with the reaction rules suspended, so the
+        ``risk_severity`` rule never sees this write and cannot maintain
+        ``Artifact.manual_overrides`` itself: a rollback that reinstates a
+        divergent classification would leave the artifact unmarked and the next
+        probability/impact change would silently overwrite it, while a
+        conforming restored value would keep a stale marker. The marker is
+        therefore re-derived exactly as the rule derives it (severity differs
+        from the rule's matrix cell) instead of widening the captured artifact
+        hull with ``manual_overrides`` -- the hull is shared and a restored
+        marker would be stale for every other attribute.
+        """
+        from persistence.models import Artifact, Risk
+
+        risk = Risk.unscoped.filter(
+            id=member.entity_id, tenant_id=ctx.tenant_id
+        ).first()
+        artifact = Artifact.unscoped.filter(
+            id=member.item_id, tenant_id=ctx.tenant_id
+        ).first()
+        if risk is None or artifact is None:  # pragma: no cover - entity implies both
+            return
+
+        matrix = self._effective_severity_matrix(risk.workspace_id, ctx)
+        expected = (matrix.get(risk.probability) or {}).get(risk.impact)
+        names = set(artifact.manual_overrides or [])
+        if risk.severity and risk.severity != expected:
+            names.add("severity")
+        else:
+            names.discard("severity")
+        if names == set(artifact.manual_overrides or []):
+            return
+        artifact.manual_overrides = sorted(names)
+        artifact.save(update_fields=["manual_overrides"])
+
+    @staticmethod
+    def _effective_severity_matrix(
+        workspace_id: UUID, ctx: AuthContext
+    ) -> dict[str, dict[str, str]]:
+        """The workspace's effective ``risk_severity`` matrix.
+
+        The stored rule is what the engine evaluates, so an admin-edited matrix
+        must win over the shipped helper; the helper is the fallback for a
+        workspace without the rule (e.g. a definition-less test workspace).
+        """
+        from application.reaction_rule_service import ReactionRuleService
+        from application.reaction_rules.severity import (
+            RISK_SEVERITY_RULE_KEY,
+            risk_severity_matrix,
+        )
+
+        for rule in ReactionRuleService().effective_rules(ctx, workspace_id, "Risk"):
+            if rule.key != RISK_SEVERITY_RULE_KEY:
+                continue
+            matrix = (rule.matrices or {}).get(RISK_SEVERITY_RULE_KEY)
+            if isinstance(matrix, dict) and matrix:
+                return matrix
+        return risk_severity_matrix()
 
     def _write_hull_fields(
         self,

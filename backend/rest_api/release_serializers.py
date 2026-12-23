@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from rest_api.serializers_write_envelope import RuleWarningSerializer
+
 
 class ReleaseRequestSerializer(serializers.Serializer):
     """Body of both release routes."""
@@ -62,6 +64,11 @@ class ReleaseResultSerializer(serializers.Serializer):
         help_text="Requirements whose tier_key was pinned at release time."
     )
     content_freeze = serializers.BooleanField()
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
 
 
 class RequirementReleaseResultSerializer(serializers.Serializer):
@@ -75,6 +82,11 @@ class RequirementReleaseResultSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False)
     content_snapshots = serializers.IntegerField(required=False)
     pinned_tiers = serializers.IntegerField(required=False)
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
 
 
 class ReleaseConflictDetailSerializer(serializers.Serializer):

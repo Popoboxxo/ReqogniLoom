@@ -52,6 +52,7 @@ from rest_api.mixins.workflow_state import WorkflowStateSerializerMixin
 from rest_api.mixins.workflow_transitions import _ALWAYS_ALLOWED_PATCH_FIELDS
 from rest_api.preset_guard import FieldFilter
 from rest_api.sanitization import FreeTextFieldMarker, validate_free_text
+from rest_api.serializers_write_envelope import RuleWarningSerializer
 from workflow.item_types import KNOWN_WORKFLOW_ITEM_TYPES
 
 
@@ -389,6 +390,10 @@ class RiskSerializer(
     # express "not supplied → derive from the score") and would let a PATCH
     # that never mentions ``severity`` reset it to the default. ``required=False``
     # without a default is what makes "omitted means untouched" expressible.
+    # SPEC-reaction-rules 7.4: the value is nullable in storage ("nicht
+    # bewertet"), but ``null`` is deliberately not accepted as input -- a manual
+    # override is cleared through "back to computed" (reset), and the rule
+    # itself writes the empty value when the matrix has no result.
     severity = serializers.ChoiceField(
         choices=["low", "medium", "high"], required=False
     )
@@ -507,6 +512,19 @@ class DocumentSerializer(
     )
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
+
+
+class DocumentAdoptWriteResponseSerializer(serializers.Serializer):
+    """200 write response of ``POST /api/v1/documents/{id}/adopt/``."""
+
+    document = DocumentSerializer(
+        help_text="The adopted Document payload in its new loom-owned state."
+    )
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
 
 
 
@@ -892,7 +910,7 @@ class BulkUpdateErrorSerializer(serializers.Serializer):
         help_text=(
             "NOT_FOUND | WORKSPACE_MISMATCH | UNSUPPORTED_ARTIFACT_TYPE | "
             "UNKNOWN_FIELD | CONFLICT | FIELD_FROZEN | WORKFLOW_FROZEN | "
-            "PERMISSION_DENIED | VALIDATION_ERROR"
+            "PERMISSION_DENIED | VALIDATION_ERROR | RULE_BLOCKED"
         )
     )
     message = serializers.CharField()
@@ -900,6 +918,10 @@ class BulkUpdateErrorSerializer(serializers.Serializer):
         required=False,
         allow_null=True,
         help_text="Offending field name when the refusal names one.",
+    )
+    details = serializers.DictField(
+        required=False,
+        help_text="For RULE_BLOCKED: ``{rule_name}``, the rule that refused the entry.",
     )
 
 
@@ -909,9 +931,17 @@ class BulkUpdateResponseSerializer(serializers.Serializer):
 
     updated = BulkUpdateUpdatedSerializer(
         many=True,
-        help_text="Empty whenever ``errors`` is non-empty — nothing was written.",
+        help_text=(
+            "What was written. Any error but ``RULE_BLOCKED`` rolls the whole "
+            "batch back and leaves this empty."
+        ),
     )
     errors = BulkUpdateErrorSerializer(many=True)
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
+    )
 
 
 
@@ -985,8 +1015,14 @@ class BulkTransitionResponseSerializer(serializers.Serializer):
         many=True,
         help_text=(
             "Rows the graph or a gate refused, with index, artifact_id, code and "
-            "message. Codes: VALIDATION_ERROR | NOT_FOUND | FORBIDDEN | CONFLICT."
+            "message. Codes: RULE_BLOCKED | VALIDATION_ERROR | NOT_FOUND | "
+            "FORBIDDEN | CONFLICT."
         ),
+    )
+    warnings = RuleWarningSerializer(
+        many=True,
+        required=False,
+        help_text="Additive reaction-rule warnings; absent when empty.",
     )
 
 

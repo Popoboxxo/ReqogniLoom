@@ -10,11 +10,12 @@ beta.29 keeps exactly one carrier: ``Risk.severity`` as an introspected core
 ``enum`` (``low|medium|high``). This command migrates the leftovers:
 
 1. every numeric ``custom_fields["severity"]`` on a ``Risk`` is mapped onto the
-   enum via :meth:`Risk.score_to_severity` — the codebase's one severity
-   mapping (``>= 9`` high, ``>= 4`` medium, else low) — written to the
-   ``Risk.severity`` column and **removed** from ``custom_fields`` (a stale
-   extended key would otherwise be rejected as "not a defined attribute" on the
-   next ``custom_fields`` write);
+   enum via :meth:`Risk.score_to_severity` (``>= 9`` high, ``>= 4`` medium, else
+   low) — written to the ``Risk.severity`` column and **removed** from
+   ``custom_fields`` (a stale extended key would otherwise be rejected as "not a
+   defined attribute" on the next ``custom_fields`` write). A repaired value
+   that deviates from the shipped ``risk_severity`` rule's matrix is recorded in
+   ``Artifact.manual_overrides`` so the rule keeps it (A-04);
 2. every workspace definition that still declares the ``extended``/``number``
    twin replaces it with the introspected core enum attribute.
 
@@ -182,8 +183,21 @@ class Command(BaseCommand):
             custom_fields = dict(artifact.custom_fields or {})
             if custom_fields.pop("severity", None) is None:
                 return
+            risk = Risk.unscoped.filter(artifact_id=artifact.id).first()
+            update_fields = ["custom_fields", "modified_at"]
+            # SPEC-reaction-rules 7.4 (A-04): the repaired classification is a
+            # deliberate operator value. When it deviates from the shipped
+            # rule's matrix it must be kept as a manual override, or the next
+            # probability/impact change would silently overwrite it.
+            if risk is not None and finding["mapped"] != Risk.score_to_severity(
+                risk.compute_score()
+            ):
+                artifact.manual_overrides = sorted(
+                    set(artifact.manual_overrides or []) | {"severity"}
+                )
+                update_fields.append("manual_overrides")
             artifact.custom_fields = custom_fields
-            artifact.save(update_fields=["custom_fields", "modified_at"])
+            artifact.save(update_fields=update_fields)
             Risk.unscoped.filter(artifact_id=artifact.id).update(
                 severity=finding["mapped"]
             )

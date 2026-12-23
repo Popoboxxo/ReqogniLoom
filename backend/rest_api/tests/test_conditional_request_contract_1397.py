@@ -515,6 +515,10 @@ class TestRuntimeParity:
 
         seam.assert_called_once()
 
+    # The write path opens a real ``rule_write`` transaction before the seam /
+    # service call, so the view needs database access even with the service
+    # mocked -- the assertions below are unchanged.
+    @pytest.mark.django_db
     def test_test_case_patch_invokes_the_seam(self) -> None:
         from rest_api import views, views_entity_core
 
@@ -568,6 +572,9 @@ class TestRuntimeParity:
 
         seam.assert_called_once()
 
+    # Same reason as ``test_test_case_patch_invokes_the_seam``: the view enters
+    # ``rule_write`` before calling the service.
+    @pytest.mark.django_db
     def test_unsupported_family_patch_never_invokes_the_seam(self) -> None:
         """A ``PATCH`` on a non-conditional family ignores the header entirely."""
         from rest_api import views, views_governance

@@ -41,9 +41,11 @@ from diagram.services import (
     resolve_user,
     update_diagram,
 )
+from application.base import ValidationError
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
+    validation_error,
     mcp_audit_handoff,
     optional_uuid,
     require_param,
@@ -361,7 +363,10 @@ class DiagramToolGroup(BaseToolGroup):
                     created_by=user,
                     target_id=target_id,
                     workspace_id=workspace_id,
+                    ctx=auth_context,
                 )
+        except ValidationError as exc:
+            return validation_error(exc)
         except DiagramValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
@@ -478,9 +483,12 @@ class DiagramToolGroup(BaseToolGroup):
                     content=str(content),
                     modified_by=user,
                     target_id=target_id,
+                    ctx=auth_context,
                 )
         except Diagram.DoesNotExist:
             return ToolResult.error("NOT_FOUND", f"Diagram {diagram_id} not found.")
+        except ValidationError as exc:
+            return validation_error(exc)
         except DiagramValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
@@ -540,8 +548,11 @@ class DiagramToolGroup(BaseToolGroup):
                 tenant=self._resolve_tenant(auth_context),
                 diagram_id=diagram_id,
                 user=self._resolve_user(auth_context),
+                ctx=auth_context,
             )
             export = get_canvas_diagram(diagram_id=diagram.id)
+        except ValidationError as exc:
+            return validation_error(exc)
         except DiagramValidationError as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
         except Diagram.DoesNotExist:
@@ -707,6 +718,8 @@ class DiagramToolGroup(BaseToolGroup):
                 workspace_id=diagram.workspace_id,
                 ctx=auth_context,
             )
+        except ValidationError as exc:
+            return validation_error(exc)
         except ValueError as exc:
             return ToolResult.error("INVALID_STATE", str(exc))
 

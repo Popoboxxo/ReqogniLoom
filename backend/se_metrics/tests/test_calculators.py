@@ -385,6 +385,18 @@ class TestRiskClassifier:
         assert result.total == 1
         assert result.by_severity["low"] == 1
 
+    def test_unassessed_severity_is_not_silently_low(self):
+        """"Nicht bewertet" (NULL) counts as open but never as "low".
+
+        SPEC-reaction-rules 7.4: Risk.severity is nullable; ``str(None)`` used
+        to fall into the ``else`` branch and understate the risk as low.
+        """
+        risks = [FakeRisk(status="Identified", severity=None, risk_score=4)]
+        result = self.classifier.classify(risk_artifacts=risks)
+        assert result.total == 1
+        assert result.by_severity["low"] == 0
+        assert result.by_severity["unassessed"] == 1
+
     def test_mixed_open_and_closed(self):
         """Mix of open and closed risks."""
         risks = [

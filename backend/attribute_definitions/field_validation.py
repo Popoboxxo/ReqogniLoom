@@ -392,10 +392,11 @@ def validate_values(
 
         An **unchanged echo** is not tolerated *here*: ``existing`` is a
         presence marker only on the REST path, so "did it actually change?" is
-        not answerable in this DB-free seam. The caller that does know the
-        stored value (``RiskViewSet.partial_update`` for ``severity``) omits an
-        unchanged echo from the payload it submits
-        (``WorkflowTransitionsMixin._validate_patch_payload(omit_fields=…)``).
+        not answerable in this DB-free seam. A detail panel that resends the
+        whole form must therefore omit an ``automation`` attribute whose value
+        it did not change (Risk ``severity`` used to be the one case with a
+        view-level echo tolerance; since SPEC-reaction-rules 7.4 it is an
+        ordinary writable attribute, so no caller does that any more).
     """
     # Spec section 4.4's AND-condition: a section with ``visible=false`` hides
     # itself AND every attribute in it, whatever each attribute's own

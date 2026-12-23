@@ -1,10 +1,12 @@
-"""#1707 — ``Risk.severity`` has one carrier and one type.
+"""#1707 / SPEC-reaction-rules 7.4 — ``Risk.severity`` has one carrier and one type.
 
-Pins the definition side (bootstrap + stage matrix), the ``automation``
-semantic in the DB-free validator, and the idempotence of the repair command
-that migrates the retired extended twin.
+Pins the definition side (bootstrap + stage matrix), the generic ``automation``
+semantic in the DB-free validator (kept for every other rule, section 13
+decision 4) and the idempotence of the repair command that migrates the retired
+extended twin.
 
-REST behaviour lives in ``rest_api/tests/test_risk_severity_1707.py``.
+REST behaviour lives in ``rest_api/tests/test_risk_severity_1707.py``; the
+shipped rule in ``application/tests/test_risk_severity_rule.py``.
 """
 from __future__ import annotations
 
@@ -105,13 +107,20 @@ def test_severity_visibility_follows_the_rigor_stage(preset: str, visible: bool)
 
 
 # ---------------------------------------------------------------------------
-# automation semantic in the DB-free validator
+# automation semantic in the DB-free validator (generic, not severity-specific)
 # ---------------------------------------------------------------------------
 
 
 def _automation_attribute(**overrides) -> dict:
+    """A synthetic ``editable="automation"`` attribute.
+
+    Deliberately not named ``severity`` any more: since SPEC-reaction-rules 7.4
+    the severity is computed by a reaction rule and accepts client values, while
+    the ``automation`` error form stays for every other non-overridable rule
+    (section 13, decision 4).
+    """
     raw = {
-        "name": "severity",
+        "name": "computed_value",
         "kind": "core",
         "type": "enum",
         "options": [
@@ -133,7 +142,7 @@ def test_automation_rejects_a_client_value_on_create_and_update() -> None:
 
     for existing in (None, {"__exists__": True}):
         with pytest.raises(FieldValidationError) as excinfo:
-            validate_values([attribute], {"severity": "high"}, existing)
+            validate_values([attribute], {"computed_value": "high"}, existing)
         assert "derived automatically" in str(excinfo.value)
 
 
@@ -145,10 +154,10 @@ def test_automation_is_never_required_from_the_client() -> None:
     validate_values([attribute], {}, None)
 
 
-def test_manual_severity_accepts_an_enum_value() -> None:
+def test_manual_value_accepts_an_enum_value() -> None:
     attribute = _automation_attribute(editable=True)
 
-    validate_values([attribute], {"severity": "high"}, None)
+    validate_values([attribute], {"computed_value": "high"}, None)
 
 
 # ---------------------------------------------------------------------------
@@ -217,6 +226,9 @@ def test_repair_command_moves_the_value_and_drops_the_twin(legacy_risk) -> None:
     risk.artifact.refresh_from_db()
     definition = WorkspaceAttributeDefinition.unscoped.get(pk=definition.pk)
     assert risk.severity == "medium", "7 >= 4 -> medium (Risk.score_to_severity)"
+    # A-04: the repaired value deviates from the shipped rule's matrix
+    # (low x low -> low), so it is kept as a manual override.
+    assert risk.artifact.manual_overrides == ["severity"]
     assert "severity" not in (risk.artifact.custom_fields or {}), (
         "the extended key must be gone: a stale key is rejected as "
         "'not a defined attribute' on the next custom_fields write"

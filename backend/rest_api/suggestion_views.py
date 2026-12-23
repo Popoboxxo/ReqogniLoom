@@ -85,10 +85,12 @@ from application.capture_errors import (
     WorkspaceForbiddenError,
 )
 from application.capture_update import CaptureConflictError
+from application.reaction_rules.engine import RULE_BLOCKED, RuleBlocked
 from application.suggestion_service import SuggestionService
 from application.trace_link_service import AgentSelfConfirmError
 from rest_api.auth_enforcer import get_auth_context
 from rest_api.query_params import parse_workspace_id
+from rest_api.serializers_write_envelope import write_response_serializer
 from rest_api.serializers import (
     StandardPagination,
     SuggestionCaptureSerializer,
@@ -196,6 +198,7 @@ def _suggestion_error(exc: Exception, lang: str) -> Response:
         # Requirement.type enum). Keep the canonical detail shape
         # (``details[0].field``) so a client can highlight the input instead of
         # parsing the message.
+        code = RULE_BLOCKED if isinstance(exc, RuleBlocked) else "VALIDATION_ERROR"
         field = getattr(exc, "field", None)
         details = getattr(exc, "details", None)
         if field is not None:
@@ -206,7 +209,7 @@ def _suggestion_error(exc: Exception, lang: str) -> Response:
             details = [entry]
         return Response(
             build_error_response(
-                "VALIDATION_ERROR", lang, message=str(exc), details=details
+                code, lang, message=str(exc), details=details
             ),
             status=status.HTTP_400_BAD_REQUEST,
         )
@@ -296,7 +299,14 @@ class SuggestionAcceptView(APIView):
     suggestion that does not exist in this tenant.
     """
 
-    @extend_schema(request=None, responses={200: SuggestionSerializer})
+    @extend_schema(
+        request=None,
+        responses={
+            200: write_response_serializer(
+                "SuggestionAcceptResponseSerializer", SuggestionSerializer
+            )
+        },
+    )
     def post(
         self, request: Request, suggestion_id: str, *args: Any, **kwargs: Any
     ) -> Response:

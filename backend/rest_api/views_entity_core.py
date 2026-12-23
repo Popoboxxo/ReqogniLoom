@@ -47,6 +47,7 @@ from drf_spectacular.utils import (
     OpenApiResponse,
     OpenApiTypes,
     extend_schema,
+    extend_schema_view,
     inline_serializer,
 )
 from rest_framework import serializers, status, viewsets
@@ -155,6 +156,7 @@ from application.requirement_bundle_service import (
     RequirementBundleQueryService,
     describe_attribute_schema,
 )
+from application.reaction_rules.writes import rule_write, sent_names, track_reload
 from application.requirement_update import RequirementUpdate
 from application.services import (
     AdrService,
@@ -218,6 +220,7 @@ from rest_api.mixins import (
 from rest_api.not_found import ROUTE_NOT_FOUND_MESSAGE
 
 logger = logging.getLogger(__name__)
+
 # INT-06 (findings 075/077/090): the shared error-response schema for the
 # documented error cases on the audited endpoints.
 from rest_api.openapi import ErrorResponseSerializer
@@ -251,6 +254,19 @@ from rest_api.platform_schema_serializers import (
     RequirementHistoryResponseSerializer,
 )
 from rest_api.schema import ReqLoAutoSchema
+from rest_api.serializers_diagram import (
+    WorkflowTransitionRequestSerializer,
+    WorkflowTransitionsResponseSerializer,
+)
+from rest_api.serializers_write_envelope import (
+    AcceptedDraftWriteResponseSerializer,
+    RequirementAcceptanceCriterionWriteResponseSerializer,
+    RequirementDeriveWriteResponseSerializer,
+    RiskDeriveWriteResponseSerializer,
+    transition_response_serializer,
+    write_response_serializer,
+)
+from rest_api.serializers_governance import DocumentAdoptWriteResponseSerializer
 from rest_api.serializers import (
     AdrSerializer,
     ArchitectureAllocationCoverageSerializer,
@@ -320,6 +336,120 @@ from .views_common import (
     list_schema,
     soft_delete_schema,
 )
+
+# --- Write-response serializers (SPEC-reaction-rules 6.4) -------------------
+# Additive, write-only ``warnings`` key next to the unchanged entity fields.
+_STAKEHOLDER_NEED_CREATE_RESPONSE = write_response_serializer(
+    "StakeholderNeedCreateResponseSerializer", StakeholderNeedSerializer
+)
+_STAKEHOLDER_NEED_UPDATE_RESPONSE = write_response_serializer(
+    "StakeholderNeedUpdateResponseSerializer", StakeholderNeedSerializer
+)
+_STAKEHOLDER_NEED_TRANSITION_RESPONSE = transition_response_serializer(
+    "StakeholderNeedTransitionResponseSerializer",
+    entity_serializer=StakeholderNeedSerializer,
+    entity_key="need",
+)
+_STAKEHOLDER_NEED_REACTIVATE_RESPONSE = transition_response_serializer(
+    "StakeholderNeedReactivateResponseSerializer",
+    entity_serializer=StakeholderNeedSerializer,
+    entity_key="need",
+)
+_REQUIREMENT_CREATE_RESPONSE = write_response_serializer(
+    "RequirementCreateResponseSerializer", RequirementSerializer
+)
+_REQUIREMENT_UPDATE_RESPONSE = write_response_serializer(
+    "RequirementUpdateResponseSerializer", RequirementSerializer
+)
+_REQUIREMENT_TRANSITION_RESPONSE = transition_response_serializer(
+    "RequirementTransitionResponseSerializer",
+    entity_serializer=RequirementSerializer,
+    entity_key="requirement",
+)
+_REQUIREMENT_REACTIVATE_RESPONSE = transition_response_serializer(
+    "RequirementReactivateResponseSerializer",
+    entity_serializer=RequirementSerializer,
+    entity_key="requirement",
+)
+_ARCHITECTURE_ELEMENT_CREATE_RESPONSE = write_response_serializer(
+    "ArchitectureElementCreateResponseSerializer", ArchitectureElementSerializer
+)
+_ARCHITECTURE_ELEMENT_UPDATE_RESPONSE = write_response_serializer(
+    "ArchitectureElementUpdateResponseSerializer", ArchitectureElementSerializer
+)
+_ARCHITECTURE_ELEMENT_TRANSITION_RESPONSE = transition_response_serializer(
+    "ArchitectureElementTransitionResponseSerializer",
+    entity_serializer=ArchitectureElementSerializer,
+    entity_key="architecture_element",
+)
+_ARCHITECTURE_ELEMENT_REACTIVATE_RESPONSE = transition_response_serializer(
+    "ArchitectureElementReactivateResponseSerializer",
+    entity_serializer=ArchitectureElementSerializer,
+    entity_key="architecture_element",
+)
+_TEST_CASE_CREATE_RESPONSE = write_response_serializer(
+    "TestCaseCreateResponseSerializer", TestCaseSerializer
+)
+_TEST_CASE_UPDATE_RESPONSE = write_response_serializer(
+    "TestCaseUpdateResponseSerializer", TestCaseSerializer
+)
+_TEST_CASE_REVIEW_RESPONSE = write_response_serializer(
+    "TestCaseReviewResponseSerializer", TestCaseSerializer
+)
+_TEST_CASE_TRANSITION_RESPONSE = transition_response_serializer(
+    "TestCaseTransitionResponseSerializer",
+    entity_serializer=TestCaseSerializer,
+    entity_key="test_case",
+)
+_TEST_CASE_REACTIVATE_RESPONSE = transition_response_serializer(
+    "TestCaseReactivateResponseSerializer",
+    entity_serializer=TestCaseSerializer,
+    entity_key="test_case",
+)
+_DOCUMENT_CREATE_RESPONSE = write_response_serializer(
+    "DocumentCreateResponseSerializer", DocumentSerializer
+)
+_DOCUMENT_UPDATE_RESPONSE = write_response_serializer(
+    "DocumentUpdateResponseSerializer", DocumentSerializer
+)
+_DOCUMENT_TRANSITION_RESPONSE = transition_response_serializer(
+    "DocumentTransitionResponseSerializer",
+    entity_serializer=DocumentSerializer,
+    entity_key="document",
+)
+_DOCUMENT_REACTIVATE_RESPONSE = transition_response_serializer(
+    "DocumentReactivateResponseSerializer",
+    entity_serializer=DocumentSerializer,
+    entity_key="document",
+)
+_WORK_ITEM_CREATE_RESPONSE = write_response_serializer(
+    "WorkItemCreateResponseSerializer", WorkItemSerializer
+)
+_WORK_ITEM_UPDATE_RESPONSE = write_response_serializer(
+    "WorkItemUpdateResponseSerializer", WorkItemSerializer
+)
+_WORK_ITEM_TRANSITIONS_RESPONSE = transition_response_serializer(
+    "WorkItemTransitionsResponseSerializer",
+    entity_serializer=WorkItemSerializer,
+    entity_key="work_item",
+)
+_WORK_ITEM_SINGLE_TRANSITION_RESPONSE = transition_response_serializer(
+    "WorkItemSingleTransitionResponseSerializer",
+    entity_serializer=WorkItemSerializer,
+    entity_key="work_item",
+)
+_WORK_ITEM_REACTIVATE_RESPONSE = transition_response_serializer(
+    "WorkItemReactivateResponseSerializer",
+    entity_serializer=WorkItemSerializer,
+    entity_key="work_item",
+)
+_ARTIFACT_CREATE_RESPONSE = write_response_serializer(
+    "ArtifactCreateResponseSerializer", ArtifactSerializer
+)
+_ARTIFACT_UPDATE_RESPONSE = write_response_serializer(
+    "ArtifactUpdateResponseSerializer", ArtifactSerializer
+)
+
 
 
 
@@ -419,6 +549,50 @@ _LLM_PREVIEW_ERROR_RESPONSES = {
 }
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _STAKEHOLDER_NEED_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _STAKEHOLDER_NEED_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Stakeholder Need entity."""
 
@@ -648,6 +822,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             logger.exception("StakeholderNeedViewSet.retrieve: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={201: _STAKEHOLDER_NEED_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/needs/ (flat) or /api/v1/workspaces/<workspace_id>/needs/ (nested) — create new need.
 
@@ -710,25 +885,27 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         if definition_error is not None:
             return definition_error
         try:
-            item = self.service.create(
-                ctx=ctx,
-                workspace_id=workspace_id,
-                **payload,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "StakeholderNeed", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self.service.create(
+                    ctx=ctx,
+                    workspace_id=workspace_id,
+                    **payload,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "StakeholderNeed", item, ctx)
             return Response(
                 StakeholderNeedSerializer(_need_to_dict(item)).data,
                 status=status.HTTP_201_CREATED,
             )
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError as e:
             return Response(build_error_response("NOT_FOUND", lang, message=str(e)), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
             logger.exception("StakeholderNeedViewSet.create: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={200: _STAKEHOLDER_NEED_UPDATE_RESPONSE})
     def partial_update(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """PATCH /api/v1/needs/<id>/ — update need fields."""
         lang = detect_lang(request)
@@ -770,20 +947,21 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             data.pop(f, None)
 
         try:
-            item = self.service.update(
-                ctx=get_auth_context(request),
-                need_id=kwargs["pk"],
-                change_reason=change_reason,
-                expected_version=expected_version,
-                **data,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(
-                request, "StakeholderNeed", item, get_auth_context(request)
-            )
+            with rule_write(sent=sent_names(request.data)):
+                item = self.service.update(
+                    ctx=get_auth_context(request),
+                    need_id=kwargs["pk"],
+                    change_reason=change_reason,
+                    expected_version=expected_version,
+                    **data,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(
+                    request, "StakeholderNeed", item, get_auth_context(request)
+                )
             return Response(StakeholderNeedSerializer(_need_to_dict(item)).data)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -815,7 +993,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             self.service.delete(get_auth_context(request), kwargs["pk"], change_reason=change_reason)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -891,7 +1069,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_200_OK)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
@@ -961,13 +1139,14 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_200_OK)
         except ValidationError as e:
-            return Response(build_error_response("VALIDATION_ERROR", lang, message=str(e)), status=status.HTTP_400_BAD_REQUEST)
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         except Exception as exc:
             logger.exception("StakeholderNeedViewSet.derive_requirements: unhandled exception")
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={201: AcceptedDraftWriteResponseSerializer})
     @action(detail=True, methods=["post"], url_path="derive-requirements/accept")
     def derive_requirements_accept(
         self, request: Request, pk: str, **kwargs: Any
@@ -1070,10 +1249,7 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_201_CREATED)
         except ValidationError as e:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(e)),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(
                 build_error_response("NOT_FOUND", lang),
@@ -1144,6 +1320,50 @@ class StakeholderNeedViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _REQUIREMENT_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _REQUIREMENT_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for Requirement CRUD operations.
 
@@ -1432,6 +1652,7 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         payload["baseline_drift"] = _baseline_drift_summary(item.artifact_id, ctx)
         return self.with_etag(Response(payload), item)
 
+    @extend_schema(responses={201: _REQUIREMENT_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/requirements/ — create a requirement. Returns 201.
 
@@ -1484,54 +1705,55 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 raise ValidationError(
                     "Use the allocation endpoint to mark a requirement allocated."
                 )
-            item = self._svc().create_requirement(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                acceptance_criteria=data.get("acceptance_criteria", ""),
-                rationale=data.get("rationale", ""),
-                source=data.get("source", ""),
-                category=data.get("category", ""),
-                parent_id=data.get("parent_id"),
-                type=data.get("type", "SyReq"),
-                complexity_fibonacci=data.get("complexity_fibonacci"),
-                verification_method=data.get("verification_method"),
-                # ADR-005: no `level` — it is derived from `parent_id` by
-                # RequirementService.create_requirement itself.
-                uid=data.get("uid"),
-                custom_fields=data.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Requirement", item, ctx)
-            if requested_intent == "not_allocatable":
-                item = self._svc().update_requirement(
-                    requirement_id=item.id,
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_requirement(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
                     ctx=ctx,
-                    allocation_intent="not_allocatable",
+                    description=data.get("description", ""),
+                    acceptance_criteria=data.get("acceptance_criteria", ""),
+                    rationale=data.get("rationale", ""),
+                    source=data.get("source", ""),
+                    category=data.get("category", ""),
+                    parent_id=data.get("parent_id"),
+                    type=data.get("type", "SyReq"),
+                    complexity_fibonacci=data.get("complexity_fibonacci"),
+                    verification_method=data.get("verification_method"),
+                    # ADR-005: no `level` — it is derived from `parent_id` by
+                    # RequirementService.create_requirement itself.
+                    uid=data.get("uid"),
+                    custom_fields=data.get("custom_fields"),
                 )
-            # #1289: an explicit manual level override, applied after create so
-            # the derivation has already run and the override wins.
-            if data.get("level_override") is not None:
-                item = self._svc().set_manual_level(
-                    item.id,
-                    ctx,
-                    int(data["level_override"]),
-                    change_reason=data.get("change_reason"),
-                )
-            # #1609: the structured criteria list is a real write path now.
-            # Persisted through the same service method the dedicated
-            # ``/acceptance-criteria/`` endpoint uses, so the 201 cannot claim
-            # a list that was never stored.
-            # #2590: an empty list next to a non-empty ``acceptance_criteria``
-            # text is ignored — it would wipe the criterion that text seeded.
-            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
-                item = self._persist_acceptance_criteria(
-                    item,
-                    data["acceptance_criteria_items"],
-                    data.get("change_reason"),
-                    ctx,
-                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Requirement", item, ctx)
+                if requested_intent == "not_allocatable":
+                    item = self._svc().update_requirement(
+                        requirement_id=item.id,
+                        ctx=ctx,
+                        allocation_intent="not_allocatable",
+                    )
+                # #1289: an explicit manual level override, applied after create so
+                # the derivation has already run and the override wins.
+                if data.get("level_override") is not None:
+                    item = self._svc().set_manual_level(
+                        item.id,
+                        ctx,
+                        int(data["level_override"]),
+                        change_reason=data.get("change_reason"),
+                    )
+                # #1609: the structured criteria list is a real write path now.
+                # Persisted through the same service method the dedicated
+                # ``/acceptance-criteria/`` endpoint uses, so the 201 cannot claim
+                # a list that was never stored.
+                # #2590: an empty list next to a non-empty ``acceptance_criteria``
+                # text is ignored — it would wipe the criterion that text seeded.
+                if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
+                    item = self._persist_acceptance_criteria(
+                        item,
+                        data["acceptance_criteria_items"],
+                        data.get("change_reason"),
+                        ctx,
+                    )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -1556,7 +1778,7 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         # #1388/F3: and the response header that supplies the next tag.
         parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
         responses={
-            200: RequirementSerializer,
+            200: _REQUIREMENT_UPDATE_RESPONSE,
             412: _PRECONDITION_FAILED_RESPONSE,
         },
     )
@@ -1636,37 +1858,38 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     current=lambda: self._svc().get_requirement(UUID(pk), ctx),
                 ),
             )
-            item = self._svc().update_requirement(
-                requirement_id=UUID(pk),
-                ctx=ctx,
-                command=command,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Requirement", item, ctx)
-            # #1289: a manual level override rides along with the update. A
-            # `null` clears it (restores the derived value); a 1..4 forces it.
-            if "level_override" in data:
-                override = data.get("level_override")
-                item = self._svc().set_manual_level(
-                    item.id,
-                    ctx,
-                    None if override is None else int(override),
-                    change_reason=data.get("change_reason"),
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_requirement(
+                    requirement_id=UUID(pk),
+                    ctx=ctx,
+                    command=command,
                 )
-            # #1609: same write path as create — the list is persisted through
-            # ``RequirementService.set_acceptance_criteria`` instead of being
-            # dropped by the serializer, and the response is re-read so it
-            # carries what is actually stored.
-            # #2590: an empty list next to a non-empty ``acceptance_criteria``
-            # text is ignored — it would wipe the criterion that text seeded
-            # (the edit form echoes the loaded `[]` back with the edited text).
-            if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
-                item = self._persist_acceptance_criteria(
-                    item,
-                    data["acceptance_criteria_items"],
-                    data.get("change_reason"),
-                    ctx,
-                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Requirement", item, ctx)
+                # #1289: a manual level override rides along with the update. A
+                # `null` clears it (restores the derived value); a 1..4 forces it.
+                if "level_override" in data:
+                    override = data.get("level_override")
+                    item = self._svc().set_manual_level(
+                        item.id,
+                        ctx,
+                        None if override is None else int(override),
+                        change_reason=data.get("change_reason"),
+                    )
+                # #1609: same write path as create — the list is persisted through
+                # ``RequirementService.set_acceptance_criteria`` instead of being
+                # dropped by the serializer, and the response is re-read so it
+                # carries what is actually stored.
+                # #2590: an empty list next to a non-empty ``acceptance_criteria``
+                # text is ignored — it would wipe the criterion that text seeded
+                # (the edit form echoes the loaded `[]` back with the edited text).
+                if "acceptance_criteria_items" in data and self._criteria_list_is_informative(data):
+                    item = self._persist_acceptance_criteria(
+                        item,
+                        data["acceptance_criteria_items"],
+                        data.get("change_reason"),
+                        ctx,
+                    )
         except (InvalidIfMatch, IfMatchMismatch) as exc:
             # GH-1396: a malformed header is a 400 INVALID_IF_MATCH; a header
             # whose strong tags cannot match is 412 — the body field below keeps
@@ -1753,7 +1976,9 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         self._svc().set_acceptance_criteria(
             item.id, ctx, criteria, change_reason=change_reason
         )
-        return self._svc().get_requirement(item.id, ctx)
+        stored = self._svc().get_requirement(item.id, ctx)
+        track_reload(stored)  # it was not written, but goes into the response
+        return stored
 
     @extend_schema(
         operation_id="requirements_acceptance_criteria_list",
@@ -1786,6 +2011,10 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
         return Response({"criteria": criteria, "total": len(criteria)})
 
+    @extend_schema(
+        methods=["PATCH"],
+        responses={200: RequirementAcceptanceCriterionWriteResponseSerializer},
+    )
     @action(
         detail=True,
         methods=["get", "patch"],
@@ -1993,13 +2222,15 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         ),
         responses={
             201: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=RequirementDeriveWriteResponseSerializer,
                 description=(
                     "The derived child Requirement and the TraceLink ids "
                     "created in the same transaction. Body: `requirement` "
                     "(the full Requirement payload) and `trace_link_ids` "
                     "(array of uuid strings: decomposes parent->child, "
-                    "derives-from child->parent, allocated-to child->element)."
+                    "derives-from child->parent, allocated-to child->element). "
+                    "Also carries the additive write-only `warnings` list when "
+                    "a reaction rule warned."
                 ),
             ),
             400: OpenApiResponse(
@@ -2233,14 +2464,15 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         ),
         responses={
             201: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=AcceptedDraftWriteResponseSerializer,
                 description=(
                     "The persistence receipt. Body: `created` (array of objects "
                     "with `id`, `status`, `trace_link_id` and the `proposal` "
                     "block: `state`, `is_proposal`, `supported`, `proposed_by`, "
                     "`label`, `reason` — one entry per accepted draft), `count` "
                     "(int) and the batch's shared `proposal` block read back "
-                    "from the workflow engine."
+                    "from the workflow engine. Also carries the additive "
+                    "write-only `warnings` list when a reaction rule warned."
                 ),
             ),
             400: OpenApiResponse(
@@ -2338,10 +2570,7 @@ class RequirementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return Response(result, status=status.HTTP_201_CREATED)
         except ValidationError as e:
-            return Response(
-                build_error_response("VALIDATION_ERROR", lang, message=str(e)),
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            return _service_error_response(e, lang)
         except NotFoundError:
             return Response(
                 build_error_response("NOT_FOUND", lang),
@@ -2872,6 +3101,7 @@ class ArtifactViewSet(BaseEntityViewSet):
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         return Response(ArtifactSerializer(_artifact_to_dict(item)).data)
 
+    @extend_schema(responses={201: _ARTIFACT_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         lang = detect_lang(request)
         ser = ArtifactSerializer(data=request.data)
@@ -2896,6 +3126,7 @@ class ArtifactViewSet(BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(ArtifactSerializer(_artifact_to_dict(item)).data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(responses={200: _ARTIFACT_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         lang = detect_lang(request)
         ser = ArtifactSerializer(data=request.data, partial=True)
@@ -3114,6 +3345,50 @@ class _JsonOnlyContentNegotiation(BaseContentNegotiation):
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _ARCHITECTURE_ELEMENT_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _ARCHITECTURE_ELEMENT_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for ArchitectureElement CRUD operations (REQ-L2-RA-001).
 
@@ -3209,6 +3484,7 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return Response(build_error_response("NOT_FOUND", lang), status=status.HTTP_404_NOT_FOUND)
         return Response(ArchitectureElementSerializer(_arch_to_dict(item)).data)
 
+    @extend_schema(responses={201: _ARCHITECTURE_ELEMENT_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/architecture-elements/ — create an element. Returns 201.
 
@@ -3229,20 +3505,21 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_architecture_element(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                element_type=data.get("element_type", ""),
-                parent_id=data.get("parent_id"),
-                asil_level=data.get("asil_level"),
-                make_or_buy=data.get("make_or_buy"),
-                uid=data.get("uid"),
-                custom_fields=data.get("custom_fields"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_architecture_element(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    element_type=data.get("element_type", ""),
+                    parent_id=data.get("parent_id"),
+                    asil_level=data.get("asil_level"),
+                    make_or_buy=data.get("make_or_buy"),
+                    uid=data.get("uid"),
+                    custom_fields=data.get("custom_fields"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3299,14 +3576,16 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 ),
             ),
             201: OpenApiResponse(
-                response=OpenApiTypes.OBJECT,
+                response=RiskDeriveWriteResponseSerializer,
                 description=(
                     "Write mode: the persistence receipt. Body: `written` "
                     "(array of objects with `id`, `status`, `trace_link_id` and "
                     "the `proposal` block: `state`, `is_proposal`, `supported`, "
                     "`proposed_by`, `label`, `reason`), `is_mock_fallback` "
                     "(bool), plus `failed` (array of `{draft, error}`) only "
-                    "when individual drafts were rejected."
+                    "when individual drafts were rejected. Also carries the "
+                    "additive write-only `warnings` list when a reaction rule "
+                    "warned."
                 ),
             ),
             400: OpenApiResponse(
@@ -3409,6 +3688,7 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             return _service_error_response(exc, lang)
 
+    @extend_schema(responses={200: _ARCHITECTURE_ELEMENT_UPDATE_RESPONSE})
     def partial_update(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """PATCH /api/v1/architecture-elements/{pk}/ — update an element. Returns 200.
 
@@ -3450,19 +3730,20 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 update_kwargs["asil_level"] = data["asil_level"]
             if "make_or_buy" in data:
                 update_kwargs["make_or_buy"] = data["make_or_buy"]
-            item = self._svc().update_architecture_element(
-                arch_el_id=UUID(pk),
-                ctx=ctx,
-                expected_version=data.get("expected_version"),
-                title=data.get("title"),
-                description=data.get("description"),
-                element_type=data.get("element_type"),
-                # uid is read-only via REST: never forward from PATCH data
-                # (would overwrite stored uid with None). Set only via service/MCP.
-                **update_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_architecture_element(
+                    arch_el_id=UUID(pk),
+                    ctx=ctx,
+                    expected_version=data.get("expected_version"),
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    element_type=data.get("element_type"),
+                    # uid is read-only via REST: never forward from PATCH data
+                    # (would overwrite stored uid with None). Set only via service/MCP.
+                    **update_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "ArchitectureElement", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -3948,6 +4229,50 @@ class ArchitectureElementViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 # ---------------------------------------------------------------------------
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _TEST_CASE_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _TEST_CASE_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """ViewSet for TestCase CRUD operations (REQ-L2-RA-001)."""
 
@@ -4028,6 +4353,7 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         payload["baseline_drift"] = _baseline_drift_summary(item.artifact_id, ctx)
         return self.with_etag(Response(payload), item)
 
+    @extend_schema(responses={201: _TEST_CASE_CREATE_RESPONSE})
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/testcases/ — create a test case. Returns 201.
 
@@ -4059,30 +4385,31 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             )
             if definition_error is not None:
                 return definition_error
-            item = self._svc().create_test_case(
-                workspace_id=UUID(str(data["workspace_id"])),
-                title=data["title"],
-                ctx=ctx,
-                description=data.get("description", ""),
-                steps=data.get("steps") or None,
-                custom_fields=data.get("custom_fields"),
-                test_type_value=data.get("test_type"),
-                # #424: the client states provenance; `reviewed` is NOT part of
-                # the API surface (the service derives it from `origin`). This
-                # REST path is the productive persistence path of the UI
-                # (DeriveTestCasePanel -> testcasesApi.create), which is why it
-                # must forward `origin` at all.
-                origin=data.get("origin", "manual"),
-                # #402: off-nominal categorisation.
-                scenario_kind=data.get("scenario_kind", "nominal"),
-                # #2351: the requirement link is part of the create
-                # transaction now (invalid target -> 400 and no TestCase),
-                # instead of the old best-effort view block that swallowed
-                # every failure and still answered 201.
-                linked_requirement_id=data.get("linked_requirement_id"),
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "TestCase", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().create_test_case(
+                    workspace_id=UUID(str(data["workspace_id"])),
+                    title=data["title"],
+                    ctx=ctx,
+                    description=data.get("description", ""),
+                    steps=data.get("steps") or None,
+                    custom_fields=data.get("custom_fields"),
+                    test_type_value=data.get("test_type"),
+                    # #424: the client states provenance; `reviewed` is NOT part of
+                    # the API surface (the service derives it from `origin`). This
+                    # REST path is the productive persistence path of the UI
+                    # (DeriveTestCasePanel -> testcasesApi.create), which is why it
+                    # must forward `origin` at all.
+                    origin=data.get("origin", "manual"),
+                    # #402: off-nominal categorisation.
+                    scenario_kind=data.get("scenario_kind", "nominal"),
+                    # #2351: the requirement link is part of the create
+                    # transaction now (invalid target -> 400 and no TestCase),
+                    # instead of the old best-effort view block that swallowed
+                    # every failure and still answered 201.
+                    linked_requirement_id=data.get("linked_requirement_id"),
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "TestCase", item, ctx)
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
@@ -4105,7 +4432,7 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         # #1388/F3: and the response header that supplies the next tag.
         parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
         responses={
-            200: TestCaseSerializer,
+            200: _TEST_CASE_UPDATE_RESPONSE,
             412: _PRECONDITION_FAILED_RESPONSE,
         },
     )
@@ -4174,21 +4501,22 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             # GH-868: an If-Match header takes precedence (see RequirementViewSet).
             # GH-1396: the lazy loader runs only for header shapes that need a
             # real ETag comparison; a single strong integer tag stays read-free.
-            item = self._svc().update_test_case(
-                test_case_id=UUID(pk),
-                ctx=ctx,
-                title=data.get("title"),
-                description=data.get("description"),
-                change_reason=data.get("change_reason"),
-                expected_version=self.resolve_expected_version(
-                    request,
-                    data,
-                    current=lambda: self._svc().get_test_case(UUID(pk), ctx),
-                ),
-                **extra_kwargs,
-            )
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "TestCase", item, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                item = self._svc().update_test_case(
+                    test_case_id=UUID(pk),
+                    ctx=ctx,
+                    title=data.get("title"),
+                    description=data.get("description"),
+                    change_reason=data.get("change_reason"),
+                    expected_version=self.resolve_expected_version(
+                        request,
+                        data,
+                        current=lambda: self._svc().get_test_case(UUID(pk), ctx),
+                    ),
+                    **extra_kwargs,
+                )
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "TestCase", item, ctx)
         except (InvalidIfMatch, IfMatchMismatch) as exc:
             # GH-1396: malformed → 400 INVALID_IF_MATCH, unmatchable → 412.
             return self.if_match_error(request, exc)
@@ -4232,6 +4560,7 @@ class TestCaseViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+    @extend_schema(responses={200: _TEST_CASE_REVIEW_RESPONSE})
     @action(detail=True, methods=["post"], url_path="review")
     def review(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/testcases/{pk}/review/ — set the in-content review flag.
@@ -4671,8 +5000,9 @@ class ArtifactBulkUpdateView(APIView):
 
     Contract
     --------
-    * **200** — every entry was written; ``{"updated": [{artifact_id, version}],
-      "errors": []}``.
+    * **200** — ``{"updated": [{artifact_id, version}], "errors": []}``: every
+      entry was written. Entries a ``block`` reaction rule refused are listed in
+      ``errors`` as ``RULE_BLOCKED``; the others are written.
     * **409** — at least one entry was refused (stale version, freeze, unknown
       field, foreign workspace, …). **Nothing** was written; the body is the same
       ``{"updated": [], "errors": [...]}`` shape, so a client can mark the row by
@@ -4691,7 +5021,9 @@ class ArtifactBulkUpdateView(APIView):
         description=(
             "Applies 1..100 per-artifact writes in a single transaction. Either "
             "every entry is written (200) or none is (409) — the errors list "
-            "names the refusing entry by index and code. Supports the artifact "
+            "names the refusing entry by index and code. Only entries refused by "
+            "a reaction rule (RULE_BLOCKED) are left out while the others are "
+            "written (200). Supports the artifact "
             "types that have their own write service: Document and Requirement."
         ),
         request=BulkUpdateRequestSerializer,
@@ -4741,7 +5073,7 @@ class ArtifactBulkUpdateView(APIView):
         except Exception as exc:  # noqa: BLE001 — mapped by _service_error_response
             return _service_error_response(exc, lang)
 
-        if result.errors:
+        if result.errors and not result.updated:
             # 409 with the same body shape as the success case: the request was
             # well-formed and authorised, it conflicted with the stored state.
             return Response(result.to_dict(), status=status.HTTP_409_CONFLICT)
@@ -4855,6 +5187,50 @@ _VIEW_FORMAT_MARKDOWN = "markdown"
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _DOCUMENT_TRANSITION_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _DOCUMENT_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """REST surface for the ``Document`` artifact (Plan F F2-T5, ADR-026).
 
@@ -5078,7 +5454,10 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
     # ---------- Create ----------
 
-    @extend_schema(parameters=[_ETAG_RESPONSE_HEADER])
+    @extend_schema(
+        parameters=[_ETAG_RESPONSE_HEADER],
+        responses={201: _DOCUMENT_CREATE_RESPONSE},
+    )
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/documents/ — create a document. Returns 201.
 
@@ -5143,7 +5522,7 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         # the response supplies the next tag.
         parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
         responses={
-            200: DocumentSerializer,
+            200: _DOCUMENT_UPDATE_RESPONSE,
             412: _PRECONDITION_FAILED_RESPONSE,
         },
     )
@@ -5416,6 +5795,7 @@ class DocumentViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             return _service_error_response(exc, lang)
         return Response({"id": str(pk), "confirmed": True})
 
+    @extend_schema(responses={200: DocumentAdoptWriteResponseSerializer})
     @action(detail=True, methods=["post"], url_path="adopt")
     def adopt(self, request: Request, pk: str, **kwargs: Any) -> Response:
         """POST /api/v1/documents/{pk}/adopt/ — take over a repository file.
@@ -5666,6 +6046,50 @@ _WORK_ITEM_TRANSITION_RESPONSE = inline_serializer(
 
 
 
+@extend_schema_view(
+    transitions=(
+        extend_schema(
+            methods=["GET"],
+            summary="Read the workflow state and allowed transitions",
+            responses={
+                200: WorkflowTransitionsResponseSerializer,
+                403: OpenApiResponse(description="No access."),
+                404: OpenApiResponse(description="Not found."),
+            },
+        ),
+        extend_schema(
+            methods=["POST"],
+            summary="Perform a gated workflow transition",
+            request=WorkflowTransitionRequestSerializer,
+            responses={
+                200: _WORK_ITEM_TRANSITIONS_RESPONSE,
+                400: OpenApiResponse(
+                    description=(
+                        "target_state missing, malformed revision assertion or a "
+                        "blocking reaction rule (RULE_BLOCKED)."
+                    )
+                ),
+                403: OpenApiResponse(description="Transition not permitted."),
+                404: OpenApiResponse(description="Not found."),
+                409: OpenApiResponse(description="Stale workflow revision."),
+            },
+        ),
+    ),
+    reactivate=extend_schema(
+        summary="Reactivate a soft-deleted item",
+        responses={
+            200: _WORK_ITEM_REACTIVATE_RESPONSE,
+            400: OpenApiResponse(
+                description=(
+                    "Item is not currently outdated or a blocking reaction rule "
+                    "(RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Not found."),
+        },
+    ),
+)
 class WorkItemViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     """REST surface for the ``WorkItem`` artifact (Plan F F3-T5, #1374).
 
@@ -5826,7 +6250,10 @@ class WorkItemViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
     # ---------- Create ----------
 
-    @extend_schema(parameters=[_ETAG_RESPONSE_HEADER])
+    @extend_schema(
+        parameters=[_ETAG_RESPONSE_HEADER],
+        responses={201: _WORK_ITEM_CREATE_RESPONSE},
+    )
     def create(self, request: Request, **kwargs: Any) -> Response:
         """POST /api/v1/work-items/ — create a work item. Returns 201.
 
@@ -5883,7 +6310,7 @@ class WorkItemViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     @extend_schema(
         parameters=[_IF_MATCH_PARAMETER, _ETAG_RESPONSE_HEADER],
         responses={
-            200: WorkItemSerializer,
+            200: _WORK_ITEM_UPDATE_RESPONSE,
             412: _PRECONDITION_FAILED_RESPONSE,
         },
     )
@@ -6097,7 +6524,7 @@ class WorkItemViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
 
     @extend_schema(
         request=_WORK_ITEM_TRANSITION_REQUEST,
-        responses={200: _WORK_ITEM_TRANSITION_RESPONSE},
+        responses={200: _WORK_ITEM_SINGLE_TRANSITION_RESPONSE},
     )
     @action(detail=True, methods=["post"], url_path="transition")
     def transition(self, request: Request, pk: str, **kwargs: Any) -> Response:

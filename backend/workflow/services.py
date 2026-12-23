@@ -42,7 +42,7 @@ Architecture:
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -197,6 +197,50 @@ class AvailableTransitions:
 _definition_store: WorkflowDefinitionStore | None = None
 _transition_validator: TransitionValidator | None = None
 _lifecycle_manager: StateLifecycleManager | None = None
+
+#: Reaction-rules hook (SPEC-reaction-rules 6.6). Registered by
+#: ``ApplicationConfig.ready``; receives ``(ctx, entity, item_type, from_state,
+#: to_state)`` and returns a ``RuleOutcome`` (or raises ``RuleBlocked``).
+TransitionHook = Callable[[AuthContext, Any, str, str, str], Any]
+_transition_hook: TransitionHook | None = None
+
+
+def register_transition_hook(hook: TransitionHook) -> None:
+    """Set the hook that runs the reaction rules on a workflow transition.
+
+    Called once from :class:`application.apps.ApplicationConfig` so the workflow
+    engine (Layer 1) never imports the application layer itself.
+    """
+    global _transition_hook
+    _transition_hook = hook
+
+
+def _run_transition_hook(
+    ctx: AuthContext,
+    item_id: UUID,
+    item_type: str,
+    from_state: str,
+    to_state: str,
+) -> Any:
+    """Evaluate the registered transition hook for one item, if any.
+
+    Raises whatever the hook raises (a ``RuleBlocked`` rolls back the caller's
+    transaction). Unbacked or missing rows have no rules and are skipped.
+    """
+    if _transition_hook is None:
+        return None
+    try:
+        model = model_for(item_type)
+    except KeyError:
+        return None
+    entity = (
+        model.objects.select_related("artifact")
+        .filter(pk=item_id)
+        .first()
+    )
+    if entity is None:
+        return None
+    return _transition_hook(ctx, entity, item_type, from_state, to_state)
 
 
 def _get_store() -> WorkflowDefinitionStore:
@@ -396,6 +440,13 @@ def transition(
                 change_reason=change_reason,
                 expected_version=expected_version,
                 item_state=item_state,
+            )
+            _run_transition_hook(
+                ctx,
+                item_id_uuid,
+                item_type,
+                outcome.previous_state,
+                outcome.new_state,
             )
             _publish_transitioned_event(
                 item_id=item_id_uuid,
@@ -708,27 +759,38 @@ def outdate(
     )
 
     lifecycle = _get_lifecycle()
-    state = lifecycle.get_item_state(item_id_uuid, item_type, workspace_uuid)
+    with transaction.atomic():
+        state = lifecycle.get_item_state(item_id_uuid, item_type, workspace_uuid)
 
-    # Spec §4.3: outdate() deliberately bypasses the TransitionValidator
-    # (it is the system-level escape hatch), so Rule 0 never fires here — an
-    # agent could otherwise soft-delete its own proposal and make the human
-    # review disappear. Guard it explicitly.
-    if state is not None:
-        assert_agent_may_not_remove_proposal(ctx, state.current_state)
+        # Spec §4.3: outdate() deliberately bypasses the TransitionValidator
+        # (it is the system-level escape hatch), so Rule 0 never fires here — an
+        # agent could otherwise soft-delete its own proposal and make the human
+        # review disappear. Guard it explicitly.
+        if state is not None:
+            assert_agent_may_not_remove_proposal(ctx, state.current_state)
 
-    if state is None:
-        if not allow_lazy_init:
-            raise WorkflowItemNotFoundError(
-                f"No workflow-tracked {item_type} {item_id_uuid} in workspace "
-                f"{workspace_uuid}."
+        if state is None:
+            if not allow_lazy_init:
+                raise WorkflowItemNotFoundError(
+                    f"No workflow-tracked {item_type} {item_id_uuid} in workspace "
+                    f"{workspace_uuid}."
+                )
+            dto = _get_store().get_definition(workspace_uuid, item_type)
+            state = lifecycle.ensure_item_state(
+                item_id_uuid, item_type, workspace_uuid, dto.initial_state
             )
-        dto = _get_store().get_definition(workspace_uuid, item_type)
-        state = lifecycle.ensure_item_state(
-            item_id_uuid, item_type, workspace_uuid, dto.initial_state
-        )
 
-    _set_lifecycle_status(item_id_uuid, item_type, OUTDATED_STATUS)
+        _set_lifecycle_status(item_id_uuid, item_type, OUTDATED_STATUS)
+        # Outdate counts as a transition for the reaction rules (SPEC 4.4/6.6):
+        # the rule sees the workflow state it leaves and the system state
+        # "outdated" it enters.
+        _run_transition_hook(
+            ctx,
+            item_id_uuid,
+            item_type,
+            state.current_state,
+            OUTDATED_STATUS,
+        )
 
     return TransitionResult(
         item_id=item_id_uuid,
@@ -810,32 +872,46 @@ def reactivate(
         ctx, artifact_id, workspace_id=workspace_uuid
     )
 
-    current_flag = (
-        Artifact.objects.filter(pk=artifact_id)
-        .values_list("lifecycle_status", flat=True)
-        .first()
-    )
-    if current_flag != OUTDATED_STATUS:
-        raise ValueError("item is not outdated")
+    with transaction.atomic():
+        current_flag = (
+            Artifact.objects.filter(pk=artifact_id)
+            .values_list("lifecycle_status", flat=True)
+            .first()
+        )
+        if current_flag != OUTDATED_STATUS:
+            raise ValueError("item is not outdated")
 
-    _set_lifecycle_status(item_id_uuid, item_type, LifecycleStatus.ACTIVE)
+        _set_lifecycle_status(item_id_uuid, item_type, LifecycleStatus.ACTIVE)
 
-    state = _get_lifecycle().get_item_state(item_id_uuid, item_type, workspace_uuid)
-    # #2020: GlossaryTerm is the one workflow-tracked item type whose wire
-    # ``status`` is derived from the backing Artifact's soft-delete flag
-    # ("active"/"outdated", see GlossaryTermDTO.from_orm) instead of from
-    # WorkflowItemState.current_state — its workflow states are
-    # draft/in_review/approved/deprecated. Reporting the preserved workflow
-    # state here made ``glossary.reactivate`` answer ``status="draft"`` while
-    # ``glossary.get``/``glossary.query`` answer ``status="active"`` for the
-    # very same term. Align only the reported value: the state row and the
-    # workflow definition (including ``glossary_term_default.states[0]``)
-    # stay untouched.
-    new_state = (
-        LifecycleStatus.ACTIVE.value
-        if item_type == "GlossaryTerm"
-        else (state.current_state if state is not None else "")
-    )
+        state = _get_lifecycle().get_item_state(
+            item_id_uuid, item_type, workspace_uuid
+        )
+        # #2020: GlossaryTerm is the one workflow-tracked item type whose wire
+        # ``status`` is derived from the backing Artifact's soft-delete flag
+        # ("active"/"outdated", see GlossaryTermDTO.from_orm) instead of from
+        # WorkflowItemState.current_state — its workflow states are
+        # draft/in_review/approved/deprecated. Reporting the preserved workflow
+        # state here made ``glossary.reactivate`` answer ``status="draft"`` while
+        # ``glossary.get``/``glossary.query`` answer ``status="active"`` for the
+        # very same term. Align only the reported value: the state row and the
+        # workflow definition (including ``glossary_term_default.states[0]``)
+        # stay untouched.
+        new_state = (
+            LifecycleStatus.ACTIVE.value
+            if item_type == "GlossaryTerm"
+            else (state.current_state if state is not None else "")
+        )
+        # Reactivate counts as a transition for the reaction rules (SPEC
+        # 4.4/6.6): the rule sees "outdated" and the workflow state the item
+        # returns to. The hook receives the real workflow state even for
+        # GlossaryTerm, whose reported wire value above is "active".
+        _run_transition_hook(
+            ctx,
+            item_id_uuid,
+            item_type,
+            OUTDATED_STATUS,
+            state.current_state if state is not None else "",
+        )
     return TransitionResult(
         item_id=item_id_uuid,
         previous_state=OUTDATED_STATUS,

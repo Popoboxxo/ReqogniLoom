@@ -6,6 +6,10 @@ the single read seam — the existing Document release freeze keeps its own
 service, but both resolve the same ``freeze_on_enter`` flag from the workspace
 workflow definition.
 
+Two readers share the lookup: :func:`is_released` answers for every artifact
+type (reaction rules), :func:`is_frozen` keeps the write gate limited to
+Requirements and ArchitectureElements.
+
 Decision E6: the **requirement's** state decides an allocation. A frozen
 ArchitectureElement may itself not move, but it stays a valid allocation
 target.
@@ -15,7 +19,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from persistence.models import ArchitectureElement, Artifact, Requirement
+from persistence.artifact_backing import ARTIFACT_TYPE_MODELS, model_for
+from persistence.models import Artifact
 
 logger = logging.getLogger(__name__)
 
@@ -50,14 +55,9 @@ class FreezeInfo:
 
 
 def _entity_id(artifact: Artifact, item_type: str):
-    if item_type == "Requirement":
-        return (
-            Requirement.unscoped.filter(artifact_id=artifact.id)
-            .values_list("id", flat=True)
-            .first()
-        )
     return (
-        ArchitectureElement.unscoped.filter(artifact_id=artifact.id)
+        model_for(item_type)
+        .unscoped.filter(artifact_id=artifact.id)
         .values_list("id", flat=True)
         .first()
     )
@@ -74,8 +74,23 @@ def is_frozen(artifact: Artifact) -> FreezeInfo | None:
     treating an unreadable freeze gate as "writable". All three call sites rely
     on ``None`` meaning writable; that contract is preserved.
     """
+    if getattr(artifact, "artifact_type", None) not in _SUPPORTED_TYPES:
+        return None
+    return is_released(artifact)
+
+
+def is_released(artifact: Artifact) -> FreezeInfo | None:
+    """Return the freezing state of *artifact*, whatever its type.
+
+    ``None`` means "not released": the current state does not freeze, or the
+    artifact has no backing row, workflow state or known type.
+
+    Raises:
+        ArtifactFreezeLookupError: the state could not be read; callers must
+            not treat the artifact as writable.
+    """
     item_type = getattr(artifact, "artifact_type", None)
-    if item_type not in _SUPPORTED_TYPES:
+    if item_type not in ARTIFACT_TYPE_MODELS:
         return None
     try:
         from workflow import state_reader

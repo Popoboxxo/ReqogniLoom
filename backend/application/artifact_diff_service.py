@@ -71,11 +71,13 @@ from uuid import UUID
 
 from application.artifact_version_service import (
     ArtifactVersionService,
+    json_safe,
     lineage_anchor_artifact_id,
 )
 from application.base import NotFoundError, ServiceBase
 from application.models import Adr, Goal, Issue, MainGoal, Risk
 from auth_tenancy.context import AuthContext
+from baseline.state_capture import capture_envelope_fields
 from link_types.catalog import normalize_artifact_type
 from persistence.models import (
     ArchitectureElement,
@@ -123,13 +125,62 @@ _JSON_FIELDS = frozenset({"steps"})
 # "status changed from X to Y", not a content diff keyed on a lock counter
 # that status changes never advance.
 _ENTITY_FIELDS: dict[str, list[str]] = {
-    "Requirement": ["title", "description", "category"],
-    "ArchitectureElement": ["title", "description", "element_type"],
-    "TestCase": ["title", "description", "steps", "origin", "reviewed", "scenario_kind"],
-    "StakeholderNeed": ["title", "description", "category"],
-    "Adr": ["title", "description", "context", "consequences"],
-    "Risk": ["title", "description", "category", "probability", "impact"],
-    "Issue": ["title", "description", "severity", "category"],
+    "Requirement": [
+        "title",
+        "description",
+        "category",
+        "uid",
+        "type",
+        "rationale",
+        "source",
+        "acceptance_criteria",
+        "acceptance_criteria_items",
+        "level",
+        "allocation_intent",
+        "complexity_fibonacci",
+        "verification_method",
+    ],
+    "ArchitectureElement": [
+        "title",
+        "description",
+        "element_type",
+        "uid",
+        "parent_id",
+        "asil_level",
+        "make_or_buy",
+    ],
+    "TestCase": [
+        "title",
+        "description",
+        "steps",
+        "origin",
+        "reviewed",
+        "scenario_kind",
+        "test_type",
+    ],
+    "StakeholderNeed": ["title", "description", "category", "moscow_priority"],
+    "Adr": ["title", "description", "context", "decision", "consequences"],
+    "Risk": [
+        "title",
+        "description",
+        "category",
+        "probability",
+        "impact",
+        "detection",
+        "severity",
+        "mitigation_strategy",
+        "owner_name",
+        "owner_user_id",
+    ],
+    "Issue": [
+        "title",
+        "description",
+        "severity",
+        "category",
+        "assignee_id",
+        "due_date",
+        "tags",
+    ],
     "GlossaryTerm": ["term", "definition", "synonyms", "abbreviation"],
     # REQ-142: Diagram records a real snapshot per content revision, unlike the
     # single-row entities above — served through the generic diff()/list_versions()
@@ -217,7 +268,14 @@ _ENTITY_FIELDS: dict[str, list[str]] = {
         "invariants",
         "parameters_snapshot",
     ],
-    "ChangeRequest": ["title", "description", "impact_assessment"],
+    "ChangeRequest": [
+        "title",
+        "description",
+        "impact_assessment",
+        "change_reason",
+        "assigned_reviewer_id",
+        "impact_override_reason",
+    ],
     # Issue #2329: the strategy artifact records a content revision on create
     # and on every write, so ``versions``/``diff`` need a payload. ``status`` is
     # deliberately absent: it lives in ``WorkflowItemState`` and has no column
@@ -393,7 +451,7 @@ class ArtifactDiffService(ServiceBase):
         fields = _ENTITY_FIELDS.get(entity_type, [])
         snapshot: dict[str, Any] = {}
         for field_name in fields:
-            value = getattr(entity, field_name, None)
+            value = json_safe(getattr(entity, field_name, None))
             if field_name == "steps" and value is not None:
                 # Issue #1564: a legacy and a typed row that describe the same
                 # scenario must diff as equal. An unparseable shape keeps its
@@ -409,6 +467,15 @@ class ArtifactDiffService(ServiceBase):
             if field_name in _JSON_FIELDS and value is not None:
                 value = json.dumps(value, sort_keys=True, ensure_ascii=False)
             snapshot[field_name] = value if value is not None else ""
+        if fields:
+            # ``custom_fields``/``owner``/``reporter``/``priority`` live on the
+            # backing Artifact: a plain getattr would render them always empty.
+            envelope = capture_envelope_fields(
+                getattr(entity, "artifact_id", None),
+                getattr(entity, "tenant_id", None),
+            )
+            for name, value in envelope.items():
+                snapshot[name] = value if value is not None else ""
         return snapshot
 
     # ------------------------------------------------------------------

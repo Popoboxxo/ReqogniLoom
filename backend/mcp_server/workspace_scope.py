@@ -480,6 +480,8 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
 #:   handler-side enforcement rather than inferring it from the schema alone.
 TOOL_ENFORCED_WORKSPACE_SCOPE: frozenset[str] = frozenset(
     {
+        "reaction_rule.get",
+        "reaction_rule.list",
         "memory.query",
         "memory.list",
         "memory.get",
@@ -649,7 +651,9 @@ TENANT_SCOPED_READ_TOOLS: frozenset[str] = frozenset(
 #: resolve a target, and the fail-closed fence would otherwise make the list
 #: unreachable for every fenced key. The tool must narrow its result itself —
 #: ``workspace.list`` does so through ``WorkspaceService.list_workspaces``.
-FENCE_FILTERED_TOOLS: frozenset[str] = frozenset({"workspace.list"})
+FENCE_FILTERED_TOOLS: frozenset[str] = frozenset(
+    {"workspace.list", "reaction_rule.list", "reaction_rule.get"}
+)
 
 
 # ---------------------------------------------------------------------------

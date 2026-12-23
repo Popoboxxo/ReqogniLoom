@@ -73,6 +73,14 @@ from persistence.transactions import atomic_transaction
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    updated_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -415,6 +423,7 @@ class TestService(ServiceBase):
     # ---------- CRUD (REQ-L2-AS-005) ----------
 
     @atomic_transaction
+    @rule_write()
     def create_test_case(
         self,
         workspace_id: UUID,
@@ -588,9 +597,11 @@ class TestService(ServiceBase):
                 },
             )
         )
+        note_write(ctx, test_case, "TestCase", {}, chosen_names({"title": title, "description": description, "test_type": test_type, "steps": steps, "uid": uid, "custom_fields": custom_fields, "origin": origin, "scenario_kind": scenario_kind}, test_type=DEFAULT_TEST_TYPE, origin=TestCaseOrigin.MANUAL, scenario_kind=ScenarioKind.NOMINAL))
         return test_case
 
     @atomic_transaction
+    @rule_write()
     def update_test_case(
         self,
         test_case_id: UUID,
@@ -647,6 +658,7 @@ class TestService(ServiceBase):
 
         # #269 finding 5: snapshot BEFORE any assignment so the version bump
         # below can be gated on a real value change.
+        _attributes_before = attribute_values(test_case)
         _before = snapshot_versioned_fields(test_case)
         _custom_fields_changed = False
 
@@ -747,9 +759,16 @@ class TestService(ServiceBase):
                 payload={"artifact_id": str(test_case.artifact_id)},
             )
         )
+        note_write(ctx, test_case, "TestCase", _attributes_before, updated_names(
+            {"title": title, "description": description, "steps": steps},
+            test_type=test_type,
+            custom_fields=custom_fields,
+            scenario_kind=scenario_kind,
+        ))
         return test_case
 
     @atomic_transaction
+    @rule_write()
     def mark_reviewed(
         self,
         test_case_id: UUID,
@@ -800,6 +819,7 @@ class TestService(ServiceBase):
         if test_case is None:
             raise NotFoundError(f"TestCase {test_case_id} not found")
 
+        _attributes_before = attribute_values(test_case)
         target = bool(reviewed)
         if test_case.reviewed != target:
             test_case.reviewed = target
@@ -828,9 +848,11 @@ class TestService(ServiceBase):
         # #2351: the response is built from this instance, so it reports the
         # real requirement links instead of an empty placeholder.
         test_case.linked_requirement_ids = self._verifies_requirement_ids(test_case)
+        note_write(ctx, test_case, "TestCase", _attributes_before, ["reviewed"])
         return test_case
 
     @atomic_transaction
+    @rule_write()
     def update_test_status(
         self,
         test_case_id: UUID,
@@ -869,6 +891,7 @@ class TestService(ServiceBase):
         # (persisted here too, so old rows migrate on their next status write).
         # No schema migration is involved: Artifact.custom_fields already exists
         # and the no-status-column invariant stays intact.
+        _attributes_before = attribute_values(test_case)
         artifact = test_case.artifact
         custom_fields = (
             dict(artifact.custom_fields)
@@ -902,6 +925,7 @@ class TestService(ServiceBase):
             )
 
         self._audit(ctx=ctx, operation="update", entity_type="TestCase", entity_id=test_case_id)
+        note_write(ctx, test_case, "TestCase", _attributes_before, [EXECUTION_STATUS_FIELD])
         return test_case
 
     @atomic_transaction
@@ -936,6 +960,7 @@ class TestService(ServiceBase):
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of hard-deleting the row.
+        before_delete(ctx, test_case.artifact_id)
         from workflow.services import outdate
 
         outdate(

@@ -51,14 +51,14 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 193 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 203 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 142 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 185 | Decorators × Router-Präfix |
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
-| MCP-Tool-Gruppen (Präfixe) | 51 | `tool-manifest.json` |
-| MCP-Tools | 377 | `tool-manifest.json` |
+| MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
+| MCP-Tools | 379 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
@@ -250,6 +250,7 @@ Dateien mit "(kein Test)".
 | `WF-05` | **Create-Form- & Tree-Display-Konfiguration** | Feldauswahl für Anlege-Dialog und Navigationsbaum pro Typ auf drei Ebenen (user / workspace / global). | `/api/v1/users/me/create-form-config/`, `/api/v1/system/create-form-config/`, `/api/v1/workspaces/{workspace_id}/create-form-config/`, `/api/v1/users/me/tree-display-config/`, `/api/v1/system/tree-display-config/`, `/api/v1/workspaces/{workspace_id}/tree-display-config/` | `create_form_definition` (4), `tree_display_config` (2) | — | `backend/rest_api/tests/test_create_form_config_views.py`, `backend/rest_api/tests/test_tree_display_config_views.py`, `backend/mcp_server/tests/test_create_form_config_tool_group.py` |
 | `WF-06` | **Gespeicherte Sichten & Tabellenzustand** | Benannte, wieder ausführbare Tabellensichten (privat oder workspaceweit) plus das eigene Tabellen-Layout des Aufrufers. | `/api/v1/saved-views/`, `/api/v1/saved-views/{pk}/`, `/api/v1/saved-views/{pk}/apply/`, `/api/v1/users/me/table-view-state/`, `/api/v1/artifacts/table/` | `saved_view` (5) | — | `backend/rest_api/tests/test_saved_view_views.py`, `backend/application/tests/test_table_query_service.py`, `backend/mcp_server/tests/test_saved_view_tools.py` |
 | `WF-07` | **Präferenzwerte** | Registry bekannter Präferenz-Schlüssel mit Auflösung user < workspace < global auf drei Ebenen. | `/api/v1/preference-values/registry/`, `/api/v1/users/me/preference-values/`, `/api/v1/users/me/preference-values/effective/`, `/api/v1/workspaces/{workspace_id}/preference-values/`, `/api/v1/workspaces/{workspace_id}/preference-values/effective/`, `/api/v1/system/preference-values/`, `/api/v1/users/me/preferences/` | `preference` (4) | `/profile` | `backend/rest_api/tests/test_preference_value_views.py`, `backend/mcp_server/tests/test_preference_tool_group.py` |
+| `WF-08` | **Reaktionsregeln** | Admin-konfigurierte Regeln auf Attributänderungen/Statuswechsel (set_value, warn, block, add_comment, recompute_linked) mit Probelauf, Job-Steuerung, Regelprotokoll und Nachrechnen. REST ist die volle Verwaltung; MCP v1 liest nur (reaction_rule.*). | `/api/v1/reaction-rules/`, `/api/v1/reaction-rules/{rule_id}/`, `/api/v1/reaction-rules/validate/`, `/api/v1/reaction-rules/{rule_id}/dry-run/`, `/api/v1/reaction-rules/jobs/`, `/api/v1/reaction-rules/jobs/{job_id}/retry/`, `/api/v1/reaction-rules/jobs/{job_id}/cancel/`, `/api/v1/reaction-rules/log/`, `/api/v1/reaction-rules/recompute/`, `/api/v1/reaction-rules/capabilities/` | `reaction_rule` (2) | — | `backend/rest_api/tests/test_reaction_rule_api.py`, `backend/mcp_server/tests/test_reaction_rule_tool_group.py`, `backend/application/tests/test_reaction_rule_service.py` |
 
 ### A8 · KI, Memory & Prompts
 
@@ -476,6 +477,16 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/prompt-variables/` | `PromptVariableListView` |
 | `/api/v1/prompt-variables/{name}/` | `PromptVariableDetailView` |
 | `/api/v1/public/banners/login/` | `PublicLoginBannerView` |
+| `/api/v1/reaction-rules/` | `ReactionRuleCollectionView` |
+| `/api/v1/reaction-rules/{rule_id}/` | `ReactionRuleDetailView` |
+| `/api/v1/reaction-rules/{rule_id}/dry-run/` | `ReactionRuleDryRunView` |
+| `/api/v1/reaction-rules/capabilities/` | `ReactionRuleCapabilitiesView` |
+| `/api/v1/reaction-rules/jobs/` | `ReactionRuleJobsListView` |
+| `/api/v1/reaction-rules/jobs/{job_id}/cancel/` | `ReactionRuleJobCancelView` |
+| `/api/v1/reaction-rules/jobs/{job_id}/retry/` | `ReactionRuleJobRetryView` |
+| `/api/v1/reaction-rules/log/` | `ReactionRuleLogView` |
+| `/api/v1/reaction-rules/recompute/` | `ReactionRuleRecomputeView` |
+| `/api/v1/reaction-rules/validate/` | `ReactionRuleValidateView` |
 | `/api/v1/requirements/{pk}/history/` | `RequirementHistoryView` |
 | `/api/v1/requirements/{requirement_id}/release/` | `RequirementReleaseView` |
 | `/api/v1/reviews/` | `ReviewsPendingView` |
@@ -839,6 +850,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `prompt_template` | 10 | `prompt_template.create`, `prompt_template.delete`, `prompt_template.get`, `prompt_template.list`, `prompt_template.render_preview`, `prompt_template.reset`, `prompt_template.review`, `prompt_template.slot_delete`, `prompt_template.update`, `prompt_template.validate` |
 | `prompt_variable` | 4 | `prompt_variable.clear`, `prompt_variable.get`, `prompt_variable.list`, `prompt_variable.set` |
 | `quality` | 2 | `quality.assess`, `quality.query` |
+| `reaction_rule` | 2 | `reaction_rule.get`, `reaction_rule.list` |
 | `requirement` | 18 | `requirement.accept_decomposition`, `requirement.acceptance_criteria.check`, `requirement.acceptance_criteria.get`, `requirement.acceptance_criteria.set`, `requirement.check_consistency`, `requirement.check_consistency_status`, `requirement.create`, `requirement.decompose`, `requirement.delete`, `requirement.derive`, `requirement.get`, `requirement.outdate`, `requirement.query`, `requirement.reactivate`, `requirement.release`, `requirement.suggest_level`, `requirement.update`, `requirement.validate` |
 | `requirement_bundle` | 3 | `requirement_bundle.attribute_schema`, `requirement_bundle.compression_status`, `requirement_bundle.export` |
 | `review` | 4 | `review.approve`, `review.list_pending`, `review.reject`, `review.request_changes` |

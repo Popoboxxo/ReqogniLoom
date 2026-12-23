@@ -75,7 +75,6 @@ from application.optimistic_lock import (
     lock_for_version_check,
 )
 from auth_tenancy.context import AuthContext
-from persistence.custom_fields import coerce_custom_fields
 from persistence.models import Artifact, Document, Tenant, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
@@ -83,6 +82,14 @@ from workflow import state_reader
 # Sentinel: "parameter omitted" vs "clear custom_fields to {}" (shared, see
 # application.sentinels; R2C-002).
 from application.sentinels import UNSET as _UNSET
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    chosen_names,
+    updated_names,
+    note_write,
+    rule_write,
+)
 
 
 
@@ -158,24 +165,8 @@ def _clean_body(body: str) -> str:
 
 
 def _document_snapshot(document: Document) -> dict[str, Any]:
-    """Return a JSON-safe content snapshot of *document* for ``ArtifactVersion``.
-
-    ``snapshot_fields`` reads the diffable field list verbatim; ``doc_date`` is
-    the one ``date`` in it, and the version payload is a JSONField — an
-    unserialisable value would turn every recorded revision into a 500. Storing
-    the ISO-8601 string keeps the snapshot human-readable and stable.
-    """
-    payload = snapshot_fields(document, DOCUMENT_ITEM_TYPE)
-    doc_date = payload.get("doc_date")
-    if doc_date is not None:
-        payload["doc_date"] = doc_date.isoformat()
-    # Issue #2026: custom_fields lives on the backing Artifact (F-2), not on
-    # the Document row. snapshot_fields' plain getattr would store None for
-    # every revision, so resolve the real map here.
-    payload["custom_fields"] = coerce_custom_fields(
-        getattr(document.artifact, "custom_fields", None)
-    )
-    return payload
+    """Return the JSON-safe content snapshot of *document* for ``ArtifactVersion``."""
+    return snapshot_fields(document, DOCUMENT_ITEM_TYPE)
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +364,7 @@ class DocumentService(ServiceBase):
     # ---------- Create ----------
 
     @atomic_transaction
+    @rule_write()
     def create_document(
         self,
         workspace_id: UUID,
@@ -511,11 +503,13 @@ class DocumentService(ServiceBase):
                 },
             )
         )
+        note_write(ctx, document, "Document", {}, chosen_names({"title": title, "kind": kind, "description": description, "body": body, "doc_date": doc_date, "uid": uid, "custom_fields": custom_fields}))
         return document
 
     # ---------- Update ----------
 
     @atomic_transaction
+    @rule_write()
     def update_document(
         self,
         document_id: UUID,
@@ -601,6 +595,7 @@ class DocumentService(ServiceBase):
         self._assert_fields_writable(document, supplied)
         assert_expected_version(document, expected_version, entity_type="Document")
 
+        _attributes_before = attribute_values(document)
         before = snapshot_versioned_fields(document)
         custom_fields_changed = False
 
@@ -676,6 +671,11 @@ class DocumentService(ServiceBase):
             entity_id=document.id,
             change_reason=change_reason,
         )
+        note_write(ctx, document, "Document", _attributes_before, updated_names(
+            {"title": title, "kind": kind, "description": description, "body": body},
+            doc_date=doc_date,
+            custom_fields=custom_fields,
+        ))
         return document
 
     # ---------- Release / re-open ----------
@@ -1135,6 +1135,7 @@ class DocumentService(ServiceBase):
                     "document. Please describe why it is being deleted."
                 )
 
+        before_delete(ctx, document.artifact_id)
         from workflow.services import outdate
 
         outdate(
@@ -1198,6 +1199,11 @@ class DocumentService(ServiceBase):
                 ctx=ctx,
             )
         except ValueError as exc:
+            if getattr(exc, "code", None) == "RULE_BLOCKED":
+                # A block rule is a domain refusal with its own code and rule
+                # name; the generic ValueError wording below must not flatten
+                # it. Checked by code to keep the R2S-009 import graph clean.
+                raise
             # ``reactivate`` raises a bare ValueError both for "no backing
             # artifact" (impossible here) and "not outdated" (a client error).
             raise ValidationError(

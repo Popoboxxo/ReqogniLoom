@@ -1454,6 +1454,14 @@ class Artifact(TenantScopedModel):
             "A GIN index (pl_artifact_custom_fields_gin) backs JSONB queries."
         ),
     )
+    manual_overrides = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Names of computed attributes whose value was set manually. "
+            "Reaction rules leave them alone until they are reset."
+        ),
+    )
     # ReqIF identity (issue #1003): the *external* identity of an artifact in a
     # foreign requirements tool, kept strictly separate from the local,
     # auto-generated ``uid`` (issue #932). Before this split, ``uid`` served
@@ -1610,7 +1618,8 @@ class ArtifactVersion(TenantScopedModel):
     ``revision`` is a real revision number (1, 2, 3, …), deliberately distinct
     from ``AuditableModel.version``, which is an optimistic-lock counter and
     carries no history (issue #213). Rows are append-only: no service method
-    issues UPDATE or DELETE against this table.
+    issues DELETE against this table, and the only UPDATE is
+    ``refresh_head_revision`` completing a Goal/MainGoal lineage revision.
 
     ``payload`` is the full field snapshot as written, not a delta. Diffs are
     computed on read (``ArtifactDiffService``), so a stored snapshot never has
@@ -3915,7 +3924,9 @@ class Risk(TenantScopedModel):
         ACCEPTED = "Accepted"
         CLOSED = "Closed"
 
-    # Severity is derived from risk_score: low=1-3, medium=4-8, high>=9
+    # Reference severity mapping used by the shipped ``risk_severity`` rule:
+    # low=1-3, medium=4-8, high>=9. Kept as the single mapping the rule's matrix
+    # is asserted against (and used by the legacy repair command).
     class Severity(models.TextChoices):
         LOW = "low"
         MEDIUM = "medium"
@@ -3954,9 +3965,24 @@ class Risk(TenantScopedModel):
         max_length=16, choices=Impact.choices, default=Impact.LOW
     )
     risk_score = models.IntegerField(default=1)
-    # Persisted severity (low/medium/high) derived from risk_score
+    # Persisted severity (low/medium/high), computed by the shipped tenant-wide
+    # ``risk_severity`` reaction rule from probability x impact (SPEC-reaction-
+    # rules 7.4). Nullable on purpose: ``None`` is "nicht bewertet" (not
+    # assessed) -- a Risk whose probability/impact cannot be evaluated has no
+    # honest severity. There is deliberately no ``low`` default: a default would
+    # invent an assessment nobody made (A-05). A value that deviates from the
+    # rule's matrix is a manual override and is listed in
+    # ``Artifact.manual_overrides``; the rule never overwrites it.
     severity = models.CharField(
-        max_length=16, choices=Severity.choices, default=Severity.LOW
+        max_length=16,
+        choices=Severity.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "Computed by the 'risk_severity' reaction rule from probability x "
+            "impact; empty means 'not assessed'. A manually set value is kept "
+            "in the backing Artifact's manual_overrides."
+        ),
     )
     # Attribut v3 WS7 (#940): the legacy free-text owner column is renamed to
     # ``owner_name`` so it no longer shadows the Artifact-level ``owner`` Actor
@@ -4051,7 +4077,13 @@ class Risk(TenantScopedModel):
 
     @staticmethod
     def score_to_severity(score: int) -> str:
-        """Map numeric score to severity label (REQ-L3-RISK-007)."""
+        """Map numeric score to severity label (REQ-L3-RISK-007).
+
+        Reference mapping only: the shipped ``risk_severity`` reaction rule owns
+        the value now, and its matrix is asserted to equal this function for
+        every probability x impact pair. The legacy repair command still uses it
+        to fold a numeric RPN onto the enum.
+        """
         if score >= 9:
             return Risk.Severity.HIGH
         if score >= 4:
@@ -6846,6 +6878,141 @@ class SystemArtifactVectorSettings(AuditableModel):
         return f"SystemArtifactVectorSettings({self.vector_backend or 'env'})"
 
 
+class ReactionRule(TenantScopedModel):
+    """Admin-configured reaction to attribute changes or transitions.
+
+    ``workspace`` NULL means tenant-wide; a workspace rule with the same ``key``
+    replaces it (SPEC-reaction-rules 3 and 6.2). Written only through
+    :class:`application.reaction_rule_service.ReactionRuleService`.
+    """
+
+    workspace = models.ForeignKey(
+        "persistence.Workspace",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="reaction_rules",
+    )
+    key = models.CharField(max_length=100)
+    name = models.CharField(max_length=200)
+    item_type = models.CharField(max_length=64)
+    active = models.BooleanField(default=True)
+    order = models.IntegerField(default=100)
+    trigger = models.JSONField(default=dict)
+    condition = models.TextField(blank=True, default="")
+    actions = models.JSONField(default=list)
+    matrices = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True, default="")
+
+    class Meta:
+        db_table = "pl_reaction_rule"
+        ordering = ["order", "key"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "workspace", "key"],
+                name="uq_reaction_rule_key",
+                nulls_distinct=False,
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["tenant", "item_type", "workspace"],
+                name="ix_reaction_rule_type",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - debug helper
+        return f"ReactionRule({self.key})"
+
+
+class ReactionJob(TenantScopedModel):
+    """One asynchronous reaction-rule recomputation (SPEC-reaction-rules 4.4/6.5).
+
+    Created inline in the writer's transaction; ``run`` executes it from a
+    Celery task (nudged by ``transaction.on_commit`` or picked up by the beat
+    sweeper). ``kind='linked'`` recomputes the linked targets of a rule;
+    ``kind='workspace'`` recomputes every item of a workspace/item type in
+    blocks with a resume cursor.
+    """
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        RUNNING = "running", "Running"
+        SUCCEEDED = "succeeded", "Succeeded"
+        PARTIAL = "partial", "Partial"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    class Kind(models.TextChoices):
+        LINKED = "linked", "Linked"
+        WORKSPACE = "workspace", "Workspace"
+
+    rule = models.ForeignKey(
+        ReactionRule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reaction_jobs",
+    )
+    source_artifact = models.ForeignKey(
+        "persistence.Artifact",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reaction_jobs",
+    )
+    triggered_by = models.ForeignKey(
+        "persistence.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.QUEUED
+    )
+    kind = models.CharField(
+        max_length=16, choices=Kind.choices, default=Kind.LINKED
+    )
+    workspace_id = models.UUIDField(null=True, blank=True, db_index=True)
+    item_type = models.CharField(max_length=64, blank=True, default="")
+    targets = models.JSONField(default=list, blank=True)
+    total = models.PositiveIntegerField(default=0)
+    changed = models.PositiveIntegerField(default=0)
+    skipped = models.PositiveIntegerField(default=0)
+    failed_count = models.PositiveIntegerField(default=0)
+    errors = models.JSONField(default=list, blank=True)
+    loop_detected = models.BooleanField(default=False)
+    resume_cursor = models.CharField(max_length=64, blank=True, default="")
+
+    class Meta:
+        db_table = "pl_reaction_job"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(
+                fields=["tenant", "status"], name="ix_reaction_job_status"
+            ),
+            models.Index(
+                fields=["tenant", "rule", "status"],
+                name="ix_reaction_job_rule_status",
+            ),
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "rule", "source_artifact"],
+                condition=models.Q(
+                    status="queued",
+                    rule__isnull=False,
+                    source_artifact__isnull=False,
+                ),
+                name="uq_reaction_job_queued",
+            ),
+        ]
+
+    def __str__(self) -> str:  # pragma: no cover - debug helper
+        return f"ReactionJob({self.id}, {self.status})"
+
+
 # Public foundation surface. Other apps import from here.
 __all__ = [
     "AuditableModel",
@@ -6926,4 +7093,6 @@ __all__ = [
     "SAVED_VIEW_VISIBILITY_CHOICES",
     "SYSTEM_ARTIFACT_VECTOR_SETTINGS_ID",
     "SystemArtifactVectorSettings",
+    "ReactionRule",
+    "ReactionJob",
 ]

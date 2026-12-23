@@ -21,6 +21,7 @@ from application.notification_preference_service import NotificationPreferenceSe
 from application.trace_link_service import resolve_artifact_id_or_none
 from auth_tenancy.context import AuthContext
 from persistence.errors import NotFoundError
+from persistence.transactions import savepoint
 
 logger = logging.getLogger(__name__)
 
@@ -125,14 +126,15 @@ def notify_assigned(
         if user_id is None:
             return 0
 
-        return create_notifications(
-            user_ids=[user_id],
-            kind=Notification.KIND_ASSIGNED,
-            message="You were assigned an artifact",
-            artifact_id=artifact_id,
-            tenant_id=ctx.tenant_id,
-            exclude_user_id=ctx.user_id,
-        )
+        with savepoint():
+            return create_notifications(
+                user_ids=[user_id],
+                kind=Notification.KIND_ASSIGNED,
+                message="You were assigned an artifact",
+                artifact_id=artifact_id,
+                tenant_id=ctx.tenant_id,
+                exclude_user_id=ctx.user_id,
+            )
     except Exception:
         logger.exception(
             "notify_assigned: failed for artifact_id=%s previous_owner_id=%s",

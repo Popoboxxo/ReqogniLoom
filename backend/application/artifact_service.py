@@ -43,6 +43,14 @@ from auth_tenancy.context import AuthContext
 # Backward-compat alias used by tests that patch 'application.artifact_service.TenantContext'
 TenantContext = AuthContext
 
+from application.artifact_version_service import refresh_head_revision
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    note_write,
+    rule_write,
+    sent_names,
+)
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.event_bus import DomainEvent
 from application.models import DomainEventOutbox
@@ -463,6 +471,7 @@ class ArtifactService(ServiceBase):
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_artifact(
         self,
         workspace_id: UUID,
@@ -504,6 +513,13 @@ class ArtifactService(ServiceBase):
             sort_key=append_sort_key(workspace_id, parent_id, artifact_type),
         )
 
+        note_write(
+            ctx,
+            artifact,
+            artifact_type,
+            {},
+            sent_names({"custom_fields": custom_fields}),
+        )
         self._audit(
             ctx=ctx,
             operation="create",
@@ -520,6 +536,7 @@ class ArtifactService(ServiceBase):
         return artifact
 
     @atomic_transaction
+    @rule_write()
     def update_artifact(
         self,
         artifact_id: UUID,
@@ -548,6 +565,7 @@ class ArtifactService(ServiceBase):
         if artifact is None:
             raise NotFoundError(f"Artifact {artifact_id} not found")
 
+        _attributes_before = attribute_values(artifact)
         _parent_changed = False
         if parent_id is not None:
             # #2294: a dangling parent used to reach the deferred FK and answer
@@ -564,11 +582,20 @@ class ArtifactService(ServiceBase):
             artifact.custom_fields = _clean_custom_fields(custom_fields)
 
         artifact.save()
+        if custom_fields is not _UNSET:
+            refresh_head_revision(artifact.id, ctx)
         if _parent_changed and artifact.artifact_type == "Requirement":
             # ADR-005 — see the docstring. A non-Requirement artifact is skipped
             # by the artifact_type check; the derivation itself re-checks against
             # the Requirement table, so a mislabelled type cannot corrupt it.
             _recompute_derived_levels([artifact.id])
+        note_write(
+            ctx,
+            artifact,
+            artifact.artifact_type,
+            _attributes_before,
+            sent_names({"custom_fields": custom_fields}),
+        )
         self._audit(ctx=ctx, operation="update", entity_type="Artifact", entity_id=artifact.id)
         return artifact
 
@@ -773,6 +800,8 @@ class ArtifactService(ServiceBase):
         assert_agent_may_not_delete_proposed_artifact(
             ctx, artifact_id, artifact.artifact_type, artifact.workspace_id
         )
+
+        before_delete(ctx, artifact_id)
 
         # IF-AS-INT-001: cascade delete trace links first
         self._trace_link_service.cascade_delete_trace_links(artifact_id, ctx)

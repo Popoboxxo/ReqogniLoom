@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 
 from application.change_impact_dispatch import (
@@ -264,8 +265,14 @@ class TestOnWriteDebounce:
         assert len(dispatches) == 1
         assert dispatches[0]["trigger"] == "on_write"
 
+    @pytest.mark.parametrize("seam", ["set_affected_items", "update_affected_item"])
     def test_the_affected_item_write_seam_is_debounced(
-        self, tenant, workspace, dispatches, django_capture_on_commit_callbacks
+        self,
+        seam,
+        tenant,
+        workspace,
+        dispatches,
+        django_capture_on_commit_callbacks,
     ) -> None:
         _set_policy(tenant, workspace, "change_impact.trigger", "on_write")
         cr = _make_cr(tenant, workspace)
@@ -273,15 +280,45 @@ class TestOnWriteDebounce:
         service = ChangeRequestService()
         row = ChangeRequestAffectedItem.objects.get(change_request_id=cr.id)
 
+        def write(n: int) -> None:
+            if seam == "set_affected_items":
+                service.set_affected_items(cr.id, [row.item_id], ctx)
+            else:
+                service.update_affected_item(
+                    cr.id, row.item_id, ctx, rationale=f"save {n}"
+                )
+
         with django_capture_on_commit_callbacks(execute=True):
-            service.update_affected_item(
-                cr.id, row.item_id, ctx, rationale="first"
-            )
-            service.update_affected_item(
-                cr.id, row.item_id, ctx, rationale="second"
-            )
+            write(1)
+            write(2)
 
         assert len(dispatches) == 1
+
+    @pytest.mark.parametrize("seam", ["set_affected_items", "update_affected_item"])
+    def test_affected_item_writes_touch_the_debounce_only_after_commit(
+        self, seam, tenant, workspace, dispatches
+    ) -> None:
+        _set_policy(tenant, workspace, "change_impact.trigger", "on_write")
+        cr = _make_cr(tenant, workspace)
+        ctx = editor_ctx(tenant, workspace)
+        service = ChangeRequestService()
+        row = ChangeRequestAffectedItem.objects.get(change_request_id=cr.id)
+
+        with pytest.raises(RuntimeError):
+            with transaction.atomic():
+                if seam == "set_affected_items":
+                    service.set_affected_items(cr.id, [row.item_id], ctx)
+                else:
+                    service.update_affected_item(
+                        cr.id, row.item_id, ctx, rationale="rollback"
+                    )
+                raise RuntimeError
+
+        key = ON_WRITE_DEBOUNCE_KEY_TEMPLATE.format(
+            tenant_id=tenant.id, cr_id=cr.id
+        )
+        assert cache.get(key) is None
+        assert dispatches == []
 
 
 # ---------------------------------------------------------------------------

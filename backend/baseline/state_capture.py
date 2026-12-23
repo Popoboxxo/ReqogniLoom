@@ -69,6 +69,7 @@ from typing import Any
 from application.base import ValidationError
 from application.test_steps import normalize_steps
 from baseline.types import DeltaIndexTuple
+from persistence.custom_fields import coerce_custom_fields
 from workflow import state_reader
 
 
@@ -123,7 +124,50 @@ def capture_states(
 # ---------------------------------------------------------------------------
 
 
-def _capture_artifact_envelope(
+def _system_fields(row: dict[str, Any]) -> dict[str, Any]:
+    """JSON-safe system fields of one ``Artifact`` ``values()`` row."""
+    return {
+        "owner": str(row["owner_id"]) if row["owner_id"] else None,
+        "reporter": str(row["reporter_id"]) if row["reporter_id"] else None,
+        "priority": row["priority"],
+        "stakeholder": row["stakeholder"] or [],
+    }
+
+
+def capture_envelope_fields(
+    artifact_id: uuid.UUID | None, tenant_id: uuid.UUID | None
+) -> dict[str, Any]:
+    """``custom_fields`` and system fields of one Artifact, in a single query.
+
+    The content part of :func:`capture_artifact_envelope` for a version
+    payload: bookkeeping (``sort_key``, ``lifecycle_status``, parent) is left
+    out. An entity without a backing Artifact yields the empty values.
+    """
+    from persistence.models import Artifact
+
+    row = None
+    if isinstance(artifact_id, (uuid.UUID, str)):
+        rows = Artifact.unscoped.filter(id=artifact_id)
+        if isinstance(tenant_id, (uuid.UUID, str)):
+            rows = rows.filter(tenant_id=tenant_id)
+        row = rows.values(
+            "custom_fields", "owner_id", "reporter_id", "priority", "stakeholder"
+        ).first()
+    if row is None:
+        return {
+            "custom_fields": {},
+            "owner": None,
+            "reporter": None,
+            "priority": None,
+            "stakeholder": [],
+        }
+    return {
+        "custom_fields": coerce_custom_fields(row["custom_fields"]),
+        **_system_fields(row),
+    }
+
+
+def capture_artifact_envelope(
     uuids: list[uuid.UUID], tenant_id: uuid.UUID
 ) -> tuple[
     dict[str, dict[str, Any]],
@@ -188,12 +232,7 @@ def _capture_artifact_envelope(
         Artifact.unscoped.filter(id__in=uuids, tenant_id=tenant_id)
         .values("id", "owner_id", "reporter_id", "priority", "stakeholder")
     ):
-        artifact_system_by_id[str(row["id"])] = {
-            "owner": str(row["owner_id"]) if row["owner_id"] else None,
-            "reporter": str(row["reporter_id"]) if row["reporter_id"] else None,
-            "priority": row["priority"],
-            "stakeholder": row["stakeholder"] or [],
-        }
+        artifact_system_by_id[str(row["id"])] = _system_fields(row)
 
     return artifact_header_by_id, artifact_lifecycle, artifact_system_by_id
 
@@ -235,7 +274,7 @@ def _capture_items(
         artifact_header_by_id,
         artifact_lifecycle,
         artifact_system_by_id,
-    ) = _capture_artifact_envelope(uuids, tenant_id)
+    ) = capture_artifact_envelope(uuids, tenant_id)
 
     states: dict[str, dict[str, Any]] = {}
 

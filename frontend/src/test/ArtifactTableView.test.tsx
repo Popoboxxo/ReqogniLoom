@@ -175,6 +175,28 @@ describe("ArtifactTableView", () => {
     expect(getState).toHaveBeenCalledWith("ws", "Requirement");
   });
 
+  it("keeps a refused row selected and reloads after a partial bulk edit", async () => {
+    const user = userEvent.setup();
+    const other = { ...ROW, id: "row-2", artifact_id: "artifact-2" };
+    query.mockResolvedValue(page([ROW, other], 2));
+    bulkUpdate.mockResolvedValue({
+      committed: false,
+      updated: [{ artifact_id: ROW.artifact_id, version: ROW.version + 1 }],
+      failed: [{ index: 1, artifact_id: "artifact-2", code: "RULE_BLOCKED", message: "No" }],
+    });
+    renderView();
+    await user.click(await screen.findByTestId("row-select-row-1"));
+    await user.click(screen.getByTestId("row-select-row-2"));
+    await user.click(screen.getByTestId("bulk-edit-fields"));
+    await user.type(screen.getByTestId("bulk-field-title"), "New");
+    const loads = query.mock.calls.length;
+    await user.click(screen.getByTestId("bulk-submit"));
+
+    expect(await screen.findByTestId("bulk-failures")).toHaveTextContent("RULE_BLOCKED");
+    expect(screen.getByTestId("bulk-selection-count")).toHaveTextContent("1");
+    await waitFor(() => expect(query.mock.calls.length).toBeGreaterThan(loads));
+  });
+
   it("refetches with JSON filters and resets the page", async () => {
     const user = userEvent.setup();
     query.mockResolvedValue(page([ROW], 120));

@@ -967,6 +967,7 @@ class TraceLinkService(ServiceBase):
             )
         return link
 
+    @atomic_transaction
     def discard_proposed_link(self, link_id: UUID, ctx: AuthContext) -> None:
         """Reject an agent-proposed trace link by deleting it (spec §5).
 
@@ -1017,6 +1018,19 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+        from traceability.services import _notify_link_hook
+
+        _notify_link_hook(
+            [
+                {
+                    "action": "deleted",
+                    "link_type": link.link_type,
+                    "source_id": link.source_id,
+                    "target_id": link.target_id,
+                }
+            ],
+            actor_id=ctx.user_id,
+        )
 
     def _emit_trace_link_event(
         self,
@@ -1408,6 +1422,21 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+
+        if row is not None:
+            from traceability.services import _notify_link_hook
+
+            _notify_link_hook(
+                [
+                    {
+                        "action": "deleted",
+                        "link_type": row["link_type"],
+                        "source_id": row["source_id"],
+                        "target_id": row["target_id"],
+                    }
+                ],
+                actor_id=ctx.user_id,
+            )
 
         # ADR-028: deleting the edge archives its allocation object. The
         # snapshot above is used because the row is gone at this point.

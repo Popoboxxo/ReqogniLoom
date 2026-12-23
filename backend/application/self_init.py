@@ -138,6 +138,8 @@ def run_self_init() -> None:
 
     _bootstrap_attribute_definitions(result.tenant.id)
 
+    _bootstrap_reaction_rules(result.tenant.id)
+
     _bootstrap_llm_settings(result.tenant.id)
 
     if result.user_created:
@@ -177,6 +179,31 @@ def _bootstrap_attribute_definitions(tenant_id) -> None:
         logger.error(
             "Self-init: attribute-definition bootstrap failed for tenant %s: %s. "
             "Run 'manage.py bootstrap_attribute_definitions' manually.",
+            tenant_id,
+            exc,
+        )
+
+
+def _bootstrap_reaction_rules(tenant_id) -> None:
+    """Seed the shipped tenant-wide ``risk_severity`` rule (SPEC-reaction-rules 7.4).
+
+    Idempotent and never overwriting an admin-edited rule. The data migration
+    ``persistence.0174`` seeds the tenants that exist while migrations run; this
+    covers a tenant created later (``provision_admin`` above runs in the same
+    ``post_migrate`` pass on a fresh database).
+
+    Failures are logged, never raised: this runs inside ``post_migrate``, where
+    an exception would abort the whole ``migrate`` step.
+    """
+    try:
+        from application.reaction_rules.severity import seed_risk_severity_rule
+
+        seed_risk_severity_rule(tenant_id)
+    except Exception as exc:  # noqa: BLE001 — must not abort migrate
+        logger.error(
+            "Self-init: reaction-rule bootstrap failed for tenant %s: %s. "
+            "The severity rule can be re-seeded by re-running the data "
+            "migration.",
             tenant_id,
             exc,
         )

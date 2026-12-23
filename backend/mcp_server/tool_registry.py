@@ -531,6 +531,7 @@ class ToolRegistry:
         from mcp_server.tools.prompt_variable import PromptVariableToolGroup
         from mcp_server.tools.prompts import PromptsToolGroup
         from mcp_server.tools.quality import QualityToolGroup
+        from mcp_server.tools.reaction_rule import ReactionRuleToolGroup
         from mcp_server.tools.requirement_bundle import RequirementBundleToolGroup
         from mcp_server.tools.requirements import RequirementsToolGroup
         from mcp_server.tools.resources import ResourcesToolGroup
@@ -572,6 +573,7 @@ class ToolRegistry:
             "change_request": ChangeRequestToolGroup,
             "prompt_template": PromptTemplateToolGroup,
             "prompt_variable": PromptVariableToolGroup,
+            "reaction_rule": ReactionRuleToolGroup,
             "ai_derivation": AiDerivationToolGroup,
             "diagram": DiagramToolGroup,
             "document": DocumentToolGroup,
@@ -1208,9 +1210,12 @@ class ToolRegistry:
             if error is not None:
                 return error
         elif context.scope_workspace_id is not None:
-            read_error = self._check_read_rbac(context.gate_ctx, tool_name)
-            if read_error:
-                return ToolResult.error("PERMISSION_DENIED", read_error)
+            from mcp_server.workspace_scope import TOOL_ENFORCED_WORKSPACE_SCOPE
+
+            if tool_name not in TOOL_ENFORCED_WORKSPACE_SCOPE:
+                read_error = self._check_read_rbac(context.gate_ctx, tool_name)
+                if read_error:
+                    return ToolResult.error("PERMISSION_DENIED", read_error)
 
         # --- Step 4: Preset feature gate (REQ-L2-MC-008) ---
         # #1376: the gate runs against the workspace the call actually targets.

@@ -598,6 +598,10 @@ MIDDLEWARE = [
     # before anything downstream consults memory; ``process_template_response``
     # runs before DRF renders ``Response.data``, so the key reaches the wire.
     "memory.middleware.MemoryInjectionLedgerMiddleware",
+    # SPEC-reaction-rules 6.4 / AC-18: clears the reaction-rule warning bucket
+    # per request and adds the write-only ``warnings`` key to 2xx dict
+    # responses (ViewSets and plain APIViews alike) before DRF renders them.
+    "rest_api.warning_middleware.WriteWarningEnvelopeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # SEC-008 (#75): adds Content-Security-Policy (no django-csp dependency
@@ -1892,6 +1896,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "application.dispatch_outbox_events",
         "schedule": timedelta(seconds=5),
     },
+    # SPEC-reaction-rules 4.4: picks up queued reaction jobs no on_commit
+    # nudge reached (5 s cadence, same pattern as dispatch-outbox-events).
+    "sweep-reaction-jobs": {
+        "task": "application.sweep_reaction_jobs",
+        "schedule": timedelta(seconds=5),
+    },
     # ADR-014 §3: delete expired Idempotency-Key records hourly so the replay
     # store stays bounded (TTL × rate).
     "cleanup-import-idempotency": {
@@ -2081,6 +2091,28 @@ OUTBOX_UNBOUND_SUMMARY_ON_EXIT = True
 # ``outbox_unbound_publish_window_seconds`` so the number can always be read
 # in context.
 OUTBOX_UNBOUND_COUNTER_TTL = 86400
+
+# ---------------------------------------------------------------------------
+# Reaction rules (SPEC-reaction-rules 4.5 and 4.6)
+# ---------------------------------------------------------------------------
+# Emergency switch: off means no rule is evaluated and every write runs as if
+# the feature did not exist.
+REACTION_RULES_ENABLED: bool = config("REACTION_RULES_ENABLED", default=True, cast=bool)
+# Budgets of the synchronous write path. Exceeding one sets no value and warns.
+REACTION_RULES_MAX_AGGREGATIONS: int = config(
+    "REACTION_RULES_MAX_AGGREGATIONS", default=3, cast=int
+)
+REACTION_RULES_MAX_LINKED_ROWS: int = config(
+    "REACTION_RULES_MAX_LINKED_ROWS", default=500, cast=int
+)
+REACTION_RULES_MAX_QUERIES: int = config(
+    "REACTION_RULES_MAX_QUERIES", default=50, cast=int
+)
+# Stale-running recovery: a RUNNING reaction job untouched for this many
+# seconds is requeued by the sweeper.
+REACTION_RULES_RUNNING_STALE_SECONDS: int = config(
+    "REACTION_RULES_RUNNING_STALE_SECONDS", default=900, cast=int
+)
 
 # ---------------------------------------------------------------------------
 # Task Time Limits (P0 Fix: SYSTEMAUDIT_2026-08-27)

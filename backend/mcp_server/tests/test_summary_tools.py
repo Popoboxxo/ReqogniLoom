@@ -278,9 +278,9 @@ def test_manifest_keeps_48_prefixes_and_the_current_count() -> None:
     # prefix; #2329 added the TestPlan group (375 -> 382) and AUD-043 removed
     # the six duplicate ``delete`` tools plus the TestPlan ``delete`` spelling
     # (382 -> 375); #2592's interview workflow pair (375 -> 377).
-    assert manifest["tool_count"] == 377
+    assert manifest["tool_count"] == 379
     assert manifest["tool_count"] == len(manifest["tools"])
-    assert len({t["prefix"] for t in manifest["tools"]}) == 51
+    assert len({t["prefix"] for t in manifest["tools"]}) == 52
 
 
 # ---------------------------------------------------------------------------

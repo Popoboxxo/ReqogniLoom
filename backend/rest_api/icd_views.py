@@ -58,7 +58,7 @@ from application.artifact_diff_service import (
     ArtifactDiffService,
     creation_baseline_entry,
 )
-from application.base import NotFoundError
+from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from application.workspace_context_service import get_tenant, get_user
 from icd.models import Icd, IcdDirection, IcdParameter, IcdRevision
 from icd.services import (
@@ -97,6 +97,10 @@ from rest_api.serializers import (
     reject_unknown_fields,
 )
 from rest_api.serializers_common import ActorValueField
+from rest_api.serializers_write_envelope import (
+    transition_response_serializer,
+    write_response_serializer,
+)
 from rest_api.serializers_diagram import (
     ArtifactDiffResponseSerializer,
     ArtifactVersionEntrySerializer,
@@ -105,7 +109,11 @@ from rest_api.serializers_diagram import (
     WorkflowTransitionResultSerializer,
     WorkflowTransitionsResponseSerializer,
 )
-from rest_api.views import _SYSTEM_FIELD_NAMES, BaseEntityViewSet
+from rest_api.views import _SYSTEM_FIELD_NAMES, BaseEntityViewSet, _service_error_response
+from application.reaction_rules.writes import (
+    rule_write,
+    sent_names,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -498,7 +506,9 @@ def _icd_status_map(icds: list[Icd]) -> dict[str, str]:
             summary="Perform a gated ICD workflow transition",
             request=WorkflowTransitionRequestSerializer,
             responses={
-                200: WorkflowTransitionResultSerializer,
+                200: transition_response_serializer(
+                    "IcdTransitionResponseSerializer"
+                ),
                 400: OpenApiResponse(
                     description="target_state missing or malformed revision assertion."
                 ),
@@ -512,7 +522,9 @@ def _icd_status_map(icds: list[Icd]) -> dict[str, str]:
         summary="Reactivate a soft-deleted ICD",
         request=None,
         responses={
-            200: WorkflowTransitionResultSerializer,
+            200: write_response_serializer(
+                "IcdReactivateResponseSerializer", IcdDetailSerializer
+            ),
             400: OpenApiResponse(description="ICD is not currently outdated."),
             403: OpenApiResponse(description="Write role required."),
             404: OpenApiResponse(description="ICD not found."),
@@ -913,7 +925,9 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         summary="Create an ICD with its initial contract revision",
         request=IcdCreateRequestSerializer,
         responses={
-            201: IcdCreateResponseSerializer,
+            201: write_response_serializer(
+                "IcdCreateWriteResponseSerializer", IcdCreateResponseSerializer
+            ),
             400: OpenApiResponse(
                 description="Missing required fields, unknown field, or contract validation failure."
             ),
@@ -988,10 +1002,12 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 invariants=request.data.get("invariants", []),
                 created_by_id=str(user.id) if user else None,
                 custom_fields=custom_fields,
+                ctx=ctx,
             )
-            result = create_icd(dto)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                result = create_icd(dto)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
             return Response(
                 {
                     "id": str(result.icd.id),
@@ -999,7 +1015,7 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                     "workspace_id": str(result.icd.workspace_id),
                     "source_element_id": str(result.icd.source_element_id),
                     "target_element_id": str(result.icd.target_element_id),
-                    "version": result.current_version.version_number if result.current_version else 1,
+                    "version": result.icd.current_revision or 1,
                     # Epic #934 WS1: ``status`` is a visible system attribute;
                     # list/retrieve and every MCP icd.* response already carry
                     # it, so create must too (parity -- resolve it exactly like
@@ -1020,6 +1036,8 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("CONFLICT", lang, message=str(exc)),
                 status=status.HTTP_409_CONFLICT,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except ValueError as exc:
             # #104: create_icd() raises ValueError on ContractValidator syntax
             # failures (missing fields, wrong types, oversized free-text —
@@ -1069,7 +1087,9 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         summary="Append a new ICD contract revision",
         request=IcdUpdateRequestSerializer,
         responses={
-            200: IcdUpdateResponseSerializer,
+            200: write_response_serializer(
+                "IcdUpdateWriteResponseSerializer", IcdUpdateResponseSerializer
+            ),
             400: OpenApiResponse(
                 description="Unknown field or contract validation failure."
             ),
@@ -1111,14 +1131,16 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 invariants=request.data.get("invariants"),
                 modified_by_id=str(user.id) if user else None,
                 custom_fields=request.data.get("custom_fields"),
+                ctx=ctx,
             )
-            result = update_icd(icd_id=UUID(pk), payload=dto, tenant_id=ctx.tenant_id)
-            # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
-            self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
+            with rule_write(sent=sent_names(request.data)):
+                result = update_icd(icd_id=UUID(pk), payload=dto, tenant_id=ctx.tenant_id)
+                # Attribut v3 WS2 (#936): owner/reporter/priority live on Artifact.
+                self._apply_artifact_system_fields(request, "Icd", result.icd, ctx)
             return Response({
                 "id": str(result.icd.id),
                 "name": result.icd.name,
-                "version": result.current_version.version_number if result.current_version else 1,
+                "version": result.icd.current_revision or 1,
                 "direction": result.current_version.direction if result.current_version else None,
                 # Epic #934 WS1: keep ``status`` on the update response too --
                 # list/retrieve and every MCP icd.* response carry it, so a
@@ -1134,6 +1156,8 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except ValidationError as exc:
+            return _service_error_response(exc, lang)
         except ValueError as exc:
             # #104: see create() — syntax/size validation errors are client
             # errors (400), not server faults.
@@ -1179,6 +1203,12 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            # A reaction-rule block (RULE_BLOCKED) is a domain refusal, not an
+            # internal error; map it through the shared envelope.
+            from rest_api.views import _service_error_response
+
+            return _service_error_response(exc, lang)
         except Exception:  # noqa: BLE001 — module-wide boundary; _internal_error logs
             return _internal_error(lang, "destroy")
 
@@ -1187,7 +1217,9 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
     @extend_schema(
         summary="Restore a soft-deleted ICD",
         responses={
-            200: IcdDetailSerializer,
+            200: write_response_serializer(
+                "IcdReactivateResponseSerializer", IcdDetailSerializer
+            ),
             404: OpenApiResponse(description="ICD not found."),
         },
     )
@@ -1204,6 +1236,12 @@ class IcdViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
                 build_error_response("NOT_FOUND", lang),
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            # A reaction-rule block (RULE_BLOCKED) is a domain refusal, not an
+            # internal error; map it through the shared envelope.
+            from rest_api.views import _service_error_response
+
+            return _service_error_response(exc, lang)
         except Exception:  # noqa: BLE001 — module-wide boundary; _internal_error logs
             return _internal_error(lang, "reactivate")
 

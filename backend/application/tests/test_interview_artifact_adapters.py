@@ -116,6 +116,7 @@ class TestResolvedTargetAdapters:
         create.assert_not_called()
 
 
+@pytest.mark.django_db
 class TestArtifactCreationAdapters:
     def test_registry_has_every_supported_type(self):
         expected = {

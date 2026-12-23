@@ -43,6 +43,7 @@ def _make_auth_context() -> MagicMock:
     )
 
 
+@pytest.mark.django_db
 class TestIcdViewSetCreateValidation:
     """#104: syntax/size ValueError from create_icd() must surface as HTTP 400, not 500."""
 
@@ -215,6 +216,7 @@ class TestIcdViewSetCreateValidation:
         assert "semantic_description" in response.data["error"]["message"]
 
 
+@pytest.mark.django_db
 class TestIcdWriteResponsesCarryStatus:
     """Epic #934 WS1: create/update must project the ``status`` system attribute.
 
@@ -329,6 +331,7 @@ class TestIcdWriteResponsesCarryStatus:
         assert response.data["name"] == "Renamed ICD"
 
 
+@pytest.mark.django_db
 class TestIcdPartialUpdateForwardsName:
     """#2435: a PATCHed ``name`` reaches the service and comes back renamed."""
 
@@ -451,6 +454,7 @@ class TestIcdViewSetErrorMessageMasking:
         assert "pgvector" not in response.data["error"]["message"].lower()
 
 
+@pytest.mark.django_db
 class TestIcdViewSetFreeTextSanitization:
     """SA-20: IcdViewSet now inherits BaseEntityViewSet, so
     FreeTextSanitizationMixin.initial() must reject HTML markup in ICD's

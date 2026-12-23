@@ -53,6 +53,9 @@ from icd.icd_parameter_service import (
     get_parameter_service,
 )
 from icd.models import Icd, IcdParameter, IcdRevision
+from application.reaction_rules.writes import (
+    before_delete,
+)
 
 # ---------------------------------------------------------------------------
 # IF-L1-037: ApplicationService CRUD
@@ -148,6 +151,7 @@ def delete_icd(
         from workflow.definition_store import WorkflowDefinitionError
         from workflow.services import outdate
 
+        before_delete(ctx, icd.artifact_id)
         try:
             outdate(
                 item_id=icd.id,

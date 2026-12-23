@@ -43,9 +43,10 @@ def test_snapshot_uses_the_diff_field_list():
         description = "D"
         category = "C"
 
+    # The type's own columns plus the Artifact envelope (empty here: no artifact).
     assert set(snapshot_fields(_Req(), "Requirement")) == set(
         _ENTITY_FIELDS["Requirement"]
-    )
+    ) | {"custom_fields", "owner", "reporter", "priority", "stakeholder"}
 
 
 def test_snapshot_of_an_unknown_type_is_empty():

@@ -40,6 +40,13 @@ from application.optimistic_lock import (
     assert_expected_version,
     lock_for_version_check,
 )
+from application.reaction_rules.writes import (
+    attribute_values,
+    before_delete,
+    note_write,
+    rule_write,
+    sent_names,
+)
 from auth_tenancy.context import AuthContext
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
@@ -75,7 +82,7 @@ class RiskDTO:
     probability: str
     impact: str
     risk_score: int
-    severity: str
+    severity: str | None
     owner: str
     mitigation_strategy: str
     status: str
@@ -160,6 +167,14 @@ class RiskValidator:
 # ---------------------------------------------------------------------------
 
 
+def _rescore(risk: Risk, computed: set[str]) -> set[str]:
+    """Keep the score in line with a probability or impact set by a rule."""
+    if not computed & {"probability", "impact"}:
+        return set()
+    risk.risk_score = risk.compute_score()
+    return {"risk_score"}
+
+
 class RiskService(ServiceBase):
     """COMP-AS-014 — Risk CRUD with automatic score calculation and TraceLinks.
 
@@ -175,40 +190,10 @@ class RiskService(ServiceBase):
 
         self._trace_link_service = trace_link_service or TraceLinkService()
 
-    # ---------- attribute policy ----------
-
-    def _severity_is_automated(self, ctx: AuthContext, workspace_id: UUID) -> bool:
-        """Whether the workspace definition marks ``severity`` as automated.
-
-        #1707: the write policy of ``severity`` lives in the resolved attribute
-        definition (``editable``: ``True`` = manual, ``"automation"`` = the
-        server derives the value from the risk score). This is the first —
-        deliberately narrow — consumer of the ``automation`` semantic that the
-        generically computed fields will share later.
-
-        Degrades to ``False`` (manual) on every "cannot decide" outcome: an
-        un-bootstrapped deployment must keep its historical behaviour instead
-        of silently starting to override user values.
-        """
-        from application.attribute_definition_service import (
-            AttributeDefinitionNotFound,
-            AttributeDefinitionService,
-        )
-
-        try:
-            definition = AttributeDefinitionService().resolve(
-                ctx, "Risk", workspace_id
-            )
-        except AttributeDefinitionNotFound:
-            return False
-        for attribute in definition.get("attributes", ()):
-            if attribute.get("name") == "severity":
-                return attribute.get("editable") == "automation"
-        return False
-
     # ---------- CRUD ----------
 
     @atomic_transaction
+    @rule_write()
     def create_risk(
         self,
         workspace_id: UUID,
@@ -245,11 +230,11 @@ class RiskService(ServiceBase):
                 (REQ-L1-029).
             owner_user_id: Optional User FK for structured risk assignment
                 (REQ-L1-029), kept alongside the legacy free-text `owner` field.
-            severity: Optional ``low|medium|high`` (#1707). When omitted the
-                score-derived value is used as the initial value. In a
-                workspace whose definition marks ``severity`` as
-                ``editable="automation"`` a client-supplied value never
-                reaches this far — the attribute gate rejects it.
+            severity: Optional ``low|medium|high`` (#1707). It is the initial
+                value only; the shipped ``risk_severity`` reaction rule computes
+                it from probability x impact afterwards and treats a deviating
+                value as a manual override (SPEC-reaction-rules 7.4). Omitted
+                leaves it empty ("nicht bewertet") until the rule computes it.
 
         Returns:
             Persisted Risk ORM instance.
@@ -321,15 +306,15 @@ class RiskService(ServiceBase):
             owner_user_id=owner_user_id,
             created_by_name=str(ctx.user_id),
         )
-        # Calculate score before save (ADR-L3-RISK-01). #1707: a client-supplied
-        # severity wins; without one the score-derived value is the initial
-        # value, so a Risk is never saved with a severity that contradicts its
-        # score by accident.
+        # Calculate score before save (ADR-L3-RISK-01). Severity is no longer
+        # derived here: the tenant-wide ``risk_severity`` reaction rule owns it
+        # (it runs at the end of this write and sees probability/impact). A
+        # client value is written as given -- the rule keeps a deviating one
+        # and records it as a manual override (SPEC-reaction-rules 7.4).
         score = risk.compute_score()
         risk.risk_score = score
-        risk.severity = (
-            severity if severity is not None else Risk.score_to_severity(score)
-        )
+        if severity is not None:
+            risk.severity = severity
         risk.save()
 
         # Datenmodell-Konsolidierung Phase 5 (spec §6.1): every content write
@@ -351,6 +336,24 @@ class RiskService(ServiceBase):
         except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
             logger.debug("RiskService: workflow init skipped for risk=%s", risk.id)
 
+        # A parameter default is not a value somebody chose; a transport that
+        # knows what the client sent says so in ``rule_write(sent=...)``.
+        chosen = {
+            "title": title,
+            "description": description,
+            "probability": probability,
+            "impact": impact,
+            "mitigation_strategy": mitigation_strategy,
+            "custom_fields": custom_fields,
+        }
+        if category != "technical":
+            chosen["category"] = category
+        if detection != 5:
+            chosen["detection"] = detection
+        if severity is not None:
+            chosen["severity"] = severity
+        note_write(ctx, risk, "Risk", {}, sent_names(chosen), derive=_rescore)
+
         self._audit(ctx=ctx, operation="create", entity_type="Risk", entity_id=risk.id)
         self._emit_event(
             self._make_event(
@@ -363,6 +366,7 @@ class RiskService(ServiceBase):
         return risk
 
     @atomic_transaction
+    @rule_write()
     def update_risk(
         self,
         risk_id: UUID,
@@ -379,7 +383,7 @@ class RiskService(ServiceBase):
         owner_user_id: UUID | None = None,
         custom_fields: object = _UNSET,
         expected_version: int | None = None,
-        severity: str | None = None,
+        severity: object = _UNSET,
     ) -> Risk:
         """Update a Risk, recomputing score when probability/impact change (REQ-L3-RISK-003).
 
@@ -401,10 +405,10 @@ class RiskService(ServiceBase):
                 stale, the update is refused with ``OptimisticLockError`` (409)
                 instead of overwriting a concurrent edit. Omitting it keeps the
                 previous last-writer-wins behaviour.
-            severity: New ``low|medium|high`` (#1707). ``None`` keeps the stored
-                value — except in a workspace whose definition marks
-                ``severity`` as ``editable="automation"``, where it is
-                re-derived from the (possibly recomputed) score.
+            severity: New ``low|medium|high`` (#1707), or ``None`` to clear it
+                ("nicht bewertet"). Omitted keeps the stored value. The shipped
+                ``risk_severity`` rule treats a deviating value as a manual
+                override and never overwrites it (SPEC-reaction-rules 7.4).
 
         Returns:
             Updated Risk ORM instance.
@@ -433,6 +437,7 @@ class RiskService(ServiceBase):
         # score/severity recomputation too, so a recompute that lands on the
         # same values is correctly treated as a no-op.
         _before = snapshot_versioned_fields(risk)
+        _attributes_before = attribute_values(risk)
         _custom_fields_changed = False
 
         if title is not None:
@@ -463,13 +468,16 @@ class RiskService(ServiceBase):
             risk.detection = detection
         if owner_user_id is not None:
             risk.owner_user_id = owner_user_id
-        if severity is not None:
-            if severity not in RiskValidator.VALID_SEVERITIES:
-                raise ValidationError(
-                    f"Risk severity '{severity}' invalid; "
-                    f"must be one of {sorted(RiskValidator.VALID_SEVERITIES)}"
-                )
-            risk.severity = severity
+        if severity is not _UNSET:
+            if severity is None or severity == "":
+                risk.severity = None
+            else:
+                if severity not in RiskValidator.VALID_SEVERITIES:
+                    raise ValidationError(
+                        f"Risk severity '{severity}' invalid; "
+                        f"must be one of {sorted(RiskValidator.VALID_SEVERITIES)}"
+                    )
+                risk.severity = severity
 
         # REQ-L2-AS-037: custom_fields lives on the backing Artifact, so it is
         # outside the Risk snapshot and has to be compared separately. Legacy
@@ -489,14 +497,11 @@ class RiskService(ServiceBase):
             risk.artifact.save(update_fields=["custom_fields", "modified_at"])
 
         # Recompute score whenever probability or impact changed (ADR-L3-RISK-01).
-        # #1707: the severity is re-derived only when the client did not set it
-        # AND the workspace definition says ``editable="automation"``. A manual
-        # severity survives a probability/impact edit — previously every update
-        # overwrote it, which silently discarded the user's classification.
+        # Severity is not touched here: the ``risk_severity`` reaction rule
+        # computes it at the end of this write, keeps a manual override and
+        # records a deviating client value as one (SPEC-reaction-rules 7.4).
         score = risk.compute_score()
         risk.risk_score = score
-        if severity is None and self._severity_is_automated(ctx, risk.workspace_id):
-            risk.severity = Risk.score_to_severity(score)
         # Atomic version increment (REQ-L3-PL001-002): save payload fields first,
         # then issue a single SQL UPDATE that increments version at the database
         # level — avoids the read-modify-write race condition of `version += 1`.
@@ -513,6 +518,30 @@ class RiskService(ServiceBase):
                 ctx,
                 change_reason=change_reason or "",
             )
+
+        sent = {
+            "title": title,
+            "description": description,
+            "probability": probability,
+            "impact": impact,
+            "category": category,
+            "mitigation_strategy": mitigation_strategy,
+            "detection": detection,
+            "severity": severity,
+        }
+        note_write(
+            ctx,
+            risk,
+            "Risk",
+            _attributes_before,
+            sent_names(
+                {
+                    **{name: value for name, value in sent.items() if value is not None},
+                    "custom_fields": custom_fields,
+                }
+            ),
+            derive=_rescore,
+        )
 
         self._audit(
             ctx=ctx,
@@ -564,6 +593,9 @@ class RiskService(ServiceBase):
         self._assert_item_write_permission(
             ctx, risk.artifact_id, workspace_id=workspace_id
         )
+
+        if risk.artifact_id is not None:
+            before_delete(ctx, risk.artifact_id)
 
         # REQ-006/Phase 0: route soft-delete through the workflow engine's
         # outdate() escape hatch instead of hard-deleting the row.
@@ -696,7 +728,7 @@ class RiskService(ServiceBase):
         return list(qs.order_by("-risk_score", "-id"))
 
     def query_risks_by_severity(
-        self, workspace_id: UUID, severity: str, ctx: AuthContext
+        self, workspace_id: UUID, severity: str | None, ctx: AuthContext
     ) -> list[Risk]:
         """Query risks filtered by severity label (for SeMetrics integration).
 
@@ -707,13 +739,19 @@ class RiskService(ServiceBase):
         Signature (stable contract for SeMetrics):
             query_risks_by_severity(
                 workspace_id: UUID,
-                severity: str,   # "low" | "medium" | "high"
+                severity: str | None,   # "low" | "medium" | "high", None = not assessed
                 ctx: AuthContext,
             ) -> List[Risk]
 
+        ``severity`` empty (``None`` or ``""``) selects the *not assessed* rows
+        (``severity IS NULL``) -- a Risk with an empty severity belongs to no
+        label bucket, so without this case it would simply be unreachable here
+        while ``list_risks`` still shows it. It never matches a real label.
+
         Args:
             workspace_id: Target workspace UUID.
-            severity: One of {"low", "medium", "high"}.
+            severity: One of {"low", "medium", "high"}, or empty for the
+                unassessed rows.
             ctx: Resolved AuthContext.
 
         Returns:
@@ -721,15 +759,20 @@ class RiskService(ServiceBase):
             risk_score descending.
         """
         self._set_tenant_context(ctx)
-        if severity not in Risk.Severity.values:
+        lookup: dict[str, object]
+        if severity in (None, ""):
+            lookup = {"severity__isnull": True}
+        elif severity in Risk.Severity.values:
+            lookup = {"severity": severity}
+        else:
             raise ValidationError(
                 f"Invalid severity '{severity}'; must be one of "
-                f"{sorted(Risk.Severity.values)}"
+                f"{sorted(Risk.Severity.values)} or empty"
             )
         qs = Risk.objects.filter(
             workspace_id=workspace_id,
             tenant_id=ctx.tenant_id,
-            severity=severity,
+            **lookup,
         )
         # H-102 / SEC-01: hide artifacts an explicit item-level ``none`` rule
         # denies -- the severity query must not be a side channel around the

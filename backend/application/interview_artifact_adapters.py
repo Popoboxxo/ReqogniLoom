@@ -38,6 +38,11 @@ from application.stakeholder_need_service import StakeholderNeedService
 from application.test_service import TestService
 from auth_tenancy.context import AuthContext
 from persistence.models import GlossaryTerm
+from application.reaction_rules.writes import (
+    attribute_values,
+    note_write,
+    rule_write,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +223,7 @@ def _icd(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     data = resolve_icd_fields(fields, ctx, workspace_id)
     result = create_icd(
         IcdCreateDTO(
+            ctx=ctx,
             tenant_id=ctx.tenant_id,
             workspace_id=workspace_id,
             source_element_id=uuid.UUID(data.pop("source_element_id")),
@@ -278,6 +284,7 @@ def _work_item(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactR
     )
 
 
+@rule_write()
 def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedArtifactRef:
     """Create a StakeholderNeed, persisting its Artifact carrier field.
 
@@ -301,6 +308,7 @@ def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedAr
             AttributeDefinitionNotFound,
         )
 
+        before = attribute_values(dto, ["stakeholder"])
         try:
             ArtifactAttributeGateway().write(
                 ctx,
@@ -316,6 +324,7 @@ def _stakeholder_need(fields: dict, ctx: AuthContext, workspace_id) -> CreatedAr
                 "stakeholder not persisted for need %s: no attribute definition",
                 dto.id,
             )
+        note_write(ctx, dto, "StakeholderNeed", before, ["stakeholder"])
     return CreatedArtifactRef(
         artifact_id=dto.artifact_id, artifact_type="StakeholderNeed", entity_id=dto.id
     )

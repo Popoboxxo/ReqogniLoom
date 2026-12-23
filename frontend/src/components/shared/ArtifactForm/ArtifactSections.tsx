@@ -39,6 +39,10 @@ export interface ArtifactSectionsProps {
   isSectionOpen: (section: FormSection) => boolean;
   onToggleSection: (section: FormSection, open: boolean) => void;
   update: (attribute: AttributeSpec, next: unknown) => void;
+  /** Names of computed attributes kept as manual overrides. */
+  manualOverrides?: string[];
+  /** Present only when the caller can transport an override reset. */
+  onResetOverride?: (name: string) => void;
 }
 
 export function ArtifactSections({
@@ -56,6 +60,8 @@ export function ArtifactSections({
   isSectionOpen,
   onToggleSection,
   update,
+  manualOverrides,
+  onResetOverride,
 }: ArtifactSectionsProps): JSX.Element {
   const { t, i18n } = useTranslation();
   // Phase 6 (H-2, WCAG SC 1.3.1/2.4.6): a stable per-form id base so the
@@ -198,6 +204,8 @@ export function ArtifactSections({
                       widget: fieldEntry.attribute.widget_key ?? "",
                     }),
                     update,
+                    manualOverrides,
+                    onResetOverride,
                     // The adapter's create-dialog automation selectors (#583):
                     // E2E drives the definition-driven path through the same
                     // legacy testids the fallback form has always exposed.

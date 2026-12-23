@@ -288,7 +288,11 @@ export const tableApi = {
   },
 
   /**
-   * `PATCH /artifacts/bulk-update/` — all-or-nothing batch write.
+   * `PATCH /artifacts/bulk-update/` — batch write.
+   *
+   * All or nothing, except for entries a reaction rule refuses: those are left
+   * out and a 200 carries both `updated` and `errors` (`RULE_BLOCKED`), so
+   * `committed: false` does not mean that nothing was written.
    *
    * A 409 refusal is a *result*, not an exception: the server answers with
    * `updated: []` and the per-entry `errors` list, so the surface can mark the

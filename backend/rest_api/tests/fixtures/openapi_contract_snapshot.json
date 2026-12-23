@@ -539,6 +539,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -944,6 +945,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -2493,6 +2495,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -2830,6 +2833,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -3470,6 +3474,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -3813,6 +3818,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -4023,6 +4029,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -4864,6 +4871,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -5186,6 +5194,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -5380,6 +5389,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -5921,7 +5931,7 @@
         "multipart/form-data"
       ],
       "responseCodes": [
-        "200",
+        "201",
         "400",
         "401",
         "403",
@@ -6021,6 +6031,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -6537,6 +6548,256 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/reaction-rules/",
+      "operationId": "reaction_rules_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/",
+      "operationId": "reaction_rules_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/capabilities/",
+      "operationId": "reaction_rules_capabilities_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/jobs/",
+      "operationId": "reaction_rules_jobs_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/jobs/{job_id}/cancel/",
+      "operationId": "reaction_rules_jobs_cancel_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/jobs/{job_id}/retry/",
+      "operationId": "reaction_rules_jobs_retry_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/log/",
+      "operationId": "reaction_rules_log_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/recompute/",
+      "operationId": "reaction_rules_recompute_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/validate/",
+      "operationId": "reaction_rules_validate_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_destroy",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "patch",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_partial_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "put",
+      "path": "/api/v1/reaction-rules/{rule_id}/",
+      "operationId": "reaction_rules_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "409",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/reaction-rules/{rule_id}/dry-run/",
+      "operationId": "reaction_rules_dry_run_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/requirements/",
       "operationId": "requirements_list",
       "requestContentTypes": [],
@@ -6907,6 +7168,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -7150,6 +7412,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -8055,6 +8318,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -8229,6 +8493,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -8608,6 +8873,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -9903,6 +10169,7 @@
         "403",
         "404",
         "405",
+        "409",
         "415",
         "500"
       ]
@@ -12004,9 +12271,17 @@
     }
   ],
   "schemas": [
+    "AcceptanceCriterionValue",
+    "AcceptedDraftWriteResponse",
     "Adr",
+    "AdrCreateResponse",
     "AdrDeriveFromDecisionRequestRequest",
+    "AdrDeriveWriteResponse",
+    "AdrReactivateResponse",
     "AdrRequest",
+    "AdrSupersedeResponse",
+    "AdrTransitionResponse",
+    "AdrUpdateResponse",
     "AlignRequestRequest",
     "AlignResponse",
     "AllocationListResponse",
@@ -12024,12 +12299,18 @@
     "ArchitectureAllocationCoverageRequirement",
     "ArchitectureDeriveRisksRequestRequest",
     "ArchitectureElement",
+    "ArchitectureElementCreateResponse",
+    "ArchitectureElementReactivateResponse",
     "ArchitectureElementRequest",
+    "ArchitectureElementTransitionResponse",
+    "ArchitectureElementUpdateResponse",
     "Artifact",
+    "ArtifactCreateResponse",
     "ArtifactDiffField",
     "ArtifactDiffResponse",
     "ArtifactRequest",
     "ArtifactSummary",
+    "ArtifactUpdateResponse",
     "ArtifactVectorSettingsResponse",
     "ArtifactVectorSettingsWriteRequest",
     "ArtifactVersionEntry",
@@ -12111,6 +12392,7 @@
     "CanvasStrokeElement",
     "CanvasStrokeElementRequest",
     "CanvasStrokeResponse",
+    "CanvasStrokeWriteResponse",
     "ChangeImpactAdoptRequestRequest",
     "ChangeImpactAdoptResponse",
     "ChangeImpactAdoptedAffectedItem",
@@ -12129,9 +12411,14 @@
     "ChangeRequest",
     "ChangeRequestAnalyzeImpactRequest",
     "ChangeRequestAnalyzeImpactResponse",
+    "ChangeRequestCreateResponse",
     "ChangeRequestImpactContextResponse",
     "ChangeRequestImpactFindingsResponse",
+    "ChangeRequestReactivateResponse",
     "ChangeRequestRequest",
+    "ChangeRequestSingleTransitionResponse",
+    "ChangeRequestTransitionResponse",
+    "ChangeRequestUpdateResponse",
     "Comment",
     "CommentRequest",
     "ComponentStatus",
@@ -12148,11 +12435,18 @@
     "DecompositionCommitRequestRequest",
     "DecompositionCommitResult",
     "DecompositionDraft",
+    "DerivedEntityReceipt",
     "DiagramCreateRequestRequest",
+    "DiagramCreateResponse",
+    "DiagramReactivateResponse",
     "DiagramResponse",
-    "DiagramVersionResponse",
+    "DiagramTransitionResponse",
+    "DiagramUpdateResponse",
     "DisplayPreferenceResponse",
     "Document",
+    "DocumentAdoptWriteResponse",
+    "DocumentCreateResponse",
+    "DocumentReactivateResponse",
     "DocumentReading",
     "DocumentReadingCapabilities",
     "DocumentReadingChapter",
@@ -12160,6 +12454,8 @@
     "DocumentReadingLocked",
     "DocumentReadingProjection",
     "DocumentRequest",
+    "DocumentTransitionResponse",
+    "DocumentUpdateResponse",
     "DraftNode",
     "DraftRequirement",
     "EmbeddingColumnStatus",
@@ -12189,10 +12485,19 @@
     "GlobalWorkflowDefinitionListResponse",
     "GlobalWorkflowGraph",
     "GlossaryDeriveRequestRequest",
+    "GlossaryDeriveWriteResponse",
     "GlossaryTerm",
+    "GlossaryTermCreateResponse",
+    "GlossaryTermReactivateResponse",
     "GlossaryTermRequest",
+    "GlossaryTermTransitionResponse",
+    "GlossaryTermUpdateResponse",
     "Goal",
+    "GoalCreateResponse",
+    "GoalOutdateResponse",
+    "GoalReactivateResponse",
     "GoalRequest",
+    "GoalTransitionResponse",
     "Group",
     "GroupCreateRequestRequest",
     "GroupListResponse",
@@ -12206,14 +12511,16 @@
     "I18nTextRequest",
     "Icd",
     "IcdCreateRequestRequest",
-    "IcdCreateResponse",
+    "IcdCreateWriteResponse",
     "IcdDetail",
     "IcdListResponse",
     "IcdParameter",
     "IcdParameterListResponse",
     "IcdParameterRequest",
+    "IcdReactivateResponse",
     "IcdSimilarHit",
-    "IcdUpdateResponse",
+    "IcdTransitionResponse",
+    "IcdUpdateWriteResponse",
     "ImpactNode",
     "InterviewAbandonResponse",
     "InterviewAnswerRequestRequest",
@@ -12221,7 +12528,7 @@
     "InterviewChatRequestRequest",
     "InterviewChatResponse",
     "InterviewFormalizeRequestRequest",
-    "InterviewFormalizeResponse",
+    "InterviewFormalizeWriteResponse",
     "InterviewGroundingResponse",
     "InterviewMissingField",
     "InterviewProposalResponse",
@@ -12231,7 +12538,11 @@
     "InterviewStartRequestRequest",
     "InterviewState",
     "Issue",
+    "IssueCreateResponse",
+    "IssueReactivateResponse",
     "IssueRequest",
+    "IssueTransitionResponse",
+    "IssueUpdateResponse",
     "ItemPermission",
     "ItemPermissionGrantRequestRequest",
     "ItemPermissionList",
@@ -12252,8 +12563,12 @@
     "LoginRequestRequest",
     "LoginResponse",
     "MainGoal",
+    "MainGoalApproveResponse",
+    "MainGoalCreateResponse",
     "MainGoalGenerateRequest",
+    "MainGoalGenerateResponse",
     "MainGoalRequest",
+    "MainGoalTransitionResponse",
     "MemoryAdminEntryListResponse",
     "MemoryAdminEntryRow",
     "MemoryAnswerResponse",
@@ -12284,6 +12599,7 @@
     "MermaidPreviewResponse",
     "MermaidSourceRequest",
     "MermaidSourceResponse",
+    "MermaidSourceWriteResponse",
     "MetricCatalogue",
     "MetricCatalogueEntry",
     "MetricValuesEntry",
@@ -12385,6 +12701,7 @@
     "PatchedPreferenceUpdateRequest",
     "PatchedPromptSourceWriteRequest",
     "PatchedPromptTemplateRequest",
+    "PatchedReactionRuleWriteRequest",
     "PatchedRequirementRequest",
     "PatchedRiskRequest",
     "PatchedSavedViewPatchRequest",
@@ -12444,6 +12761,21 @@
     "RateLimitEffectiveResponse",
     "RateLimitOverridesWriteRequest",
     "RateLimitScope",
+    "ReactionJob",
+    "ReactionJobPage",
+    "ReactionRule",
+    "ReactionRuleBlocked",
+    "ReactionRuleCapabilities",
+    "ReactionRuleDryRunRequestRequest",
+    "ReactionRuleDryRunResponse",
+    "ReactionRuleLogEntry",
+    "ReactionRuleLogPage",
+    "ReactionRulePage",
+    "ReactionRuleRecomputeRequest",
+    "ReactionRuleValidateRequest",
+    "ReactionRuleValidationError",
+    "ReactionRuleValidationReport",
+    "ReactionRuleWriteRequest",
     "RecentAuditEvent",
     "ReembedRequestRequest",
     "ReembedResponse",
@@ -12458,25 +12790,37 @@
     "RemediateRequestRequest",
     "ReqifImportUploadRequest",
     "Requirement",
+    "RequirementAcceptanceCriterionWriteResponse",
     "RequirementCoverageEntry",
     "RequirementCoverageResponse",
     "RequirementCoverageSummary",
     "RequirementCoverageTestCase",
+    "RequirementCreateResponse",
     "RequirementDecomposeAcceptRequestRequest",
     "RequirementDeriveRequest",
+    "RequirementDeriveWriteResponse",
     "RequirementHistoryEntry",
     "RequirementHistoryResponse",
+    "RequirementReactivateResponse",
     "RequirementReleaseResult",
     "RequirementRequest",
+    "RequirementTransitionResponse",
+    "RequirementUpdateResponse",
     "RestoreRequestRequest",
     "RestoreResponse",
     "RestoreResult",
     "ReviewPolicy",
     "ReviewPolicyRequest",
     "Risk",
+    "RiskCreateResponse",
+    "RiskDeriveWriteResponse",
+    "RiskReactivateResponse",
     "RiskRequest",
+    "RiskTransitionResponse",
+    "RiskUpdateResponse",
     "RoleAssignmentResponse",
     "RoleTransitionResponse",
+    "RuleWarning",
     "SavedView",
     "SavedViewApply",
     "SavedViewRow",
@@ -12488,7 +12832,11 @@
     "SectionFlowTokenRequest",
     "SectionRequest",
     "StakeholderNeed",
+    "StakeholderNeedCreateResponse",
+    "StakeholderNeedReactivateResponse",
     "StakeholderNeedRequest",
+    "StakeholderNeedTransitionResponse",
+    "StakeholderNeedUpdateResponse",
     "StoredSummary",
     "StoredSummaryList",
     "StoredSummaryRefresh",
@@ -12497,6 +12845,7 @@
     "SuggestLinksResult",
     "SuggestLinksStatus",
     "Suggestion",
+    "SuggestionAcceptResponse",
     "SuggestionCaptureRequest",
     "SuggestionCaptureResult",
     "SuggestionCaptureSkipped",
@@ -12514,9 +12863,18 @@
     "TenantUser",
     "TenantUserCreateRequest",
     "TestCase",
+    "TestCaseCreateResponse",
+    "TestCaseReactivateResponse",
     "TestCaseRequest",
+    "TestCaseReviewResponse",
+    "TestCaseTransitionResponse",
+    "TestCaseUpdateResponse",
     "TestPlan",
+    "TestPlanCreateResponse",
+    "TestPlanReactivateResponse",
     "TestPlanRequest",
+    "TestPlanTransitionResponse",
+    "TestPlanUpdateResponse",
     "TestRun",
     "TestRunRequest",
     "TestRunResult",
@@ -12536,10 +12894,14 @@
     "VersionResponse",
     "WaiverCreateRequest",
     "WorkItem",
+    "WorkItemCreateResponse",
+    "WorkItemReactivateResponse",
     "WorkItemRequest",
     "WorkItemResumeResponse",
+    "WorkItemSingleTransitionResponse",
     "WorkItemTransitionRequestRequest",
-    "WorkItemTransitionResponse",
+    "WorkItemTransitionsResponse",
+    "WorkItemUpdateResponse",
     "WorkflowDefinitionCreateResponse",
     "WorkflowDefinitionGraph",
     "WorkflowDefinitionListEnvelope",
@@ -12556,6 +12918,7 @@
     "WorkflowTransitionsResponse",
     "Workspace",
     "WorkspaceAttributeDefinition",
+    "WorkspaceIssue",
     "WorkspaceLinkType",
     "WorkspaceLinkTypePage",
     "WorkspaceLocksResponse",

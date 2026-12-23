@@ -1409,6 +1409,29 @@ FUNCTION_AREAS: tuple[FunctionArea, ...] = (
                 ("backend/rest_api/tests/test_preference_value_views.py",
                  "backend/mcp_server/tests/test_preference_tool_group.py"),
             ),
+            FunctionRow(
+                "WF-08",
+                "Reaktionsregeln",
+                "Admin-konfigurierte Regeln auf Attributänderungen/Statuswechsel "
+                "(set_value, warn, block, add_comment, recompute_linked) mit "
+                "Probelauf, Job-Steuerung, Regelprotokoll und Nachrechnen. "
+                "REST ist die volle Verwaltung; MCP v1 liest nur (reaction_rule.*).",
+                ("/api/v1/reaction-rules/",
+                 "/api/v1/reaction-rules/{rule_id}/",
+                 "/api/v1/reaction-rules/validate/",
+                 "/api/v1/reaction-rules/{rule_id}/dry-run/",
+                 "/api/v1/reaction-rules/jobs/",
+                 "/api/v1/reaction-rules/jobs/{job_id}/retry/",
+                 "/api/v1/reaction-rules/jobs/{job_id}/cancel/",
+                 "/api/v1/reaction-rules/log/",
+                 "/api/v1/reaction-rules/recompute/",
+                 "/api/v1/reaction-rules/capabilities/"),
+                ("reaction_rule",),
+                (),
+                ("backend/rest_api/tests/test_reaction_rule_api.py",
+                 "backend/mcp_server/tests/test_reaction_rule_tool_group.py",
+                 "backend/application/tests/test_reaction_rule_service.py"),
+            ),
         ),
     ),
     FunctionArea(
