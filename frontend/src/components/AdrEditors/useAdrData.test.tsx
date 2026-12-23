@@ -16,6 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import React from "react";
 import { useAdrData, adrKeys } from "./useAdrData";
 import { ApiRequestError } from "../../api/errors";
+import type { Adr, WriteResponse } from "../../types";
 
 // ---------------------------------------------------------------------------
 // Module mocks (hoisted by vitest)
@@ -33,14 +34,14 @@ import * as workspaceContext from "../../context/WorkspaceContext";
 
 const MOCK_WORKSPACE = { id: "ws-adr-001", name: "Systems Engineering WS", preset: "standard" };
 
-const MOCK_ADR = {
+const MOCK_ADR: Adr = {
   id: "adr-001",
   workspace_id: "ws-adr-001",
   title: "Adopt event sourcing for domain commands",
   description: "Use an append-only event log as the system of record.",
   context: "High write throughput and full audit trail required.",
   consequences: "Replay complexity; eventual consistency in read models.",
-  status: "Accepted",
+  status: "Approved",
   version: 1,
   created_at: "2026-01-10T09:00:00Z",
   updated_at: "2026-01-10T09:00:00Z",
@@ -112,7 +113,7 @@ describe("useAdrData (REQ-049)", () => {
 
     await waitFor(() => expect(result.current.item).not.toBeNull());
     expect(result.current.item?.id).toBe("adr-001");
-    expect(result.current.item?.status).toBe("Accepted");
+    expect(result.current.item?.status).toBe("Approved");
   });
 
   it("[REQ-049] surfaces list error via error property", async () => {
@@ -135,7 +136,7 @@ describe("useAdrData (REQ-049)", () => {
       vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR as any);
 
       const { result } = renderHook(() => useAdrData("adr-001"), { wrapper: createWrapper() });
-      await waitFor(() => expect(result.current.item?.status).toBe("Accepted"));
+      await waitFor(() => expect(result.current.item?.status).toBe("Approved"));
 
       // A subsequent GET would still return the stale status — proving the
       // update below did not come from a background refetch landing.
@@ -210,28 +211,28 @@ describe("useAdrData (REQ-049)", () => {
     "[SPEC-reaction-rules 6.4] refresh(updated) strips the write-only " +
       "warnings envelope from the detail cache",
     async () => {
-      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR] as any);
-      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR as any);
+      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR]);
+      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR);
 
       const { queryClient, wrapper } = createWrapperWithClient();
       const detailKey = adrKeys.detail(MOCK_WORKSPACE.id, MOCK_ADR.id);
       const { result } = renderHook(() => useAdrData(MOCK_ADR.id), { wrapper });
-      await waitFor(() => expect(result.current.item?.status).toBe("Accepted"));
+      await waitFor(() => expect(result.current.item?.status).toBe("Approved"));
       expect(queryClient.getQueryData<any>(detailKey)).not.toHaveProperty("warnings");
 
       // No further network answer: whatever lands in the cache below comes
       // from the synchronous `setQueryData` write, not from a refetch.
       vi.mocked(adrsModule.adrsApi.get).mockReturnValue(new Promise(() => {}));
 
-      const writeResponse = {
+      const writeResponse: WriteResponse<Adr> = {
         ...MOCK_ADR,
         status: "Superseded",
         version: 2,
-        warnings: [{ code: "GATE_SKIPPED", message: "Approval gate was skipped" }],
+        warnings: [{ code: "GATE_SKIPPED", detail: "Approval gate was skipped", rule: null }],
       };
 
       act(() => {
-        result.current.refresh(writeResponse as any);
+        result.current.refresh(writeResponse);
       });
 
       await waitFor(() =>
@@ -249,8 +250,8 @@ describe("useAdrData (REQ-049)", () => {
     "[SPEC-reaction-rules 6.4] refresh(updated) keeps delivered fields and " +
       "drops stale ones from the detail cache",
     async () => {
-      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR] as any);
-      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR as any);
+      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR]);
+      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR);
 
       const { queryClient, wrapper } = createWrapperWithClient();
       const detailKey = adrKeys.detail(MOCK_WORKSPACE.id, MOCK_ADR.id);
@@ -259,11 +260,15 @@ describe("useAdrData (REQ-049)", () => {
 
       vi.mocked(adrsModule.adrsApi.get).mockReturnValue(new Promise(() => {}));
 
-      const updated: Record<string, unknown> = { ...MOCK_ADR, status: "Superseded", version: 2 };
-      delete updated.consequences;
+      // The server no longer delivers `consequences`. Removing it from the
+      // typed entity (Reflect, because a required Adr field cannot be
+      // `delete`d) simulates that slimmer response: the cache must replace
+      // the entry instead of merging the stale field back in.
+      const updated: Adr = { ...MOCK_ADR, status: "Superseded", version: 2 };
+      Reflect.deleteProperty(updated, "consequences");
 
       act(() => {
-        result.current.refresh(updated as any);
+        result.current.refresh(updated);
       });
 
       await waitFor(() =>
