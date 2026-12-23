@@ -59,7 +59,11 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from application.attribute_definition_service import AttributeDefinitionService
+from application.attribute_definition_service import (
+    AttributeDefinitionService,
+    revalidate_rule_attribute_changes,
+    rule_relevant_attribute_changes,
+)
 from application.attribute_migration_helpers import (  # noqa: F401 - facade re-export shim
     _ARTIFACT_ACTOR_FIELDS,
     _EMPTY,
@@ -1478,7 +1482,30 @@ class AttributeMigrationService(ServiceBase):
         restore and answered ``restored: 0`` over a change that had landed.
         """
         key = self._snapshot_definition(ctx, run, item_type, target, snapshot_ids)
+        before: list[dict[str, Any]] = []
+        try:
+            row = self._definition_row(ctx, item_type, target)
+            if row is not None:
+                before = stored_attributes(row.definition_json)
+        except Exception:  # noqa: BLE001 — invalidation is best-effort
+            logger.exception(
+                "AttributeMigration: could not read definition before save"
+            )
         self._save_definition(ctx, item_type, target, attributes)
+        try:
+            saved = self._definition_row(ctx, item_type, target)
+            after = (
+                stored_attributes(saved.definition_json)
+                if saved is not None
+                else stored_attributes({"attributes": attributes})
+            )
+            revalidate_rule_attribute_changes(
+                ctx, item_type, rule_relevant_attribute_changes(before, after)
+            )
+        except Exception:  # noqa: BLE001 — never fail a completed definition write
+            logger.exception(
+                "AttributeMigration: reaction rule revalidation failed"
+            )
         return key
 
     def _restore_definition_snapshot(self, ctx: Any, snapshot: Any) -> bool:
@@ -1487,12 +1514,32 @@ class AttributeMigrationService(ServiceBase):
         ``existed=False`` (the run created the row) means **delete** it —
         writing the empty definition instead would leave a row that claims an
         empty attribute set, i.e. still a change the operator asked to undo.
+
+        A restore is an attribute change like any other: afterwards the
+        reaction rules that reference the touched attributes are revalidated,
+        exactly as the apply path does through ``_save_definition_snapshotted``
+        (SPEC 4.8). Without it a rule kept an error the rollback had just made
+        stale, and missed one the rollback had just introduced.
         """
         from attribute_definitions.models import (
             GlobalAttributeDefinition,
             WorkspaceAttributeDefinition,
         )
 
+        target = {
+            "kind": snapshot.target_kind,
+            "id": snapshot.workspace_id,
+            "preset": snapshot.preset,
+        }
+        before: list[dict[str, Any]] = []
+        try:
+            row = self._definition_row(ctx, snapshot.item_type, target)
+            if row is not None:
+                before = stored_attributes(row.definition_json)
+        except Exception:  # noqa: BLE001 — invalidation is best-effort
+            logger.exception(
+                "AttributeMigration: could not read definition before restore"
+            )
         with transaction.atomic():
             if snapshot.target_kind == "global":
                 model = GlobalAttributeDefinition
@@ -1533,6 +1580,22 @@ class AttributeMigrationService(ServiceBase):
             self._invalidate_definition_cache(
                 snapshot.target_kind, snapshot.workspace_id
             )
+            try:
+                after = (
+                    stored_attributes(snapshot.definition_json)
+                    if snapshot.existed
+                    else []
+                )
+                revalidate_rule_attribute_changes(
+                    ctx,
+                    snapshot.item_type,
+                    rule_relevant_attribute_changes(before, after),
+                )
+            except Exception:  # noqa: BLE001 — never fail a completed restore
+                logger.exception(
+                    "AttributeMigration: reaction rule revalidation failed "
+                    "on rollback"
+                )
         return restored
 
     @staticmethod

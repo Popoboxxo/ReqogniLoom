@@ -520,6 +520,19 @@ class _Run:
     def _parse(self, rule: ReactionRule) -> _Parsed:
         parsed = _Parsed(rule)
         try:
+            trigger = rule.trigger if isinstance(rule.trigger, dict) else {}
+            if trigger.get("kind") == "attributes_changed":
+                fallback: set[str] | None = None
+                for name in trigger.get("fields") or []:
+                    if not isinstance(name, str) or name in self.attributes:
+                        continue
+                    if fallback is None:
+                        fallback = {
+                            attribute["name"]
+                            for attribute in fallback_attributes(self.item_type)
+                        }
+                    if name not in fallback:
+                        raise ValueError(f"Unknown field '{name}'")
             if rule.condition:
                 parsed.condition = parse_expression(rule.condition, self.attributes)
             for action in rule.actions:

@@ -8,6 +8,7 @@ req_id: REQ-L2-AS-021
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
@@ -68,6 +69,8 @@ _FIELDS = (
 _TEXT_ACTIONS = ("warn", "block", "add_comment")
 _COMPUTING_ACTIONS = ("set_value", "recompute_linked")
 _ENTITY = "ReactionRule"
+
+logger = logging.getLogger(__name__)
 
 
 class RuleValidationError(ValidationError):
@@ -387,6 +390,80 @@ class ReactionRuleService(ServiceBase):
         else:
             report.workspace_issues = self._workspace_issues(rule)
         return report
+
+    def revalidate_for_attribute(
+        self, ctx: AuthContext, item_type: str, attribute: str
+    ) -> list[ReactionRule]:
+        """Re-check active rules that reference *attribute* (SPEC 4.8 / 6.2).
+
+        Called by the attribute-definition and attribute-migration services
+        after a rename, hide, delete, retype or migration. Affected rules get
+        an ``error`` naming the missing reference; a rule whose reference is
+        valid again has that stale error cleared. Fail-open: a broken rule or
+        lookup never aborts the caller's attribute change.
+        """
+        affected: list[ReactionRule] = []
+        try:
+            self._set_tenant_context(ctx)
+            if not isinstance(item_type, str) or not isinstance(attribute, str):
+                return []
+            rules = [rule for rule in ReactionRule.objects.all() if rule.active]
+            if not rules:
+                return []
+            capabilities: dict[tuple[str, UUID | None], RuleCapabilities] = {}
+
+            def caps_for(
+                item_type: str, workspace_id: UUID | None
+            ) -> RuleCapabilities:
+                key = (item_type, workspace_id)
+                if key not in capabilities:
+                    capabilities[key] = self._capabilities(
+                        ctx, item_type, workspace_id
+                    )
+                return capabilities[key]
+
+            touched: list[ReactionRule] = []
+            for rule in rules:
+                try:
+                    if not self._references_attribute(
+                        ctx, rule, item_type, attribute, caps_for
+                    ):
+                        continue
+                except Exception:  # noqa: BLE001 — fail open per rule
+                    logger.exception(
+                        "Reaction rule %s could not be checked for %s.%s",
+                        rule.id,
+                        item_type,
+                        attribute,
+                    )
+                    continue
+                affected.append(rule)
+                try:
+                    problem = self._reference_problem(
+                        ctx, rule, attribute, caps_for
+                    )
+                except Exception:  # noqa: BLE001 — fail open per rule
+                    logger.exception(
+                        "Reaction rule %s could not be revalidated", rule.id
+                    )
+                    continue
+                if problem:
+                    if rule.error != problem:
+                        rule.error = problem
+                        touched.append(rule)
+                elif rule.error and attribute in rule.error:
+                    rule.error = ""
+                    touched.append(rule)
+            if touched:
+                ReactionRule.objects.bulk_update(touched, ["error"])
+        except Exception:  # noqa: BLE001 — never abort the attribute change
+            logger.exception(
+                "Reaction rules could not be revalidated for %s.%s",
+                item_type,
+                attribute,
+            )
+            return affected
+        return affected
 
     # ---------- read surfaces (REST / MCP, SPEC 6.7) ----------
 
@@ -878,6 +955,140 @@ class ReactionRuleService(ServiceBase):
         return results
 
     # ---------- internals ----------
+
+    def _references_attribute(
+        self,
+        ctx: AuthContext,
+        rule: ReactionRule,
+        item_type: str,
+        attribute: str,
+        caps_for: Any,
+    ) -> bool:
+        """Whether *rule* reads or sets *attribute* on *item_type* (directly or via a link)."""
+        return item_type in self._attribute_read_types(ctx, rule, attribute, caps_for)
+
+    def _attribute_read_types(
+        self,
+        ctx: AuthContext,
+        rule: ReactionRule,
+        attribute: str,
+        caps_for: Any,
+    ) -> dict[str, None]:
+        """Item types whose *attribute* the rule reads or writes, in reference order.
+
+        The rule's own type covers trigger fields, ``set_value`` targets and
+        bare field reads; every type reachable over a ``linked(...)`` read that
+        names *attribute* is added as well. A ``dict`` is used as an ordered set
+        (``None`` values), so the first problem found is deterministic.
+        """
+        owners: dict[str, None] = {}
+        trigger = rule.trigger if isinstance(rule.trigger, dict) else {}
+        actions = rule.actions if isinstance(rule.actions, list) else []
+        if trigger.get("kind") == "attributes_changed":
+            fields = trigger.get("fields")
+            if isinstance(fields, list) and attribute in fields:
+                owners[rule.item_type] = None
+        for action in actions:
+            if (
+                isinstance(action, dict)
+                and action.get("type") == "set_value"
+                and action.get("attribute") == attribute
+            ):
+                owners[rule.item_type] = None
+        capabilities = caps_for(rule.item_type, rule.workspace_id)
+        # Include the queried name so a rule that still reads a just-removed
+        # attribute parses and can be identified as affected.
+        known_fields = set(capabilities.fields) | {attribute}
+        texts: list[Any] = [rule.condition]
+        texts += [
+            action.get("expression")
+            for action in actions
+            if isinstance(action, dict) and action.get("type") == "set_value"
+        ]
+        catalog: dict[str, Any] | None = None
+        for text in texts:
+            if not isinstance(text, str) or not text:
+                continue
+            try:
+                expression = parse_expression(text, known_fields)
+            except FilterError:
+                continue
+            if attribute in expression.reads:
+                owners[rule.item_type] = None
+            for link_type, direction, field in expression.linked_reads:
+                if field != attribute:
+                    continue
+                if catalog is None:
+                    catalog = self._catalog(ctx, rule.workspace_id)
+                for target in linked_types(
+                    catalog, link_type, direction, rule.item_type
+                ):
+                    owners[target] = None
+        return owners
+
+    def _reference_problem(
+        self,
+        ctx: AuthContext,
+        rule: ReactionRule,
+        attribute: str,
+        caps_for: Any,
+    ) -> str | None:
+        """The error text if *rule* no longer resolves *attribute*, else None.
+
+        Checks every type the rule reads the attribute from, not just its own:
+        a ``linked(...)`` read of a hidden attribute on the linked type is as
+        broken as a hidden own field, and answering ``None`` for it would let
+        the caller clear a still-valid error.
+        """
+        try:
+            self._check_references(ctx, rule)
+        except RuleValidationError as exc:
+            return exc.message if attribute in exc.message else None
+        for owner_type in self._attribute_read_types(ctx, rule, attribute, caps_for):
+            capabilities = caps_for(owner_type, rule.workspace_id)
+            field = capabilities.fields.get(attribute)
+            if field is None:
+                continue
+            if self._attribute_hidden(
+                ctx, rule, owner_type, attribute, bool(field.get("visible", True))
+            ):
+                return f"Attribute '{owner_type}.{attribute}' is hidden"
+        return None
+
+    def _attribute_hidden(
+        self,
+        ctx: AuthContext,
+        rule: ReactionRule,
+        item_type: str,
+        attribute: str,
+        visible_in_capabilities: bool,
+    ) -> bool:
+        """Whether *attribute* is hidden in every scope *rule* applies to."""
+        if rule.workspace_id is not None:
+            return not visible_in_capabilities
+        seen = False
+        service = AttributeDefinitionService()
+        for workspace_id in Workspace.objects.values_list("id", flat=True):
+            try:
+                attributes = service.resolve(ctx, item_type, workspace_id)[
+                    "attributes"
+                ]
+            except Exception:  # noqa: BLE001 — fail open: not hidden
+                return False
+            entry = next(
+                (
+                    current
+                    for current in attributes
+                    if current.get("name") == attribute
+                ),
+                None,
+            )
+            if entry is None:
+                continue
+            seen = True
+            if entry.get("visible", True) is not False:
+                return False
+        return seen
 
     @staticmethod
     def _cancel_queued_jobs(rule_id: UUID) -> None:
