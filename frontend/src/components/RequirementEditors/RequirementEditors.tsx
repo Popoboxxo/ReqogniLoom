@@ -726,6 +726,14 @@ export default function RequirementEditors(): JSX.Element {
           }}
           onDirtyChange={setIsFormDirty}
           customFields={customFieldsDraft}
+          // #2602: a viewer gets a locked form, not an editable one whose Save
+          // is only refused by the server.
+          readOnly={!hasRole("editor")}
+          // I3: locking the data fields must not lock the lifecycle. An
+          // approver has no editor role but owns workflow approvals, so the
+          // transition menu stays available to `editor || approver` (same gate
+          // as ChangeRequestDetailView); a viewer gets neither.
+          canTransitionWorkflow={hasRole("editor") || hasRole("approver")}
         />
 
         {/* Sibling of the definition-driven form, not inside it — see
@@ -736,6 +744,8 @@ export default function RequirementEditors(): JSX.Element {
             key={requirement.id}
             value={requirement.custom_fields}
             onChange={setCustomFieldsDraft}
+            // #2602: same write gate as the form above.
+            disabled={!hasRole("editor")}
           />
         </div>
 

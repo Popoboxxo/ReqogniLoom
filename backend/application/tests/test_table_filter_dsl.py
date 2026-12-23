@@ -41,8 +41,10 @@ from application.workspace_lookup import import_entity_model as _model_for
 from auth_tenancy.context import AuthContext, AuthMethod
 from persistence.models import (
     Actor,
+    Adr,
     Artifact,
     Requirement,
+    Risk,
     Tenant,
     User,
     Workspace,
@@ -291,6 +293,106 @@ def test_status_value_operators_project_states(env):
         "Draft"
     ]
     assert list(_filter(env, {"status": {"op": "!=", "value": "draft"}})) == []
+
+
+# ---------------------------------------------------------------------------
+# Null test (isnull)
+# ---------------------------------------------------------------------------
+
+
+def _risk(env, title, severity):
+    artifact = Artifact.objects.create(
+        tenant=env["tenant"],
+        workspace=env["workspace"],
+        artifact_type="Risk",
+    )
+    return Risk.objects.create(
+        tenant=env["tenant"],
+        workspace_id=env["workspace"].id,
+        artifact=artifact,
+        title=title,
+        probability="high",
+        impact="high",
+        severity=severity,
+        risk_score=9,
+    )
+
+
+def test_isnull_splits_null_from_non_null_rows(env):
+    unassessed = _risk(env, "unassessed", None)
+    assessed = _risk(env, "assessed", "high")
+
+    assert [
+        row.id
+        for row in _filter(
+            env, {"severity": {"op": "isnull", "value": True}}, item_type="Risk"
+        )
+    ] == [unassessed.id]
+    assert [
+        row.id
+        for row in _filter(
+            env, {"severity": {"op": "isnull", "value": False}}, item_type="Risk"
+        )
+    ] == [assessed.id]
+
+
+def test_isnull_works_on_a_relation_path(env):
+    # Adr.deciders is a real M2M: ``__isnull`` is a valid lookup on it, just
+    # like the value operators that already allow relations. ``isnull=False``
+    # must not be an INNER JOIN without DISTINCT -- a 2-decider ADR would then
+    # appear twice (list and paginator count) -- so the compiler emits an
+    # existence subquery and every row matches at most once.
+    def adr(title, deciders=()):
+        row = Adr.objects.create(
+            tenant=env["tenant"],
+            workspace_id=env["workspace"].id,
+            title=title,
+        )
+        for actor in deciders:
+            row.deciders.add(actor)
+        return row
+
+    one = Actor.objects.create(
+        tenant=env["tenant"], kind="external", display_name="One"
+    )
+    other = Actor.objects.create(
+        tenant=env["tenant"], kind="external", display_name="Other"
+    )
+    without_decider = adr("without-decider")
+    with_one = adr("with-one", (one,))
+    with_two = adr("with-two", (one, other))
+
+    not_null = _filter(
+        env, {"deciders": {"op": "isnull", "value": False}}, item_type="Adr"
+    )
+    rows = sorted(row.id for row in not_null)
+    assert rows == sorted([with_one.id, with_two.id])
+    # The paginator count must agree with the de-duplicated list.
+    assert not_null.count() == len(rows)
+
+    is_null = _filter(
+        env, {"deciders": {"op": "isnull", "value": True}}, item_type="Adr"
+    )
+    assert sorted(row.id for row in is_null) == [without_decider.id]
+
+
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_isnull_requires_a_real_boolean(env, value):
+    with pytest.raises(ValidationError, match="severity"):
+        _filter(
+            env, {"severity": {"op": "isnull", "value": value}}, item_type="Risk"
+        )
+
+
+def test_isnull_unknown_field_is_rejected(env):
+    with pytest.raises(ValidationError, match="nope"):
+        _filter(env, {"nope": {"op": "isnull", "value": True}})
+
+
+def test_isnull_is_rejected_on_pseudo_fields_and_status(env):
+    for field in ("level", "allocated", "status"):
+        with pytest.raises(ValidationError, match=field):
+            _filter(env, {field: {"op": "isnull", "value": True}})
 
 
 # ---------------------------------------------------------------------------

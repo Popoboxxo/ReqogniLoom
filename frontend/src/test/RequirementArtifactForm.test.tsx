@@ -30,6 +30,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { requirementsApi } from "../api/requirements";
+import { ForbiddenError } from "../api/errors";
 import { workflowTransitionsApi } from "../api/workflow-transitions";
 import { attributeDefinitionsApi } from "../api/attribute-definitions";
 import {
@@ -541,6 +542,106 @@ describe("RequirementArtifactForm", () => {
     expect(screen.getByTestId("artifact-form-deprecate-confirm")).toBeDisabled();
     await userEvent.click(screen.getByTestId("artifact-form-deprecate-confirm"));
     expect(workflowTransitionsApi.transition).not.toHaveBeenCalled();
+  });
+
+  // #2602: a viewer (no write role) must not get a fully editable form with an
+  // active Save button. `readOnly` is the page-resolved role verdict; read mode
+  // disables every field and drops the save/deprecate actions.
+  it("locks the form for a viewer: fields disabled, no Save action (#2602)", async () => {
+    render(
+      <RequirementArtifactForm
+        requirement={REQUIREMENT}
+        onSaved={vi.fn()}
+        onDeleted={vi.fn()}
+        readOnly
+      />
+    );
+    expect(await screen.findByTestId("artifact-field-title")).toBeDisabled();
+    expect(screen.getByTestId("artifact-field-acceptance_criteria")).toBeDisabled();
+    expect(screen.queryByTestId("artifact-form-save")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("artifact-form-deprecate")).not.toBeInTheDocument();
+  });
+
+  it("keeps the form editable for a write role (#2602)", async () => {
+    render(
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
+    );
+    expect(await screen.findByTestId("artifact-field-title")).toBeEnabled();
+    expect(screen.getByTestId("artifact-form-save")).toBeEnabled();
+  });
+
+  // I3: `readOnly` locks the DATA fields, not the lifecycle. An approver holds
+  // no editor role, but approving/rejecting IS their job — read mode used to
+  // disable the embedded WorkflowStatusEditor along with everything else, so
+  // the transition menu vanished for exactly the role it exists for.
+  describe("workflow editing is decoupled from the data read mode (I3)", () => {
+    beforeEach(() => {
+      vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
+        item_type: "Requirement",
+        preset: "standard",
+        is_customized: false,
+        version: 1,
+        attributes: [
+          attr({ name: "title", required: true }),
+          attr({
+            name: "status",
+            type: "enum",
+            editable: "workflow",
+            section: "classification",
+            order: -100,
+          }),
+        ],
+      } as never);
+    });
+
+    it("keeps the transition menu for an approver while the fields stay locked", async () => {
+      render(
+        <RequirementArtifactForm
+          requirement={REQUIREMENT}
+          onSaved={vi.fn()}
+          onDeleted={vi.fn()}
+          readOnly
+          canTransitionWorkflow
+        />
+      );
+      expect(await screen.findByTestId("artifact-field-title")).toBeDisabled();
+      expect(await screen.findByTestId("workflow-transition-trigger")).toBeInTheDocument();
+      // Exactly one status editor: the embedded one is suppressed in favour of
+      // the standalone instance, never both.
+      expect(screen.getAllByTestId("workflow-status-editor")).toHaveLength(1);
+    });
+
+    it("gives a viewer no transition menu", async () => {
+      render(
+        <RequirementArtifactForm
+          requirement={REQUIREMENT}
+          onSaved={vi.fn()}
+          onDeleted={vi.fn()}
+          readOnly
+        />
+      );
+      expect(await screen.findByTestId("artifact-field-title")).toBeDisabled();
+      // The read-only badge still renders where the definition places it...
+      expect(await screen.findByTestId("workflow-status-editor")).toBeInTheDocument();
+      // ...but without the transition menu a viewer must never get.
+      expect(screen.queryByTestId("workflow-transition-trigger")).not.toBeInTheDocument();
+    });
+  });
+
+  // #2602: if a write is rejected anyway (the server is the enforcement point,
+  // e.g. a role revoked mid-session), the refusal must be visible instead of
+  // the click ending silently.
+  it("shows a visible error when a write is rejected with 403 (#2602)", async () => {
+    vi.mocked(requirementsApi.update).mockRejectedValue(
+      new ForbiddenError("Keine Berechtigung zum Bearbeiten.")
+    );
+    render(
+      <RequirementArtifactForm requirement={REQUIREMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />
+    );
+    await userEvent.click(await screen.findByTestId("artifact-form-save"));
+    const banner = await screen.findByTestId("artifact-form-error");
+    expect(banner).toHaveAttribute("role", "alert");
+    expect(banner).toHaveTextContent("Keine Berechtigung zum Bearbeiten.");
   });
 
   // GitHub #677 (the Requirement side of the reported a11y gap): a rejected

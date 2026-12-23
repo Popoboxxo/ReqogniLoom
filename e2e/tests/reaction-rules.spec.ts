@@ -16,6 +16,7 @@ import {
   loginAsAdmin,
   getAuthToken,
   setWorkspaceId,
+  waitForWorkspaceReady,
   createIsolatedWorkspace,
   deleteWorkspace,
 } from '../helpers/auth';
@@ -99,6 +100,9 @@ test.describe('[SPEC-reaction-rules] set_value computes an attribute on save', (
     await loginAsAdmin(page);
 
     await page.goto(`${FRONTEND_URL}/requirements/${requirementId}`);
+    // #2341: the pinned workspace is adopted asynchronously after a full page
+    // load; interacting before it settles loses UI state.
+    await waitForWorkspaceReady(page);
     const title = page.locator('[data-testid="artifact-field-title"]');
     await expect(title).toBeVisible({ timeout: 15000 });
 
@@ -122,6 +126,9 @@ test.describe('[SPEC-reaction-rules] set_value computes an attribute on save', (
     // The rule writes in the same transaction; a reload reads the persisted
     // value instead of relying on the client-side echo.
     await page.reload();
+    // The reload re-runs the workspace bootstrap; read the editor only once
+    // the pinned workspace is adopted (#2341).
+    await waitForWorkspaceReady(page);
     // The description is a CodeMirror `contenteditable` (#2267), not a form
     // control, so its content is asserted as text: the bound field exposes no
     // `artifact-field-description` element (the markdown widget owns it), but

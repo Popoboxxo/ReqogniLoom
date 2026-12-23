@@ -59,6 +59,18 @@ const createWrapper = () => {
   );
 };
 
+// Same wrapper, but hands the QueryClient back so a test can inspect what the
+// hook actually wrote into the cache instead of only what it re-rendered.
+const createWrapperWithClient = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+  return { queryClient, wrapper };
+};
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -188,4 +200,79 @@ describe("useAdrData (REQ-049)", () => {
     rerender();
     expect(result.current.refresh).toBe(first);
   });
+
+  // Task 15 deferred minor: the cache strip in `refresh` had no direct test.
+  // SPEC-reaction-rules 6.4: the caller hands over the RAW write response,
+  // whose additive `warnings` envelope is not part of the entity. Caching it
+  // would re-seed it into the form on the next artifact switch and send it
+  // back on the following PATCH.
+  it(
+    "[SPEC-reaction-rules 6.4] refresh(updated) strips the write-only " +
+      "warnings envelope from the detail cache",
+    async () => {
+      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR] as any);
+      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR as any);
+
+      const { queryClient, wrapper } = createWrapperWithClient();
+      const detailKey = adrKeys.detail(MOCK_WORKSPACE.id, MOCK_ADR.id);
+      const { result } = renderHook(() => useAdrData(MOCK_ADR.id), { wrapper });
+      await waitFor(() => expect(result.current.item?.status).toBe("Accepted"));
+      expect(queryClient.getQueryData<any>(detailKey)).not.toHaveProperty("warnings");
+
+      // No further network answer: whatever lands in the cache below comes
+      // from the synchronous `setQueryData` write, not from a refetch.
+      vi.mocked(adrsModule.adrsApi.get).mockReturnValue(new Promise(() => {}));
+
+      const writeResponse = {
+        ...MOCK_ADR,
+        status: "Superseded",
+        version: 2,
+        warnings: [{ code: "GATE_SKIPPED", message: "Approval gate was skipped" }],
+      };
+
+      act(() => {
+        result.current.refresh(writeResponse as any);
+      });
+
+      await waitFor(() =>
+        expect(queryClient.getQueryData<any>(detailKey)?.status).toBe("Superseded")
+      );
+      expect(queryClient.getQueryData<any>(detailKey)).not.toHaveProperty("warnings");
+      expect(result.current.item).not.toHaveProperty("warnings");
+    }
+  );
+
+  // The other half of the strip: it removes only the envelope. Every genuine
+  // field of the fresh entity is kept, and a field the server no longer
+  // delivers does not survive from the previous cache entry.
+  it(
+    "[SPEC-reaction-rules 6.4] refresh(updated) keeps delivered fields and " +
+      "drops stale ones from the detail cache",
+    async () => {
+      vi.mocked(adrsModule.adrsApi.listAll).mockResolvedValue([MOCK_ADR] as any);
+      vi.mocked(adrsModule.adrsApi.get).mockResolvedValue(MOCK_ADR as any);
+
+      const { queryClient, wrapper } = createWrapperWithClient();
+      const detailKey = adrKeys.detail(MOCK_WORKSPACE.id, MOCK_ADR.id);
+      const { result } = renderHook(() => useAdrData(MOCK_ADR.id), { wrapper });
+      await waitFor(() => expect(result.current.item?.consequences).toBe(MOCK_ADR.consequences));
+
+      vi.mocked(adrsModule.adrsApi.get).mockReturnValue(new Promise(() => {}));
+
+      const updated: Record<string, unknown> = { ...MOCK_ADR, status: "Superseded", version: 2 };
+      delete updated.consequences;
+
+      act(() => {
+        result.current.refresh(updated as any);
+      });
+
+      await waitFor(() =>
+        expect(queryClient.getQueryData<any>(detailKey)?.status).toBe("Superseded")
+      );
+      const cached = queryClient.getQueryData<any>(detailKey);
+      expect(cached.title).toBe(MOCK_ADR.title);
+      expect(cached.context).toBe(MOCK_ADR.context);
+      expect(cached).not.toHaveProperty("consequences");
+    }
+  );
 });

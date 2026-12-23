@@ -48,26 +48,38 @@ vi.mock("../api/client", async (importActual) => ({
   setAuthToken: vi.fn(),
   setUnauthorizedHandler: vi.fn(),
   apiClient: {
-    get: vi.fn((path?: string) =>
-      Promise.resolve(
-        path === "/auth/me/"
-          ? {
-              user: {
-                id: "u-1",
-                username: "tester",
-                email: "t@x.test",
-                first_name: "",
-                last_name: "",
-                is_active: true,
-                tenant_id: "t-1",
-                roles: mockAuthRoles,
-              },
-              tenant_id: "t-1",
-              roles: mockAuthRoles,
-            }
-          : {}
-      )
-    ),
+    get: vi.fn((path?: string) => {
+      if (path === "/auth/me/") {
+        return Promise.resolve({
+          user: {
+            id: "u-1",
+            username: "tester",
+            email: "t@x.test",
+            first_name: "",
+            last_name: "",
+            is_active: true,
+            tenant_id: "t-1",
+            roles: mockAuthRoles,
+          },
+          tenant_id: "t-1",
+          roles: mockAuthRoles,
+        });
+      }
+      // I3 role tests mount the real WorkflowStatusEditor, which reads the
+      // transitions endpoint through this same client. Every other path keeps
+      // the empty-object default.
+      if (path?.endsWith("/transitions/")) {
+        return Promise.resolve({
+          current_state: "draft",
+          states: ["draft", "approved"],
+          allowed_transitions: [
+            { target_state: "approved", requires_change_reason: false, signature_gate: false },
+          ],
+          proposed_by: null,
+        });
+      }
+      return Promise.resolve({});
+    }),
     post: vi.fn().mockResolvedValue({}),
     put: vi.fn().mockResolvedValue({}),
     patch: vi.fn().mockResolvedValue({}),
@@ -1663,6 +1675,88 @@ describe("RequirementEditors — role-gated write controls (R2/T1)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("create-req-btn")).toBeInTheDocument();
     });
+  });
+
+  // #2602: the detail form and the sibling custom-fields editor are write
+  // surfaces too. A viewer saw them fully editable with an active Save button;
+  // the click then ended in a silent dead-end. Both are now locked for a
+  // viewer and stay editable for a write role.
+  it("locks the requirement detail form for a viewer (#2602)", async () => {
+    mockAuthRoles = ["viewer"];
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("artifact-field-title")).toBeDisabled();
+    expect(screen.queryByTestId("artifact-form-save")).not.toBeInTheDocument();
+    expect(screen.getByTestId("custom-field-add")).toBeDisabled();
+  });
+
+  it("keeps the requirement detail form editable for an editor (#2602)", async () => {
+    mockAuthRoles = ["editor"];
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("artifact-field-title")).toBeEnabled();
+    expect(screen.getByTestId("artifact-form-save")).toBeEnabled();
+    expect(screen.getByTestId("custom-field-add")).toBeEnabled();
+  });
+
+  // I3: approver-only is a read-only DATA role but a workflow role. The
+  // embedded status editor used to be disabled together with the rest of the
+  // read-mode form, so the transition menu vanished for exactly the role whose
+  // job is approving. The fields stay locked; the lifecycle menu must not.
+  it("keeps the workflow transition menu for an approver while the fields are locked (I3)", async () => {
+    mockAuthRoles = ["approver"];
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
+      ...REQ_DEFINITION,
+      attributes: [
+        ...REQ_DEFINITION.attributes,
+        reqAttr({
+          name: "status",
+          type: "enum",
+          editable: "workflow",
+          section: "classification",
+          order: -100,
+        }),
+      ],
+    } as never);
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("artifact-field-title")).toBeDisabled();
+    expect(await screen.findByTestId("workflow-transition-trigger")).toBeInTheDocument();
+  });
+
+  it("still gives a viewer no workflow transition menu (I3)", async () => {
+    mockAuthRoles = ["viewer"];
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
+      ...REQ_DEFINITION,
+      attributes: [
+        ...REQ_DEFINITION.attributes,
+        reqAttr({
+          name: "status",
+          type: "enum",
+          editable: "workflow",
+          section: "classification",
+          order: -100,
+        }),
+      ],
+    } as never);
+    renderEditor(MOCK_REQUIREMENT.id);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("artifact-field-title")).toBeInTheDocument();
+    });
+    expect(screen.getByTestId("artifact-field-title")).toBeDisabled();
+    // The read-only badge still renders; the menu does not.
+    expect(await screen.findByTestId("workflow-status-editor")).toBeInTheDocument();
+    expect(screen.queryByTestId("workflow-transition-trigger")).not.toBeInTheDocument();
   });
 });
 
