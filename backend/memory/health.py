@@ -87,16 +87,6 @@ ASK_CACHE_KEY = "mem:memory:ask_available"
 #: cached separately for the same reason (a str, not a ``MemoryHealth``).
 DERIVATION_CACHE_KEY = "mem:memory:derivation_status"
 
-#: Fail-safe fallback used when the cache itself is unavailable. Reported as
-#: degraded because "cannot confirm the backend" must never masquerade as
-#: "healthy".
-_UNKNOWN_HEALTH = MemoryHealth(
-    ok=False,
-    backend="unknown",
-    detail="memory backend health could not be determined",
-    degraded=True,
-)
-
 
 def _probe() -> MemoryHealth:
     """Call the active backend's ``health()``; never raises."""

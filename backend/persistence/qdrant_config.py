@@ -189,7 +189,10 @@ def resolve_qdrant_config(
     resolved_base_url = (
         base_url if base_url is not None else os.environ.get("QDRANT_BASE_URL", "")
     ).strip()
-    resolved_api_key = api_key if api_key is not None else os.environ.get("QDRANT_API_KEY")
+    resolved_api_key = (
+        api_key if api_key is not None else os.environ.get("QDRANT_API_KEY")
+    )
+    resolved_api_key = (resolved_api_key or "").strip() or None
     resolved_prefix = (
         collection_prefix
         if collection_prefix is not None

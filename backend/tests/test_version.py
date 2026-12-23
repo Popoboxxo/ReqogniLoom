@@ -42,6 +42,14 @@ class TestVersionEndpoint:
         assert "build_time" not in body
         assert body["commit_short"] == "a1b2c3d"
 
+    def test_env_sha_is_stripped(self, monkeypatch) -> None:
+        """#2538: a padded GIT_COMMIT_SHA is trimmed before truncation."""
+        monkeypatch.setenv("GIT_COMMIT_SHA", " abc ")
+
+        body = _get_version().json()
+
+        assert body["commit_short"] == "abc"
+
     def test_env_absent_and_git_unavailable_returns_unknown(self, monkeypatch) -> None:
         """No env var + no usable .git -> commit_short = 'unknown'."""
         monkeypatch.delenv("GIT_COMMIT_SHA", raising=False)

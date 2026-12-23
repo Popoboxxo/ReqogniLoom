@@ -25,10 +25,3 @@
   flex: 1 1 auto;
   min-height: 0;
 }
-
-.emptyHint {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lg);
-  padding: var(--space-8);
-  text-align: center;
-}

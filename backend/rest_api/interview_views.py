@@ -103,7 +103,7 @@ def _state_dict(ctx: Any, session_id: UUID) -> dict[str, Any]:
     it is factored out here rather than repeated at each call site.
     """
     result = InterviewService().get_state(ctx, session_id)
-    result["id"] = result.pop("session_id")
+    result["id"] = result.pop("session_id", result.get("id"))
     return result
 
 

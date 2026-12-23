@@ -250,6 +250,7 @@ EXPECTED_ALL = [
     "AuditLogEntry",
     "TestRun",
     "TestRunResult",
+    "TestPlan",
     "GlossaryTerm",
     "LlmProvider",
     "LlmSettings",
@@ -427,7 +428,7 @@ def test_all_is_unchanged_and_star_import_matches() -> None:
     """``__all__`` content/order/type and star-import output are unchanged."""
     assert type(facade.__all__) is list
     assert facade.__all__ == EXPECTED_ALL
-    assert len(facade.__all__) == len(set(facade.__all__)) == 70
+    assert len(facade.__all__) == len(set(facade.__all__)) == 71
 
     namespace: dict[str, object] = {}
     exec("from persistence.models import *", namespace)
