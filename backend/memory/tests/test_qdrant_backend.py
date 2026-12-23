@@ -507,6 +507,18 @@ class TestQdrantDimensionGuard:
         assert config.distance == "cosine"
         assert config.prefer_grpc is False
 
+    def test_resolve_config_strips_api_key(self, monkeypatch):
+        # #2538: a padded QDRANT_API_KEY must not reach the client verbatim.
+        monkeypatch.setenv("QDRANT_API_KEY", "  secret  ")
+
+        assert resolve_qdrant_config().api_key == "secret"
+
+    def test_resolve_config_blank_api_key_is_none(self, monkeypatch):
+        # A whitespace-only key means "unset", exactly like an empty one.
+        monkeypatch.setenv("QDRANT_API_KEY", "   ")
+
+        assert resolve_qdrant_config().api_key is None
+
 
 class TestQdrantHappyPath:
     @pytest.mark.django_db

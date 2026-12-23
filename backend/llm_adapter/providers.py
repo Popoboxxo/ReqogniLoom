@@ -2057,8 +2057,6 @@ class OpenAiProvider(_BaseHttpProvider):
         content: str | None = None,
         timeout: float | None = None,
     ) -> LlmResult:
-        import json
-
         text, token_usage = self._invoke_chat(
             _validate_prompt(artifact_id, title, content), timeout
         )
@@ -2249,8 +2247,6 @@ class OllamaProvider(_BaseHttpProvider):
         content: str | None = None,
         timeout: float | None = None,
     ) -> LlmResult:
-        import json
-
         text, token_usage = self._invoke_chat(
             _validate_prompt(artifact_id, title, content), timeout
         )
@@ -2394,8 +2390,6 @@ class AzureOpenAiProvider(_BaseHttpProvider):
         content: str | None = None,
         timeout: float | None = None,
     ) -> LlmResult:
-        import json
-
         text, token_usage = self._invoke_chat(
             _validate_prompt(artifact_id, title, content), timeout
         )
@@ -2576,8 +2570,6 @@ class OpencodeGoProvider(_BaseHttpProvider):
         content: str | None = None,
         timeout: float | None = None,
     ) -> LlmResult:
-        import json
-
         text, token_usage = self._invoke_chat(
             _validate_prompt(artifact_id, title, content), timeout
         )

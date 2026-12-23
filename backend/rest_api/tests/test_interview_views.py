@@ -515,6 +515,36 @@ class TestInterviewChat:
         assert response.status_code == 400
 
 
+class TestStateDictNormalisation:
+    """#2534: _state_dict() normalises "session_id" to "id" without a KeyError."""
+
+    def test_session_id_is_renamed_to_id(self):
+        from rest_api.interview_views import _state_dict
+
+        with patch("rest_api.interview_views.InterviewService") as mock_service_cls:
+            mock_service_cls.return_value.get_state.return_value = {
+                "session_id": "abc",
+                "status": "in_progress",
+            }
+
+            result = _state_dict(object(), uuid.uuid4())
+
+        assert result == {"id": "abc", "status": "in_progress"}
+
+    def test_missing_session_id_keeps_existing_id(self):
+        from rest_api.interview_views import _state_dict
+
+        with patch("rest_api.interview_views.InterviewService") as mock_service_cls:
+            mock_service_cls.return_value.get_state.return_value = {
+                "id": "already-normalised",
+                "status": "in_progress",
+            }
+
+            result = _state_dict(object(), uuid.uuid4())
+
+        assert result == {"id": "already-normalised", "status": "in_progress"}
+
+
 class TestInterviewSetTarget:
     """REST parity for MCP interview.set_target (issue #1164)."""
 

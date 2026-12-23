@@ -70,7 +70,7 @@ def _resolve_commit_sha() -> str:
     # instead of surfacing the literal placeholder to the UI.
     env_sha = os.environ.get("GIT_COMMIT_SHA")
     if env_sha and env_sha != "unknown":
-        return env_sha
+        return env_sha.strip()
 
     try:
         result = subprocess.run(  # noqa: S603, S607 - fixed args, no shell, no user input
