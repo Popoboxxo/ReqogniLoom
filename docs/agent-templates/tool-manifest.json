@@ -9205,7 +9205,6 @@
             "description": "Optional. 'expected_version' as accepted by the risk service."
           },
           "severity": {
-            "type": "string",
             "enum": [
               "low",
               "medium",
