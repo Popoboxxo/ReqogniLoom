@@ -148,9 +148,14 @@ def _codes(outcome):
 
 
 def _protocol(entity):
+    # Ordered: an unordered filter returns rows in whatever order the database
+    # likes, so the last entry was not reliably the last write (CI flake in
+    # test_too_many_linked_rows_give_no_value). ``id`` breaks timestamp ties.
     return [
         line
-        for entry in AuditEntry.objects.filter(entity_id=entity.id)
+        for entry in AuditEntry.objects.filter(entity_id=entity.id).order_by(
+            "timestamp", "id"
+        )
         for line in (entry.details or {}).get("reaction_rules", [])
     ]
 
