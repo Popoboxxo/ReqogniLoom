@@ -12,7 +12,10 @@ reconciliation of ``docs/audit/2026-12-22-attribut-konfiguration.md``:
    unknown -- is kept and additionally recorded in
    ``Artifact.manual_overrides``. From then on the rule leaves it alone. Values
    that equal the matrix stay unmarked, i.e. computed. An empty severity stays
-   empty ("nicht bewertet", A-05); nothing is filled in.
+   empty ("nicht bewertet", A-05); nothing is filled in. The reconcile walks
+   the risks with ``.iterator()`` and looks their artifacts up in ``IN`` blocks
+   of at most ``_ARTIFACT_CHUNK_SIZE`` ids, so neither the row set nor one
+   unbounded ``IN`` list has to fit in memory for a large tenant.
 
 The matrix is frozen here on purpose (a migration must not follow live code).
 ``application/tests/test_risk_severity_rule.py`` asserts it equals
@@ -82,14 +85,28 @@ def _seed_rule(ReactionRule, tenant_id, alias) -> None:
     )
 
 
+#: Artifacts per ``id__in`` lookup. PostgreSQL's bind-parameter ceiling is
+#: 65535; 1000 keeps every statement far below it and bounds the memory of the
+#: per-tenant reconcile, which must not scale with the workspace size.
+_ARTIFACT_CHUNK_SIZE = 1000
+
+
+def _chunked(values: list):
+    """Yield *values* in blocks of at most ``_ARTIFACT_CHUNK_SIZE``."""
+    for start in range(0, len(values), _ARTIFACT_CHUNK_SIZE):
+        yield values[start : start + _ARTIFACT_CHUNK_SIZE]
+
+
 def _reconcile_overrides(Artifact, Risk, alias) -> int:
     """Mark deviating severities manual; return how many artifacts changed."""
-    rows = list(
-        Risk.objects.using(alias).values(
-            "id", "artifact_id", "probability", "impact", "severity"
-        )
-    )
     changed: dict[object, set[str]] = {}
+    # ``.iterator()`` streams the rows: the reconcile only needs one risk at a
+    # time and must not materialise every row of a large tenant.
+    rows = (
+        Risk.objects.using(alias)
+        .values("id", "artifact_id", "probability", "impact", "severity")
+        .iterator()
+    )
     for row in rows:
         severity = row["severity"]
         if not severity or row["artifact_id"] is None:
@@ -99,20 +116,23 @@ def _reconcile_overrides(Artifact, Risk, alias) -> int:
         changed.setdefault(row["artifact_id"], set()).add("severity")
     if not changed:
         return 0
-    artifacts = (
-        Artifact.objects.using(alias)
-        .filter(id__in=list(changed))
-        .only("id", "manual_overrides")
-    )
     touched = 0
-    for artifact in artifacts:
-        names = set(artifact.manual_overrides or [])
-        merged = names | changed[artifact.id]
-        if merged == names:
-            continue
-        artifact.manual_overrides = sorted(merged)
-        artifact.save(using=alias, update_fields=["manual_overrides"])
-        touched += 1
+    # One ``IN`` list per block: the statement stays small no matter how many
+    # risks a tenant has.
+    for ids in _chunked(list(changed)):
+        artifacts = (
+            Artifact.objects.using(alias)
+            .filter(id__in=ids)
+            .only("id", "manual_overrides")
+        )
+        for artifact in artifacts:
+            names = set(artifact.manual_overrides or [])
+            merged = names | changed[artifact.id]
+            if merged == names:
+                continue
+            artifact.manual_overrides = sorted(merged)
+            artifact.save(using=alias, update_fields=["manual_overrides"])
+            touched += 1
     return touched
 
 

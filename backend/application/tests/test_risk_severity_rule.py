@@ -250,6 +250,22 @@ def test_data_migration_is_idempotent(env) -> None:
     assert artifact.manual_overrides == ["severity"]
 
 
+def test_data_migration_reconciles_every_chunk(env, monkeypatch) -> None:
+    """More changed artifacts than fit in one ``IN`` block are all marked."""
+    monkeypatch.setattr(_MIGRATION, "_ARTIFACT_CHUNK_SIZE", 2)
+    risks = [
+        _risk(env, probability="high", impact="high", severity="low")
+        for _ in range(5)
+    ]
+
+    _MIGRATION.seed(_migration_apps(), SimpleNamespace(connection=connection))
+
+    for risk in risks:
+        assert Artifact.unscoped.get(id=risk.artifact_id).manual_overrides == [
+            "severity"
+        ]
+
+
 # ---------------------------------------------------------------------------
 # The rule on the write path
 # ---------------------------------------------------------------------------

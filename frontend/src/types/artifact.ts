@@ -188,7 +188,13 @@ export interface Risk extends ManualOverrideFields {
    * read-only computed property (RiskSerializer.rpn).
    */
   rpn?: number;
-  severity: RiskSeverity;
+  /**
+   * SPEC-reaction-rules 7.4 / A-05: computed by the tenant-wide
+   * `risk_severity` reaction rule, and nullable since migration 0173.
+   * `null` means "nicht bewertet" (not assessed) and must never be read as
+   * `low`: consumers have to handle the empty value explicitly.
+   */
+  severity: RiskSeverity | null;
   category: RiskCategory;
   owner: string;
   /**

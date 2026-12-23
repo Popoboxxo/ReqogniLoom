@@ -12,9 +12,15 @@ module compiles the frozen wire documents into a Django ``Q`` and an
 
 ``<operator>`` is one of the CEL-spelling operators advertised by
 ``GET /api/v1/filters/capabilities/`` (``==``, ``!=``, ``<``, ``<=``, ``>``,
-``>=``, ``in``, ``contains``, ``startsWith``, ``endsWith``, ``matches``); the
-historical JSON spellings ``eq``, ``gte`` and ``lte`` remain accepted as aliases
-so stored saved views and older clients keep working.
+``>=``, ``in``, ``contains``, ``startsWith``, ``endsWith``, ``matches``);
+``isnull`` is additionally accepted as a universal null test with a boolean
+value (``{"op": "isnull", "value": true}`` -> ``<path>__isnull``) on every
+filterable attribute. It is deliberately NOT part of
+:data:`FILTER_OPERATORS_BY_TYPE`: the capability document built from that
+matrix is shared with the CEL dialect, which has no null literal, and
+advertising an operator a dialect cannot parse is the issue #2328 class of
+bug. The historical JSON spellings ``eq``, ``gte`` and ``lte`` remain accepted
+as aliases so stored saved views and older clients keep working.
 
 Design rules (spec §3.1, plan Task 1.3):
 
@@ -673,6 +679,12 @@ def _compile_pseudo_field(
     spec = PSEUDO_FIELDS[item_type][name]
     op, value = _constraint_parts(name, constraint)
     canonical = canonical_operator(op)
+    if canonical == "isnull":
+        # A pseudo-field is a computed projection (allocation graph, V-model
+        # level), not a column: "is NULL" has no meaning there.
+        raise ValidationError(
+            f"Field '{name}': 'isnull' is not allowed on a pseudo-field"
+        )
     operators: frozenset[str] = spec["operators"]
     if canonical not in operators:
         allowed = ", ".join(ordered_operators(operators))
@@ -699,6 +711,62 @@ def _compile_pseudo_field(
     return Q(**{f"level__{_OPERATOR_LOOKUPS[canonical]}": int(number)})
 
 
+def _path_is_to_many(model: Any, path: str) -> bool:
+    """True when *path* traverses a to-many relation (M2M or reverse FK)."""
+    current = model
+    for part in path.split("__"):
+        try:
+            field = current._meta.get_field(part)
+        except FieldDoesNotExist:
+            return False
+        if field.many_to_many or field.one_to_many:
+            return True
+        if not field.is_relation:
+            return False
+        current = field.related_model
+    return False
+
+
+def _compile_isnull_constraint(
+    model: Any,
+    name: str,
+    attribute: Mapping[str, Any],
+    value: Any,
+    *,
+    tenant_id: UUID,
+) -> Q:
+    """``isnull``: require a real boolean, then emit ``<path>__isnull``.
+
+    ``allow_relation=True`` on purpose: ``__isnull`` is valid on a relation
+    (M2M) exactly like the value operators ``==``/``!=``/``in``. The value is
+    checked before the path is derived, so ``"true"``/``1``/``null`` never
+    reach the ORM.
+
+    A **to-many** relation compiles to an existence subquery instead of the
+    plain lookup: ``<path>__isnull=False`` is an INNER JOIN without DISTINCT,
+    so a row with two related rows appears twice -- in the list and in the
+    paginator count. ``Q(pk__in=...)`` is a semi-join that matches each row at
+    most once, and no global ``.distinct()`` is added (it would change the
+    semantics of operators like ``!=`` in consumers). The subquery is scoped by
+    ``tenant_id`` explicitly so compilation stays independent of an armed
+    ``TenantContext`` (the pure-Python contract of this module). Concrete
+    columns and to-one relations keep the plain lookup.
+    """
+    if not isinstance(value, bool):
+        raise ValidationError(
+            f"Field '{name}': 'isnull' expects a boolean value (true or false), "
+            f"got {value!r}"
+        )
+    path = _orm_path(model, name, attribute, allow_relation=True)
+    if _path_is_to_many(model, path):
+        related = model.unscoped.filter(
+            tenant_id=tenant_id, **{f"{path}__isnull": False}
+        ).values("pk")
+        exists = Q(pk__in=related)
+        return ~exists if value else exists
+    return Q(**{f"{path}__isnull": value})
+
+
 def _compile_attribute_constraint(
     item_type: str,
     model: Any,
@@ -710,12 +778,30 @@ def _compile_attribute_constraint(
     workspace_id: UUID,
     actor_resolver: Any | None = None,
 ) -> Q:
+    """Compile one constraint on a declared attribute.
+
+    ``isnull`` is handled first, before any type coercion: it is a universal
+    null test (a boolean value compiling to ``<path>__isnull``) rather than an
+    operator of the type matrix, so it is valid for any filterable attribute --
+    relation paths included, where ``__isnull`` is a valid lookup (M2M). The
+    workflow field is refused: its state is projected from another table and
+    has no ORM column to test.
+    """
     attribute = _attribute_by_name(attributes, name, item_type)
     operators = allowed_operators(attribute)
     if not operators:
         raise ValidationError(f"Field '{name}' is not filterable")
     op, value = _constraint_parts(name, constraint)
     canonical = canonical_operator(op)
+    if canonical == "isnull":
+        if attribute.get("editable") == "workflow":
+            raise ValidationError(
+                f"Field '{name}': 'isnull' is not allowed on the workflow "
+                "field; its state lives in a separate table"
+            )
+        return _compile_isnull_constraint(
+            model, name, attribute, value, tenant_id=tenant_id
+        )
     if canonical not in operators:
         allowed = ", ".join(ordered_operators(operators))
         raise ValidationError(

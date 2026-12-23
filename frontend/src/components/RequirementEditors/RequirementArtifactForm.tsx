@@ -41,6 +41,7 @@ import {
 } from "../shared/ArtifactForm";
 import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
+import { WorkflowStatusEditor } from "../WorkflowStatusEditor";
 
 /**
  * Server-owned fields the form must never send back.
@@ -144,6 +145,33 @@ export interface RequirementArtifactFormProps {
    *  renders next to this form. Falls back to `requirement.custom_fields` so
    *  the form still works standalone (e.g. in tests that mount it directly). */
   customFields?: Record<string, unknown>;
+  /**
+   * #2602: a viewer (no write role) gets the form in read mode instead of a
+   * fully editable form with an active Save button. `RequirementEditors`
+   * resolves the role (`useHasRole`) and passes the verdict down, so this
+   * component stays role-source free and testable without an AuthProvider.
+   *
+   * Read mode disables every field and drops the Save/Deprecate actions
+   * (`ArtifactForm`'s `mode="read"`), which is the same contract the
+   * document reading view already uses. It is UX only: the server remains the
+   * enforcement point, and a rejected write still surfaces its error banner.
+   */
+  readOnly?: boolean;
+  /**
+   * I3: whether the workflow status editor stays interactive. The lifecycle is
+   * not a data field: an approver holds no editor role (so `readOnly` locks the
+   * fields) but may still run workflow transitions
+   * (`hasRole("editor") || hasRole("approver")` is the repo-wide gate, see
+   * `ChangeRequestDetailView`).
+   *
+   * Defaults to `!readOnly`, i.e. exactly the previous behaviour: read mode
+   * disabled the embedded editor, edit mode left it enabled. When it is `true`
+   * while `readOnly` is `true`, the embedded instance is suppressed and the
+   * same editor is mounted once at the top of the form with its own enable
+   * decision — `ArtifactForm` disables every control of a read-mode form as a
+   * whole, so the two concerns cannot be split through its `mode` prop alone.
+   */
+  canTransitionWorkflow?: boolean;
 }
 
 export function RequirementArtifactForm({
@@ -152,6 +180,8 @@ export function RequirementArtifactForm({
   onDeleted,
   onDirtyChange,
   customFields,
+  readOnly = false,
+  canTransitionWorkflow,
 }: RequirementArtifactFormProps): JSX.Element {
   const { activeWorkspace } = useWorkspace();
   const initialValues = useInitialFormValues(requirement, requirementToFormValues);
@@ -161,6 +191,13 @@ export function RequirementArtifactForm({
     requirement.id,
     requirement.version
   );
+  const workflowEditable = canTransitionWorkflow ?? !readOnly;
+  // I3: `ArtifactForm` renders its `editable: "workflow"` attribute inside the
+  // globally disabled read mode, so an approver would lose the transition menu
+  // with the data fields. In that one case the embedded editor is suppressed
+  // (`workflowArtifactType` omitted → the attribute renders nothing) and the
+  // same editor is mounted below with an explicit enabled/disabled decision.
+  const mountsStandaloneWorkflow = readOnly && workflowEditable;
 
   return (
     <>
@@ -168,20 +205,36 @@ export function RequirementArtifactForm({
         itemType="Requirement"
         artifactId={requirement.id}
         initialValues={initialValues}
+        mode={readOnly ? "read" : "edit"}
         manualOverrides={requirement.manual_overrides}
         attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
-        workflowArtifactType="requirement"
+        workflowArtifactType={mountsStandaloneWorkflow ? undefined : "requirement"}
         requiresChangeReason={activeWorkspace?.preset === "extended"}
         // #2168: the detail instance carries its own root selector, so a check for
         // "the detail editor is mounted" cannot be satisfied by the create dialog.
         testId="artifact-form-detail"
         headerActions={
-          <QualityBadge
-            latest={quality.latest}
-            stale={quality.stale}
-            open={quality.open}
-            onToggle={quality.toggle}
-          />
+          <>
+            <QualityBadge
+              latest={quality.latest}
+              stale={quality.stale}
+              open={quality.open}
+              onToggle={quality.toggle}
+            />
+            {mountsStandaloneWorkflow ? (
+              // I3: data fields are locked by `readOnly`, the lifecycle is not.
+              // Same editor the definition would have rendered, with the
+              // transition decision made explicitly instead of inheriting the
+              // form-wide read mode. A successful move refreshes the artifact so
+              // the badge (and the parent's list row) show the new state.
+              <WorkflowStatusEditor
+                artifactType="requirement"
+                artifactId={requirement.id}
+                currentStatus={requirement.status}
+                onTransitionComplete={() => onSaved()}
+              />
+            ) : null}
+          </>
         }
         onDirtyChange={onDirtyChange}
         onSave={async (values, { attributes }) => {

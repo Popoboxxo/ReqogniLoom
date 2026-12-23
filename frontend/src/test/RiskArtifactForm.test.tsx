@@ -105,6 +105,8 @@ describe("RiskArtifactForm", () => {
       preset: "standard",
       is_customized: false,
       version: 1,
+      origins: {},
+      sections: [],
       attributes: [
         {
           name: "title",
@@ -169,6 +171,73 @@ describe("RiskArtifactForm", () => {
     const patch = formValuesToRiskPatch(edited);
     assertNoProtectedPatchFields(patch);
     expect(patch.title).toBe("Outage (updated)");
+  });
+
+  // SPEC-reaction-rules 7.4 / A-05: `Risk.severity` is nullable since
+  // migration 0173 ("nicht bewertet"). The type has to admit that and no read
+  // site may turn the empty value into a literal "null"/"undefined".
+  it("renders an unassessed (null) severity without leaking null or undefined", async () => {
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
+      item_type: "Risk",
+      preset: "standard",
+      is_customized: false,
+      version: 1,
+      origins: {},
+      sections: [],
+      attributes: [
+        {
+          name: "severity",
+          kind: "core",
+          type: "enum",
+          widget_key: null,
+          fields: [],
+          options: [
+            { value: "low", label_de: "Niedrig", label_en: "Low" },
+            { value: "medium", label_de: "Mittel", label_en: "Medium" },
+            { value: "high", label_de: "Hoch", label_en: "High" },
+          ],
+          required: false,
+          visible: true,
+          locked: false,
+          editable: "automation",
+          section: "general",
+          order: 1,
+          label: { de: "Schweregrad", en: "Severity" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: true,
+          export: true,
+          audience: "basic",
+        },
+      ],
+    });
+    const unassessed = {
+      ...(FULL_RISK_GET_PAYLOAD as Record<string, unknown>),
+      severity: null,
+    } as never;
+
+    render(<RiskArtifactForm risk={unassessed} onSaved={vi.fn()} onDeleted={vi.fn()} />);
+
+    // The label still renders; the empty value stays empty. Pinned concretely:
+    // an unassessed value renders NO value node at all (RevealValue draws
+    // nothing for an empty label) instead of any placeholder. A wrong fallback
+    // of any spelling ("null", "undefined", "–", "N/A", ...) would create the
+    // value node and fail here, not only the two literals checked below.
+    const label = await screen.findByText("Schweregrad");
+    expect(label).toHaveAttribute("id", "artifact-field-severity-label");
+    expect(screen.queryByTestId("artifact-field-severity-value")).not.toBeInTheDocument();
+    expect(screen.queryByText("null")).not.toBeInTheDocument();
+    expect(screen.queryByText("undefined")).not.toBeInTheDocument();
+  });
+
+  it("keeps an unassessed severity out of the patch", () => {
+    const values = riskToFormValues({
+      ...(FULL_RISK_GET_PAYLOAD as Record<string, unknown>),
+      severity: null,
+    } as never);
+    expect(values.severity).toBeNull();
+    expect(formValuesToRiskPatch(values)).not.toHaveProperty("severity");
   });
 
   it("saves through risksApi.update and reports success upward", async () => {
