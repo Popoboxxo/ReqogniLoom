@@ -189,6 +189,22 @@ vi.mock("../shared/PreferenceLevelSection/PreferenceLevelSection", () => ({
 // this shell test mounts no API mock for it and its own contract is covered by
 // TierLadderSection.test.tsx. The stub exposes its dirty channel so the
 // unsaved-guard contract can be driven from here.
+vi.mock("./ReactionRules/ReactionRulesSettings", () => ({
+  ReactionRulesSettings: ({
+    scope,
+    workspaceId,
+  }: {
+    scope: string;
+    workspaceId?: string | null;
+  }) => (
+    <div
+      data-testid="stub-reaction-rules"
+      data-scope={scope}
+      data-workspace-id={workspaceId ?? ""}
+    />
+  ),
+}));
+
 vi.mock("./TierLadderSection", () => ({
   TierLadderSection: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
     <div data-testid="stub-tier-ladder">
@@ -219,6 +235,7 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
       "traceability",
       "llm",
       "workflows-permissions",
+      "rules",
     ]) {
       expect(screen.getByTestId(`settings-tab-${id}`)).toBeInTheDocument();
     }
@@ -306,6 +323,17 @@ describe("WorkspaceSettings tabs (REQ-015)", () => {
     await userEvent.click(screen.getByTestId("settings-tab-appearance"));
     await userEvent.click(screen.getByTestId("theme-mode-light"));
     expect(setPreferenceMock).toHaveBeenCalledWith("default", "light");
+  });
+
+  it("renders the workspace-scoped reaction rules tab", async () => {
+    render(<WorkspaceSettings />);
+    await userEvent.click(screen.getByTestId("settings-tab-rules"));
+
+    expect(screen.getByTestId("settings-tab-rules")).toHaveAttribute("aria-selected", "true");
+    const panel = screen.getByTestId("stub-reaction-rules");
+    expect(panel).toHaveAttribute("data-scope", "workspace");
+    expect(panel).toHaveAttribute("data-workspace-id", "ws-1");
+    expect(screen.queryByTestId("workspace-name-input")).not.toBeInTheDocument();
   });
 
   it("shows the rebuilt Workflows & Permissions tab (SCR-202)", async () => {

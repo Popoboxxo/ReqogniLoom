@@ -7,10 +7,16 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import SystemSettings from "./SystemSettings";
 
-const { state } = vi.hoisted(() => ({ state: { roles: ["admin"] as string[] } }));
+const { state } = vi.hoisted(() => ({
+  state: { roles: ["admin"] as string[], isTenantAdmin: false },
+}));
 
 vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ roles: state.roles }),
+  useAuth: () => ({ roles: state.roles, isTenantAdmin: state.isTenantAdmin }),
+}));
+
+vi.mock("../../context/WorkspaceContext", () => ({
+  useOptionalWorkspace: () => null,
 }));
 
 vi.mock("react-i18next", () => ({
@@ -67,6 +73,21 @@ vi.mock("../WorkspaceSettings/LlmSettingsSection", () => ({
     <div data-testid="stub-system-llm" data-readonly={String(Boolean(readOnly))} />
   ),
 }));
+vi.mock("../WorkspaceSettings/ReactionRules/ReactionRulesSettings", () => ({
+  ReactionRulesSettings: ({
+    scope,
+    workspaceId,
+  }: {
+    scope: string;
+    workspaceId?: string | null;
+  }) => (
+    <div
+      data-testid="stub-tenant-reaction-rules"
+      data-scope={scope}
+      data-workspace-id={workspaceId === null ? "null" : (workspaceId ?? "")}
+    />
+  ),
+}));
 
 function renderSystemSettings(tab?: string): void {
   render(
@@ -79,6 +100,7 @@ function renderSystemSettings(tab?: string): void {
 describe("SystemSettings — global prompts tab (#1968)", () => {
   beforeEach(() => {
     state.roles = ["admin"];
+    state.isTenantAdmin = false;
   });
 
   it("owns the global scope for both prompt editors", () => {
@@ -113,5 +135,33 @@ describe("SystemSettings — global prompts tab (#1968)", () => {
     expect(screen.getByTestId("system-settings-tab-llm")).toBeInTheDocument();
     expect(screen.getByTestId("system-llm")).toBeInTheDocument();
     expect(screen.getByTestId("stub-system-llm")).toHaveAttribute("data-readonly", "false");
+  });
+
+  it("shows the tenant-wide reaction rules tab only to tenant admins", () => {
+    state.isTenantAdmin = false;
+    const { unmount } = render(
+      <MemoryRouter initialEntries={["/system?tab=rules"]}>
+        <SystemSettings />
+      </MemoryRouter>
+    );
+    expect(screen.queryByTestId("system-settings-tab-rules")).not.toBeInTheDocument();
+    // A disabled deep link falls back to the first tab, never to the rules panel.
+    expect(screen.getByTestId("system-settings-tab-administration")).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.queryByTestId("system-rules")).not.toBeInTheDocument();
+    unmount();
+
+    state.isTenantAdmin = true;
+    render(
+      <MemoryRouter initialEntries={["/system?tab=rules"]}>
+        <SystemSettings />
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId("system-settings-tab-rules")).toBeInTheDocument();
+    const panel = screen.getByTestId("stub-tenant-reaction-rules");
+    expect(panel).toHaveAttribute("data-scope", "tenant");
+    expect(panel).toHaveAttribute("data-workspace-id", "null");
   });
 });

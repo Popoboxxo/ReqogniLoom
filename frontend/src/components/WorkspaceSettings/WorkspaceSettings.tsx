@@ -56,6 +56,7 @@ import { TreeDisplaySection } from "./TreeDisplaySection";
 import { CardFieldsSection } from "./CardFieldsSection";
 import { CreateFormSection } from "./CreateFormSection";
 import { TierLadderSection } from "./TierLadderSection";
+import { ReactionRulesSettings } from "./ReactionRules/ReactionRulesSettings";
 import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/PreferenceLevelSection";
 import { useLinkTypes } from "../../context/LinkTypeContext";
 import { PageHeader } from "../shared/PageHeader";
@@ -101,7 +102,13 @@ const PRESET_RANK: Record<WorkspacePreset, number> = {
  * ``general`` keeps everything that configures the workspace itself.
  */
 type SettingsTabId =
-  "general" | "appearance" | "traceability" | "llm" | "workflows-permissions" | "attributes";
+  | "general"
+  | "appearance"
+  | "traceability"
+  | "llm"
+  | "workflows-permissions"
+  | "attributes"
+  | "rules";
 
 /** Keyboard (arrow-key) traversal order — must mirror the rendered order. */
 const SETTINGS_TAB_IDS: SettingsTabId[] = [
@@ -111,6 +118,7 @@ const SETTINGS_TAB_IDS: SettingsTabId[] = [
   "llm",
   "workflows-permissions",
   "attributes",
+  "rules",
 ];
 
 function isSettingsTabId(value: string | null): value is SettingsTabId {
@@ -319,6 +327,7 @@ export default function WorkspaceSettings(): JSX.Element {
       label: t("settings.tabs.governanceReplacement", "Workflows & Permissions"),
     },
     { id: "attributes", label: t("settings.tabs.attributes", "Attributes") },
+    { id: "rules", label: t("settings.tabs.rules") },
   ];
 
   return (
@@ -757,6 +766,17 @@ export default function WorkspaceSettings(): JSX.Element {
 
         {/* ---------------- Attributes (Task 26) ---------------- */}
         {activeTab === "attributes" && <AttributeEditorPage />}
+
+        {/* ---------------- Regeln (Reaktionsregeln, SPEC-reaction-rules) ---------------- */}
+        {activeTab === "rules" && (
+          <ReactionRulesSettings
+            scope="workspace"
+            workspaceId={activeWorkspace.id}
+            capabilitiesWorkspaceId={activeWorkspace.id}
+            canEdit={isAdmin}
+            onDirtyChange={(dirty) => markSectionDirty("reaction-rules", dirty)}
+          />
+        )}
       </div>
 
       {/* Status (shared across tabs) */}

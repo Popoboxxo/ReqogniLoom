@@ -41,6 +41,8 @@ import { CreateFormSection } from "./CreateFormSection";
 import { PreferenceLevelSection } from "../shared/PreferenceLevelSection/PreferenceLevelSection";
 import { AiPromptsSection } from "../WorkspaceSettings/AiPromptsSection";
 import { PromptVariablesSection } from "../WorkspaceSettings/PromptVariablesSection";
+import { ReactionRulesSettings } from "../WorkspaceSettings/ReactionRules/ReactionRulesSettings";
+import { useOptionalWorkspace } from "../../context/WorkspaceContext";
 import { LlmSettingsSection } from "../WorkspaceSettings/LlmSettingsSection";
 import { PageHeader } from "../shared/PageHeader";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
@@ -57,9 +59,10 @@ type SystemTabId =
   | "prompts"
   | "llm"
   | "memory"
-  | "vector-store";
+  | "vector-store"
+  | "rules";
 
-const TAB_IDS: SystemTabId[] = [
+const BASE_TAB_IDS: SystemTabId[] = [
   "administration",
   "workflow-defaults",
   "attribute-defaults",
@@ -75,16 +78,18 @@ const TAB_IDS: SystemTabId[] = [
   "vector-store",
 ];
 
-function isSystemTab(value: string | null): value is SystemTabId {
-  return value != null && (TAB_IDS as string[]).includes(value);
+function isSystemTab(value: string | null, allowed: readonly SystemTabId[]): value is SystemTabId {
+  return value != null && (allowed as readonly string[]).includes(value);
 }
 
 export default function SystemSettings(): JSX.Element {
   const { t } = useTranslation();
-  const { roles } = useAuth();
+  const { roles, isTenantAdmin } = useAuth();
+  const optionalWorkspace = useOptionalWorkspace();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const isAdmin = roles.includes("admin");
+  const TAB_IDS: SystemTabId[] = isTenantAdmin ? [...BASE_TAB_IDS, "rules"] : BASE_TAB_IDS;
   // Issue #2234: several tabs can stage edits (prompt drafts, LLM form). Track
   // them per section so one section clearing its state cannot hide another's
   // unsaved draft.
@@ -99,7 +104,7 @@ export default function SystemSettings(): JSX.Element {
   const isDirty = dirtySections.length > 0;
   const [pendingTab, setPendingTab] = useState<SystemTabId | null>(null);
   const tabParam = searchParams.get("tab");
-  const activeTab: SystemTabId = isSystemTab(tabParam) ? tabParam : "administration";
+  const activeTab: SystemTabId = isSystemTab(tabParam, TAB_IDS) ? tabParam : "administration";
   const unsavedGuard = useUnsavedChangesGuard(isDirty);
 
   if (!isAdmin) {
@@ -150,6 +155,7 @@ export default function SystemSettings(): JSX.Element {
     { id: "llm", label: t("systemSettings.tabs.llm") },
     { id: "memory", label: t("systemSettings.tabs.memory", "Memory") },
     { id: "vector-store", label: t("systemSettings.tabs.vectorStore") },
+    ...(isTenantAdmin ? [{ id: "rules" as const, label: t("systemSettings.tabs.rules") }] : []),
   ];
 
   const isEditorTab = activeTab === "workflow-defaults";
@@ -280,6 +286,17 @@ export default function SystemSettings(): JSX.Element {
           <div data-testid="system-vector-store">
             <ArtifactVectorSettingsSection
               onDirtyChange={(dirty) => markSectionDirty("vector-store", dirty)}
+            />
+          </div>
+        )}
+        {activeTab === "rules" && isTenantAdmin && (
+          <div data-testid="system-rules">
+            <ReactionRulesSettings
+              scope="tenant"
+              workspaceId={null}
+              capabilitiesWorkspaceId={optionalWorkspace?.activeWorkspace?.id ?? null}
+              canEdit={isTenantAdmin}
+              onDirtyChange={(dirty) => markSectionDirty("reaction-rules", dirty)}
             />
           </div>
         )}
