@@ -59,6 +59,9 @@ export function useActivationKeys(
 ): ActivationKeyProps {
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>): void => {
+      // A held key fires keydown over and over; activation is a one-shot
+      // action, so a repeat must not re-run it.
+      if (event.repeat) return;
       // Clickable regions often contain real controls (row action buttons,
       // checkboxes, the tree's move button). A keypress on one of those must
       // activate THAT control, not bubble up and also activate the row.

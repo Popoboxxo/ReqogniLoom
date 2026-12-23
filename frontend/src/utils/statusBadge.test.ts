@@ -38,6 +38,17 @@ describe("resolveBadgeVariant", () => {
   it("prefers an explicit badgeVariant override over the name-based table", () => {
     expect(resolveBadgeVariant("archived", "success")).toBe("success");
   });
+
+  it("ignores inherited Object members passed as an explicit variant", () => {
+    // N-1001: `"constructor" in VARIANT_COLORS` is true through the prototype
+    // chain; an inherited member must not beat the name-based table.
+    expect(resolveBadgeVariant("archived", "constructor" as unknown as BadgeVariant)).toBe(
+      "warning"
+    );
+    expect(resolveBadgeVariant("some-custom-state", "toString" as unknown as BadgeVariant)).toBe(
+      "neutral"
+    );
+  });
 });
 
 /**

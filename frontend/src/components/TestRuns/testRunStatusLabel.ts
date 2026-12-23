@@ -36,5 +36,10 @@ function humanizeStatus(status: string): string {
 
 /** Human-readable label for a raw test-run/result status string. */
 export function getTestRunStatusLabel(status: string): string {
-  return TEST_RUN_STATUS_LABELS[status] ?? humanizeStatus(status);
+  // Own-property check: a plain lookup would resolve inherited Object members
+  // ("constructor", "toString", ...) to functions instead of a label string.
+  if (Object.prototype.hasOwnProperty.call(TEST_RUN_STATUS_LABELS, status)) {
+    return TEST_RUN_STATUS_LABELS[status];
+  }
+  return humanizeStatus(status);
 }
