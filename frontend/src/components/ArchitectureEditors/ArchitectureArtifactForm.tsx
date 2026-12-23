@@ -20,7 +20,12 @@ import { workflowTransitionsApi } from "../../api/workflow-transitions";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import type { ArchitectureElement } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 
 /**
  * Server-owned fields the form must never send back.
@@ -52,10 +57,15 @@ const READ_ONLY_KEYS = new Set([
   "level",
   "role",
   "suspect",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 export function architectureToFormValues(element: ArchitectureElement): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = element as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    element as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -92,6 +102,7 @@ export function ArchitectureArtifactForm({
       itemType="ArchitectureElement"
       artifactId={element.id}
       initialValues={initialValues}
+      manualOverrides={element.manual_overrides}
       // DEVIATION from the plan brief (same class as RiskArtifactForm/
       // IssueArtifactForm, Tasks 19/20): `AttributeItemType` uses
       // "ArchitectureElement"; `WorkflowArtifactType` mirrors the frontend's
@@ -107,7 +118,7 @@ export function ArchitectureArtifactForm({
           formValuesToArchitecturePatch(values)
         );
         onSaved();
-        return architectureToFormValues(saved);
+        return withSaveWarnings(architectureToFormValues(saved), saved);
       }}
       onDeprecate={async (targetState, changeReason) => {
         await workflowTransitionsApi.transition(

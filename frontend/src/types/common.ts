@@ -84,6 +84,22 @@ export interface WriteWarnings {
 export type WriteResponse<T> = T & WriteWarnings;
 
 // ---------------------------------------------------------------------------
+// Manual overrides (SPEC-reaction-rules)
+// ---------------------------------------------------------------------------
+
+/**
+ * Names of computed (`editable: "automation"`) attributes whose value a user
+ * deliberately kept instead of the rule's. Stored on the backing Artifact
+ * (`Artifact.manual_overrides`), which is **not serialized on artifact
+ * payloads yet** — hence the optional field, normally `undefined` today. The
+ * shared artifact form renders the `manual` badge and (when a transport
+ * exists) the "Zurück auf berechnet" action from it.
+ */
+export interface ManualOverrideFields {
+  manual_overrides?: string[];
+}
+
+// ---------------------------------------------------------------------------
 // Paginated response (mirrors StandardPagination format)
 // ---------------------------------------------------------------------------
 

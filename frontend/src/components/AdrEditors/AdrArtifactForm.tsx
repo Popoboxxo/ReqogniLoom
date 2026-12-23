@@ -18,7 +18,12 @@ import { workflowTransitionsApi } from "../../api/workflow-transitions";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import { useQualityBadge } from "../../queries/quality";
 import type { Adr } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
 
@@ -34,10 +39,15 @@ const READ_ONLY_KEYS = new Set([
   "artifact_id",
   "uid",
   "status",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 export function adrToFormValues(adr: Adr): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = adr as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    adr as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -76,6 +86,7 @@ export function AdrArtifactForm({
         itemType="Adr"
         artifactId={adr.id}
         initialValues={initialValues}
+        manualOverrides={adr.manual_overrides}
         // DEVIATION from the plan brief (same class as RiskArtifactForm/
         // IssueArtifactForm, Tasks 19/20): `AttributeItemType` uses "Adr";
         // `WorkflowArtifactType` mirrors the frontend's own lowercase
@@ -94,7 +105,7 @@ export function AdrArtifactForm({
         onSave={async (values) => {
           const saved = await adrsApi.update(adr.id, formValuesToAdrPatch(values));
           onSaved(saved);
-          return adrToFormValues(saved);
+          return withSaveWarnings(adrToFormValues(saved), saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
           await workflowTransitionsApi.transition("adr", adr.id, targetState, changeReason);

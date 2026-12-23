@@ -15,7 +15,12 @@ import { issuesApi } from "../../api/issues";
 import { workflowTransitionsApi } from "../../api/workflow-transitions";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import type { Issue } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 
 // BUG-11 (Systemaudit 2026-08-18, §4): exported so IssueEditors' create
 // dialog can offer the same category choices as this form, instead of
@@ -51,10 +56,15 @@ const READ_ONLY_KEYS = new Set([
   "artifact_id",
   "status",
   "uid",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 export function issueToFormValues(issue: Issue): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = issue as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    issue as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -90,6 +100,7 @@ export function IssueArtifactForm({
       itemType="Issue"
       artifactId={issue.id}
       initialValues={initialValues}
+      manualOverrides={issue.manual_overrides}
       // DEVIATION from the plan brief (same class as RiskArtifactForm, Task
       // 19): `AttributeItemType` uses "Issue"; `WorkflowArtifactType` mirrors
       // the frontend's own lowercase workflow-route family ("issue", see
@@ -101,7 +112,7 @@ export function IssueArtifactForm({
       onSave={async (values) => {
         const saved = await issuesApi.update(issue.id, formValuesToIssuePatch(values));
         onSaved();
-        return issueToFormValues(saved);
+        return withSaveWarnings(issueToFormValues(saved), saved);
       }}
       onDeprecate={async (targetState, changeReason) => {
         await workflowTransitionsApi.transition("issue", issue.id, targetState, changeReason);

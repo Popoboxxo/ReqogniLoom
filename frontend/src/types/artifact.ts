@@ -6,7 +6,14 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
+import type {
+  CustomFields,
+  ISODateTime,
+  ManualOverrideFields,
+  SystemFieldValues,
+  UUID,
+  RuleWarning,
+} from "./common";
 
 // ---------------------------------------------------------------------------
 // ArtifactKind
@@ -64,7 +71,7 @@ export interface Artifact {
 
 export type AdrStatus = "Draft" | "In Review" | "Approved" | "Rejected" | "Superseded" | "Deleted"; // REQ-006: soft-delete marker; set by backend delete endpoint
 
-export interface Adr extends SystemFieldValues {
+export interface Adr extends SystemFieldValues, ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   // The backing Artifact id (`Adr.artifact`) — published by `AdrSerializer`
@@ -93,7 +100,7 @@ export interface Adr extends SystemFieldValues {
  * Goal — lineage-versioned workspace artifact (Variante A: every edit creates
  * a new row sharing the same `lineage_id`).
  */
-export interface Goal extends SystemFieldValues {
+export interface Goal extends SystemFieldValues, ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   /** Owning Artifact — the key for workspace custom fields (REQ-016). */
@@ -160,7 +167,7 @@ export type RiskSeverity = "low" | "medium" | "high";
 export type RiskCategory = "technical" | "operational" | "organizational" | "business";
 export type RiskStatus = "Identified" | "Monitored" | "Mitigated" | "Accepted" | "Closed";
 
-export interface Risk {
+export interface Risk extends ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   // The backing Artifact id — published by `RiskSerializer` since #1763.
@@ -213,7 +220,7 @@ export type IssueSeverity = "critical" | "high" | "medium" | "low";
 export type IssueCategory = "defect" | "improvement" | "documentation" | "question";
 export type IssueStatus = "open" | "in_progress" | "resolved" | "closed" | "wontfix";
 
-export interface Issue extends SystemFieldValues {
+export interface Issue extends SystemFieldValues, ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   // The backing Artifact id — published by `IssueSerializer` since #1763.

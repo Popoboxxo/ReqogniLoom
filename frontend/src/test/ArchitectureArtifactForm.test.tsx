@@ -202,6 +202,31 @@ describe("ArchitectureArtifactForm", () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  // SPEC-reaction-rules 6.4: the write-response `warnings` envelope must reach
+  // the shared form's banner. The adapter maps the saved entity through
+  // `architectureToFormValues`, which strips the envelope (it is never stored),
+  // so without an explicit re-attachment on the `onSave` return value the
+  // banner state could never become non-empty from any production adapter.
+  it("shows the shared warning banner for write-response warnings, without resending them", async () => {
+    vi.mocked(architectureApi.update).mockResolvedValue({
+      ...ELEMENT,
+      warnings: [{ code: "RULE_WARNING", detail: "Budget fehlt", rule: "Kostenregel" }],
+    } as never);
+    render(<ArchitectureArtifactForm element={ELEMENT} onSaved={vi.fn()} onDeleted={vi.fn()} />);
+
+    await userEvent.click(await screen.findByTestId("artifact-form-save"));
+    const banner = await screen.findByTestId("artifact-form-warnings");
+    expect(banner).toHaveAttribute("role", "status");
+    expect(banner).toHaveTextContent("Budget fehlt");
+    expect(banner).toHaveTextContent("Kostenregel");
+
+    // The envelope stays write-only: it is split off before the values merge,
+    // so the next PATCH never carries it.
+    await userEvent.click(screen.getByTestId("artifact-form-save"));
+    await waitFor(() => expect(architectureApi.update).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(architectureApi.update).mock.calls[1][1]).not.toHaveProperty("warnings");
+  });
+
   it("marks the element outdated through the shared confirm dialog", async () => {
     vi.mocked(workflowTransitionsApi.transition).mockResolvedValue({} as never);
     const onDeleted = vi.fn();

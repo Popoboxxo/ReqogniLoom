@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adrsApi } from "../../api/adrs";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { asError, isNotFoundError } from "../../queries/query-error";
+import { withoutWriteWarnings } from "../shared/ArtifactForm/payload";
 import type { Adr } from "../../types";
 
 export const adrKeys = {
@@ -90,7 +91,11 @@ export function useAdrData(selectedId?: string, includeDeleted = false): AdrData
       if (selectedId && updated) {
         // Immediate, synchronous cache write — see the `refresh` doc comment
         // above for why this exists alongside the invalidation below.
-        queryClient.setQueryData(detailKey, updated);
+        // SPEC-reaction-rules 6.4: the caller hands over the RAW write
+        // response, whose additive `warnings` envelope is not part of the
+        // entity. Caching it would re-seed it into the form on the next
+        // artifact switch and send it back on the following PATCH.
+        queryClient.setQueryData(detailKey, withoutWriteWarnings(updated));
       }
       if (workspaceId) {
         void queryClient.invalidateQueries({ queryKey: adrKeys.list(workspaceId) });

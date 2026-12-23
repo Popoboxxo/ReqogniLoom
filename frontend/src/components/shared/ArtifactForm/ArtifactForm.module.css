@@ -194,6 +194,74 @@
   color: var(--color-danger-text);
 }
 
+/* SPEC-reaction-rules 6.4: write-response warnings. Non-blocking, so it reads
+   as a warning band (badge tokens) instead of the red error banner above. */
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-warning);
+  border-radius: var(--radius-md);
+  background: var(--color-badge-warning-bg);
+  color: var(--color-text);
+}
+
+.warningsHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.warningsTitle {
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--color-badge-warning-text);
+}
+
+.warningList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.warningItem {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+
+.warningRule {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+
+/* automation attribute: manual-override marker + reset row. */
+.automationOverride {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.manualBadge {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--btn-h-sm);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
 /* #1282: live character counter for a bounded text field. Rendered only once
    the value reaches 80% of its definition `validation.length`; muted until the
    limit is hit so it reads as a warning rather than a second error. */

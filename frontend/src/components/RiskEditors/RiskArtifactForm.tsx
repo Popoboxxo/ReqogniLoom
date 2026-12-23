@@ -12,7 +12,12 @@ import { workflowTransitionsApi } from "../../api/workflow-transitions";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import { useQualityBadge } from "../../queries/quality";
 import type { Risk } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
 
@@ -53,10 +58,15 @@ const READ_ONLY_KEYS = new Set([
   // low-priority defensive cleanup rather than a bug fix on its own.
   "owner_user_display",
   "rpn",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 export function riskToFormValues(risk: Risk): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = risk as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    risk as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -94,6 +104,7 @@ export function RiskArtifactForm({
         itemType="Risk"
         artifactId={risk.id}
         initialValues={initialValues}
+        manualOverrides={risk.manual_overrides}
         // DEVIATION from the plan brief: the brief wrote `"Risk"` here. The two
         // type unions this call straddles use different casing on purpose —
         // `AttributeItemType` mirrors the backend's `item_type` string
@@ -115,7 +126,7 @@ export function RiskArtifactForm({
         onSave={async (values) => {
           const saved = await risksApi.update(risk.id, formValuesToRiskPatch(values));
           onSaved();
-          return riskToFormValues(saved);
+          return withSaveWarnings(riskToFormValues(saved), saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
           await workflowTransitionsApi.transition("risk", risk.id, targetState, changeReason);

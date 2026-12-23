@@ -60,7 +60,13 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useEntityReset } from "../../hooks/use-entity-reset";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import type { StakeholderNeed } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  stripNonEditableCustomFields,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 import styles from "./NeedArtifactForm.module.css";
 
 /**
@@ -93,10 +99,15 @@ const READ_ONLY_KEYS = new Set([
   "status",
   "parent_id",
   "suspect",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 export function needToFormValues(need: StakeholderNeed): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = need as unknown as Record<string, unknown>;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    need as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -159,9 +170,10 @@ export function NeedArtifactForm({
         itemType="StakeholderNeed"
         artifactId={need.id}
         initialValues={initialValues}
+        manualOverrides={need.manual_overrides}
         workflowArtifactType="need"
         onDirtyChange={setFormDirty}
-        onSave={async (values) => {
+        onSave={async (values, { attributes }) => {
           // Client-side guard mirrors the deleted NeedForm's handleSave: the
           // backend 400s anyway (see docstring above), but blocking here
           // avoids a round trip and lands the message via ArtifactForm's own
@@ -173,15 +185,21 @@ export function NeedArtifactForm({
           // F-1: unconditional overwrite, reverting N-2's merge — the
           // sibling CustomFieldsEditor's draft is authoritative, full-stop.
           // See docstring above for why merging need.custom_fields back in
-          // silently resurrected deleted/renamed keys.
-          patch.custom_fields = customFields ?? need.custom_fields ?? {};
+          // silently resurrected deleted/renamed keys. SPEC-reaction-rules
+          // 6.4: the draft is filtered against the resolved definition first
+          // (an extended automation value is server-derived and rejected).
+          patch.custom_fields = stripNonEditableCustomFields(
+            customFields ?? need.custom_fields,
+            attributes,
+            "update"
+          );
           if (isExtendedPreset) {
             patch.change_reason = changeReason.trim();
           }
           const saved = await stakeholderNeedApi.update(need.id, patch);
           setChangeReason("");
           onSaved();
-          return needToFormValues(saved);
+          return withSaveWarnings(needToFormValues(saved), saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
           await workflowTransitionsApi.transition("need", need.id, targetState, changeReason);

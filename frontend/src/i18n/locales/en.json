@@ -3876,7 +3876,10 @@
     "deprecateReason": "Reason",
     "transitionsUnavailable": "Workflow actions could not be loaded.",
     "createRequiredHint": "Required fields are still empty: {{fields}}",
-    "saveShortcutHint": "Save (Ctrl/Cmd+S)"
+    "saveShortcutHint": "Save (Ctrl/Cmd+S)",
+    "manualOverrideBadge": "Manually overridden",
+    "resetOverride": "Back to computed",
+    "warningsTitle": "Reaction rule warnings"
   },
   "sections": {
     "identification": "Identification",
@@ -4714,6 +4717,13 @@
       "label": "Gallery",
       "description": "Reserved: card and document gallery."
     }
+  },
+  "reactionRecompute": {
+    "notRun": "Rules not executed",
+    "run": "Recompute rules",
+    "running": "Recomputing rules …",
+    "job": "Recompute queued: job {{id}} ({{status}})",
+    "error": "Recompute failed: {{message}}"
   },
   "reactionRules": {
     "title": "Reaction rules",

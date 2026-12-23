@@ -7,7 +7,7 @@
  * so a soft-deleted document still returns `status: "outdated"`.
  */
 
-import type { CustomFields, ISODateTime, UUID, RuleWarning } from "./common";
+import type { CustomFields, ISODateTime, ManualOverrideFields, UUID, RuleWarning } from "./common";
 
 /** `persistence.models.Document.Kind` — the seven document kinds. */
 export type DocumentKind =
@@ -24,7 +24,7 @@ export const DOCUMENT_KINDS: readonly DocumentKind[] = [
   "Guide",
 ] as const;
 
-export interface Document {
+export interface Document extends ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   /** Backing Artifact id — needed to attach trace links and comments. */

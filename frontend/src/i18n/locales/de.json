@@ -3876,7 +3876,10 @@
     "deprecateReason": "Begründung",
     "transitionsUnavailable": "Workflow-Aktionen konnten nicht geladen werden.",
     "createRequiredHint": "Pflichtfelder fehlen noch: {{fields}}",
-    "saveShortcutHint": "Speichern (Strg/Cmd+S)"
+    "saveShortcutHint": "Speichern (Strg/Cmd+S)",
+    "manualOverrideBadge": "Manuell überschrieben",
+    "resetOverride": "Zurück auf berechnet",
+    "warningsTitle": "Hinweise der Reaktionsregeln"
   },
   "sections": {
     "identification": "Identifikation",
@@ -4714,6 +4717,13 @@
       "label": "Galerie",
       "description": "Reserviert: Karten- und Dokumentgalerie."
     }
+  },
+  "reactionRecompute": {
+    "notRun": "Regeln nicht ausgeführt",
+    "run": "Regeln nachrechnen",
+    "running": "Regeln werden nachgerechnet …",
+    "job": "Nachrechnen eingeplant: Job {{id}} ({{status}})",
+    "error": "Nachrechnen fehlgeschlagen: {{message}}"
   },
   "reactionRules": {
     "title": "Reaktionsregeln",

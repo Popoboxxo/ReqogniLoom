@@ -28,6 +28,7 @@ import type {
   WorkflowAllowedTransition,
   WorkflowArtifactType,
 } from "../../../api/workflow-transitions";
+import type { RuleWarning } from "../../../types/common";
 import { useAllowedTransitions } from "../../../hooks/use-allowed-transitions";
 import { useEntityReset } from "../../../hooks/use-entity-reset";
 import { findOutdatedTransition } from "../../../utils/outdatedStates";
@@ -46,12 +47,13 @@ import {
   writeValue,
 } from "./form-helpers";
 import { orderedSectionTokens, resolveAttributeFlow } from "./layout-flow";
-import { stripNonEditableValues } from "./payload";
+import { stripNonEditableValues, withoutWriteWarnings } from "./payload";
 import { useArtifactDefinition } from "./useArtifactDefinition";
 import { useGateRequiredFields } from "./useGateRequiredFields";
 import { resolveWidget } from "./widget-registry";
 import type {
   ArtifactFormValues,
+  ArtifactSaveContext,
   FocusRequest,
   FormSection,
   SectionEntry,
@@ -83,11 +85,35 @@ function isMissingRequiredValue(attribute: AttributeSpec, value: unknown): boole
   );
 }
 
+/**
+ * Split the additive write-response `warnings` envelope off a save result
+ * (SPEC-reaction-rules 6.4).
+ *
+ * The entity payload is unchanged next to it, so the warnings must be routed to
+ * their own banner state and NEVER merged into the form values: a merged key
+ * would be dirty-compared and sent back on the next save, and the backend does
+ * not accept it as a payload field. A GET never carries `warnings`, so the
+ * envelope is only ever seen here, on a write response.
+ */
+function splitSaveWarnings(response: ArtifactFormValues | void): {
+  values: ArtifactFormValues | void;
+  warnings: RuleWarning[];
+} {
+  if (!response) return { values: response, warnings: [] };
+  const { warnings, ...values } = response as ArtifactFormValues & {
+    warnings?: RuleWarning[];
+  };
+  return { values, warnings: Array.isArray(warnings) ? warnings : [] };
+}
+
 export interface UseArtifactFormStateArgs {
   itemType: AttributeItemType;
   artifactId: string | null;
   initialValues: ArtifactFormValues;
-  onSave: (values: ArtifactFormValues) => Promise<ArtifactFormValues | void>;
+  onSave: (
+    values: ArtifactFormValues,
+    context: ArtifactSaveContext
+  ) => Promise<ArtifactFormValues | void>;
   onDeprecate?: (targetState: string, changeReason?: string) => Promise<void>;
   onDirtyChange?: (isDirty: boolean) => void;
   mode?: "edit" | "read";
@@ -134,6 +160,13 @@ export interface ArtifactFormState {
   changeReason: string;
   changeReasonInvalid: boolean;
   onChangeChangeReason: (value: string) => void;
+  /**
+   * Reaction-rule warnings of the LAST save (SPEC-reaction-rules 6.4), shown
+   * as an accessible banner. Cleared on the next save and by
+   * `dismissSaveWarnings`.
+   */
+  saveWarnings: RuleWarning[];
+  dismissSaveWarnings: () => void;
   handleSave: () => Promise<void>;
   // Section renderer inputs.
   sectionEntries: SectionEntry[];
@@ -244,7 +277,15 @@ export function useArtifactFormState({
     };
   }, [resolvedDefinition, attributeOverrides, gateRequired, createForm.entries]);
 
-  const [values, setValues] = useState<ArtifactFormValues>(initialValues);
+  // SPEC-reaction-rules 6.4: the write-only `warnings` envelope is never part
+  // of an artifact's state. A cached detail entity can still carry it (the
+  // adapter caches the raw write response), and this form re-seeds `values`
+  // from `initialValues` on every artifact switch — so it is stripped once,
+  // here, before it can become a form value, a dirty-comparison baseline or a
+  // field of the next PATCH. Same identity when there is nothing to strip.
+  const safeInitialValues = withoutWriteWarnings(initialValues);
+
+  const [values, setValues] = useState<ArtifactFormValues>(safeInitialValues);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   // Issue #2109: names of the fields the user has already visited (blurred) or
   // that a submit had to report. Required messages are only raised for those —
@@ -264,8 +305,10 @@ export function useArtifactFormState({
   const [deprecateReason, setDeprecateReason] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [changeReason, setChangeReason] = useState<string>("");
+  // Write-only warnings envelope of the last save (SPEC-reaction-rules 6.4).
+  const [saveWarnings, setSaveWarnings] = useState<RuleWarning[]>([]);
 
-  const { isDirty, markClean } = useFormDirty(values, initialValues);
+  const { isDirty, markClean } = useFormDirty(values, safeInitialValues);
   const isReadOnly = mode === "read";
   const isCreateMode = artifactId === null;
   const changeReasonNeeded = requiresChangeReason && artifactId !== null && !isReadOnly;
@@ -315,8 +358,8 @@ export function useArtifactFormState({
   // selection) — the same reset primitive RequirementForm/ArchitectureForm/
   // TestCaseForm/NeedForm already share for this exact class of bug
   // (`useEntityReset`, issue #700/#673).
-  const initialRef = useRef(initialValues);
-  initialRef.current = initialValues;
+  const initialRef = useRef(safeInitialValues);
+  initialRef.current = safeInitialValues;
 
   useEntityReset(artifactId ?? "__none__", () => {
     setValues(initialRef.current);
@@ -341,6 +384,9 @@ export function useArtifactFormState({
     setChangeReason("");
     setConfirmDeprecate(false);
     setDeprecateReason("");
+    // A previous artifact's rule warnings describe a save that is no longer on
+    // screen; the next artifact starts without them.
+    setSaveWarnings([]);
   });
 
   // `changeReason` lives outside `values` (it is a save-time annotation, not
@@ -707,34 +753,47 @@ export function useArtifactFormState({
     setFormError(null);
     setChangeReasonInvalid(false);
     setFieldErrors({});
+    // The banner describes the previous save; a new save replaces it even if
+    // the request ends without warnings.
+    setSaveWarnings([]);
     // Issue #886: the backend's payload contract forbids sending a value for a
     // non-editable attribute on an update (see `payload.ts`). Discriminating
     // per attribute here — the one place EVERY adapter's `onSave` routes
     // through — beats a static key list in each adapter, which cannot know
     // about a dynamically-declared `editable: false` field.
-    const editableValues = stripNonEditableValues(
-      formValues,
-      definition?.attributes ?? [],
-      artifactId === null ? "create" : "update"
+    const editableValues = withoutWriteWarnings(
+      stripNonEditableValues(
+        formValues,
+        definition?.attributes ?? [],
+        artifactId === null ? "create" : "update"
+      )
     );
     const payload: ArtifactFormValues = changeReasonNeeded
       ? { ...editableValues, change_reason: changeReason.trim() }
       : editableValues;
     try {
-      const response = await onSave(payload);
+      const response = await onSave(payload, { attributes: definition?.attributes ?? [] });
+      // SPEC-reaction-rules 6.4: the write response may carry the additive
+      // top-level `warnings` envelope. Route it to the banner state and keep it
+      // OUT of the values (it is not a payload field and must not be dirty-
+      // compared or sent back on the next save).
+      const { values: responseValues, warnings } = splitSaveWarnings(response);
+      setSaveWarnings(warnings);
       // H-69: reconcile against the CURRENT values (functional update), not
       // the `values` closure this request was built from. A field the user
       // edited while the request was in flight was never part of the payload:
       // the server echo must not overwrite it, and it must stay dirty.
-      const confirmed: ArtifactFormValues = response ? { ...values, ...response } : values;
+      const confirmed: ArtifactFormValues = responseValues
+        ? { ...values, ...responseValues }
+        : values;
       setValues((current) => {
-        if (!response) return current;
+        if (!responseValues) return current;
         const next = { ...current };
-        for (const key of Object.keys(response)) {
+        for (const key of Object.keys(responseValues)) {
           // Adopt the server's value only for fields unchanged since the
           // payload was read; an in-flight edit wins over the echo.
           if (JSON.stringify(current[key]) !== JSON.stringify(values[key])) continue;
-          next[key] = response[key];
+          next[key] = responseValues[key];
         }
         return next;
       });
@@ -774,6 +833,8 @@ export function useArtifactFormState({
     t,
     values,
   ]);
+
+  const dismissSaveWarnings = useCallback((): void => setSaveWarnings([]), []);
 
   const handleDeprecate = useCallback(async (): Promise<void> => {
     if (!onDeprecate || !deprecateTransition) return;
@@ -917,6 +978,8 @@ export function useArtifactFormState({
     changeReason,
     changeReasonInvalid,
     onChangeChangeReason,
+    saveWarnings,
+    dismissSaveWarnings,
     handleSave,
     sectionEntries,
     sectionMeta,

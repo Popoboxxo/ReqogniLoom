@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useHasRole } from "../../hooks/useHasRole";
 import { PageHeader } from "../shared/PageHeader";
+import { ReactionRecomputeNotice } from "../shared/ReactionRecomputeNotice/ReactionRecomputeNotice";
 import {
   dataTransferApi,
   type RestoreResult,
@@ -259,6 +260,14 @@ export default function DataTransferPage(): JSX.Element {
                 {warning}
               </p>
             ))}
+            {/* AC-17: imports never run reaction rules; an admin can
+                recompute. The result names the workspace the snapshot landed
+                in; fall back to the active one for older backends. */}
+            <ReactionRecomputeNotice
+              workspaceId={importResult.workspace_id || workspaceId}
+              itemType="Requirement"
+              testIdPrefix="snapshot"
+            />
           </div>
         )}
       </section>

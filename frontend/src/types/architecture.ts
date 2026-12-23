@@ -6,7 +6,14 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
+import type {
+  CustomFields,
+  ISODateTime,
+  ManualOverrideFields,
+  SystemFieldValues,
+  UUID,
+  RuleWarning,
+} from "./common";
 
 // ---------------------------------------------------------------------------
 // ArchitectureElement (mirrors ArchitectureElementSerializer)
@@ -25,7 +32,7 @@ export type ASILLevel = "QM" | "A" | "B" | "C" | "D" | null;
 
 export type MakeOrBuyDecision = "Make" | "Buy" | "Reuse" | null;
 
-export interface ArchitectureElement extends SystemFieldValues {
+export interface ArchitectureElement extends SystemFieldValues, ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   /** Owning Artifact — the key for workspace custom fields (REQ-016). */

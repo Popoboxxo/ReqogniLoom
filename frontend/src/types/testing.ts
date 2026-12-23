@@ -6,7 +6,14 @@
  * moved verbatim.
  */
 
-import type { CustomFields, ISODateTime, SystemFieldValues, UUID, RuleWarning } from "./common";
+import type {
+  CustomFields,
+  ISODateTime,
+  ManualOverrideFields,
+  SystemFieldValues,
+  UUID,
+  RuleWarning,
+} from "./common";
 
 // ---------------------------------------------------------------------------
 // TestCase (mirrors TestCaseSerializer)
@@ -79,7 +86,7 @@ export interface BaselineDriftSummary {
  * different TestCase depending on their import path; `api/testcases.ts`
  * re-exports this interface.
  */
-export interface TestCase extends SystemFieldValues {
+export interface TestCase extends SystemFieldValues, ManualOverrideFields {
   id: UUID;
   workspace_id: UUID;
   /**

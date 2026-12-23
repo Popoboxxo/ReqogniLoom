@@ -60,6 +60,11 @@ import { useEntityReset } from "../../hooks/use-entity-reset";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import { useQualityBadge } from "../../queries/quality";
 import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  stripNonEditableCustomFields,
+  withSaveWarnings,
+  withoutWriteWarnings,
+} from "../shared/ArtifactForm/payload";
 import { Badge } from "../shared/Badge";
 import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
@@ -102,6 +107,9 @@ const READ_ONLY_KEYS = new Set([
   "origin",
   "reviewed",
   "baseline_drift",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 const DEFAULT_SCENARIO_KIND: ScenarioKind = "nominal";
@@ -111,7 +119,7 @@ export function testCaseToFormValues(testCase: TestCase): ArtifactFormValues {
     custom_fields: customFields,
     [STEPS_WIRE_FIELD]: steps,
     ...rest
-  } = testCase as unknown as Record<string, unknown>;
+  } = withoutWriteWarnings(testCase as unknown as Record<string, unknown>);
   return {
     ...rest,
     [STEPS_FORM_FIELD]: Array.isArray(steps) ? steps : [],
@@ -252,21 +260,29 @@ export function TestCaseArtifactForm({
         itemType="TestCase"
         artifactId={testCase.id}
         initialValues={initialValues}
+        manualOverrides={testCase.manual_overrides}
         workflowArtifactType="test-case"
         onDirtyChange={setArtifactDirty}
         headerActions={headerActions}
-        onSave={async (values) => {
+        onSave={async (values, { attributes }) => {
           const patch = formValuesToTestCasePatch(values);
           // Sibling CustomFieldsEditor's draft is authoritative — unconditional
           // overwrite, never a merge against the stale `testCase.custom_fields`
           // baseline (Task 23 F-1 lesson: the backend REPLACES the whole map).
-          patch.custom_fields = customFields ?? testCase.custom_fields ?? {};
+          // SPEC-reaction-rules 6.4: filtered against the resolved definition
+          // first (an extended automation value is server-derived and
+          // rejected on every write).
+          patch.custom_fields = stripNonEditableCustomFields(
+            customFields ?? testCase.custom_fields,
+            attributes,
+            "update"
+          );
           // #402: the scenario select is this adapter's own control, not an
           // ArtifactForm value — carry its current value into the same PATCH.
           patch.scenario_kind = scenarioKind;
           const saved = await testcasesApi.update(testCase.id, patch);
           onSaved();
-          return testCaseToFormValues(saved);
+          return withSaveWarnings(testCaseToFormValues(saved), saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
           await workflowTransitionsApi.transition(

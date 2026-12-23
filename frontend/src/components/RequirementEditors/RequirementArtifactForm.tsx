@@ -32,7 +32,13 @@ import { useWorkspace } from "../../context/WorkspaceContext";
 import { useInitialFormValues } from "../../hooks/useInitialFormValues";
 import { useQualityBadge } from "../../queries/quality";
 import { REQ_CATEGORY_OPTIONS, type Requirement } from "../../types";
-import { ArtifactForm, type ArtifactFormValues } from "../shared/ArtifactForm";
+import {
+  ArtifactForm,
+  stripNonEditableCustomFields,
+  withSaveWarnings,
+  withoutWriteWarnings,
+  type ArtifactFormValues,
+} from "../shared/ArtifactForm";
 import { QualityBadge } from "../shared/QualityBadge";
 import { QualityPanel } from "../shared/QualityPanel";
 
@@ -88,6 +94,9 @@ const READ_ONLY_KEYS = new Set([
   "suspect",
   "atomicity_warning",
   "baseline_drift",
+  // The write-only reaction-rule envelope (SPEC-reaction-rules 6.4): never a
+  // stored field, so it must never be echoed back on a PATCH.
+  "warnings",
 ]);
 
 /**
@@ -108,10 +117,9 @@ export const REQUIREMENT_ATTRIBUTE_OVERRIDES: Record<string, Partial<AttributeSp
 };
 
 export function requirementToFormValues(requirement: Requirement): ArtifactFormValues {
-  const { custom_fields: customFields, ...rest } = requirement as unknown as Record<
-    string,
-    unknown
-  >;
+  const { custom_fields: customFields, ...rest } = withoutWriteWarnings(
+    requirement as unknown as Record<string, unknown>
+  );
   return {
     ...rest,
     custom_fields: (customFields as Record<string, unknown>) ?? {},
@@ -160,6 +168,7 @@ export function RequirementArtifactForm({
         itemType="Requirement"
         artifactId={requirement.id}
         initialValues={initialValues}
+        manualOverrides={requirement.manual_overrides}
         attributeOverrides={REQUIREMENT_ATTRIBUTE_OVERRIDES}
         workflowArtifactType="requirement"
         requiresChangeReason={activeWorkspace?.preset === "extended"}
@@ -175,9 +184,17 @@ export function RequirementArtifactForm({
           />
         }
         onDirtyChange={onDirtyChange}
-        onSave={async (values) => {
+        onSave={async (values, { attributes }) => {
           const patch = formValuesToRequirementPatch(values);
-          patch.custom_fields = customFields ?? requirement.custom_fields ?? {};
+          // SPEC-reaction-rules 6.4: the sibling editor's draft is written
+          // AFTER the shared form stripped its own payload, so it is filtered
+          // against the same definition here (extended automation attributes
+          // are server-derived and rejected in every payload).
+          patch.custom_fields = stripNonEditableCustomFields(
+            customFields ?? requirement.custom_fields,
+            attributes,
+            "update"
+          );
           // Issue #2590: the values are seeded from the loaded row, so an
           // untouched `acceptance_criteria_items` echoes straight back into the
           // PATCH. The backend now ignores an empty list next to a non-empty
@@ -198,7 +215,7 @@ export function RequirementArtifactForm({
             typeof values.version === "number" ? values.version : requirement.version;
           const saved = await requirementsApi.update(requirement.id, patch, expectedVersion);
           onSaved();
-          return requirementToFormValues(saved);
+          return withSaveWarnings(requirementToFormValues(saved), saved);
         }}
         onDeprecate={async (targetState, changeReason) => {
           await workflowTransitionsApi.transition(

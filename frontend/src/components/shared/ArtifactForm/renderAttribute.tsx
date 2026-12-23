@@ -14,6 +14,7 @@ import { WorkflowStatusEditor } from "../../WorkflowStatusEditor";
 import styles from "./ArtifactForm.module.css";
 import {
   BooleanToggle,
+  AutomationField,
   CriteriaList,
   DateField,
   DisplayField,
@@ -58,6 +59,10 @@ interface RenderArgs {
   workflowArtifactType?: WorkflowArtifactType;
   unsupportedLabel: string;
   update: (attribute: AttributeSpec, next: unknown) => void;
+  /** Names of computed attributes kept as manual overrides. */
+  manualOverrides?: string[];
+  /** Present only when the caller can transport an override reset. */
+  onResetOverride?: (name: string) => void;
 }
 
 export function renderAttribute({
@@ -74,6 +79,8 @@ export function renderAttribute({
   workflowArtifactType,
   unsupportedLabel,
   update,
+  manualOverrides,
+  onResetOverride,
 }: RenderArgs): JSX.Element | null {
   const errors = fieldErrors[attribute.name];
 
@@ -124,6 +131,23 @@ export function renderAttribute({
         artifactId={artifactId}
         currentStatus={typeof current === "string" ? current : undefined}
         disabled={disabled}
+      />
+    );
+  }
+
+  // SPEC-reaction-rules 6.4: a server-derived attribute (`automation`) is
+  // never an editable control either. It renders read-only through the display
+  // path, and its value is omitted from every payload (see `payload.ts`).
+  if (attribute.editable === "automation") {
+    return (
+      <AutomationField
+        key={attribute.name}
+        attribute={attribute}
+        value={readValue(values, attribute)}
+        errors={errors}
+        testId={testId}
+        manualOverride={manualOverrides?.includes(attribute.name) ?? false}
+        onResetOverride={onResetOverride ? () => onResetOverride(attribute.name) : undefined}
       />
     );
   }

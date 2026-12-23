@@ -24,13 +24,30 @@ export interface ArtifactFormValues {
   custom_fields?: Record<string, unknown>;
 }
 
+/**
+ * Second argument of `onSave`: the resolved definition the payload was built
+ * against.
+ *
+ * Adapters that own a sibling draft outside the form's value bag (the
+ * `CustomFieldsEditor` of Requirement/Need/TestCase) need the definition to
+ * filter that draft with the same non-editable contract the form applies to
+ * its own payload (`stripNonEditableCustomFields`). Passing it here keeps one
+ * resolved definition per form instead of a second fetch in the adapter.
+ */
+export interface ArtifactSaveContext {
+  attributes: AttributeSpec[];
+}
+
 export interface ArtifactFormProps {
   /** Attribute-definition item type, e.g. "Risk". */
   itemType: AttributeItemType;
   /** `null` = create mode: no delete affordance, no workflow status editor. */
   artifactId: string | null;
   initialValues: ArtifactFormValues;
-  onSave: (values: ArtifactFormValues) => Promise<ArtifactFormValues | void>;
+  onSave: (
+    values: ArtifactFormValues,
+    context: ArtifactSaveContext
+  ) => Promise<ArtifactFormValues | void>;
   /**
    * Runs the workflow transition that marks the artifact outdated/deprecated.
    * `targetState` is the outdated-equivalent target the transitions API
@@ -93,6 +110,19 @@ export interface ArtifactFormProps {
    * the actions mean.
    */
   headerActions?: ReactNode;
+  /**
+   * Names of computed (`editable: "automation"`) attributes the artifact keeps
+   * as manual overrides (`Artifact.manual_overrides`). The backend column
+   * exists but is not serialized on artifact payloads yet, so adapters pass
+   * `undefined` today; the field is optional for exactly that reason.
+   */
+  manualOverrides?: string[];
+  /**
+   * Reset one manual override back to the computed value. Optional on purpose:
+   * `reset_override` currently has no REST/MCP transport, so no adapter wires
+   * it yet. The reset button is rendered only when this handler is provided.
+   */
+  onResetOverride?: (name: string) => void;
 }
 
 export interface FormSection {

@@ -32,7 +32,12 @@ import styles from "./ArtifactForm.module.css";
 // Re-exported so `./ArtifactForm` still provides the public helpers/types the
 // barrel `index.ts` (and its consumers) import from it — no API change.
 export { findFieldControl, firstErroredField, groupIntoSections } from "./form-helpers";
-export type { ArtifactFormProps, ArtifactFormValues, FormSection } from "./artifact-form-types";
+export type {
+  ArtifactFormProps,
+  ArtifactFormValues,
+  ArtifactSaveContext,
+  FormSection,
+} from "./artifact-form-types";
 
 export function ArtifactForm({
   itemType,
@@ -51,6 +56,8 @@ export function ArtifactForm({
   saveTestId = "artifact-form-save",
   testId,
   headerActions,
+  manualOverrides,
+  onResetOverride,
 }: ArtifactFormProps): JSX.Element {
   const { t } = useTranslation();
 
@@ -76,6 +83,9 @@ export function ArtifactForm({
     update,
     // #2109: per-field required validation on blur.
     handleFieldBlur,
+    // Reaction-rule warnings of the last save (SPEC-reaction-rules 6.4).
+    saveWarnings,
+    dismissSaveWarnings,
     // R2F-002: the action area's whole state arrives as ONE structured object.
     actions,
   } = useArtifactFormState({
@@ -194,6 +204,43 @@ export function ArtifactForm({
         </div>
       ) : null}
 
+      {saveWarnings.length > 0 ? (
+        // SPEC-reaction-rules 6.4/AC-18: write-only warnings envelope. A
+        // polite live region, not an alert: a warning never blocks the save
+        // that already succeeded. The dismiss button clears it; the next save
+        // replaces the list.
+        <div
+          className={styles.warnings}
+          role="status"
+          aria-live="polite"
+          data-testid="artifact-form-warnings"
+        >
+          <div className={styles.warningsHeader}>
+            <span className={styles.warningsTitle}>{t("artifactForm.warningsTitle")}</span>
+            <button
+              type="button"
+              className="btn-ghost"
+              data-testid="artifact-form-warnings-dismiss"
+              onClick={dismissSaveWarnings}
+            >
+              {t("actions.dismiss")}
+            </button>
+          </div>
+          <ul className={styles.warningList}>
+            {saveWarnings.map((warning, index) => (
+              <li
+                key={`${warning.code}-${index}`}
+                className={styles.warningItem}
+                data-testid="artifact-form-warning"
+              >
+                <span>{warning.detail}</span>
+                {warning.rule ? <span className={styles.warningRule}>{warning.rule}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {headerActions ? (
         <div className={styles.headerActions} data-testid="artifact-form-header-actions">
           {headerActions}
@@ -215,6 +262,8 @@ export function ArtifactForm({
         isSectionOpen={isSectionOpen}
         onToggleSection={onToggleSection}
         update={update}
+        manualOverrides={manualOverrides}
+        onResetOverride={onResetOverride}
       />
 
       <ArtifactFormActions actions={actions} onCancel={onCancel} />

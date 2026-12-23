@@ -1,4 +1,6 @@
 export { BooleanToggle } from "./BooleanToggle";
+export { AutomationField } from "./AutomationField";
+export type { AutomationFieldProps } from "./AutomationField";
 export { CriteriaList } from "./CriteriaList";
 export type { CriteriaItem } from "./CriteriaList";
 export { DateField } from "./DateField";
