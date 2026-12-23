@@ -507,6 +507,10 @@ def test_protocol_names_rule_and_change_even_over_mcp(env) -> None:
             "attribute": "b",
             "old": 0,
             "new": 2,
+            # Item/workspace context on every line (SPEC-reaction-rules 6.7).
+            "workspace_id": str(env.workspace.id),
+            "artifact_id": str(entity.artifact.id),
+            "item_id": str(entity.id),
         }
     ]
 
