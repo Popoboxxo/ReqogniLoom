@@ -566,6 +566,82 @@ class RiskService(ServiceBase):
         return risk
 
     @atomic_transaction
+    def reset_manual_override(
+        self,
+        risk_id: UUID,
+        attribute: str,
+        ctx: AuthContext,
+        change_reason: str | None = None,
+    ) -> Risk:
+        """Return one manually kept attribute to its rule-computed value.
+
+        Thin service seam for REQ-L2-AS-049 AC-5 (Task-15 blocker): the
+        reaction engine's ``reset_override`` clears the override marker,
+        recomputes the value through its rule and writes the rule protocol;
+        the canonical runner outcome seam persists the new column value and
+        ``Artifact.manual_overrides``. The item-level write gate is the same
+        as :meth:`update_risk` -- this accepts no client-supplied target value
+        and opens no separate, weaker write path.
+
+        Raises:
+            NotFoundError: the Risk (in the caller's tenant) does not exist.
+            PermissionDeniedError: without workspace/item write authority.
+            ValidationError: missing *attribute*, a legacy row without an
+                Artifact, or a blocking reaction rule (``RuleBlocked``).
+        """
+        self._set_tenant_context(ctx)
+        self._assert_write_permission(ctx)
+
+        risk = (
+            Risk.objects.select_related("artifact")
+            .filter(id=risk_id, tenant_id=ctx.tenant_id)
+            .first()
+        )
+        if risk is None:
+            raise NotFoundError(f"Risk {risk_id} not found")
+
+        # #1716: same item-level gate as update_risk/delete_risk.
+        self._assert_item_write_permission(
+            ctx, risk.artifact_id, workspace_id=risk.workspace_id
+        )
+
+        if not isinstance(attribute, str) or not attribute.strip():
+            raise ValidationError("'attribute' is required.")
+        attribute = attribute.strip()
+
+        if risk.artifact is None:
+            raise ValidationError(
+                "Risk has no backing Artifact; manual overrides are unsupported "
+                "for this legacy record"
+            )
+
+        # The engine decides and writes the rule protocol; the caller persists
+        # (engine module docstring). Lazy imports avoid the engine <-> service
+        # import cycle, as elsewhere in this service.
+        from application.reaction_rules.engine import reset_override
+        from application.reaction_rules.runner import _store as persist_outcome
+        from application.reaction_rules.writes import WrittenItem
+
+        outcome = reset_override(ctx, risk, attribute)
+
+        written = WrittenItem(
+            ctx=ctx,
+            item_type="Risk",
+            version_before=risk.version,
+            instances=[risk],
+        )
+        persist_outcome(risk, written, outcome)
+
+        self._audit(
+            ctx=ctx,
+            operation="update",
+            entity_type="Risk",
+            entity_id=risk_id,
+            change_reason=change_reason,
+        )
+        return risk
+
+    @atomic_transaction
     def delete_risk(
         self, risk_id: UUID, ctx: AuthContext, change_reason: str = ""
     ) -> None:
