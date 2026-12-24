@@ -564,7 +564,6 @@ def validate_prompt_template_static(
                 )
             )
 
-    unknown: list[str] = []
     for name in placeholders:
         if hard_off and name in MEMORY_DATA_VARIABLES:
             findings.append(
@@ -581,7 +580,6 @@ def validate_prompt_template_static(
         if name in data_variables or name in config_names:
             continue
         if name in PROMPT_VARIABLE_DEFAULTS:
-            unknown.append(name)
             findings.append(
                 _finding(
                     PROMPT_SLOT_VAR_MISMATCH,
@@ -592,7 +590,6 @@ def validate_prompt_template_static(
                 )
             )
             continue
-        unknown.append(name)
         findings.append(
             _finding(
                 PROMPT_UNKNOWN_VAR,

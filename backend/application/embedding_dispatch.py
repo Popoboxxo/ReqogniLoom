@@ -57,8 +57,9 @@ def enqueue_rows_after_commit(
 
     Args:
         model_name: An ``EMBEDDABLE_MODELS`` key (``"requirement"``,
-            ``"tracelink"``, ``"icd"``), not a Django model label — the worker
-            resolves it through ``application.embedding_backfill``.
+            ``"tracelink"``, ``"icd"``, ``"memory"``), not a Django model
+            label — the worker resolves it through
+            ``application.embedding_backfill``.
         ids: Primary keys of the rows to embed. An empty iterable is a no-op:
             dispatching a 0-row batch would only wake a worker.
         tenant_id: Tenant to re-arm in the worker. It must be the *row's*

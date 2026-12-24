@@ -226,11 +226,6 @@ class ExportOrchestrator:
     REQ-L3-AL003-003: output is gzip-compressed JSON-Lines with all 9 mandatory fields.
     """
 
-    _REQUIRED_EXPORT_FIELDS = [
-        "actor", "actor_type", "op", "entity_type", "entity_id",
-        "timestamp", "entity_version", "tenant_id", "source",
-    ]
-
     #: In-memory budget of the archive spool. Anything beyond this rolls
     #: over to a temporary file on disk, so a multi-year export is bounded
     #: in RAM regardless of its total size (H-01/H-106).
