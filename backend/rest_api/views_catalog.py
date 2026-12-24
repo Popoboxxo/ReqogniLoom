@@ -1392,12 +1392,6 @@ class AllocationListView(APIView):
             raw = request.query_params.get(name)
             return UUID(raw) if raw else None
 
-        def _bool_param(name: str) -> bool | None:
-            raw = request.query_params.get(name)
-            if raw is None:
-                return None
-            return raw.lower() in {"1", "true", "yes"}
-
         try:
             allocated_raw = request.query_params.get("allocated")
             ctx = get_auth_context(request)

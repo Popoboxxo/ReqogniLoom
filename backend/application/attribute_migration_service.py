@@ -946,15 +946,6 @@ class AttributeMigrationService(ServiceBase):
             return getattr(row.artifact, ref["name"])
         return None
 
-    def _read_artifact_field(self, artifact: Any, name: str) -> Any:
-        custom = artifact.custom_fields or {}
-        if name in custom:
-            return custom[name]
-        carrier = self._field_carrier(type(artifact), name)
-        if carrier is not None:
-            return getattr(artifact, name)
-        return _EMPTY
-
     def _resolve_actor_id(self, ctx: AuthContext, value: Any) -> Any:
         """Resolve an actor wire value / legacy payload to an ``Actor`` id.
 

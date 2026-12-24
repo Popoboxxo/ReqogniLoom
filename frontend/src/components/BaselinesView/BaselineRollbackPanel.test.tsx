@@ -212,6 +212,29 @@ describe("BaselineRollbackPanel (F4.5)", () => {
     expect(screen.queryByTestId("baseline-rollback-apply-btn")).not.toBeInTheDocument();
   });
 
+  it("rejects a whitespace-only reason without submitting an empty request", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+
+    // The request form is part of the computed preview region.
+    await user.click(screen.getByTestId("baseline-rollback-preview-btn"));
+    await screen.findByTestId("baseline-rollback-preview-table");
+
+    await user.type(screen.getByTestId("baseline-rollback-reason-input"), "   ");
+    await user.click(screen.getByTestId("baseline-rollback-request-btn"));
+
+    // The trimmed value is validated: whitespace-only is a required-field error.
+    const error = await screen.findByTestId("baseline-rollback-reason-error");
+    expect(error).toBeInTheDocument();
+    expect(error).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("baseline-rollback-reason-input")).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    );
+    // No empty/whitespace change request is ever submitted.
+    expect(baselinesApi.rollbackRequest).not.toHaveBeenCalled();
+  });
+
   it("offers the apply action only once the change request is approved", async () => {
     const user = userEvent.setup();
     renderPanel();

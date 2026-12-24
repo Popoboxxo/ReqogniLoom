@@ -57,7 +57,7 @@ def _comment_to_dict(comment: Any) -> dict[str, Any]:
 
 
 class CommentToolGroup(BaseToolGroup):
-    """Comment tool group (3 tools) — wraps ``CommentService``."""
+    """Comment tool group (4 tools) — wraps ``CommentService``."""
 
     _TOOL_MAP = {
         "comment.create": "_handle_create",

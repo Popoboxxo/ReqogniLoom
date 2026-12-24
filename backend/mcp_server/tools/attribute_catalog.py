@@ -79,7 +79,7 @@ def _tags_from_params(params: dict[str, Any]) -> list[str] | None:
 
 
 class AttributeCatalogToolGroup(BaseToolGroup):
-    """Central attribute-catalog tool group (3 read + 5 write tools)."""
+    """Central attribute-catalog tool group (3 read + 6 write tools, 9 total)."""
 
     _TOOL_MAP = {
         "attribute_catalog.list": "_handle_list",
