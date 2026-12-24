@@ -31,7 +31,6 @@ from __future__ import annotations
 from collections.abc import Container, Mapping, Sequence
 from typing import Any
 
-from django.utils import translation
 from rest_framework import pagination, serializers, status
 from rest_framework.exceptions import APIException
 from rest_framework.request import Request

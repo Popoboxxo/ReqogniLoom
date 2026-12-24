@@ -85,12 +85,6 @@
   overflow: auto;
 }
 
-.actions {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-
 .muted {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);

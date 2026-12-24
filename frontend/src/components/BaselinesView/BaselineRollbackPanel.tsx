@@ -280,13 +280,13 @@ export function BaselineRollbackPanel({
   } = useRequiredValidation();
 
   const createRequest = useCallback(async (): Promise<void> => {
-    const fields = [{ name: "reason", value: reason, inputId: reasonId }];
+    const trimmed = reason.trim();
+    const fields = [{ name: "reason", value: trimmed, inputId: reasonId }];
     const invalid = validate(fields);
     if (invalid.length > 0) {
       focusFirstInvalid(fields, invalid);
       return;
     }
-    const trimmed = reason.trim();
     if (!preview || requestInFlight.current) return;
     requestInFlight.current = true;
     setRequesting(true);

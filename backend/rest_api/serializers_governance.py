@@ -28,7 +28,7 @@ Design:
 """
 from __future__ import annotations
 
-from collections.abc import Container, Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
 from django.utils import translation

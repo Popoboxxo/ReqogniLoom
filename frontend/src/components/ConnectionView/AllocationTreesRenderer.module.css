@@ -262,7 +262,6 @@
   color: var(--color-danger-text);
 }
 
-.status,
 .empty {
   padding: var(--space-2) var(--space-3);
   color: var(--color-text-muted);
