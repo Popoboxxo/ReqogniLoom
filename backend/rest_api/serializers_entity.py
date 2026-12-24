@@ -28,30 +28,19 @@ Design:
 """
 from __future__ import annotations
 
-from collections.abc import Container, Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any
 
-from django.utils import translation
-from rest_framework import pagination, serializers, status
-from rest_framework.exceptions import APIException
-from rest_framework.request import Request
-from rest_framework.response import Response
+from rest_framework import serializers
 
-from application.bulk_update_service import MAX_ENTRIES, MAX_TRANSITION_IDS
 from application.test_steps import normalize_steps, validate_steps
 from persistence.models import (
-    Document,
     ElementType,
-    Milestone,
     ScenarioKind,
     TestCaseOrigin,
     TestCaseType,
-    WorkItem,
 )
 from rest_api.mixins.workflow_state import WorkflowStateSerializerMixin
-from rest_api.mixins.workflow_transitions import _ALWAYS_ALLOWED_PATCH_FIELDS
-from rest_api.preset_guard import FieldFilter
-from rest_api.sanitization import FreeTextFieldMarker, validate_free_text
 
 
 from .serializers_common import (
