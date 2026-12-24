@@ -796,6 +796,17 @@ services:
     # WITHOUT the model loaded. Measured: 4 workers at 1536M were OOMKilled
     # under embedding load, 1 worker stayed up. Raising the worker count logs a
     # startup warning (reqogniloom.worker); raise BACKEND_MEM_LIMIT with it.
+    #
+    # #2600: with a single worker (#2136), the old --max-requests 1000 recycled
+    # the only serving process every ~3 minutes under the QA watcher's request
+    # rate; each recycle closes the listener and, with no second worker to take
+    # over, a slow drain becomes a short 500/503 + login-401 capacity gap. Keep
+    # a finite leak-protection lid but recycle 100x less often (100000), and
+    # make both values env-tunable via GUNICORN_MAX_REQUESTS /
+    # GUNICORN_MAX_REQUESTS_JITTER; setting the threshold to 0 disables periodic
+    # recycling entirely (the gunicorn default). Truly uninterrupted recycling
+    # requires >=2 workers, which the memory ceiling currently forbids (#2136);
+    # an occasional slow drain on very long-lived streams remains possible.
     command: >
       gunicorn reqogniloom.asgi:application
       -k reqogniloom.worker.BoundedUvicornWorker
@@ -804,8 +815,8 @@ services:
       --threads ${BACKEND_THREADS:-16}
       --timeout 30
       --graceful-timeout 30
-      --max-requests 1000
-      --max-requests-jitter 50
+      --max-requests ${GUNICORN_MAX_REQUESTS:-100000}
+      --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-1000}
     # BACKEND_PORT overridable per .env — the 2026-08-31 production incident that
     # triggered this whole compose rework (docs/UMSETZUNGSPLAN_DOCKER-COMPOSE-2026-08-31.md)
     # was exactly this: two instances (QS/PROD) sharing a hardcoded host port.

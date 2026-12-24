@@ -267,6 +267,15 @@ USER app
 #   --timeout: worker heartbeat / hung-worker kill (30s)
 #   --graceful-timeout: soft limit before SIGKILL during shutdown (30s,
 #                       must stay <= the compose stop_grace_period of 45s)
-#   --max-requests: recycle workers after N requests to prevent memory leaks (1000)
-#   --max-requests-jitter: randomize to avoid thundering herd (50)
-CMD ["gunicorn", "reqogniloom.asgi:application", "-k", "reqogniloom.worker.BoundedUvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "30", "--graceful-timeout", "30", "--max-requests", "1000", "--max-requests-jitter", "50"]
+#   --max-requests: recycle a worker after N requests as a finite leak lid.
+#   Image-CMD default 100000 (#2600; raised from 1000, which made the single
+#   worker recycle every few minutes under load). The base compose overrides
+#   this whole CMD and interpolates GUNICORN_MAX_REQUESTS /
+#   GUNICORN_MAX_REQUESTS_JITTER, so the full stack is env-tunable and 0
+#   disables periodic recycling. This Exec-form JSON CMD is NOT env-substituted
+#   (no shell), so for the minimal stack, which sets no compose `command:`, the
+#   literal 100000 / 1000 here are the fixed values; that is intentional.
+#   --max-requests-jitter: randomize recycling across workers to avoid a
+#   thundering herd (image-CMD default 1000; compose env
+#   GUNICORN_MAX_REQUESTS_JITTER).
+CMD ["gunicorn", "reqogniloom.asgi:application", "-k", "reqogniloom.worker.BoundedUvicornWorker", "--bind", "0.0.0.0:8000", "--workers", "1", "--timeout", "30", "--graceful-timeout", "30", "--max-requests", "100000", "--max-requests-jitter", "1000"]
