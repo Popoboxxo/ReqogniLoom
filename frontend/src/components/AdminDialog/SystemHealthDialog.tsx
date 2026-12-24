@@ -35,11 +35,7 @@ export interface SystemHealthDialogProps {
 
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+  return new Date(iso).toLocaleString();
 }
 
 // Issue #876 (Etappe 5): the per-status fg colour moved onto one CSS class per

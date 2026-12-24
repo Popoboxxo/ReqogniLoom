@@ -5,9 +5,10 @@ import json, re, subprocess, urllib.request, os, sys  # noqa
 BASE = os.environ.get("RL_BASE","http://127.0.0.1:8001")
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 PW = ""
-for line in open(os.path.join(ROOT, ".env"), encoding="utf-8"):
-    if line.startswith("SYSTEM_ADMIN_PASSWORD="):
-        PW = line.split("=", 1)[1].strip(); break
+with open(os.path.join(ROOT, ".env"), encoding="utf-8") as env_file:
+    for line in env_file:
+        if line.startswith("SYSTEM_ADMIN_PASSWORD="):
+            PW = line.split("=", 1)[1].strip(); break
 
 
 def api(path, token=None, method="GET", body=None):

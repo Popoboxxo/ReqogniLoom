@@ -266,10 +266,3 @@
   font-size: var(--font-size-sm);
   opacity: 0.7;
 }
-
-.selectPrompt {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-lg);
-  text-align: center;
-  padding: var(--space-8);
-}

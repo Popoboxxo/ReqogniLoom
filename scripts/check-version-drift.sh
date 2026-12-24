@@ -57,7 +57,7 @@ fi
 
 # Fetch deployed version metadata
 echo "[check-version-drift] Fetching deployed version from: $DEPLOYED_URL"
-version_response=$(curl -s -f "$DEPLOYED_URL" 2>&1) || {
+version_response=$(curl -s -f --connect-timeout 10 --max-time 30 "$DEPLOYED_URL" 2>&1) || {
   echo "ERROR: Failed to fetch version endpoint. Network error or endpoint unreachable." >&2
   echo "  URL: $DEPLOYED_URL" >&2
   exit 2

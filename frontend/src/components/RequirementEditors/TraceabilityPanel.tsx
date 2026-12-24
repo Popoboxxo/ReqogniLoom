@@ -48,6 +48,7 @@ function LinkItem({ link, linkedId, title, route }: LinkItemProps): JSX.Element 
       </span>
       <span className={styles.linkTypeBadge}>{link.link_type}</span>
       <button
+        type="button"
         onClick={handleClick}
         disabled={!isNavigable}
         title={isNavigable ? undefined : t("traceability.unresolved")}
