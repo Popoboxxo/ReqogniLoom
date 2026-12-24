@@ -86,15 +86,6 @@ function outcomeOf(result: ImportResult): ImportOutcome {
   return result.warnings.length > 0 ? "partial" : "imported";
 }
 
-/**
- * Generate a v4 UUID for a new ReqIF idempotency scope.
- *
- * `crypto.randomUUID` only exists in secure contexts (HTTPS/localhost); on a
- * plain-HTTP origin it is `undefined` and calling it would abort the file
- * selection. Fall back to building an RFC4122 v4 UUID from `getRandomValues`
- * when available, and finally to the `Date.now()`/`Math.random()` id style
- * used by canvas-geometry.ts when `crypto` itself is missing.
- */
 interface EntityTypeRadioGroupProps<T extends string> {
   name: string;
   options: readonly T[];

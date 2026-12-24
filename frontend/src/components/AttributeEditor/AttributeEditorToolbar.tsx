@@ -24,7 +24,7 @@ import styles from "./AttributeEditor.module.css";
 import type { UseAttributeDefinitionDraftResult } from "./use-attribute-definition-draft";
 import type { AttributeViewMode } from "./use-attribute-view-mode";
 
-/** The 10 bootstrapped item types (`AttributeItemType`, see
+/** The 11 bootstrapped item types (`AttributeItemType`, see
  * `api/attribute-definitions.ts`) — deliberately its own list, not
  * `WORKFLOW_ENTITY_TYPES` (see the page's module docstring). It lives next to
  * the `<select>` that renders it; the page imports it back for its slug
