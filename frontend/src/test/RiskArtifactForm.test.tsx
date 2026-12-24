@@ -41,7 +41,7 @@ import {
 import { attributeDefinitionsApi } from "../api/attribute-definitions";
 
 vi.mock("../api/risks", () => ({
-  risksApi: { update: vi.fn(), delete: vi.fn() },
+  risksApi: { update: vi.fn(), delete: vi.fn(), resetOverride: vi.fn() },
 }));
 vi.mock("../api/workflow-transitions", () => ({
   workflowTransitionsApi: { getTransitions: vi.fn(), transition: vi.fn() },
@@ -133,6 +133,7 @@ describe("RiskArtifactForm", () => {
     });
     vi.mocked(risksApi.update).mockReset();
     vi.mocked(risksApi.delete).mockReset();
+    vi.mocked(risksApi.resetOverride).mockReset();
     vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValue({
       current_state: "open",
       states: ["open", "Closed"],
@@ -247,6 +248,63 @@ describe("RiskArtifactForm", () => {
     await userEvent.type(await screen.findByTestId("artifact-field-title"), "!");
     await userEvent.click(screen.getByTestId("artifact-form-save"));
     await waitFor(() => expect(risksApi.update).toHaveBeenCalled());
+    expect(onSaved).toHaveBeenCalled();
+  });
+
+  // REQ-L2-AS-049 AC-5 / Task-15: the AutomationField reset control was
+  // previously only wired in the leaf component + a props test; no adapter
+  // connected RiskArtifactForm to the backend reset-override route. This pins
+  // the full click -> API -> refetch path for a manually overridden severity.
+  it("wires the automation reset button to risksApi.resetOverride and refetches", async () => {
+    vi.mocked(attributeDefinitionsApi.getWorkspace).mockResolvedValue({
+      item_type: "Risk",
+      preset: "standard",
+      is_customized: false,
+      version: 1,
+      origins: {},
+      sections: [],
+      attributes: [
+        {
+          name: "severity",
+          kind: "core",
+          type: "enum",
+          widget_key: null,
+          fields: [],
+          options: [
+            { value: "low", label_de: "Niedrig", label_en: "Low" },
+            { value: "medium", label_de: "Mittel", label_en: "Medium" },
+            { value: "high", label_de: "Hoch", label_en: "High" },
+          ],
+          required: false,
+          visible: true,
+          locked: false,
+          editable: "automation",
+          section: "general",
+          order: 1,
+          label: { de: "Schweregrad", en: "Severity" },
+          help_text: { de: "", en: "" },
+          default: null,
+          validation: {},
+          ai_elicit: true,
+          export: true,
+          audience: "basic",
+        },
+      ],
+    });
+    vi.mocked(risksApi.resetOverride).mockResolvedValue(FULL_RISK_GET_PAYLOAD as never);
+    const onSaved = vi.fn();
+    const overridden = {
+      ...(FULL_RISK_GET_PAYLOAD as Record<string, unknown>),
+      severity: "high",
+      manual_overrides: ["severity"],
+    } as never;
+
+    render(<RiskArtifactForm risk={overridden} onSaved={onSaved} onDeleted={vi.fn()} />);
+
+    const resetButton = await screen.findByTestId("artifact-field-severity-reset-override");
+    await userEvent.click(resetButton);
+
+    await waitFor(() => expect(risksApi.resetOverride).toHaveBeenCalledWith("r-1", "severity"));
     expect(onSaved).toHaveBeenCalled();
   });
 
