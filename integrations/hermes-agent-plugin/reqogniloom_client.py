@@ -606,7 +606,21 @@ class ReqogniLoomClient:
                 raw = resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             # Must precede the OSError clause: HTTPError subclasses OSError.
-            body_text = exc.read().decode("utf-8", errors="replace")
+            # The error body may already be consumed or unreadable (reset
+            # connection / no file pointer); a read/decode failure must not
+            # mask the HTTP status or escape as a raw OSError (M-1954). The
+            # sibling OSError/URLError clauses below do not catch exceptions
+            # raised from inside this handler.
+            try:
+                body_text = exc.read().decode("utf-8", errors="replace")
+            except Exception:  # noqa: BLE001 - a broken body must not mask the status
+                # Best-effort error-body read: swallow socket resets
+                # (OSError), an already-consumed/invalid body (ValueError) and
+                # truncated reads (http.client.IncompleteRead/HTTPException,
+                # which are neither OSError nor ValueError). The HTTP status
+                # and reason below still produce the normalized client error;
+                # mirrors the hardened Hermes-skill client.
+                body_text = ""
             payload: Any = None
             if body_text:
                 try:
