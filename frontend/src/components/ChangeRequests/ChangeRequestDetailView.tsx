@@ -6,8 +6,9 @@
  *
  * The **only** change-request detail surface in the SPA. Route:
  * `/change-requests/:id`, registered in `NavigationShell`'s `<Routes>`.
- * There is deliberately no CR list (O2): the entry points are the reviews
- * queue and a direct link from `BaselineDriftBadge` / `BaselineRollbackPanel`.
+ * A list surface now exists as `ChangeRequestsListPage` at `/change-requests`;
+ * specific CRs are reached from that list, the reviews queue, and direct links
+ * from `BaselineDriftBadge` / `BaselineRollbackPanel`.
  *
  * ## What it answers
  *

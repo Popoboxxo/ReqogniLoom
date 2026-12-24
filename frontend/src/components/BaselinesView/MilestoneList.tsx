@@ -60,11 +60,7 @@ export interface MilestoneListProps {
 
 function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString();
-  } catch {
-    return iso;
-  }
+  return new Date(iso).toLocaleString();
 }
 
 interface CreateFormProps {

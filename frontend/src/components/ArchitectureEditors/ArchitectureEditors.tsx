@@ -308,7 +308,12 @@ export default function ArchitectureEditors(): JSX.Element {
     return (
       <div role="alert" className={styles.errorPanel}>
         <p className={styles.errorText}>{error}</p>
-        <button onClick={refresh} className={`btn-primary ${styles.reloadButton}`}>
+        <button
+          type="button"
+          data-testid="arch-reload-btn"
+          onClick={refresh}
+          className={`btn-primary ${styles.reloadButton}`}
+        >
           {t("actions.reload")}
         </button>
       </div>

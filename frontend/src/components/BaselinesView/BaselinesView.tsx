@@ -320,7 +320,12 @@ export default function BaselinesView(): JSX.Element {
         <PageHeader title={t("nav.baselines")} />
         <div role="alert" className={styles.errorPanel}>
           <p className={styles.errorText}>{state.error}</p>
-          <button onClick={() => void refreshList()} className={`btn-primary ${styles.reloadBtn}`}>
+          <button
+            type="button"
+            data-testid="baseline-reload-btn"
+            onClick={() => void refreshList()}
+            className={`btn-primary ${styles.reloadBtn}`}
+          >
             {t("actions.reload")}
           </button>
         </div>

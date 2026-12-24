@@ -8,13 +8,6 @@ This module exposes the URL patterns that are included by the project-level
 URL configuration in :mod:`rest_api.urls`. The mount point is
 ``/api/v1/baselines/`` (see rest_api.urls).
 
-Wiring required in ``backend/rest_api/urls.py``::
-
-    from baseline.urls import urlpatterns as baseline_urlpatterns
-    # ... and add either:
-    #   path("baselines/", include(baseline_urlpatterns)),
-    # or merge the individual patterns next to the existing baseline routes.
-
 Because the existing ``BaselineViewSet`` already lives at
 ``/api/v1/baselines/`` and is registered on the DRF router, the cleanest
 option is to expose the preview action at a sub-path that does not collide

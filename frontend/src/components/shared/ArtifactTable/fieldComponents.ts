@@ -5,12 +5,12 @@
  * The form field components (`ArtifactForm/fields/*`) are built around
  * `FieldProps` (definition + label shell + error list) and are a poor fit
  * inside a compact popover. The seam therefore declares which control a column
- * type maps to and how an option is labelled; the popover renders those
- * controls with the shared token-based classes. Nothing here duplicates
+ * type maps to; option labels use the shared FieldShell helpers; the popover
+ * renders those controls with the shared token-based classes. Nothing here duplicates
  * validation — the backend stays the authority.
  */
 
-import type { AttributeOption, AttributeType } from "../../../api/attribute-definitions";
+import type { AttributeType } from "../../../api/attribute-definitions";
 import type { FilterOperator } from "../../../api/table-views";
 
 export type FilterControl =
@@ -52,9 +52,4 @@ export function operatorForControl(control: FilterControl): FilterOperator | nul
     case "date-range":
       return null;
   }
-}
-
-export function optionLabel(option: AttributeOption, language: string): string {
-  if (language.startsWith("de")) return option.label_de || option.label_en || option.value;
-  return option.label_en || option.label_de || option.value;
 }
