@@ -344,9 +344,6 @@ FLOW_TOKEN_KEYS: dict[str, frozenset[str]] = {
 #: old behaviour" rule).
 DEFAULT_ATTRIBUTE_SPAN = "full"
 
-#: Legacy private spelling, kept because ``normalize_flow_token`` and
-#: ``materialize_attribute_flow`` below already reference it.
-
 SECTION_DEFAULTS: dict[str, Any] = {"order": 0, "visible": True, "layout": "full"}
 SECTION_ALLOWED_KEYS: frozenset[str] = (
     frozenset({"name", "attribute_flow"}) | frozenset(SECTION_DEFAULTS)

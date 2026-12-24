@@ -169,7 +169,7 @@ class Icd(TenantScopedModel):
         blank=True,
         help_text=(
             "REQ-L2-VS-004: Semantic embedding for cosine similarity search, "
-            "sized by persistence.embedding_dimensions."
+            "sized by persistence.embedding_dimensions. "
             "EMBEDDING_VECTOR_DIMENSIONS (#794). This row is mutable, so the "
             "embedding is re-generated on every contract change and a failed "
             "generation can be retried. Best-effort: NULL when no embedding "

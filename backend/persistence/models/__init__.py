@@ -7045,6 +7045,7 @@ __all__ = [
     "AuditLogEntry",
     "TestRun",
     "TestRunResult",
+    "TestPlan",
     "GlossaryTerm",
     "LlmProvider",
     "LlmSettings",
