@@ -354,6 +354,19 @@ class TestPlanSerializer(
     updated_at = serializers.DateTimeField(read_only=True)
 
 
+class RiskResetOverrideSerializer(serializers.Serializer):
+    """Body of ``POST /api/v1/risks/{id}/reset-override/`` (AC-5).
+
+    The action accepts only the field to reset, never a target value: the
+    reaction rule recomputes the value and the engine clears the marker.
+    """
+
+    attribute = serializers.CharField(max_length=100, required=True)
+    change_reason = SanitizedCharField(
+        required=False, allow_blank=True, max_length=2000
+    )
+
+
 class RiskSerializer(
     ClientUidRejectionMixin,
     WorkflowStateSerializerMixin,
@@ -396,6 +409,14 @@ class RiskSerializer(
     # itself writes the empty value when the matrix has no result.
     severity = serializers.ChoiceField(
         choices=["low", "medium", "high"], required=False
+    )
+    # SPEC-reaction-rules AC-5: computed attributes this risk keeps as manual
+    # overrides (Artifact.manual_overrides). Read-only on purpose: a marker is
+    # cleared only through the dedicated reset-override action, which
+    # recomputes the value through its reaction rule -- never via a direct
+    # PATCH that bypasses automation.
+    manual_overrides = serializers.ListField(
+        child=serializers.CharField(), read_only=True, required=False
     )
     category = serializers.ChoiceField(
         choices=["technical", "operational", "organizational", "business"],
