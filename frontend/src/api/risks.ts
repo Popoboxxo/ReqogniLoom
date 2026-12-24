@@ -74,6 +74,21 @@ export const risksApi = {
     return apiClient.patch<Risk>(`/risks/${id}/`, data);
   },
 
+  /**
+   * REQ-L2-AS-049 AC-5 / Task-15: return one manually kept computed attribute
+   * (the reaction-rules case is Risk `severity`) to its rule-computed value.
+   * `POST /risks/{id}/reset-override/` with `{attribute}`; the response is the
+   * updated Risk. No target value is accepted — the engine recomputes it and
+   * clears the `manual_overrides` marker. `change_reason` is optional and only
+   * sent when the caller supplies one.
+   */
+  resetOverride(id: UUID, attribute: string, changeReason?: string): Promise<Risk> {
+    return apiClient.post<Risk>(`/risks/${id}/reset-override/`, {
+      attribute,
+      ...(changeReason ? { change_reason: changeReason } : {}),
+    });
+  },
+
   delete(id: UUID): Promise<void> {
     return apiClient.delete(`/risks/${id}/`);
   },
