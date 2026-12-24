@@ -4,7 +4,7 @@
 # Source      : requirements.txt
 # Generator   : pip-compile (pip-tools)
 # Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e — must match backend/Dockerfile FROM, lines 8 and 53)
-# Regenerated : 2026-12-17
+# Regenerated : 2026-12-24
 #
 # This file is NOT installed by anything: backend/Dockerfile and every CI job
 # install from requirements.txt directly. It exists only to document the full
@@ -126,18 +126,18 @@ pydantic==2.14.4
 pydantic-core==2.50.5
 pygments==2.21.0
 pyotp==2.12.5
-pypdf==7.3.1
+pypdf==7.4.2
 pytest==9.2.0
 pytest-django==4.14.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 python-crontab==3.4.0
 python-dateutil==2.9.0.post0
 python-decouple==3.8
 python-dotenv==1.2.4
 python-json-logger==4.2.0
 pyyaml==6.0.4
-qdrant-client==1.20.0
-redis==8.2.0
+qdrant-client==1.21.0
+redis==8.2.1
 referencing==0.37.0
 regex==2026.12.10
 reportlab==5.1.3
@@ -169,7 +169,7 @@ tzdata==2026.6
 tzlocal==5.4.5
 uritemplate==4.2.0
 urllib3==2.8.0
-uvicorn==0.56.0
+uvicorn==0.58.0
 uvloop==0.24.0
 vine==5.1.0
 watchfiles==1.3.0
