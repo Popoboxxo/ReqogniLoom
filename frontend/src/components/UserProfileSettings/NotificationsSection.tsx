@@ -38,10 +38,6 @@ import { NOTIFICATION_PREFERENCES_CHANGED_EVENT } from "../../hooks/useNotificat
 import styles from "./NotificationsSection.module.css";
 import { toUserErrorMessage } from "../../utils/userErrorMessage";
 
-/**
- * Best-effort human-readable message from a thrown API error. Returns `""` when
- * the value carries none, so the caller can substitute localized copy.
- */
 export function NotificationsSection(): JSX.Element {
   const { t } = useTranslation();
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);

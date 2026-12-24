@@ -120,6 +120,7 @@ export function SimilarRequirementsPanel({
           {state.results.map((hit) => (
             <li key={hit.id}>
               <button
+                type="button"
                 data-testid={`similar-result-${hit.id}`}
                 onClick={() => onSelect(hit.id)}
                 className={`btn-ghost ${styles.resultButton}`}

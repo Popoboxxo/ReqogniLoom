@@ -205,6 +205,7 @@ export function TraceLinkPanel({ workspaceId, artifactId }: TraceLinkPanelProps)
           <span className={styles.linkLabel}>{label}</span>
         )}
         <button
+          type="button"
           data-testid={`trace-link-delete-${trace.id}`}
           onClick={() => setPendingDeleteLinkId(trace.id)}
           className={`btn-icon ${styles.deleteButton}`}
@@ -227,6 +228,7 @@ export function TraceLinkPanel({ workspaceId, artifactId }: TraceLinkPanelProps)
         <div className={styles.headerActions}>
           {/* REQ-005: unified CreateTraceLinkDialog opens as modal (no layout shift) */}
           <button
+            type="button"
             className="btn-primary"
             data-testid="trace-link-panel-open-dialog"
             onClick={() => setShowDialog(true)}
