@@ -132,6 +132,16 @@ export function RiskArtifactForm({
           await workflowTransitionsApi.transition("risk", risk.id, targetState, changeReason);
           onDeleted();
         }}
+        onResetOverride={async (name: string) => {
+          // REQ-L2-AS-049 AC-5 / Task-15: the AutomationField reset button asks
+          // the backend to clear the manual_overrides marker for a computed
+          // attribute and recompute it through its reaction rule. Refetch via
+          // the same onSaved path used after an update so form and list
+          // converge on the recomputed value + cleared marker. Errors go
+          // through the shared apiClient pipeline (429 bus / auth / envelope).
+          await risksApi.resetOverride(risk.id, name);
+          onSaved();
+        }}
       />
       {quality.open ? (
         <QualityPanel
