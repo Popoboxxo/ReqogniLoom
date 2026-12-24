@@ -109,6 +109,36 @@ def test_backend_defaults_to_one_gunicorn_worker() -> None:
     assert "command" not in _services(MINIMAL)["backend"]
 
 
+def test_gunicorn_recycling_threshold_is_raised_and_tunable() -> None:
+    """#2600: the single worker must not recycle every few minutes.
+
+    At the old ``--max-requests 1000`` the QA watcher recycled the only
+    gunicorn worker roughly every three minutes; with one worker there is no
+    spare process to hand connections to, so a slow drain could open a short
+    5xx/401 capacity gap. The finite leak lid is raised to 100000 and made
+    env-tunable (``0`` disables periodic recycling). The image CMD keeps the
+    fixed high default for the minimal stack, which runs no compose
+    ``command:``.
+    """
+    # Parse the folded `command:` scalar: YAML comments are stripped, so the
+    # assertions check the effective argv, not prose mentioning old values.
+    command = " ".join(str(_services(BASE)["backend"]["command"]).split())
+
+    assert "--max-requests ${GUNICORN_MAX_REQUESTS:-100000}" in command
+    assert "--max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-1000}" in command
+    # The old low active defaults are gone from the effective command.
+    assert "--max-requests 1000" not in command
+    assert "--max-requests-jitter 50" not in command
+
+    dockerfile = (REPO_ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+    assert '"--max-requests", "100000"' in dockerfile
+    assert '"--max-requests-jitter", "1000"' in dockerfile
+    # Specific JSON flag/value pairs only: never assert the bare numbers,
+    # which legitimately appear in the new defaults and in prose comments.
+    assert '"--max-requests", "1000"' not in dockerfile
+    assert '"--max-requests-jitter", "50"' not in dockerfile
+
+
 def test_tls_overlay_is_proxy_only_and_not_a_version_carrier() -> None:
     services = _services(TLS)
     assert set(services) == {"caddy"}
