@@ -304,9 +304,7 @@ describe("RiskArtifactForm", () => {
     const resetButton = await screen.findByTestId("artifact-field-severity-reset-override");
     await userEvent.click(resetButton);
 
-    await waitFor(() =>
-      expect(risksApi.resetOverride).toHaveBeenCalledWith("r-1", "severity")
-    );
+    await waitFor(() => expect(risksApi.resetOverride).toHaveBeenCalledWith("r-1", "severity"));
     expect(onSaved).toHaveBeenCalled();
   });
 
