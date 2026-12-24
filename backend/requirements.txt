@@ -71,7 +71,7 @@ celery>=5.7.0,<6.0
 # and drop `git` from the builder stage of backend/Dockerfile if nothing else
 # needs it.
 django-celery-beat @ git+https://github.com/celery/django-celery-beat.git@6767df6f6f723a96ebd38269a073a11cde124850
-redis>=8.2.0,<9.0
+redis>=8.2.1,<9.0
 
 # Testing
 # pytest floor raised to 9.0.3 for CVE-2025-71176 / PYSEC-2026-1845 (CWE-379):
@@ -94,8 +94,8 @@ pytest>=9.2.0,<10.0
 pytest-django>=4.14.0,<5.0
 # Parallelisierung der Test-Sets in CI (-n 2 --dist loadfile). Gemessen:
 # 771 s seriell -> 563 s auf 2 vCPU fuer set-1-core.
-pytest-xdist>=3.8.0,<4.0
-pypdf>=7.3.0,<8.0
+pytest-xdist>=3.9.0,<4.0
+pypdf>=7.4.2,<8.0
 
 # PDF generation (REQ-L2-AS-016, REQ-L1-023)
 reportlab>=5.1.3,<6.0
@@ -105,7 +105,7 @@ reportlab>=5.1.3,<6.0
 # transport streams without blocking a sync worker per client (REQ-044).
 # Removed <22.0 cap: 22.0+ includes CVE-2024-1135 (Request-Smuggling) fix
 gunicorn>=27.0.1,<28
-uvicorn[standard]>=0.56.0,<1.0
+uvicorn[standard]>=0.58.0,<1.0
 
 # Utilities
 python-decouple>=3.8,<4.0
@@ -188,4 +188,4 @@ honcho-ai==2.11.0
 # requires regenerating requirements.lock (see the NOTE at the top of this file
 # and backend/REGENERATING_LOCK_FILE.md) — the lock is documentation only and is
 # not installed by Docker/CI.
-qdrant-client>=1.20.0,<2.0
+qdrant-client>=1.20.1,<2.0
