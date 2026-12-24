@@ -154,6 +154,38 @@ def _keyless_client() -> Any:
     return client_mod.ReqogniLoomClient(base_url=_BASE_URL)
 
 
+class HttpErrorBodyReadTests(unittest.TestCase):
+    """M-1954: a failing ``HTTPError.read()`` normalizes to a client error."""
+
+    @staticmethod
+    def _broken_http_error(status: int = 502) -> urllib.error.HTTPError:
+        class _BrokenBody(io.BytesIO):
+            def read(self, *_args: Any, **_kwargs: Any) -> bytes:
+                raise OSError("connection reset while reading error body")
+
+        return urllib.error.HTTPError(
+            url=f"{_BASE_URL}/mcp/",
+            code=status,
+            msg="bad gateway",
+            hdrs=email.message.Message(),
+            fp=_BrokenBody(),
+        )
+
+    def test_unreadable_error_body_is_normalized_to_status_error(self) -> None:
+        broken = self._broken_http_error(502)
+
+        def fake_urlopen(*_args: Any, **_kwargs: Any) -> Any:
+            raise broken
+
+        with patch("urllib.request.urlopen", fake_urlopen):
+            with self.assertRaises(client_mod.ReqogniLoomError) as ctx:
+                _client()._request("POST", client_mod.MCP_PATH, {})
+
+        # The raw OSError from exc.read() must be swallowed; the HTTP status
+        # still surfaces in the normalized client error message.
+        self.assertIn("502", str(ctx.exception))
+
+
 def _call_body(router: _McpRouter, index: int = 0) -> dict[str, Any]:
     return json.loads(router.requests[index].data.decode("utf-8"))
 
