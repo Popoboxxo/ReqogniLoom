@@ -141,16 +141,28 @@ export type AuthStatus = "restoring" | "authenticated" | "anonymous";
  * {@link AuthStatus}:
  * - "pending" — the probe is running under its deadline.
  * - "slow"    — 5 s elapsed without an answer; the UI may offer actions.
- * - "failed"  — the deadline expired or the server answered 5xx/transport
- *               failure. The status is then "anonymous", but this is *not*
- *               the same as "not logged in": the UI must not silently
- *               redirect to /login.
+ * - "failed"  — the deadline expired, the server answered 5xx/transport
+ *               failure, or it throttled the probe with 429. The status is
+ *               then "anonymous" for the first two, but this is *not* the
+ *               same as "not logged in": the UI must not silently redirect
+ *               to /login. A throttle keeps the status untouched (see
+ *               {@link RestoreFailure}) because it is no verdict about the
+ *               session at all.
  * - "idle"    — the probe settled (success, 401/403 or retry reset).
  */
 export type RestorePhase = "pending" | "slow" | "failed" | "idle";
 
-/** Why the restore failed: HTTP 5xx (`server`) or deadline/transport (`network`). */
-export type RestoreFailure = "server" | "network";
+/**
+ * Why the restore failed: HTTP 5xx (`server`), deadline/transport (`network`)
+ * or HTTP 429 (`rate_limited`).
+ *
+ * `rate_limited` is deliberately its own kind (issue #2597): the server
+ * refused to answer for now, which says nothing about whether the session
+ * cookie is valid. Folding it into the generic 4xx branch made the app drop
+ * to the login page after a throttle burst (a fake logout) even though the
+ * session was still valid and worked again a minute later.
+ */
+export type RestoreFailure = "server" | "network" | "rate_limited";
 
 export interface RestoreState {
   phase: RestorePhase;
@@ -325,6 +337,8 @@ export function AuthProvider({
   // - 200                      → authenticated / restore idle
   // - 401/403/other 4xx        → anonymous / restore idle (normal login path)
   // - 5xx                      → anonymous / restore failed(server)
+  // - 429                      → state kept / restore failed(rate_limited)
+  //                              (issue #2597: throttled is not logged out)
   // - deadline / network error → anonymous / restore failed(network)
   // The deadline is a Promise.race instead of signal propagation into the
   // silent refresh: that refresh is single-flight (client.ts), so aborting it
@@ -378,6 +392,16 @@ export function AuthProvider({
         } else if (error instanceof ApiRequestError && error.status >= 500) {
           clearAuth();
           setRestoreProgress({ phase: "failed", failure: "server" });
+        } else if (error instanceof ApiRequestError && error.status === 429) {
+          // Issue #2597: a throttle is transient and says nothing about the
+          // session -- the cookie is untouched, the server merely refused to
+          // answer right now. The generic 4xx branch below (clearAuth →
+          // "anonymous" → AuthGate redirects to /login) produced the reported
+          // fake logout. Keep the current identity (there is none at mount, so
+          // status stays "restoring") and surface a retryable failure instead;
+          // the AuthGate then offers retry, and a retry needs no new login
+          // once the limit has passed.
+          setRestoreProgress({ phase: "failed", failure: "rate_limited" });
         } else {
           // 401/403/other 4xx: "not logged in" is the normal anonymous path.
           clearAuth();

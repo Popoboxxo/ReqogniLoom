@@ -29,6 +29,7 @@ from django.utils import timezone
 
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.optimistic_lock import assert_expected_version, lock_for_version_check
+from application.permissions import assert_workspace_config_permission
 from application.workspace_provisioning import provision_workspace_defaults
 from application.workspace_snapshot_service import WorkspaceSnapshotService
 from auth_tenancy.context import AuthContext
@@ -920,9 +921,20 @@ class WorkspaceService(ServiceBase):
         Raises:
             NotFoundError: workspace does not exist in the active tenant.
             ValidationError: empty name or invalid terminology_profile.
+            PermissionDeniedError: the caller lacks ``workspace_config``
+                (workspace admin) authority, or the ``admin`` role.
             OptimisticLockError: ``expected_version`` no longer matches.
         """
         self._set_tenant_context(ctx)
+        # #2601: workspace metadata IS workspace configuration. Without this
+        # gate any caller holding a plain WRITE role (editor/approver) could
+        # change it, and on this route the roles are resolved tenant-wide, so
+        # even a caller with no role in the target workspace passed. The same
+        # central helper the workspace-level preference/tree/create-form
+        # defaults use keeps the governance surfaces from drifting apart.
+        assert_workspace_config_permission(
+            ctx, what="workspace configuration change"
+        )
         ws = lock_for_version_check(
             Workspace.objects.filter(id=workspace_id), expected_version
         ).first()

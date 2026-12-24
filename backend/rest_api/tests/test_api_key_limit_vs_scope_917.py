@@ -7,11 +7,13 @@ maximum of N active API keys."`` instead of the 403 that names the real reason
 scope='write'."``). A client could not tell that its credential class may not
 write at all.
 
-Root cause: ``ApiKeyViewSet`` declares ``required_operation = Operation.READ``
+Root cause: ``ApiKeyViewSet`` declared ``required_operation = Operation.READ``
 (fix #716, so a Viewer can manage their own keys) and ``RbacPermission`` fed
 exactly that declaration into the scope gate — a POST therefore looked like a
 READ to the gate, which allowed it through to the view body and its limit
-check.
+check. Since #2601 the ViewSet declares ``ASSIGN_ROLE`` for POST, but the gate
+still evaluates the HTTP-method operation (WRITE) first, so this ordering
+guarantee is asserted for the admin caller as well.
 
 Both halves are asserted here so the fix can regress neither into "the limit
 was removed/weakened" nor into "the scope gate is bypassable again".
@@ -25,7 +27,7 @@ import uuid
 import pytest
 from rest_framework.test import APIClient
 
-from auth_tenancy.models import ROLE_EDITOR, UserRole
+from auth_tenancy.models import ROLE_ADMIN, UserRole
 from auth_tenancy.services.authentication import AuthenticationService
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
@@ -35,7 +37,7 @@ _CREATE_URL = "/api/v1/api-keys/"
 
 @pytest.fixture
 def caller(db):
-    """An Editor in an Extended workspace — holds both READ and WRITE."""
+    """An Admin in an Extended workspace — holds READ, WRITE and the admin mint (#2601)."""
     tenant = Tenant.objects.create(
         name="T-917", slug=f"t-917-{uuid.uuid4().hex[:8]}", is_active=True
     )
@@ -48,7 +50,7 @@ def caller(db):
             tenant=tenant, name="WS-917", preset={"name": "extended"}
         )
         UserRole.objects.create(
-            tenant=tenant, user=user, workspace=workspace, role=ROLE_EDITOR
+            tenant=tenant, user=user, workspace=workspace, role=ROLE_ADMIN
         )
     finally:
         clear_request_tenant()

@@ -481,6 +481,43 @@ describe("AuthContext session restore deadline (#2345)", () => {
     expect(mock.calls("/auth/refresh/")).toBe(0);
   });
 
+  it("T3b: a 429 on /auth/me/ is a retryable throttle, never a logout (#2597)", async () => {
+    let meCalls = 0;
+    mockFetchByPath({
+      "/auth/me/": () => {
+        meCalls += 1;
+        // The original call plus the client's two bounded 429 retries are
+        // throttled; afterwards the limit is over and the SAME still-valid
+        // session cookie answers.
+        return meCalls <= 3
+          ? response({}, 429)
+          : response({ user: MOCK_USER, tenant_id: "t-1", roles: ["admin"] });
+      },
+    });
+
+    renderRestoreProbe();
+    await flush();
+    // The client backs off 250 ms + 500 ms before it gives up and lets the
+    // restore classify the final 429.
+    await advance(750);
+
+    // Not "not logged in": no anonymous verdict is recorded and the current
+    // (here still undecided) auth state is kept for a retry.
+    expect(restoreSnapshot()).toEqual({ phase: "failed", failure: "rate_limited" });
+    expect(screen.getByTestId("status").textContent).toBe("restoring");
+    expect(screen.getByTestId("username").textContent).toBe("");
+
+    act(() => {
+      retryRestore();
+    });
+    await flush();
+
+    // The session was never invalid: the retry authenticates without a login.
+    expect(screen.getByTestId("status").textContent).toBe("authenticated");
+    expect(screen.getByTestId("username").textContent).toBe("tester");
+    expect(restoreSnapshot()).toEqual({ phase: "idle", failure: "none" });
+  });
+
   it("T4: a hanging /auth/me/ fails after 8 s with a network failure and an aborted fetch", async () => {
     const mock = mockFetchByPath({
       "/auth/me/": () => new Promise<Response>(() => undefined),

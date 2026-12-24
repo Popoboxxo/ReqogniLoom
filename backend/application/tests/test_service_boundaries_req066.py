@@ -26,7 +26,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from application.base import NotFoundError, ValidationError
+from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from application.settings_service import SettingsService
 from application.workspace_service import WorkspaceService
 from persistence.models import Tenant, User, Workspace
@@ -146,6 +146,16 @@ class TestWorkspaceMetadata:
         ctx = _make_ctx(tenant_id=tenant.id, user_id=user.id)
         result = WorkspaceService().update_metadata(ctx, ws.id, theme="light")
         assert result.preset.get("theme") == "light"
+
+    @pytest.mark.parametrize("role", ["editor", "approver", "viewer"])
+    def test_update_metadata_requires_workspace_config(self, role):
+        """#2601: metadata is workspace configuration, not a content write."""
+        tenant, user = _tenant_user("ws")
+        ws = _workspace(tenant)
+        ctx = _make_ctx(tenant_id=tenant.id, user_id=user.id, roles=(role,))
+
+        with pytest.raises(PermissionDeniedError, match="workspace_config"):
+            WorkspaceService().update_metadata(ctx, ws.id, name="Renamed")
 
     def test_switch_preset_tier_invalid_raises_validation(self):
         tenant, user = _tenant_user("ws")

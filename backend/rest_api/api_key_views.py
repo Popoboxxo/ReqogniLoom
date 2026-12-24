@@ -75,35 +75,57 @@ class ApiKeyViewSet(ViewSet):
     destroy: DEL  /api/v1/api-keys/<pk>/    — revoke key
 
     Authentication: Bearer token (AuthTenancyAuthentication via DRF default classes).
-    Permissions:  Any authenticated, role-holding user may manage OWN keys.
-    Tenant scope: Keys are scoped to the user — list/create return only the
+    Permissions:  MINTING a key (POST) is workspace governance and requires the
+                  ``admin`` RBAC role (#2601); listing/reading/revoking/updating
+                  stays self-service for every role holding READ (#716). Keys
+                  are scoped to the user — list/create return only the
                   authenticated user's keys.  Tenant isolation is implicit via
                   AuthenticationService which filters by user_id.
 
-    RBAC gate (fix #716): every action here is inherently self-scoped — a
-    caller only ever creates/lists/reads/revokes THEIR OWN keys (see the
-    ``user_id``-filtered service calls below), never another user's or a
-    workspace's data. Requiring workspace ``write`` for POST/DELETE — the
-    global ``RbacPermission`` HTTP-method default (GET->read, POST/DELETE
-    ->write) — incorrectly locked a Viewer out of ever creating (or
-    revoking) their own key, leaving them with literally no programmatic
-    access path (MCP X-API-Key / REST Bearer) at all, UI-only. ``READ`` is
-    declared uniformly for every action here as the least-privilege
-    operation that still requires the caller to hold an active role
-    somewhere in the tenant (an authenticated user with NO role anywhere
-    remains correctly denied — ``AuthorizationService.decide_access`` denies
-    READ too in that case). This mirrors the "authenticated self-service
-    action, not a workspace-write action" precedent already used by
-    ``UserPreferenceView``/``WorkspaceMembersView``/``UserViewSet`` for
-    other self- or tenant-scoped endpoints.
+    RBAC gate (fix #716, tightened by #2601): a caller only ever
+    creates/lists/reads/revokes THEIR OWN keys (see the ``user_id``-filtered
+    service calls below), never another user's or a workspace's data.
+    ``READ`` stays the operation for the self-service actions (even a Viewer may
+    list and revoke their own credentials; an authenticated user with NO role
+    anywhere remains denied because ``AuthorizationService.decide_access``
+    denies READ for an empty role set). Creating a key, however, mints a new
+    credential and is therefore admin governance (``ASSIGN_ROLE``, the same
+    operation the capability gate below uses) instead of a content write:
+    the QA matrix (#2601) showed editor/approver minting keys although the
+    workspace permission definition reserves that capability for admins.
+    Read-scoped keys remain bounded by the creator's own rights (#1608).
 
     Capability gate (#865): the ViewSet additionally declares
     ``required_scope_operation`` so that the *API-key scope* tier for
-    create/revoke is ADMIN while the RBAC requirement stays READ. The two are
-    independent gates; see the property's docstring.
+    create/revoke is ADMIN while the RBAC requirement for the self-service
+    actions stays READ. The two are independent gates; see the property's
+    docstring.
     """
 
-    required_operation = Operation.READ
+    #: RBAC-matrix operation for the self-service actions. ``create`` narrows it
+    #: further through the property below (#2601) instead of lowering the whole
+    #: ViewSet to READ.
+    _SELF_SERVICE_OPERATION = Operation.READ
+
+    @property
+    def required_operation(self) -> Operation:
+        """RBAC-matrix operation for this request (#716, #2601).
+
+        POST mints a credential, so it needs ``ASSIGN_ROLE`` (admin-only in the
+        RBAC matrix, and the same operation the capability gate declares).
+        Everything else keeps the historical self-service ``READ``: a caller
+        manages only their own keys, and revoking/reading one's own credential
+        must stay possible for every role.
+
+        Read via ``getattr(self, "request", None)`` for the same reason as
+        :attr:`required_scope_operation`: the permission classes look the
+        attribute up with ``getattr(view, ..., None)``, which would swallow an
+        ``AttributeError`` raised inside a property and silently fail open.
+        """
+        request = getattr(self, "request", None)
+        if request is not None and request.method == "POST":
+            return Operation.ASSIGN_ROLE
+        return self._SELF_SERVICE_OPERATION
 
     #: INT-05 (AUD-2026-09-074): the endpoint used to return a bare array and
     #: ignored ``page``/``page_size`` entirely. It now uses the project-wide
@@ -114,10 +136,11 @@ class ApiKeyViewSet(ViewSet):
     def required_scope_operation(self) -> Operation | None:
         """Capability gate for the key's own scope (#865): governance on mutations.
 
-        ``required_operation`` above is a deliberate RBAC exemption (#716): a
-        Viewer may manage *their own* keys. The capability gate is a separate
-        question, and here the answer is governance — creating or revoking an
-        API key is key management, and an API key may as well escalate itself:
+        ``required_operation`` above keeps the self-service RBAC exemption for
+        reads/revokes (#716); minting is admin-only since #2601. The capability
+        gate is a separate question, and here the answer is governance —
+        creating or revoking an API key is key management, and an API key may
+        as well escalate itself:
         an AUTHOR-tier key could otherwise POST ``{"scope": "admin"}`` and mint
         a wider credential than itself (or revoke every key its owner holds).
         Mutations therefore require the ADMIN tier; reads stay readable by any
@@ -135,8 +158,8 @@ class ApiKeyViewSet(ViewSet):
 
     # Uses global DEFAULT_AUTHENTICATION_CLASSES (AuthTenancyAuthentication)
     # and DEFAULT_PERMISSION_CLASSES (RbacPermission) from settings; the
-    # ``required_operation`` above overrides RbacPermission's per-HTTP-method
-    # default for every action on this ViewSet (see rest_api.auth_enforcer.
+    # ``required_operation`` property above overrides RbacPermission's
+    # per-HTTP-method default per request (see rest_api.auth_enforcer.
     # RbacPermission.has_permission).
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -321,8 +344,9 @@ class ApiKeyViewSet(ViewSet):
         Order (#917): the scope gate is a DRF permission check, so it runs
         before this view body and before validation. A read-scoped key
         therefore always gets 403 ``read-only``, never the 400
-        "max active keys" — see ``RbacPermission`` (the ``required_operation =
-        Operation.READ`` above is an RBAC exemption and does not lower it).
+        "max active keys" — see ``RbacPermission`` (it evaluates the
+        HTTP-method operation as well, so a lowered ``required_operation``
+        never lowers the capability gate).
 
         The service-level agent rules in ``AuthenticationService.create_api_key``
         stay as defence in depth (#1439): the serializer answers first, the

@@ -143,7 +143,14 @@ describe("AuthGate restoring state", () => {
       return typeof value === "string" ? value : "";
     };
 
-    for (const key of ["slowHint", "serverError", "networkError", "retry", "toLogin"]) {
+    for (const key of [
+      "slowHint",
+      "serverError",
+      "rateLimitedError",
+      "networkError",
+      "retry",
+      "toLogin",
+    ]) {
       expect(read(de, key), `de.json sessionRestore.${key}`).not.toBe("");
       expect(read(en, key), `en.json sessionRestore.${key}`).not.toBe("");
     }
@@ -191,6 +198,8 @@ describe("AuthGate failed restore (#2345)", () => {
   it.each([
     ["server", "sessionRestore.serverError"],
     ["network", "sessionRestore.networkError"],
+    // #2597: a throttled probe is transient, not a logout.
+    ["rate_limited", "sessionRestore.rateLimitedError"],
   ] as const)("renders a %s failure as an alert instead of redirecting", (failure, key) => {
     stubAuth({
       status: "anonymous",

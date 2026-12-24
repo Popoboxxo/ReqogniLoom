@@ -408,6 +408,7 @@
   "sessionRestore": {
     "slowHint": "The connection is not responding. You can try again or go to the login page.",
     "serverError": "The server could not verify your session. Please try again.",
+    "rateLimitedError": "Too many requests in a short time. Your session stays valid – please wait a moment and try again.",
     "networkError": "No connection to the server. Check your network and try again.",
     "retry": "Try again",
     "toLogin": "Go to login"
