@@ -283,6 +283,7 @@ from rest_api.serializers import (
     NeedValidationCoverageResponseSerializer,
     RequirementSerializer,
     ResolvedArtifactSerializer,
+    RiskResetOverrideSerializer,
     RiskSerializer,
     SimilarRequirementSerializer,
     SimilarTraceLinkSerializer,
@@ -3919,6 +3920,73 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         except Exception as exc:  # noqa: BLE001 — map any service error uniformly
             return _service_error_response(exc, lang)
         return Response(result)
+
+    @extend_schema(
+        summary="Reset a manual override to the rule-computed value",
+        request=RiskResetOverrideSerializer,
+        responses={
+            200: OpenApiResponse(
+                response=RiskSerializer,
+                description=(
+                    "The updated risk; the field is recomputed by its reaction "
+                    "rule and its manual_overrides marker is cleared."
+                ),
+            ),
+            400: OpenApiResponse(
+                description=(
+                    "Missing/invalid attribute, validation error or a blocking "
+                    "reaction rule (RULE_BLOCKED)."
+                )
+            ),
+            403: OpenApiResponse(description="Write role required."),
+            404: OpenApiResponse(description="Risk not found."),
+        },
+    )
+    @action(detail=True, methods=["post"], url_path="reset-override")
+    def reset_override(self, request: Request, pk: str, **kwargs: Any) -> Response:
+        """POST /api/v1/risks/{pk}/reset-override/ — clear one manual override.
+
+        REQ-L2-AS-049 AC-5 / Task-15 blocker: thin transport over
+        ``RiskService.reset_manual_override`` -> the reaction engine's
+        ``reset_override``. The field is recomputed by its reaction rule and
+        the ``manual_overrides`` marker is cleared. No target value is accepted
+        and the same item-level write gate as PATCH applies; the engine still
+        runs every rule, so a ``block`` refusal is not bypassed.
+        """
+        lang = detect_lang(request)
+        ser = RiskResetOverrideSerializer(data=request.data)
+        if not ser.is_valid():
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    details=[
+                        {"field": key, "errors": value}
+                        for key, value in ser.errors.items()
+                    ],
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        data = ser.validated_data
+        try:
+            ctx = get_auth_context(request)
+            self._svc().reset_manual_override(
+                risk_id=UUID(pk),
+                attribute=data["attribute"],
+                ctx=ctx,
+                change_reason=data.get("change_reason"),
+            )
+            updated = self._svc().get_risk(UUID(pk), ctx)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except ValueError:
+            return Response(
+                build_error_response("NOT_FOUND", lang),
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except Exception as exc:  # noqa: BLE001 — map any service error uniformly
+            return _service_error_response(exc, lang)
+        return Response(RiskSerializer(_risk_to_dict(updated)).data)
 
 
 

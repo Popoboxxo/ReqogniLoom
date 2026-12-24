@@ -278,6 +278,12 @@ def _risk_to_dict(risk: Any) -> dict[str, Any]:
         # SPEC-reaction-rules 7.4: severity may legitimately be empty
         # ("nicht bewertet"); the enum is nullable, so no invented fallback.
         "severity": getattr(risk, "severity", None),
+        # AC-5 / Task 15: names of computed attributes kept as manual
+        # overrides, stored on the backing Artifact. Read-only wire field;
+        # the reset-override action is the only supported write path.
+        "manual_overrides": list(
+            getattr(getattr(risk, "artifact", None), "manual_overrides", None) or []
+        ),
         "category": getattr(risk, "category", "technical"),
         # Attribut v3 WS7 (#940): legacy free-text owner column, renamed to
         # owner_name so the Artifact-level owner Actor FK (below) is no longer
