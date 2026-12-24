@@ -217,7 +217,6 @@ logger = logging.getLogger(__name__)
 from rest_api.openapi import ErrorResponseSerializer
 from rest_api.preset_guard import PresetError, PresetGateMixin
 from rest_api.query_params import (
-    parse_bool_param,
     parse_change_reason,
     parse_include_outdated,
     parse_int_param,
