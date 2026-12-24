@@ -11,6 +11,11 @@ with open(os.path.join(ROOT, ".env"), encoding="utf-8") as env_file:
             PW = line.split("=", 1)[1].strip(); break
 
 
+def _read_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def api(path, token=None, method="GET", body=None):
     h = {"Content-Type": "application/json"}
     if token:
@@ -66,7 +71,7 @@ check("`uid` vorhanden, aber editable=%s" %
 # 3) uid: help_text verspricht Autogenerierung
 models_dir = os.path.join(ROOT, "backend/persistence/models")
 model_src = "".join(
-    open(os.path.join(models_dir, name), encoding="utf-8").read()
+    _read_text(os.path.join(models_dir, name))
     for name in sorted(os.listdir(models_dir))
     if name.endswith(".py")
 )
@@ -91,13 +96,13 @@ check("uid live: %d von %d Requirements gefüllt" % (filled, len(reqs)), filled 
       "Workspace %s" % WID)
 
 # 7) mandatory_fields pro Preset in registry.py
-reg = open(os.path.join(ROOT, "backend/presets/registry.py"), encoding="utf-8").read()
+reg = _read_text(os.path.join(ROOT, "backend/presets/registry.py"))
 check("mandatory_fields ist pro PRESET definiert (nicht pro Item-Typ)",
       'mandatory_fields=("title", "description", "acceptance_criteria", "priority")' in reg,
       "registry.py:170")
 
 # 8) Baseline erfasst custom_fields
-sc = open(os.path.join(ROOT, "backend/baseline/state_capture.py"), encoding="utf-8").read()
+sc = _read_text(os.path.join(ROOT, "backend/baseline/state_capture.py"))
 check("Baseline-State erfasst Artifact.custom_fields (inkl. 'rationale'-Beispiel im Docstring)",
       '"custom_fields": custom_fields or {}' in sc and "such as a \"rationale\"" in sc,
       "state_capture.py:46 + Docstring")
@@ -111,7 +116,7 @@ check("QS: 0 Artefakte mit custom_fields (Greenfield für Wert-Migration)", tot 
       "geprüft: requirements/needs/architecture/testcases")
 
 # 10) Interview-Alias
-ad = open(os.path.join(ROOT, "backend/application/interview_artifact_adapters.py"), encoding="utf-8").read()
+ad = _read_text(os.path.join(ROOT, "backend/application/interview_artifact_adapters.py"))
 check("Interview-Adapter mappt rationale -> description",
       '_PROTOCOL_FIELD_ALIASES = {"rationale": "description"}' in ad, "interview_artifact_adapters.py:166")
 
