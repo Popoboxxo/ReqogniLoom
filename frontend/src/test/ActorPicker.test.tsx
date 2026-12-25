@@ -231,6 +231,23 @@ describe("ActorPicker", () => {
     await waitFor(() => expect(input).toHaveAttribute("placeholder", "Alice Admin"));
     expect(screen.queryByTestId("artifact-field-owner-clear")).not.toBeInTheDocument();
   });
+
+  it("M-400: dedupes an already selected external actor case-insensitively", async () => {
+    renderPicker({
+      attribute: { allow_external: true, multiple: true },
+      value: { multiple: true, items: [{ kind: "external", name: "ACME Corp" }] },
+    });
+    const search = await screen.findByTestId("artifact-field-owner-search");
+    await userEvent.type(search, "acme corp");
+    expect(screen.queryByTestId("artifact-field-owner-create-external")).not.toBeInTheDocument();
+  });
+
+  it("M-401: tolerates a malformed multiple value without crashing", async () => {
+    expect(() =>
+      renderPicker({ attribute: { multiple: true }, value: { multiple: true } })
+    ).not.toThrow();
+    expect(screen.queryByTestId("artifact-field-owner-chip")).not.toBeInTheDocument();
+  });
 });
 
 describe("ActorPicker multiple value helpers", () => {

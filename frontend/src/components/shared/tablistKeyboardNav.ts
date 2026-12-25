@@ -25,11 +25,9 @@ export function tabRovingTabIndex<T extends string>(id: T, activeId: T): 0 | -1 
   return id === activeId ? 0 : -1;
 }
 
-const NAV_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
-
 /**
  * `onKeyDown` handler for a `role="tablist"` container. `ids` must be in the
- * same left-to-right order as the rendered `role="tab"` buttons.
+ * same order as the rendered `role="tab"` buttons.
  */
 export function handleTablistKeyDown<T extends string>(
   e: React.KeyboardEvent<HTMLElement>,
@@ -37,18 +35,24 @@ export function handleTablistKeyDown<T extends string>(
   activeId: T,
   onChange: (id: T) => void
 ): void {
-  if (!NAV_KEYS.has(e.key) || ids.length === 0) return;
-  e.preventDefault();
+  // M-1297: follow the tablist's orientation and never swallow a key that
+  // cannot move anywhere (single tab, or Home/End on the boundary tab).
+  const vertical = e.currentTarget.getAttribute("aria-orientation") === "vertical";
+  const prevKey = vertical ? "ArrowUp" : "ArrowLeft";
+  const nextKey = vertical ? "ArrowDown" : "ArrowRight";
+  if (e.key !== prevKey && e.key !== nextKey && e.key !== "Home" && e.key !== "End") return;
+  if (ids.length === 0) return;
 
   const currentIndex = Math.max(0, ids.indexOf(activeId));
   let nextIndex = currentIndex;
-  if (e.key === "ArrowLeft") nextIndex = (currentIndex - 1 + ids.length) % ids.length;
-  else if (e.key === "ArrowRight") nextIndex = (currentIndex + 1) % ids.length;
+  if (e.key === prevKey) nextIndex = (currentIndex - 1 + ids.length) % ids.length;
+  else if (e.key === nextKey) nextIndex = (currentIndex + 1) % ids.length;
   else if (e.key === "Home") nextIndex = 0;
   else if (e.key === "End") nextIndex = ids.length - 1;
 
   const nextId = ids[nextIndex];
   if (nextId === activeId) return;
+  e.preventDefault();
   onChange(nextId);
 
   const container = e.currentTarget;
