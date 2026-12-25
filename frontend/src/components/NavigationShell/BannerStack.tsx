@@ -53,7 +53,11 @@ function BannerRow({
       role="status"
     >
       <div className={styles.body}>
-        <ReactMarkdown>{banner.message}</ReactMarkdown>
+        {/* M-277: admin-controlled banner text must not load remote images
+            (tracking beacons) or links. */}
+        <ReactMarkdown disallowedElements={["img", "a"]} unwrapDisallowed>
+          {banner.message}
+        </ReactMarkdown>
       </div>
       {banner.dismissible && (
         <button

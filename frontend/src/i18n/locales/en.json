@@ -1605,6 +1605,7 @@
     "traceabilityHint": "Configure which trace link type is used by default when decomposing (deriving) requirements.",
     "attributeVisibilityHint": "Configure which attributes are visible for each element type in this workspace.",
     "visibility": "Visibility",
+    "visibilityWorkspaceLabel": "(Workspace: {{name}})",
     "visibilityHint": "Toggle individual optional artifact types in the navigation and editors on or off. Overrides apply only to you in this workspace and take precedence over the preset default.",
     "visibilityOverridden": "(overridden)",
     "visibilityFromPreset": "(from preset)",

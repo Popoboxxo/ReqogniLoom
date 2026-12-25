@@ -266,6 +266,9 @@ export function LoginPage(): JSX.Element {
       )}
       {mfaOutcome ? (
         <form onSubmit={handleMfaSubmit} className={styles.form} data-testid="login-mfa-step">
+          {/* M-281: the MFA branch had no h1 (APP_NAME lived only in the
+              login branch), leaving the page without a top-level heading. */}
+          <h1 className={styles.appTitle}>{APP_NAME}</h1>
           <h2 className={styles.formTitle}>{t("login.mfa.title")}</h2>
           {mfaOutcome.kind === "enroll" ? (
             <>

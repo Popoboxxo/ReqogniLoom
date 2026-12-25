@@ -66,13 +66,20 @@ export function useRequirementListActions({
         resolveArtifactId(artifactIdByRequirementId, nodeId);
       const artifactId = toArtifactId(id);
       if (artifactId === null) return;
-      await artifactsApi.move(artifactId, {
-        parent_id: toArtifactId(newParentId),
-        ...(afterId === undefined ? {} : { after_id: toArtifactId(afterId) }),
-      });
-      refresh();
+      setActionError(null);
+      try {
+        await artifactsApi.move(artifactId, {
+          parent_id: toArtifactId(newParentId),
+          ...(afterId === undefined ? {} : { after_id: toArtifactId(afterId) }),
+        });
+        refresh();
+      } catch (err: unknown) {
+        // M-297: a refused reorder must surface its error instead of an
+        // unhandled rejection with a stale tree.
+        setActionError(extractApiErrorMessage(err));
+      }
     },
-    [artifactIdByRequirementId, refresh]
+    [artifactIdByRequirementId, refresh, setActionError]
   );
 
   /**

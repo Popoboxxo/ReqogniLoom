@@ -56,6 +56,9 @@ export function TermSidebar({
     }
     let cancelled = false;
     setIsLoading(true);
+    // M-120: clear stale terms from the previous workspace before loading so
+    // they cannot be clicked against the new workspace while in flight.
+    setTerms([]);
     setError(null);
     glossaryApi
       .list(workspaceId)

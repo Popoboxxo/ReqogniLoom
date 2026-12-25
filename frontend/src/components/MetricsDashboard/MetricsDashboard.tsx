@@ -319,7 +319,9 @@ function MetricTile({
 }: MetricTileProps): JSX.Element {
   const { t } = useTranslation();
   const current = history.length > 0 ? history[history.length - 1] : 0;
-  const status = notComputed ? "neutral" : classify(spec, current);
+  // M-491: an empty history must render a neutral status, never a real
+  // healthy/warning/critical colour for the synthetic 0 fallback.
+  const status = notComputed || history.length === 0 ? "neutral" : classify(spec, current);
   const palette = STATUS_COLORS[status];
   const tileTitle = catalogEntry
     ? t(catalogEntry.title_key, catalogEntry.title)
