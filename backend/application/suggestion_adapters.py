@@ -48,6 +48,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from django.db.models import Q
+from django.utils import timezone
+
 from application.base import ValidationError
 from application.trace_link_service import TraceLinkService
 
@@ -292,12 +295,16 @@ class TraceLinkSuggestionAdapter(SuggestionAdapter):
         )
 
     def _find_open_receipt(self, workspace_id: Any, link_id: Any) -> Any:
-        """Return the existing ``open`` receipt for *link_id*, else ``None``.
+        """Return the existing live ``open`` receipt for *link_id*, else ``None``.
 
         B-02/O7 dedup: the durable inbox row for a given edge is reused on a
         repeated producer run so the inbox never accumulates duplicate ``open``
         rows. Tenant context must already be armed by the caller (the service
         does this before dispatch); ``objects`` is the tenant-scoped manager.
+
+        H-159: an expired OPEN receipt (``expires_at <= now``) is dead and must
+        not be reused — otherwise a new producer run silently inherits a stale
+        proposal. ``NULL`` means never expires.
         """
         from persistence.models import Suggestion
 
@@ -308,6 +315,7 @@ class TraceLinkSuggestionAdapter(SuggestionAdapter):
                 target_item_id=link_id,
                 status=Suggestion.Status.OPEN,
             )
+            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
             .order_by("proposed_at", "created_at")
             .first()
         )
