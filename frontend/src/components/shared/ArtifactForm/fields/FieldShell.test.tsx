@@ -104,6 +104,18 @@ describe("FieldShell label rendering", () => {
     expect(label).not.toHaveAttribute("data-label-gap");
   });
 
+  it("M-128: renders help from the fallback locale so aria-describedby resolves", () => {
+    const helpOnlyEnglish = spec({ help_text: { de: "", en: "English help" } });
+    const { container } = render(
+      <FieldShell attribute={helpOnlyEnglish} language="de" testId="artifact-field-level">
+        <input id="artifact-field-level" />
+      </FieldShell>
+    );
+    const help = container.querySelector("#artifact-field-level-help");
+    expect(help).not.toBeNull();
+    expect(help).toHaveTextContent("English help");
+  });
+
   it("renders the data-error marker instead of the field name", () => {
     const noLabels = spec({ label: { de: "", en: "" } });
 
