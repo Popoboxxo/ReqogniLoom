@@ -99,17 +99,32 @@ def test_same_key_different_payload_conflicts_with_key_reused():
 def test_abort_removes_claim_so_retry_runs():
     fp = _fingerprint()
     _begin("k4", fp)
-    abort(tenant_id=_TENANT, user_id=_USER, endpoint=_ENDPOINT, key="k4")
+    abort(tenant_id=_TENANT, user_id=_USER, endpoint=_ENDPOINT, key="k4", fingerprint=fp)
 
     assert not ImportIdempotencyRecord.objects.filter(key="k4").exists()
     # A retry claims from scratch.
     assert _begin("k4", fp) is None
 
 
+def test_abort_with_wrong_fingerprint_keeps_claim():
+    """H-181: a stale takeover must not delete the current worker's claim."""
+    fp = _fingerprint()
+    _begin("k4b", fp)
+    abort(
+        tenant_id=_TENANT,
+        user_id=_USER,
+        endpoint=_ENDPOINT,
+        key="k4b",
+        fingerprint=_fingerprint(b"other"),
+    )
+
+    assert ImportIdempotencyRecord.objects.filter(key="k4b").exists()
+
+
 def test_failed_run_is_not_replayable_after_abort():
     fp = _fingerprint()
     _begin("k5", fp)
-    abort(tenant_id=_TENANT, user_id=_USER, endpoint=_ENDPOINT, key="k5")
+    abort(tenant_id=_TENANT, user_id=_USER, endpoint=_ENDPOINT, key="k5", fingerprint=fp)
 
     # Same key + same payload after a failure must run again, not replay.
     assert _begin("k5", fp) is None

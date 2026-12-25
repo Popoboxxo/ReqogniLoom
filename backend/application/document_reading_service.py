@@ -242,10 +242,10 @@ class DocumentReadingService(ServiceBase):
         """Return whether the caller may write this document.
 
         Merged answer from :class:`EffectivePermissionService` (RBAC matrix +
-        item-level rule), never a broader one: the item layer can only narrow.
-        The item-level lookup is cached per (user, workspace, artifact), and the
-        read gate above already resolved the same triple, so this adds no query
-        (plan R2: "keine neue Query").
+        item-level rule + API-key scope gate, H-49), never a broader one: the
+        item layer can only narrow. The item-level lookup is cached per (user,
+        workspace, artifact), and the read gate above already resolved the same
+        triple, so this adds no query (plan R2: "keine neue Query").
         """
         from application.effective_permission_service import EffectivePermissionService
 
@@ -256,6 +256,7 @@ class DocumentReadingService(ServiceBase):
             workspace_id=document.workspace_id,
             artifact_id=UUID(str(artifact_id)) if artifact_id else None,
             level="write",
+            scope=ctx.scope,
         )
         return decision.is_allowed
 

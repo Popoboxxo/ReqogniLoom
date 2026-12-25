@@ -411,12 +411,17 @@ def abort(
     user_id: UUID,
     endpoint: str,
     key: str,
+    fingerprint: str,
 ) -> None:
     """Drop an in-flight claim after a non-cached outcome (failure/partial).
 
     Deleting (rather than marking failed) is what lets a retry with the same
     key run again — a transient failure must not become a cached death
     sentence. A terminal success is never touched.
+
+    H-181: only a claim whose stored fingerprint still matches *fingerprint* is
+    dropped (same race guard as :func:`finalize_success`), so a stale takeover
+    cannot delete another worker's in-flight claim.
     """
     from application.models import ImportIdempotencyRecord
 
@@ -426,6 +431,7 @@ def abort(
         endpoint=endpoint,
         key=key,
         state=STATE_IN_FLIGHT,
+        request_fingerprint=fingerprint,
     ).delete()
 
 
