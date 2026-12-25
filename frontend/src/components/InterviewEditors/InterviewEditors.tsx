@@ -202,7 +202,8 @@ export default function InterviewEditors(): JSX.Element {
                 {startingType === type ? (
                   <Spinner label={t("actions.creating", "Starting...")} />
                 ) : (
-                  type
+                  // M-257: show the localized artifact type, not the raw API identifier.
+                  t(`interview.start.${type}`, type)
                 )}
               </button>
             ))}

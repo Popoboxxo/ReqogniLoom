@@ -43,8 +43,14 @@ export function TermSidebar({
   testId = "term-sidebar",
 }: TermSidebarProps): JSX.Element {
   const { t } = useTranslation();
-  const { activeWorkspace } = useWorkspace();
-  const mode = activeWorkspace?.glossary_reference_mode ?? "pinned";
+  const { activeWorkspace, workspaces } = useWorkspace();
+  // M-121: the token mode belongs to the workspace whose terms are rendered
+  // (the `workspaceId` prop), never to whichever workspace happens to be active.
+  const mode =
+    (workspaceId
+      ? ((workspaces ?? []).find((ws) => ws.id === workspaceId)?.glossary_reference_mode ??
+        (activeWorkspace?.id === workspaceId ? activeWorkspace.glossary_reference_mode : undefined))
+      : activeWorkspace?.glossary_reference_mode) ?? "pinned";
   const [terms, setTerms] = useState<GlossaryTerm[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
