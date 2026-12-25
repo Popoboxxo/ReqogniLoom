@@ -143,6 +143,16 @@ export function PreferenceLevelSection({
                 ? (storedValue ?? inheritedValue)
                 : (pendingValue ?? inheritedValue);
             const setNow = pendingValue === undefined ? isSet : pendingValue !== null;
+            // M-137: an unset enum must show an explicit inherit option instead
+            // of visually falling back to the first choice.
+            const selectValue =
+              pendingValue !== undefined
+                ? pendingValue === null
+                  ? ""
+                  : String(pendingValue)
+                : isSet && storedValue !== null && storedValue !== undefined
+                  ? String(storedValue)
+                  : "";
 
             const inputId = `preference-input-${spec.key}`;
             const label = labelOr(t, `preferences.key.${spec.key}`, spec.key);
@@ -164,11 +174,16 @@ export function PreferenceLevelSection({
                     <select
                       id={inputId}
                       className="field-select"
-                      value={typeof value === "string" ? value : ""}
+                      value={selectValue}
                       disabled={pendingKey !== null}
-                      onChange={(event) => patch.mutate({ [spec.key]: event.target.value })}
+                      onChange={(event) =>
+                        patch.mutate({
+                          [spec.key]: event.target.value === "" ? null : event.target.value,
+                        })
+                      }
                       data-testid={`preference-input-${spec.key}`}
                     >
+                      <option value="">{t("preferences.inheritOption")}</option>
                       {(spec.choices ?? []).map((choice) => (
                         <option key={choice} value={choice}>
                           {labelOr(t, `preferences.choice.${spec.key}.${choice}`, choice)}

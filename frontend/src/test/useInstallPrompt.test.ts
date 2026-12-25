@@ -51,7 +51,7 @@ describe("useInstallPrompt", () => {
     expect(await result.current.promptInstall()).toBe("unavailable");
   });
 
-  it("resolves unavailable and clears the event when prompt() rejects", async () => {
+  it("M-1068: resolves unavailable but keeps the event when prompt() rejects", async () => {
     vi.stubGlobal("navigator", { userAgent: "Android", onLine: true });
     const { result } = renderHook(() => useInstallPrompt());
 
@@ -66,12 +66,12 @@ describe("useInstallPrompt", () => {
     });
     expect(result.current.canInstall).toBe(true);
 
-    // A rejected prompt() must resolve to "unavailable" (no unhandled
-    // rejection) and the finally block must drop the captured event.
+    // A transient prompt() rejection must resolve to "unavailable" without
+    // discarding the captured install event, so another click can retry.
     await act(async () => {
       await expect(result.current.promptInstall()).resolves.toBe("unavailable");
     });
     expect(rejectingPrompt).toHaveBeenCalledTimes(1);
-    expect(result.current.canInstall).toBe(false);
+    expect(result.current.canInstall).toBe(true);
   });
 });

@@ -254,7 +254,27 @@ describe("PreferenceLevelSection", () => {
       expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument()
     );
     const select = screen.getByTestId("preference-input-ui.markdown.toolbar") as HTMLSelectElement;
-    expect(Array.from(select.options).map((option) => option.value)).toEqual(["auto", "on", "off"]);
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "",
+      "auto",
+      "on",
+      "off",
+    ]);
+  });
+
+  it("M-137: offers an inherit option that sends null", async () => {
+    renderSection("user");
+    await waitFor(() =>
+      expect(screen.getByTestId("preference-input-ui.markdown.toolbar")).toBeInTheDocument()
+    );
+    const select = screen.getByTestId("preference-input-ui.markdown.toolbar") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.change(select, { target: { value: "" } });
+
+    await waitFor(() => expect(writeCalls()).toHaveLength(1));
+    expect(writeCalls()[0].body).toEqual({
+      values: { "ui.markdown.toolbar": null },
+    });
   });
 
   it("PATCHes this level's route with the changed value", async () => {

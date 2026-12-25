@@ -82,6 +82,9 @@
     "typeBoolean": "Boolean",
     "remove": "Feld entfernen"
   },
+  "listToolbar": {
+    "searchLabel": "Suchen"
+  },
   "nav": {
     "dashboard": "Workspace-Auswahl",
     "changeRequests": "Änderungsanträge",
@@ -4309,6 +4312,7 @@
   },
   "preferences": {
     "title": "Darstellung",
+    "inheritOption": "Standard (erben)",
     "inherited": "Geerbt von {{source}}",
     "setHere": "Hier gesetzt",
     "reset": "Zurücksetzen",
