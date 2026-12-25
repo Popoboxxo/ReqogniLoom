@@ -157,6 +157,18 @@ describe("TestRunResultEntryGrid (UI-04)", () => {
     expect(screen.getByTestId("testrun-result-status-select-res-2")).toHaveValue("failed");
   });
 
+  it("M-346: does not overwrite an unsaved draft edit with bulk-pass", async () => {
+    const user = userEvent.setup();
+    render(
+      <TestRunResultEntryGrid testRunId="run-1" results={RESULTS} editable onSaved={vi.fn()} />
+    );
+
+    await user.selectOptions(screen.getByTestId("testrun-result-status-select-res-1"), "blocked");
+    const bulkPass = screen.getByTestId("testrun-results-mark-remaining-passed");
+    expect(bulkPass).toBeDisabled();
+    expect(screen.getByTestId("testrun-result-status-select-res-1")).toHaveValue("blocked");
+  });
+
   it("surfaces a failed write instead of swallowing it", async () => {
     const user = userEvent.setup();
     const onSaved = vi.fn();

@@ -108,9 +108,10 @@ export function TestRunResultEntryGrid({
   onSaved,
 }: TestRunResultEntryGridProps): JSX.Element {
   const { t } = useTranslation();
-  const [drafts, setDrafts] = useState<Record<string, ResultDraft>>(() =>
-    draftsFromResults(results)
-  );
+  // M-347: keep the complete server-derived draft map available so a partial
+  // update never has to synthesize a `ResultDraft` through an unsafe cast.
+  const baseDrafts = useMemo(() => draftsFromResults(results), [results]);
+  const [drafts, setDrafts] = useState<Record<string, ResultDraft>>(() => baseDrafts);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [bulkStatus, setBulkStatus] = useState<TestRunResultStatus>("passed");
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
@@ -123,10 +124,10 @@ export function TestRunResultEntryGrid({
   // refetch) discards local drafts rather than silently keeping an edit that
   // the backend may have already normalised.
   useEffect(() => {
-    setDrafts(draftsFromResults(results));
+    setDrafts(baseDrafts);
     setSelected({});
     setRowErrors({});
-  }, [results]);
+  }, [baseDrafts]);
 
   const writableResults = useMemo(() => results.filter(isWritable), [results]);
 
@@ -140,17 +141,23 @@ export function TestRunResultEntryGrid({
     [writableResults, selected]
   );
 
-  const remainingCount = useMemo(
-    () => writableResults.filter((r) => r.status === "not_run").length,
-    [writableResults]
+  // M-346: "remaining" means still unreported AND not deliberately edited in
+  // the local draft — bulk-pass must not clobber an unsaved edit.
+  const remainingResults = useMemo(
+    () => writableResults.filter((r) => r.status === "not_run" && !isDirty(r, drafts[r.id])),
+    [writableResults, drafts]
   );
+  const remainingCount = useMemo(() => remainingResults.length, [remainingResults]);
 
   const isBusy = isSavingAll || savingRowId !== null;
 
   const setDraft = (id: string, patch: Partial<ResultDraft>): void => {
     setDrafts((prev) => ({
       ...prev,
-      [id]: { ...prev[id], ...patch } as ResultDraft,
+      [id]: {
+        ...(prev[id] ?? baseDrafts[id] ?? { status: "not_run" as const, message: "" }),
+        ...patch,
+      },
     }));
   };
 
@@ -159,7 +166,8 @@ export function TestRunResultEntryGrid({
     setDrafts((prev) => {
       const next = { ...prev };
       for (const id of ids) {
-        next[id] = { ...next[id], status };
+        const base = next[id] ?? baseDrafts[id] ?? { status: "not_run" as const, message: "" };
+        next[id] = { ...base, status };
       }
       return next;
     });
@@ -290,7 +298,7 @@ export function TestRunResultEntryGrid({
             disabled={isBusy || remainingCount === 0}
             onClick={() =>
               applyStatusTo(
-                writableResults.filter((r) => r.status === "not_run").map((r) => r.id),
+                remainingResults.map((r) => r.id),
                 "passed"
               )
             }
