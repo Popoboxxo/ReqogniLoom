@@ -16,6 +16,13 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--btn-h-md, 36px);
+  min-height: var(--btn-h-md);
   box-shadow: var(--shadow-md);
+}
+
+/* M-1066: touch users get the 44px coarse-pointer hit target. */
+@media (pointer: coarse) {
+  .exit {
+    min-height: var(--btn-h-lg);
+  }
 }

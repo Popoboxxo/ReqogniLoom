@@ -495,7 +495,8 @@ export function TracePanel({
           data-testid="trace-filter-toggle-all"
           onClick={allSelected ? clearFilters : selectAllFilters}
         >
-          {allSelected ? t("sidebar.trace.filter.clear") : t("sidebar.trace.filter.allSelected")}
+          {/* M-1196: label the ACTION (select all / clear), not a state name. */}
+          {allSelected ? t("sidebar.trace.filter.clear") : t("sidebar.trace.filter.selectAll")}
         </button>
       </div>
     );

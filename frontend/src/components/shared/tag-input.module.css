@@ -54,6 +54,19 @@
   font-size: 1em;
   opacity: 0.8;
   margin-left: 2px;
+  /* M-1289: keep the pill remove control at the 24px minimum target size. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--btn-h-xs);
+  min-height: var(--btn-h-xs);
+}
+
+@media (pointer: coarse) {
+  .removeBtn {
+    min-width: var(--btn-h-lg);
+    min-height: var(--btn-h-lg);
+  }
 }
 
 /* Declared after `.removeBtn` so the disabled cursor wins. */

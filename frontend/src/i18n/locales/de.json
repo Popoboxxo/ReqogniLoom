@@ -2790,7 +2790,8 @@
       "filter": {
         "label": "Nach Typ filtern",
         "clear": "Zurücksetzen",
-        "allSelected": "Alle Typen"
+        "allSelected": "Alle Typen",
+        "selectAll": "Alle auswählen"
       },
       "create": "Trace-Link hinzufügen",
       "viewAll": "Vollständigen Graph anzeigen",
