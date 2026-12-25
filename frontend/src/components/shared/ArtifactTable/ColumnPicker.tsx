@@ -61,6 +61,9 @@ export function ColumnPicker({ attributes, state, onChange }: ColumnPickerProps)
     });
 
   const toggle = (name: string): void => {
+    // M-229: an empty column list falls back to "all columns", so removing the
+    // last visible column silently re-showed everything. Keep the last one.
+    if (order.includes(name) && order.length <= 1) return;
     commit(order.includes(name) ? order.filter((field) => field !== name) : [...order, name]);
   };
 
@@ -92,6 +95,7 @@ export function ColumnPicker({ attributes, state, onChange }: ColumnPickerProps)
                     type="checkbox"
                     data-testid={`column-toggle-${name}`}
                     checked={checked}
+                    disabled={checked && order.length <= 1}
                     onChange={() => toggle(name)}
                   />
                   {columnLabel(attr, i18n.language)}

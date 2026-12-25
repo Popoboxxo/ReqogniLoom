@@ -31,6 +31,8 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("../../utils/artifactRoutes", () => ({
   getArtifactRoute: (type: string, id: string) => `/mock/${type}/${id}`,
+  tryGetArtifactRoute: (type: string, id: string) =>
+    type === "Mystery" ? null : `/mock/${type}/${id}`,
 }));
 
 vi.mock("../../constants/traceLinkLabels", () => ({
@@ -113,6 +115,28 @@ describe("TraceLinkDisplay (REQ-002)", () => {
       expect(screen.getByTestId("trace-link-display-title")).toHaveTextContent(
         `${TARGET_ID.slice(0, 8)}…`
       );
+    });
+  });
+
+  describe("M-172: unknown artifact type", () => {
+    it("renders a non-navigable span instead of falling back to /requirements", () => {
+      const link = makeLink({ target_type: "Mystery" });
+      render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} />);
+
+      const title = screen.getByTestId("trace-link-display-title");
+      expect(title.tagName).toBe("SPAN");
+      fireEvent.click(title);
+      expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it("navigates known artifact types as a button", () => {
+      const link = makeLink();
+      render(<TraceLinkDisplay link={link} currentArtifactId={SOURCE_ID} />);
+
+      const title = screen.getByTestId("trace-link-display-title");
+      expect(title.tagName).toBe("BUTTON");
+      fireEvent.click(title);
+      expect(mockNavigate).toHaveBeenCalledWith(`/mock/ArchitectureElement/${TARGET_ID}`);
     });
   });
 
