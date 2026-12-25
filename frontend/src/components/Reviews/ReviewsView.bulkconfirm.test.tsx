@@ -135,7 +135,7 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
 
     // Tick both proposals. Deliberately never click a list item — the detail
     // pane stays empty, which is what made `transitions` undefined.
@@ -180,7 +180,7 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
     await user.click(await screen.findByTestId("review-select-req-p1"));
     await user.click(await screen.findByTestId("reviews-bulk-confirm-btn"));
 
@@ -204,7 +204,7 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
     await user.click(await screen.findByTestId("review-select-req-p1"));
     await user.click(await screen.findByTestId("reviews-bulk-confirm-btn"));
 
@@ -222,14 +222,14 @@ describe("bulk-confirm from the proposals queue (M4)", () => {
     const user = userEvent.setup();
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
     await user.click(await screen.findByTestId("review-select-req-p1"));
     await user.click(await screen.findByTestId("reviews-bulk-confirm-btn"));
 
     expect(await screen.findByTestId("reviews-bulk-confirm-result")).toBeInTheDocument();
 
     // Back to the review queue — the toast now describes a queue that is gone.
-    await user.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await user.click(screen.getByTestId("reviews-mode-review-radio"));
 
     await waitFor(() => {
       expect(screen.queryByTestId("reviews-bulk-confirm-result")).not.toBeInTheDocument();
