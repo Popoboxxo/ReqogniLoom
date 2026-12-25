@@ -16,7 +16,7 @@
  * remaining artifact routes can adopt it by passing their own `backTo`.
  */
 
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import styles from "./ArtifactNotFound.module.css";
@@ -54,6 +54,12 @@ export function ArtifactNotFound({
   // another one (e.g. side-by-side panes), and a hardcoded id would make the
   // accessible name of one section resolve to the other's heading.
   const headingId = useId();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // M-1058: a terminal 404 state is the whole content of the route — announce
+  // it and move focus to its heading instead of silently replacing the pane.
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
   const isPageLevel = level === "h1";
   const headingText = title ?? t("artifactNotFound.title");
   const headingClass = `${styles.heading}${isPageLevel ? ` ${styles.pageHeading}` : ""}`;
@@ -63,13 +69,14 @@ export function ArtifactNotFound({
       className={`${styles.root}${isPageLevel ? ` ${styles.page}` : ""}`}
       data-testid={isPageLevel ? "artifact-not-found-page" : "artifact-not-found"}
       aria-labelledby={headingId}
+      role="alert"
     >
       {isPageLevel ? (
-        <h1 id={headingId} className={headingClass}>
+        <h1 ref={headingRef} tabIndex={-1} id={headingId} className={headingClass}>
           {headingText}
         </h1>
       ) : (
-        <h2 id={headingId} className={headingClass}>
+        <h2 ref={headingRef} tabIndex={-1} id={headingId} className={headingClass}>
           {headingText}
         </h2>
       )}
