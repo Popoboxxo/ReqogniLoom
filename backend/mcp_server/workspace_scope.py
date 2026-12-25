@@ -420,6 +420,7 @@ _TOOL_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "requirement.suggest_level": (("id", "requirement"),),
     "risk.outdate": (("id", "risk"),),
     "risk.reactivate": (("id", "risk"),),
+    "risk.reset_override": (("id", "risk"),),
     "risk.update": (("id", "risk"),),
     # B-01 (ADR-019 WP3): accept/reject name only the suggestion id. Without
     # these entries ``_scoped_gate_context`` resolves no target workspace and
