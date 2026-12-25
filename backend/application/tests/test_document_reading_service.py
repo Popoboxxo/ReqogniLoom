@@ -21,6 +21,7 @@ so the freeze is exercised on the same state machine the product uses.
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -301,6 +302,18 @@ def test_fields_editable_for_editor_in_draft(service, document, editor_ctx) -> N
         "can_write": True,
         "read_only_reason": None,
     }
+
+
+def test_read_only_api_key_scope_denies_write_fields(
+    service, document, editor_ctx
+) -> None:
+    """H-49: the credential's API-key scope gates the document view's write capability."""
+    scoped_ctx = replace(editor_ctx, scope="read_only")
+
+    result = service.read(document.id, scoped_ctx)
+
+    assert result.capabilities["can_write"] is False
+    assert not any(field["editable"] for field in result.fields)
 
 
 def test_fields_locked_for_frozen_document(
