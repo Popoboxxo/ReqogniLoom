@@ -65,6 +65,23 @@ describe("VersionPanel — diagram/glossary (REQ-142)", () => {
     expect(diagramsModule.diagramsApi.versions).toHaveBeenCalledWith(ARTIFACT_ID);
   });
 
+  it("M-1054: exposes the current-version dot as a labelled img", async () => {
+    vi.mocked(diagramsModule.diagramsApi.versions).mockResolvedValue(MOCK_VERSIONS);
+
+    render(
+      <VersionPanel
+        kind="diagram"
+        entityId={ARTIFACT_ID}
+        currentVersion={{ version: 2, label: "v2", createdAt: null, baselineIds: [] }}
+        onSwitch={vi.fn()}
+        onCompare={vi.fn()}
+      />
+    );
+
+    await screen.findByTestId("version-row-2");
+    expect(screen.getByRole("img", { name: "sidebar.version.currentLabel" })).toBeInTheDocument();
+  });
+
   it("[REQ-142] loads real glossary term versions via glossaryApi.versions", async () => {
     vi.mocked(glossaryModule.glossaryApi.versions).mockResolvedValue(MOCK_VERSIONS);
 
