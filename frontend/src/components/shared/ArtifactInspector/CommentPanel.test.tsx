@@ -140,6 +140,18 @@ describe("CommentPanel", () => {
     );
   });
 
+  it("M-754: clears the composer draft when the artifact changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<CommentPanel kind="requirement" artifactId="a1" />);
+    await screen.findByText("needs a rationale");
+    await user.type(screen.getByTestId("comment-panel-input"), "draft for a1");
+    expect(screen.getByTestId("comment-panel-input")).toHaveValue("draft for a1");
+
+    vi.mocked(commentsApi.list).mockResolvedValue([]);
+    rerender(<CommentPanel kind="requirement" artifactId="a2" />);
+    await waitFor(() => expect(screen.getByTestId("comment-panel-input")).toHaveValue(""));
+  });
+
   it("shows an error when loading fails", async () => {
     vi.mocked(commentsApi.list).mockRejectedValue(new Error("boom"));
 
