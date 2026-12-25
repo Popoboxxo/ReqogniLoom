@@ -62,16 +62,16 @@ export function useInstallPrompt(): InstallPromptState {
     try {
       await event.prompt();
       const { outcome } = await event.userChoice;
+      // M-1068: drop the captured event only once the browser actually
+      // answered (accepted/dismissed). A rejected prompt() is transient — the
+      // event stays so the user can retry instead of losing the affordance.
+      setEvent(null);
       return outcome;
     } catch {
       // Chromium can reject prompt() (insecure context, another prompt
       // already open, user cancelled). Treat it like "no install available"
       // instead of leaking an unhandled rejection into the click handler.
       return "unavailable";
-    } finally {
-      // Clear the captured event on every path — success, rejection or
-      // dismissal. A stale event would offer a dead install action forever.
-      setEvent(null);
     }
   }, [event]);
 
