@@ -20,6 +20,7 @@ import type { TerminologyProfile, Workspace, WorkspacePreset } from "../../types
 // shared module (see its own header comment) so this dialog doesn't
 // duplicate them in a component-local `.module.css`.
 import fieldHints from "../shared/FieldHints.module.css";
+import styles from "./CreateWorkspaceModal.module.css";
 
 export interface CreateWorkspaceModalProps {
   /** Controls modal visibility. */
@@ -31,35 +32,9 @@ export interface CreateWorkspaceModalProps {
 }
 
 // ---------------------------------------------------------------------------
-// Styles — the overlay/panel/header chrome now comes from <Dialog>; only the
-// form-content styles remain here.
+// Styles — the overlay/panel/header chrome comes from <Dialog>; the
+// form-content styles live in CreateWorkspaceModal.module.css (M-280).
 // ---------------------------------------------------------------------------
-
-const bodyStyle: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "var(--space-3)",
-};
-
-const inputStyle: React.CSSProperties = {
-  width: "100%",
-  padding: "var(--space-2) var(--space-3)",
-  borderRadius: "var(--radius-md)",
-  border: "1px solid var(--color-border)",
-  fontSize: "var(--font-size-sm)",
-  background: "var(--color-surface)",
-  color: "var(--color-text)",
-  boxSizing: "border-box",
-  fontFamily: "var(--font-sans)",
-};
-
-const labelStyle: React.CSSProperties = {
-  fontWeight: 600,
-  display: "block",
-  marginBottom: "var(--space-1)",
-  color: "var(--color-text)",
-  fontSize: "var(--font-size-sm)",
-};
 
 interface CreateWorkspaceFormData {
   name: string;
@@ -201,10 +176,10 @@ export function CreateWorkspaceModal({
         id={formId}
         data-testid="create-workspace-form"
         onSubmit={handleSubmit}
-        style={bodyStyle}
+        className={styles.body}
       >
         <div>
-          <label style={labelStyle} htmlFor="new-workspace-name">
+          <label className={styles.label} htmlFor="new-workspace-name">
             {t("workspaceCreate.namePlaceholder") || "Name"}
           </label>
           <input
@@ -228,7 +203,7 @@ export function CreateWorkspaceModal({
               if (createError) setCreateError(null);
             }}
             disabled={isCreating}
-            style={inputStyle}
+            className={styles.input}
             className={nameInvalid ? fieldHints.inputError : undefined}
             aria-invalid={nameInvalid}
             aria-describedby={nameInvalid ? "new-workspace-name-error" : undefined}
@@ -247,7 +222,7 @@ export function CreateWorkspaceModal({
         </div>
 
         <div>
-          <label style={labelStyle} htmlFor="create-workspace-preset">
+          <label className={styles.label} htmlFor="create-workspace-preset">
             {t("workspaceCreate.presetLabel") || "Preset"}
           </label>
           <select
@@ -261,7 +236,7 @@ export function CreateWorkspaceModal({
               }))
             }
             disabled={isCreating}
-            style={inputStyle}
+            className={styles.input}
           >
             <option value="minimal">minimal</option>
             <option value="standard">standard</option>
@@ -270,7 +245,7 @@ export function CreateWorkspaceModal({
         </div>
 
         <div>
-          <label style={labelStyle} htmlFor="create-workspace-language">
+          <label className={styles.label} htmlFor="create-workspace-language">
             {t("workspaceCreate.languageLabel") || "Language"}
           </label>
           <select
@@ -279,7 +254,7 @@ export function CreateWorkspaceModal({
             value={formData.language}
             onChange={(e) => setFormData((d) => ({ ...d, language: e.target.value }))}
             disabled={isCreating}
-            style={inputStyle}
+            className={styles.input}
           >
             <option value="de">DE</option>
             <option value="en">EN</option>
