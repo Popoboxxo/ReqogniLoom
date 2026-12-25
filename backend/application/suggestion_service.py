@@ -162,7 +162,7 @@ class SuggestionService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
-        suggestion = self._get(suggestion_id)
+        suggestion = self._get(suggestion_id, for_update=True)
         if suggestion.status == Suggestion.Status.ACCEPTED:
             return self._serialize(suggestion)
         if suggestion.status != Suggestion.Status.OPEN:
@@ -196,7 +196,7 @@ class SuggestionService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
-        suggestion = self._get(suggestion_id)
+        suggestion = self._get(suggestion_id, for_update=True)
         if suggestion.status == Suggestion.Status.REJECTED:
             return self._serialize(suggestion)
         if suggestion.status != Suggestion.Status.OPEN:
@@ -348,9 +348,20 @@ class SuggestionService(ServiceBase):
             )
         return adapter
 
-    def _get(self, suggestion_id: str | UUID) -> Suggestion:
-        """Load a tenant-scoped suggestion or raise ``NotFoundError``."""
-        suggestion = Suggestion.objects.filter(id=suggestion_id).first()
+    def _get(
+        self, suggestion_id: str | UUID, *, for_update: bool = False
+    ) -> Suggestion:
+        """Load a tenant-scoped suggestion or raise ``NotFoundError``.
+
+        H-160: ``for_update`` locks the receipt inside the caller's
+        ``atomic_transaction`` so two concurrent accept/reject decisions cannot
+        both pass the ``status == OPEN`` check and apply the domain side-effect
+        twice.
+        """
+        qs = Suggestion.objects
+        if for_update:
+            qs = qs.select_for_update()
+        suggestion = qs.filter(id=suggestion_id).first()
         if suggestion is None:
             raise NotFoundError(f"Suggestion {suggestion_id} not found")
         return suggestion
