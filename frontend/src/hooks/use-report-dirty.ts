@@ -21,4 +21,12 @@ export function useReportDirty(dirty: boolean, onChange?: (dirty: boolean) => vo
   useEffect(() => {
     callbackRef.current?.(dirty);
   }, [dirty]);
+
+  // M-161: a section that unmounts while dirty must clear the host's flag,
+  // otherwise the unsaved-changes guard stays armed for a section that is gone.
+  useEffect(() => {
+    return () => {
+      callbackRef.current?.(false);
+    };
+  }, []);
 }
