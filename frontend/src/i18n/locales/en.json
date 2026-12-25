@@ -4423,6 +4423,7 @@
     "bulkTargetState": "Target state",
     "bulkNoCommonState": "No common state reachable",
     "inlineConflict": "Changed by someone else — please reload.",
+    "inlineInvalidNumber": "Enter a valid number.",
     "definitionUnavailable": "Attribute definition unavailable.",
     "previousPage": "Previous",
     "nextPage": "Next",
