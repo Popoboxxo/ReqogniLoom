@@ -20,8 +20,14 @@ vi.mock("../api/glossary", () => ({
 }));
 
 vi.mock("../context/WorkspaceContext", () => ({
+  // M-121: the active workspace deliberately has a different reference mode
+  // than the workspaces addressed through the `workspaceId` prop.
   useWorkspace: () => ({
-    activeWorkspace: { id: "ws-1", glossary_reference_mode: "pinned" },
+    activeWorkspace: { id: "ws-other", glossary_reference_mode: "always_head" },
+    workspaces: [
+      { id: "ws-1", glossary_reference_mode: "pinned" },
+      { id: "ws-2", glossary_reference_mode: "always_head" },
+    ],
   }),
 }));
 
@@ -75,5 +81,21 @@ describe("TermSidebar (F3-T9)", () => {
     render(<TermSidebar workspaceId="ws-1" onInsert={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByTestId("term-sidebar-empty")).toBeInTheDocument());
+  });
+
+  it("M-121: derives the token mode from the workspaceId prop, not activeWorkspace", async () => {
+    const onInsert = vi.fn();
+    const { unmount } = render(<TermSidebar workspaceId="ws-2" onInsert={onInsert} />);
+
+    const button = await screen.findByTestId(`term-sidebar-item-${TERM.global_uuid}`);
+    fireEvent.click(button);
+    expect(onInsert).toHaveBeenCalledWith(`[[glossary:${TERM.global_uuid}]]`);
+    unmount();
+
+    // Same activeWorkspace, but ws-1 is pinned -> versioned token.
+    const onInsertPinned = vi.fn();
+    render(<TermSidebar workspaceId="ws-1" onInsert={onInsertPinned} />);
+    fireEvent.click(await screen.findByTestId(`term-sidebar-item-${TERM.global_uuid}`));
+    expect(onInsertPinned).toHaveBeenCalledWith(`[[glossary:${TERM.global_uuid}@2]]`);
   });
 });
