@@ -59,6 +59,7 @@ from rest_api.serializers import (
     MilestoneRecordAuditSerializer,
     MilestoneSerializer,
     RequirementSerializer,
+    RiskResetOverrideSerializer,
     RiskSerializer,
     StakeholderNeedSerializer,
     TestCaseSerializer,
@@ -117,6 +118,8 @@ _GUARDED_WRITE_SERIALIZERS: tuple[type, ...] = (
     GlossaryTermSerializer,
     AdrSerializer,
     RiskSerializer,
+    # AC-5 reset-override POST body (#2632); guarded like the other risk writes.
+    RiskResetOverrideSerializer,
     # #2329: the TestPlan artifact's REST write serializer. It inherits the
     # guard through CustomFieldsSerializerMixin (same base list as Adr/Risk),
     # and TestPlanViewSet binds it for every create/update body.
