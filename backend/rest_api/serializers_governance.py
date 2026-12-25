@@ -354,7 +354,7 @@ class TestPlanSerializer(
     updated_at = serializers.DateTimeField(read_only=True)
 
 
-class RiskResetOverrideSerializer(serializers.Serializer):
+class RiskResetOverrideSerializer(UnknownFieldRejectionMixin, serializers.Serializer):
     """Body of ``POST /api/v1/risks/{id}/reset-override/`` (AC-5).
 
     The action accepts only the field to reset, never a target value: the

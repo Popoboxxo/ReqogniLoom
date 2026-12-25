@@ -9,7 +9,7 @@ copy instead of the defining object — breaks importers (or silently drops
 
 This module pins that contract:
 
-* ``__all__`` is an exact snapshot of the 48 names the facade advertises,
+* ``__all__`` is an exact snapshot of the 49 names the facade advertises,
   content **and** order.
 * every advertised name is bound by the facade and is *the same object* as the
   attribute of the split module that defines it.
@@ -68,6 +68,7 @@ FACADE_ALL: tuple[str, ...] = (
     "NotificationSerializer",
     "PresetAwareSerializerMixin",
     "RequirementSerializer",
+    "RiskResetOverrideSerializer",
     "RiskSerializer",
     "StakeholderNeedSerializer",
     "TestPlanSerializer",
@@ -129,6 +130,7 @@ FACADE_ALL_SOURCES: dict[str, str] = {
     "NotificationSerializer": "serializers_io",
     "PresetAwareSerializerMixin": "serializers_common",
     "RequirementSerializer": "serializers_entity",
+    "RiskResetOverrideSerializer": "serializers_governance",
     "RiskSerializer": "serializers_governance",
     "StakeholderNeedSerializer": "serializers_entity",
     "TestPlanSerializer": "serializers_governance",
@@ -199,14 +201,14 @@ COMPATIBILITY_SOURCES: dict[str, str] = {
     "reject_unknown_fields": "serializers_common",
 }
 
-EXPECTED_ALL_COUNT = 48
+EXPECTED_ALL_COUNT = 49
 
 
 # ---------------------------------------------------------------------------
 # __all__ snapshot
 # ---------------------------------------------------------------------------
 def test_dunder_all_is_the_pinned_snapshot() -> None:
-    """``__all__`` must equal the documented 48-name list, including order."""
+    """``__all__`` must equal the documented 49-name list, including order."""
     assert facade.__all__ == list(FACADE_ALL), (
         "rest_api.serializers.__all__ drifted from the pinned facade snapshot; "
         "update FACADE_ALL deliberately (and the importer contract) instead of "
