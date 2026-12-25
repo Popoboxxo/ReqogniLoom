@@ -44,6 +44,14 @@ describe("<ArtifactNotFound> (G5.2)", () => {
     expect(screen.getByText(/Dieses Element existiert nicht \(mehr\)\./)).toBeInTheDocument();
   });
 
+  it("M-1058: announces the terminal state and focuses its heading", () => {
+    renderComponent();
+
+    const section = screen.getByTestId("artifact-not-found");
+    expect(section).toHaveAttribute("role", "alert");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2 }));
+  });
+
   it("links back to the list route", () => {
     renderComponent();
 

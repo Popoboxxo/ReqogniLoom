@@ -34,8 +34,8 @@ export function PwaNotices(): JSX.Element | null {
     void pwaApplyUpdate();
   }, []);
 
-  if (online && !updateAvailable) return null;
-
+  // M-138: keep the live region mounted even with nothing to say — a region
+  // that is created together with its text is not reliably announced.
   return (
     <div className={styles.pwaNotices} role="status" aria-live="polite">
       {!online && (
