@@ -15,6 +15,13 @@ describe("PwaNotices", () => {
     registerPwa();
   });
 
+  it("M-138: keeps the status live region mounted while there is nothing to show", () => {
+    render(<PwaNotices />);
+    const region = screen.getByRole("status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toBeEmptyDOMElement();
+  });
+
   it("shows the offline banner while the browser is offline", () => {
     render(<PwaNotices />);
     expect(screen.queryByTestId("offline-notice")).toBeNull();

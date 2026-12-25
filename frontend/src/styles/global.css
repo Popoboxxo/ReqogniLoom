@@ -63,7 +63,14 @@ a:focus-visible {
 button {
   cursor: pointer;
   font-family: var(--font-sans);
-  transition: all var(--transition-fast);
+  /* M-1945: list the animated properties instead of `all` (which transitions
+   * layout and every inherited value on every button). */
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    opacity var(--transition-fast);
   border: none;
 }
 

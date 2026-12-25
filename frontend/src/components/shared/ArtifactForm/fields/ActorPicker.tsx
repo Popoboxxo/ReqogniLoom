@@ -13,11 +13,19 @@ import { FieldShell, ariaProps, isEffectiveRequired, type FieldProps } from "./F
 export type ActorFieldValue = ActorValue | { multiple: true; items: ActorValue[] } | null;
 
 function isMultipleValue(value: ActorFieldValue): value is { multiple: true; items: ActorValue[] } {
-  return typeof value === "object" && value !== null && "multiple" in value;
+  // M-401: a malformed `{multiple: true}` without an items array used to pass
+  // this guard and crash the render below.
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "multiple" in value &&
+    Array.isArray((value as { items?: unknown }).items)
+  );
 }
 
 function actorKey(actor: ActorValue): string {
-  return actor.kind === "user" ? `user:${actor.id}` : `external:${actor.name}`;
+  // M-400: external names are matched case-insensitively (see externalKey).
+  return actor.kind === "user" ? `user:${actor.id}` : `external:${actor.name.toLocaleLowerCase()}`;
 }
 
 /**
@@ -76,7 +84,9 @@ export function ActorPicker({
   const { candidates, loading, loadError } = useActorCandidates(workspaceId);
 
   const selected: ActorValue[] = useMemo(() => {
-    if (isMultipleValue(value)) return value.items;
+    if (value && typeof value === "object" && "multiple" in value) {
+      return isMultipleValue(value) ? value.items : [];
+    }
     return value ? [value] : [];
   }, [value]);
 
