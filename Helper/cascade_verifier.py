@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-def check_and_update_dir(target_dir):
+def check_and_update_dir(target_dir, cwd=None):
     md_files = []
     if os.path.isfile(target_dir):
         if target_dir.endswith('.md'):
@@ -15,9 +15,12 @@ def check_and_update_dir(target_dir):
                     md_files.append(os.path.join(root, file))
                 
     for md_file in md_files:
-        check_and_update_file(md_file)
+        check_and_update_file(md_file, cwd=cwd)
 
-def check_and_update_file(md_file):
+def check_and_update_file(md_file, cwd=None):
+    # H-25: portable git pathspecs as argv (no shell, no Windows 2>nul / echo),
+    # cwd defaults to the caller's checkout.
+    cwd = cwd or os.getcwd()
     with open(md_file, 'r', encoding='utf-8') as f:
         content = f.read()
 
@@ -33,13 +36,23 @@ def check_and_update_file(md_file):
     results = {}
     for req in reqs:
         # Check source code (exclude tests)
-        cmd_src = f'git grep -l "{req}" -- "backend/**/*.py" "frontend/src/**/*.ts" "frontend/src/**/*.tsx" ":!*/tests/*" ":!*.test.*" ":!*test_*.py" ":!backend/application/tests/*" ":!backend/application/tests/**/*" 2>nul || echo.'
-        res_src = subprocess.run(cmd_src, shell=True, capture_output=True, text=True, cwd="c:/Repositories/ai-native-reqflow-POC")
+        cmd_src = [
+            "git", "grep", "-l", req, "--",
+            "backend/**/*.py", "frontend/src/**/*.ts", "frontend/src/**/*.tsx",
+            ":!*/tests/*", ":!*.test.*", ":!*test_*.py",
+            ":!backend/application/tests/*", ":!backend/application/tests/**/*",
+        ]
+        res_src = subprocess.run(cmd_src, capture_output=True, text=True, cwd=cwd)
         src_files = [f for f in res_src.stdout.strip().split('\n') if f and f.strip() != '.']
-        
+
         # Check tests
-        cmd_test = f'git grep -l "{req}" -- "backend/**/test*.py" "backend/**/conftest.py" "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "e2e/**/*.ts" "backend/application/tests/**/*.py" 2>nul || echo.'
-        res_test = subprocess.run(cmd_test, shell=True, capture_output=True, text=True, cwd="c:/Repositories/ai-native-reqflow-POC")
+        cmd_test = [
+            "git", "grep", "-l", req, "--",
+            "backend/**/test*.py", "backend/**/conftest.py",
+            "frontend/src/**/*.test.ts", "frontend/src/**/*.test.tsx",
+            "e2e/**/*.ts", "backend/application/tests/**/*.py",
+        ]
+        res_test = subprocess.run(cmd_test, capture_output=True, text=True, cwd=cwd)
         test_files = [f for f in res_test.stdout.strip().split('\n') if f and f.strip() != '.']
         
         results[req] = {

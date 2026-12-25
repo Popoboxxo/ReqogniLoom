@@ -166,9 +166,19 @@ for fp in files:
                 while j < len(lines) and lines[j].strip() == "":
                     j += 1
                 
+                prop_prefixes = (
+                    "**Implementation State:**",
+                    "**Review Findings:**",
+                    "**Test Status:**",
+                    "**Remarks:**",
+                )
                 if j < len(lines) and "**Implementation State:**" in lines[j]:
-                    # skip until end of properties
-                    while j < len(lines) and "**" in lines[j]:
+                    # H-27: skip only the known properties lines (and blank
+                    # lines between them), never arbitrary bold document text.
+                    while j < len(lines) and (
+                        lines[j].strip().startswith(prop_prefixes)
+                        or lines[j].strip() == ""
+                    ):
                         j += 1
                     i = j - 1
                 else:

@@ -83,40 +83,48 @@ def parse_file(filepath):
             desc_end_idx = len(lines)
             
         description_lines = lines[:desc_end_idx]
-        
+
+        # H-28: bind both chunks to this requirement's own line range. With
+        # AllowMultiple=False, whole-file bounds make repeated property/description
+        # text an ambiguous patch target.
+        start_line = content[:start].count('\n') + 1
+        end_line = start_line + len(lines) - 1
+
         # TargetContent 1: The description block
         # We will append the new properties to it
         target_desc = '\n'.join(description_lines)
         # Ensure exact match by using the exact string from the file
-        
+
         replace_desc = target_desc + '\n\n' + new_props
-        
+
         chunks.append({
             "TargetContent": target_desc,
             "ReplacementContent": replace_desc,
-            "StartLine": 1,
-            "EndLine": len(content.split('\n')),
+            "StartLine": start_line,
+            "EndLine": end_line,
             "AllowMultiple": False
         })
-        
-        # Find old properties to remove
+
+        # Find old properties to remove (only the contiguous block of this req)
+        prop_prefixes = (
+            '**Implementation State:**', '**Review Findings:**',
+            '**Test Status:**', '**Remarks:**',
+        )
         old_props_lines = []
-        in_old_props = False
         for idx in range(desc_end_idx, len(lines)):
             line = lines[idx]
-            if line.startswith('**Implementation State:**') or \
-               line.startswith('**Review Findings:**') or \
-               line.startswith('**Test Status:**') or \
-               line.startswith('**Remarks:**'):
+            if line.startswith(prop_prefixes):
                 old_props_lines.append(line)
-        
+            elif old_props_lines:
+                break
+
         if old_props_lines:
             target_old_props = '\n'.join(old_props_lines)
             chunks.append({
                 "TargetContent": target_old_props + '\n',
                 "ReplacementContent": "",
-                "StartLine": 1,
-                "EndLine": len(content.split('\n')),
+                "StartLine": start_line,
+                "EndLine": end_line,
                 "AllowMultiple": False
             })
             
