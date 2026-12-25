@@ -2793,7 +2793,8 @@
       "filter": {
         "label": "Filter by type",
         "clear": "Clear",
-        "allSelected": "All types"
+        "allSelected": "All types",
+        "selectAll": "Select all"
       },
       "create": "Add trace link",
       "viewAll": "View full graph",

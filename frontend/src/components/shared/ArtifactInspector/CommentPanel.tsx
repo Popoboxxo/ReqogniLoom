@@ -146,6 +146,13 @@ export function CommentPanel({
     void load();
   }, [load]);
 
+  // M-754: a typed draft belongs to the previously inspected artifact. Clear it
+  // (and any open delete confirmation) when the panel switches artifacts.
+  useEffect(() => {
+    setDraft("");
+    setPendingDelete(null);
+  }, [artifactId]);
+
   const handleSubmit = useCallback(async (): Promise<void> => {
     const text = draft.trim();
     if (!text || !artifactId) return;
