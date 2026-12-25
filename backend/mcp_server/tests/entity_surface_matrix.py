@@ -1557,6 +1557,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "risk.query": (("GET", "/api/v1/risks/"),),
     "risk.reactivate": (("POST", "/api/v1/risks/{id}/reactivate/"),),
     "risk.read": (("GET", "/api/v1/risks/{id}/"),),
+    "risk.reset_override": (("POST", "/api/v1/risks/{id}/reset-override/"),),
     "risk.update": (("PATCH", "/api/v1/risks/{id}/"),),
     "saved_view.apply": (("GET", "/api/v1/saved-views/{id}/apply/"),),
     "saved_view.create": (("POST", "/api/v1/saved-views/"),),

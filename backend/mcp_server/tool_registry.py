@@ -536,6 +536,7 @@ class ToolRegistry:
         from mcp_server.tools.requirements import RequirementsToolGroup
         from mcp_server.tools.resources import ResourcesToolGroup
         from mcp_server.tools.review import ReviewToolGroup
+        from mcp_server.tools.risk import RiskActionToolGroup
         from mcp_server.tools.saved_view import SavedViewToolGroup
         from mcp_server.tools.suggestion import SuggestionToolGroup
         from mcp_server.tools.summaries import SummaryToolGroup
@@ -565,7 +566,9 @@ class ToolRegistry:
             # the group introspects. The thin subclass adds the engine-resolved
             # ``status`` the generic renderer omits for a column-less type.
             "test_plan": TestPlanToolGroup,
-            "risk": lambda: GenericCrudToolGroup("risk", RiskService),
+            "risk": lambda: RiskActionToolGroup(
+                GenericCrudToolGroup("risk", RiskService)
+            ),
             "issue": lambda: GenericCrudToolGroup("issue", IssueService),
             "glossary": lambda: GlossaryReferenceToolGroup(
                 GenericCrudToolGroup("glossary", GlossaryService, item_type="GlossaryTerm")
