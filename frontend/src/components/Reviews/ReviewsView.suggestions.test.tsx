@@ -118,7 +118,7 @@ describe("ReviewsView — suggestions mode (O6)", () => {
     // so it is discoverable without prior knowledge of the fail-closed rule.
     expect(screen.getByTestId("reviews-suggestions-mode-hint")).toBeInTheDocument();
 
-    await user.click(screen.getByTestId("reviews-suggestions-mode-checkbox"));
+    await user.click(screen.getByTestId("reviews-suggestions-mode-radio"));
 
     const inbox = await screen.findByTestId("suggestions-inbox");
     expect(inbox).toBeInTheDocument();
@@ -128,10 +128,36 @@ describe("ReviewsView — suggestions mode (O6)", () => {
     expect(listSuggestions).toHaveBeenCalled();
 
     // Switching the mode back restores the queue.
-    await user.click(screen.getByTestId("reviews-suggestions-mode-checkbox"));
+    await user.click(screen.getByTestId("reviews-mode-review-radio"));
     await waitFor(() => {
       expect(screen.queryByTestId("suggestions-inbox")).not.toBeInTheDocument();
     });
     expect(await screen.findByTestId("reviews-type-select")).toBeInTheDocument();
+  });
+
+  it("M-627: exposes the three views as one mutually exclusive radio group", async () => {
+    const user = userEvent.setup();
+    renderView();
+
+    expect(screen.getByTestId("reviews-mode-group").tagName).toBe("FIELDSET");
+    const review = screen.getByTestId("reviews-mode-review-radio") as HTMLInputElement;
+    const proposals = screen.getByTestId("reviews-queue-mode-radio") as HTMLInputElement;
+    const suggestions = screen.getByTestId("reviews-suggestions-mode-radio") as HTMLInputElement;
+
+    expect(review.checked).toBe(true);
+    expect(proposals.checked).toBe(false);
+    expect(suggestions.checked).toBe(false);
+
+    await user.click(proposals);
+    expect(review.checked).toBe(false);
+    expect(proposals.checked).toBe(true);
+
+    await user.click(suggestions);
+    expect(proposals.checked).toBe(false);
+    expect(suggestions.checked).toBe(true);
+
+    await user.click(review);
+    expect(suggestions.checked).toBe(false);
+    expect(review.checked).toBe(true);
   });
 });
