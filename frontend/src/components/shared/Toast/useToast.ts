@@ -51,6 +51,8 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
   const deadlineRef = useRef<number | null>(null);
   /** Time left when paused (or the configured delay for a fresh toast). */
   const remainingRef = useRef<number>(dismissMs);
+  /** M-142: hover + focus can pause concurrently; count open pauses. */
+  const pauseCountRef = useRef<number>(0);
 
   const cancelTimer = useCallback((): void => {
     if (timerRef.current !== null) {
@@ -71,12 +73,14 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
 
   const clear = useCallback((): void => {
     cancelTimer();
+    pauseCountRef.current = 0;
     setMessage(null);
   }, [cancelTimer]);
 
   const show = useCallback(
     (next: string): void => {
       cancelTimer();
+      pauseCountRef.current = 0;
       setMessage(next);
       remainingRef.current = dismissMs;
       schedule();
@@ -85,7 +89,10 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
   );
 
   const pause = useCallback((): void => {
-    if (timerRef.current === null) return;
+    // M-142: reference-count pauses (hover and focus can both be open) so a
+    // single resume cannot restart the timer while the toast is still focused.
+    pauseCountRef.current += 1;
+    if (pauseCountRef.current > 1 || timerRef.current === null) return;
     const deadline = deadlineRef.current;
     const remaining = deadline === null ? dismissMs : Math.max(0, deadline - Date.now());
     cancelTimer();
@@ -93,6 +100,9 @@ export function useToast(dismissMs: number = TOAST_DISMISS_MS): ToastController 
   }, [cancelTimer, dismissMs]);
 
   const resume = useCallback((): void => {
+    if (pauseCountRef.current <= 0) return;
+    pauseCountRef.current -= 1;
+    if (pauseCountRef.current > 0) return;
     if (remainingRef.current <= 0 || timerRef.current !== null) return;
     schedule();
   }, [schedule]);

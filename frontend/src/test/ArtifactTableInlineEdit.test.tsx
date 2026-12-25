@@ -95,6 +95,23 @@ describe("InlineCellEditor", () => {
     expect(bulkUpdate).not.toHaveBeenCalled();
   });
 
+  it("M-230: clearing a number cell saves null instead of 0", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(
+      <InlineCellEditor
+        column={column({ name: "amount", type: "number" })}
+        row={{ ...ROW, values: { ...ROW.values, amount: 5 } }}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />
+    );
+    const input = screen.getByTestId("inline-input-amount");
+    await user.clear(input);
+    await user.type(input, "{Enter}");
+    expect(onSave).toHaveBeenCalledWith(null);
+  });
+
   it("cancels on Escape without a request", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

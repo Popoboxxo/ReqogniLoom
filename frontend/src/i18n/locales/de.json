@@ -4427,6 +4427,7 @@
     "bulkTargetState": "Zielstatus",
     "bulkNoCommonState": "Kein gemeinsamer Status erreichbar",
     "inlineConflict": "Von jemand anderem geändert, bitte neu laden.",
+    "inlineInvalidNumber": "Bitte eine gültige Zahl eingeben.",
     "definitionUnavailable": "Attributdefinition nicht verfügbar.",
     "previousPage": "Zurück",
     "nextPage": "Weiter",

@@ -7,7 +7,7 @@
  * keeps working.
  */
 import { describe, it, expect } from "vitest";
-import { ARTIFACT_ROUTE_MAP, getArtifactRoute } from "./artifactRoutes";
+import { ARTIFACT_ROUTE_MAP, getArtifactRoute, tryGetArtifactRoute } from "./artifactRoutes";
 
 const id = "3f9c1b2a-0000-0000-0000-000000000001";
 
@@ -59,6 +59,12 @@ describe("artifactRoutes", () => {
 
     it("falls back to /requirements for unknown types", () => {
       expect(getArtifactRoute("SomethingElse", id)).toBe(`/requirements/${id}`);
+    });
+
+    it("M-172: tryGetArtifactRoute returns null for unknown and prototype keys", () => {
+      expect(tryGetArtifactRoute("Requirement", id)).toBe(`/requirements/${id}`);
+      expect(tryGetArtifactRoute("SomethingElse", id)).toBeNull();
+      expect(tryGetArtifactRoute("constructor", id)).toBeNull();
     });
   });
 });
