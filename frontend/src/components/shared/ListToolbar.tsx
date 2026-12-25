@@ -256,7 +256,9 @@ export function ListToolbar({
           value={searchValue}
           onChange={(e) => onSearchChange?.(e.target.value)}
           placeholder={searchPlaceholder}
-          aria-label={searchPlaceholder}
+          // M-1658: an absent placeholder must not leave the search input
+          // without an accessible name.
+          aria-label={searchPlaceholder || t("listToolbar.searchLabel")}
           className={`${styles.control} ${styles.searchInput}`}
         />
 
