@@ -4,7 +4,10 @@ import json
 import subprocess
 import sys
 
-def check_and_update(md_file, grep_dir):
+def check_and_update(md_file, grep_dir, cwd=None):
+    # H-24: argv values are passed as a list (never shell=True) and the working
+    # directory defaults to the caller's checkout instead of a hard-coded path.
+    cwd = cwd or os.getcwd()
     with open(md_file, 'r', encoding='utf-8') as f:
         content = f.read()
 
@@ -13,18 +16,18 @@ def check_and_update(md_file, grep_dir):
     results = {}
     for req in reqs:
         # Check source code
-        cmd_src = f'git grep -l "{req}" -- "{grep_dir}/**/*.py" ":!*/tests/*"'
-        res_src = subprocess.run(cmd_src, shell=True, capture_output=True, text=True, cwd="c:/Repositories/ai-native-reqflow-POC")
+        cmd_src = ["git", "grep", "-l", req, "--", f"{grep_dir}/**/*.py", ":!*/tests/*"]
+        res_src = subprocess.run(cmd_src, capture_output=True, text=True, cwd=cwd)
         src_files = res_src.stdout.strip().split('\n') if res_src.stdout.strip() else []
-        
+
         # Check tests
-        cmd_test = f'git grep -l "{req}" -- "{grep_dir}/**/test*.py" "{grep_dir}/**/conftest.py"'
-        res_test = subprocess.run(cmd_test, shell=True, capture_output=True, text=True, cwd="c:/Repositories/ai-native-reqflow-POC")
+        cmd_test = ["git", "grep", "-l", req, "--", f"{grep_dir}/**/test*.py", f"{grep_dir}/**/conftest.py"]
+        res_test = subprocess.run(cmd_test, capture_output=True, text=True, cwd=cwd)
         test_files = res_test.stdout.strip().split('\n') if res_test.stdout.strip() else []
-        
+
         # Check e2e tests
-        cmd_e2e = f'git grep -l "{req}" -- "e2e/**/*.ts"'
-        res_e2e = subprocess.run(cmd_e2e, shell=True, capture_output=True, text=True, cwd="c:/Repositories/ai-native-reqflow-POC")
+        cmd_e2e = ["git", "grep", "-l", req, "--", "e2e/**/*.ts"]
+        res_e2e = subprocess.run(cmd_e2e, capture_output=True, text=True, cwd=cwd)
         e2e_files = res_e2e.stdout.strip().split('\n') if res_e2e.stdout.strip() else []
         
         test_files.extend(e2e_files)
