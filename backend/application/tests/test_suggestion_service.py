@@ -19,7 +19,11 @@ Test-DB conventions mirror ``application/tests/test_trace_link_catalog_validatio
 """
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from application.base import PermissionDeniedError, ProducerContextRequiredError
@@ -364,6 +368,30 @@ def test_repeated_producer_run_dedupes_on_the_edge(env):
     )
     assert open_receipts.count() == 1
     assert first["id"] == second["id"]
+
+
+@pytest.mark.django_db
+def test_expired_open_receipt_is_not_reused(env):
+    """H-159: dedup must ignore expired OPEN receipts (expires_at <= now)."""
+    first = _propose(env)
+    receipt = Suggestion.objects.get(id=first["id"])
+    receipt.expires_at = timezone.now() - timedelta(minutes=5)
+    receipt.save(update_fields=["expires_at"])
+
+    second = _propose(env)
+
+    assert second["id"] != first["id"]
+
+
+@pytest.mark.django_db
+def test_get_for_update_locks_the_receipt(env):
+    """H-160: the atomic decision path can lock the receipt with FOR UPDATE."""
+    first = _propose(env)
+
+    with CaptureQueriesContext(connection) as queries:
+        SuggestionService()._get(first["id"], for_update=True)
+
+    assert any("FOR UPDATE" in q["sql"].upper() for q in queries.captured_queries)
 
 
 # ---------------------------------------------------------------------------
