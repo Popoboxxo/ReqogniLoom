@@ -129,7 +129,9 @@ export default function UserProfileSettings(): JSX.Element {
       {activeWorkspace && (
         <section className={styles.visibilitySection} data-testid="visibility-section">
           <h3 className={styles.visibilityHeading}>
-            {t("settings.visibility")} (Workspace: {activeWorkspace.name})
+            {t("settings.visibilityWorkspaceLabel", {
+              name: activeWorkspace.name,
+            })}
           </h3>
           <p className={styles.visibilityHint}>
             {t(

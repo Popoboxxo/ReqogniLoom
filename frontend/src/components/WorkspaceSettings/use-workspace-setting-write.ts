@@ -53,7 +53,7 @@
  * this page's write path (plan §3: only the 7 page-level writes).
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 export interface WorkspaceSettingWriteOptions {
   /**
@@ -90,6 +90,8 @@ export function useWorkspaceSettingWrite(
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
+  // M-317: guard against overlapping writes racing on the status flags.
+  const inFlightRef = useRef(false);
 
   const resetSaved = useCallback((): void => {
     setSavedOk(false);
@@ -102,7 +104,8 @@ export function useWorkspaceSettingWrite(
     ): Promise<boolean> => {
       // The page only renders these handlers with an active workspace; the
       // guard keeps the hook total instead of crashing on a phantom id.
-      if (!workspaceId) return false;
+      if (!workspaceId || inFlightRef.current) return false;
+      inFlightRef.current = true;
       setSaveError(null);
       setSavedOk(false);
       if (options?.trackSaving) setIsSaving(true);
@@ -115,6 +118,7 @@ export function useWorkspaceSettingWrite(
         setSaveError(toErrorMessage(err));
         return false;
       } finally {
+        inFlightRef.current = false;
         if (options?.trackSaving) setIsSaving(false);
       }
     },

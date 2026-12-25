@@ -1605,6 +1605,7 @@
     "traceabilityHint": "Konfiguriere, welcher Trace Link Typ standardmäßig beim Herunterbruch (Ableiten) von Requirements verwendet werden soll.",
     "attributeVisibilityHint": "Konfiguriere, welche Attribute für die jeweiligen Elementtypen im Workspace sichtbar sind.",
     "visibility": "Sichtbarkeit",
+    "visibilityWorkspaceLabel": "(Workspace: {{name}})",
     "visibilityHint": "Blendet einzelne optionale Artefakttypen in der Navigation und den Editoren ein oder aus. Overrides wirken nur für dich in diesem Workspace und überschreiben die Preset-Vorgabe.",
     "visibilityOverridden": "(überschrieben)",
     "visibilityFromPreset": "(aus Preset)",
