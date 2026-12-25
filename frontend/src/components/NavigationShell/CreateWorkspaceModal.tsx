@@ -203,8 +203,7 @@ export function CreateWorkspaceModal({
               if (createError) setCreateError(null);
             }}
             disabled={isCreating}
-            className={styles.input}
-            className={nameInvalid ? fieldHints.inputError : undefined}
+            className={nameInvalid ? `${styles.input} ${fieldHints.inputError}` : styles.input}
             aria-invalid={nameInvalid}
             aria-describedby={nameInvalid ? "new-workspace-name-error" : undefined}
           />
