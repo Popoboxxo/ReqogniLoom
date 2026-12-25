@@ -42,6 +42,37 @@ describe("useToast pause/resume (A11Y-10)", () => {
     expect(result.current.message).toBeNull();
   });
 
+  it("M-142: reference-counts overlapping pauses until every pause resumed", () => {
+    const { result } = renderHook(() => useToast(1000));
+
+    act(() => result.current.show("saved"));
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+
+    act(() => result.current.pause());
+    act(() => result.current.pause());
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    // One resume (e.g. mouse leave while focus remains) must keep it paused.
+    act(() => result.current.resume());
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(result.current.message).toBe("saved");
+
+    act(() => result.current.resume());
+    act(() => {
+      vi.advanceTimersByTime(599);
+    });
+    expect(result.current.message).toBe("saved");
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(result.current.message).toBeNull();
+  });
+
   it("clear hides immediately and cancels the pending timer", () => {
     const { result } = renderHook(() => useToast(1000));
 

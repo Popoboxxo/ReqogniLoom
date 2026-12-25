@@ -90,11 +90,28 @@ export function InlineCellEditor({
 
   async function save(): Promise<void> {
     if (saving) return;
+    let next: unknown = value;
+    if (column.type === "number") {
+      // M-230: `Number("")` is 0 and an unparsable value is NaN. An empty
+      // number cell clears the field (null, same as <NumberField>); invalid
+      // input stays in the editor with an inline error.
+      const trimmed = value.trim();
+      if (trimmed === "") {
+        next = null;
+      } else {
+        const parsed = Number(trimmed);
+        if (!Number.isFinite(parsed)) {
+          setError(t("table.inlineInvalidNumber"));
+          return;
+        }
+        next = parsed;
+      }
+    }
     setSaving(true);
     setError(null);
     setConflict(false);
     try {
-      await onSave(column.type === "number" ? Number(value) : value);
+      await onSave(next);
     } catch (exc) {
       const verdict = classify(exc);
       setConflict(verdict.conflict);

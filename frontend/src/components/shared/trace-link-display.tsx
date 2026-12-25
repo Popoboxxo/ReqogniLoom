@@ -19,7 +19,7 @@ import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { getLinkTypeLabel } from "../../constants/traceLinkLabels";
-import { getArtifactRoute } from "../../utils/artifactRoutes";
+import { tryGetArtifactRoute } from "../../utils/artifactRoutes";
 import type { TraceLink, UUID } from "../../types";
 import styles from "./trace-link-display.module.css";
 
@@ -50,8 +50,12 @@ export interface TraceLinkDisplayProps {
  * values (Requirement, ArchitectureElement, TestCase, …) as well as camelCase
  * ArtifactKind aliases — falls back to /requirements when unknown.
  */
-function resolveRoute(artifactId: UUID, artifactType: string | undefined): string {
-  return getArtifactRoute(artifactType ?? "requirement", artifactId);
+function resolveRoute(artifactId: UUID, artifactType: string | undefined): string | null {
+  // M-172: only navigate for a known artifact type; an unknown type used to
+  // fall back to /requirements and open the wrong editor. The null result now
+  // reaches the intended non-navigable span branch below.
+  if (!artifactType) return null;
+  return tryGetArtifactRoute(artifactType, artifactId);
 }
 
 /**
@@ -63,7 +67,7 @@ function resolveRoute(artifactId: UUID, artifactType: string | undefined): strin
 function resolveOtherEndpoint(
   link: TraceLink,
   currentArtifactId: UUID
-): { title: string; route: string; otherId: UUID } {
+): { title: string; route: string | null; otherId: UUID } {
   const isSource = link.source_id === currentArtifactId;
   const otherId = isSource ? link.target_id : link.source_id;
   const backendTitle = isSource ? link.target_title : link.source_title;

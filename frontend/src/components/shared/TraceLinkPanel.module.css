@@ -11,8 +11,8 @@
  * `1px` border width) stay literal so the rendered result is unchanged.
  *
  * Dynamic states follow the established class-composition pattern:
- *   - the link item's soft-delete dimming uses `.linkItem` plus the
- *     `.linkItemOutdated` modifier (mutually-exclusive opacity).
+ *   - the link item's soft-delete state uses the `.linkItemOutdated` modifier
+ *     (a dashed border; no opacity dimming — WCAG AA contrast, M-143).
  *
  * Issue #1092: `.aiGradientButton` is GONE. The AI-derive trigger left this
  * panel for the route's single `<AiActionSection>`, which carries the shared
@@ -101,7 +101,9 @@
 }
 
 .linkItemOutdated {
-  opacity: 0.65;
+  /* M-143: no opacity dimming — it pushed the already muted label below AA;
+   * a dashed border keeps the outdated cue without lowering contrast. */
+  border-style: dashed;
 }
 
 .typeBadge {
