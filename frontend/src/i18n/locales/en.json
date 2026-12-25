@@ -815,6 +815,7 @@
     "typeIssue": "Issue"
   },
   "reviews": {
+    "modeLabel": "Choose view",
     "searchPlaceholder": "Search reviews...",
     "typeLabel": "Type",
     "type": {

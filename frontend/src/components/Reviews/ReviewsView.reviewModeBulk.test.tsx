@@ -407,7 +407,7 @@ describe("proposals bulk confirm stays unchanged (#1196 regression guard)", () =
     const user = userEvent.setup();
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
 
     // The review-mode affordance is not rendered in proposals mode.
     expect(screen.queryByTestId("review-item-checkbox")).not.toBeInTheDocument();

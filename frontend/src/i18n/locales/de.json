@@ -815,6 +815,7 @@
     "typeIssue": "Problem"
   },
   "reviews": {
+    "modeLabel": "Ansicht wählen",
     "searchPlaceholder": "Freigaben durchsuchen...",
     "typeLabel": "Typ",
     "type": {
