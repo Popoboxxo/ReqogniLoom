@@ -149,18 +149,15 @@ export interface ListToolbarProps {
 function ActionButton({
   action,
   variant,
-  role,
   onActivate,
 }: {
   action: ListToolbarAction;
   variant: "primary" | "secondary" | "ghost";
-  role?: "menuitem";
   onActivate?: () => void;
 }): JSX.Element {
   return (
     <button
       type="button"
-      role={role}
       className={
         variant === "primary" ? "btn-primary" : variant === "ghost" ? "btn-ghost" : "btn-secondary"
       }
@@ -330,7 +327,8 @@ export function ListToolbar({
                     type="button"
                     className={`btn-secondary ${styles.overflowTrigger}`}
                     data-testid={`${testIdPrefix}-overflow-trigger`}
-                    aria-haspopup="menu"
+                    // M-1662: disclosure of native buttons, not a role="menu"
+                    // widget without the required keyboard semantics.
                     aria-expanded={menuOpen}
                     aria-controls={menuOpen ? menuId : undefined}
                     aria-label={t("pageHeader.moreLabel", "Weitere Aktionen anzeigen")}
@@ -342,16 +340,13 @@ export function ListToolbar({
                   {menuOpen && (
                     <div
                       id={menuId}
-                      role="menu"
                       data-testid={`${testIdPrefix}-overflow-menu`}
-                      aria-label={t("pageHeader.more", "Weitere Aktionen")}
                       className={styles.menu}
                     >
                       {[...secondaryActions, ...overflowActions].map((action) => (
                         <ActionButton
                           key={`overflow-${action.label}`}
                           action={action}
-                          role="menuitem"
                           variant="ghost"
                           onActivate={() => closeMenu(true)}
                         />

@@ -35,6 +35,8 @@ export function useInertBehindSheet(
   ref: React.RefObject<HTMLElement | null>,
   active: boolean
 ): void {
+  // M-1056: no dependency array — a ref that attaches after the first render
+  // must also receive `inert`; layout effects run synchronously after commit.
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return undefined;
@@ -43,5 +45,5 @@ export function useInertBehindSheet(
     return () => {
       element.removeAttribute(INERT_ATTRIBUTE);
     };
-  }, [ref, active]);
+  });
 }

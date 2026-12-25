@@ -66,7 +66,14 @@ export function DiffTab(props: DiffTabProps): JSX.Element {
 
   return (
     <div className={styles.tabBody}>
-      <p className={styles.diffPair} data-testid={INSPECTOR_TEST_IDS.diffPair}>
+      {/* M-1057: the comparison line resolves asynchronously — announce it. */}
+      <p
+        className={styles.diffPair}
+        data-testid={INSPECTOR_TEST_IDS.diffPair}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {pairText}
       </p>
       <DiffPanel {...props} onRangeResolved={handleRangeChange} variant="tab" />

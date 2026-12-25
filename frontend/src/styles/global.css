@@ -326,6 +326,11 @@ textarea {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
+/* M-1944: a one-segment tablist is both first and last — keep all four corners
+ * rounded instead of the squared left corners from the :last-child rule. */
+.btn-tab:first-child:last-child {
+  border-radius: var(--radius-btn);
+}
 /* #1258: with the segments butted together (the tablist sets `gap: 0`), every
  * button after the first would otherwise paint its own left border on top of
  * its neighbour's right border — a 2px seam in a 1px construction. This is the
