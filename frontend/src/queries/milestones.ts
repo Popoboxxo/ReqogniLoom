@@ -28,10 +28,19 @@ export function useMilestonesList(workspaceId: UUID | undefined) {
   return useQuery<Milestone[]>({
     queryKey: milestoneKeys.list(workspaceId),
     queryFn: async (): Promise<Milestone[]> => {
-      const response = await milestonesApi.list({
-        workspace_id: workspaceId as UUID,
-      });
-      return response.results;
+      // M-1010: fetch every page instead of silently truncating at the first.
+      const all: Milestone[] = [];
+      let page = 1;
+      for (;;) {
+        const response = await milestonesApi.list({
+          workspace_id: workspaceId as UUID,
+          page,
+        });
+        all.push(...response.results);
+        if (!response.next || page >= 500) break;
+        page += 1;
+      }
+      return all;
     },
     enabled: Boolean(workspaceId),
   });

@@ -59,15 +59,24 @@ export const ARTIFACT_ROUTE_MAP: Record<string, string> = {
 const TEST_CASE_SUBTYPE_PREFIX = "TestCase:";
 
 /**
+ * Route prefix for a known artifact type, or `null` when the type is unknown.
+ * Uses an own-property check so inherited names like `constructor` never
+ * resolve to a bogus prefix.
+ */
+export const tryGetArtifactRoute = (entityType: string, id: string): string | null => {
+  const prefix = Object.prototype.hasOwnProperty.call(ARTIFACT_ROUTE_MAP, entityType)
+    ? ARTIFACT_ROUTE_MAP[entityType]
+    : // Defensive: any residual case/type variant (e.g. "TestCase:unit") of the
+      // legacy TestCase sub-type tag still lands on the TestCase editor.
+      entityType.startsWith(TEST_CASE_SUBTYPE_PREFIX)
+      ? "/testcases"
+      : undefined;
+  return prefix ? `${prefix}/${id}` : null;
+};
+
+/**
  * Builds the SPA route for a linked artifact. Falls back to `/requirements`
  * when the entity type is unknown so navigation never breaks.
  */
-export const getArtifactRoute = (entityType: string, id: string): string => {
-  const prefix =
-    ARTIFACT_ROUTE_MAP[entityType] ??
-    // Defensive: any residual case/type variant (e.g. "TestCase:unit") of the
-    // legacy TestCase sub-type tag still lands on the TestCase editor.
-    (entityType.startsWith(TEST_CASE_SUBTYPE_PREFIX) ? "/testcases" : undefined) ??
-    "/requirements";
-  return `${prefix}/${id}`;
-};
+export const getArtifactRoute = (entityType: string, id: string): string =>
+  tryGetArtifactRoute(entityType, id) ?? `/requirements/${id}`;
