@@ -604,14 +604,29 @@ export default function ReviewsView({
   // ADR-019 / WP6: the mode switch is shared by both surfaces so the review
   // queue and the suggestion inbox are always reachable the same way. O6 keeps
   // the inbox on this view (no second route).
+  // M-627: three mutually exclusive views are a single radio group, not two
+  // independent checkboxes that could leave the UI in an ambiguous state.
   const modeControls = (
-    <>
+    <fieldset className={styles.modeGroup} data-testid="reviews-mode-group">
+      <legend className="visually-hidden">{t("reviews.modeLabel", "Choose view")}</legend>
+      <label data-testid="reviews-mode-review" className={styles.queueModeRow}>
+        <input
+          type="radio"
+          name="reviews-list-mode"
+          data-testid="reviews-mode-review-radio"
+          checked={listMode === "review"}
+          onChange={() => setListMode("review")}
+        />
+        {t("nav.reviews", "Reviews")}
+      </label>
+
       <label data-testid="reviews-queue-mode-toggle" className={styles.queueModeRow}>
         <input
-          type="checkbox"
-          data-testid="reviews-queue-mode-checkbox"
+          type="radio"
+          name="reviews-list-mode"
+          data-testid="reviews-queue-mode-radio"
           checked={listMode === "proposals"}
-          onChange={(e) => setListMode(e.target.checked ? "proposals" : "review")}
+          onChange={() => setListMode("proposals")}
         />
         {t("workflow.proposal.queueMode")}
         {/* #1089: "{{count}} KI-Vorschläge warten auf Prüfung". A bare number
@@ -630,12 +645,13 @@ export default function ReviewsView({
 
       <label data-testid="reviews-suggestions-mode-toggle" className={styles.queueModeRow}>
         <input
-          type="checkbox"
-          data-testid="reviews-suggestions-mode-checkbox"
+          type="radio"
+          name="reviews-list-mode"
+          data-testid="reviews-suggestions-mode-radio"
           checked={listMode === "suggestions"}
-          onChange={(e) => {
-            setListMode(e.target.checked ? "suggestions" : "review");
-            if (e.target.checked) setSelectedId(null);
+          onChange={() => {
+            setListMode("suggestions");
+            setSelectedId(null);
           }}
         />
         {t("suggestions.mode")}
@@ -647,7 +663,7 @@ export default function ReviewsView({
       <span className={styles.queueModeHint} data-testid="reviews-suggestions-mode-hint">
         {t("suggestions.modeHint")}
       </span>
-    </>
+    </fieldset>
   );
 
   const reviewQueuePanel = (
