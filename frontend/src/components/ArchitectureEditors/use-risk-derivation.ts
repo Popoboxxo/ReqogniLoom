@@ -42,6 +42,9 @@ export function useRiskDerivation(
 ): UseRiskDerivationResult {
   const [riskOpen, setRiskOpen] = useState(false);
   const [riskDrafts, setRiskDrafts] = useState<AiDerivationDraft[] | null>(null);
+  // M-201: remember which element the loaded preview belongs to so `decide`
+  // never writes on the basis of stale or missing drafts.
+  const [riskPreviewElementId, setRiskPreviewElementId] = useState<string | null>(null);
   const [riskLoading, setRiskLoading] = useState(false);
   const [riskLoadError, setRiskLoadError] = useState<string | null>(null);
   const [riskSaving, setRiskSaving] = useState(false);
@@ -51,6 +54,7 @@ export function useRiskDerivation(
   const closeRiskDialog = useCallback((): void => {
     setRiskOpen(false);
     setRiskDrafts(null);
+    setRiskPreviewElementId(null);
     setRiskLoadError(null);
     setRiskSubmitError(null);
   }, []);
@@ -64,6 +68,7 @@ export function useRiskDerivation(
     setRiskLoading(true);
     try {
       const preview = await architectureApi.deriveRisksPreview(element.id);
+      setRiskPreviewElementId(element.id);
       setRiskDrafts(
         preview.drafts.map((draft) => ({
           title: draft.title,
@@ -81,6 +86,13 @@ export function useRiskDerivation(
   const decide = useCallback(
     async (parked: boolean): Promise<void> => {
       if (!element) return;
+      // M-201: the write seam must only run against a preview of the current
+      // element. If none is loaded (or the element changed), reload the preview
+      // first instead of committing unverified drafts.
+      if (!riskDrafts || riskPreviewElementId !== element.id) {
+        await openRiskDialog();
+        return;
+      }
       setRiskSaving(true);
       setRiskSubmitError(null);
       try {
@@ -98,7 +110,7 @@ export function useRiskDerivation(
         setRiskSaving(false);
       }
     },
-    [element, t, closeRiskDialog]
+    [element, t, closeRiskDialog, riskDrafts, riskPreviewElementId, openRiskDialog]
   );
 
   return {
