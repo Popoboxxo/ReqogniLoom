@@ -175,7 +175,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
 
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
     await user.click(await screen.findByTestId("review-select-req-p1"));
     await user.click(await screen.findByTestId("reviews-bulk-confirm-btn"));
 
@@ -206,7 +206,7 @@ describe("ReviewsView — reason gate / error surfacing (#1193)", () => {
 
     renderView();
 
-    await user.click(await screen.findByTestId("reviews-queue-mode-checkbox"));
+    await user.click(await screen.findByTestId("reviews-queue-mode-radio"));
     // Open the detail pane so the reason textarea is available, type a reason
     // (handleSelect resets the field, so this must come after the click)...
     await user.click(await screen.findByTestId("review-list-item-req-p1"));
