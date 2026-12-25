@@ -167,6 +167,8 @@ export function VersionPanel({
   // after a tab switch, and a late "N versions loaded." would overwrite the
   // new tab's announcement (spec §5.3 "one announcement per interaction").
   const mountedRef = useRef(true);
+  /** Latest load request; older responses are ignored (M-1052). */
+  const loadSeqRef = useRef(0);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -184,6 +186,8 @@ export function VersionPanel({
   // -------------------------------------------------------------------------
 
   const load = useCallback(async (): Promise<void> => {
+    // M-1052: ignore a stale response from a previous kind/entity/version.
+    const seq = ++loadSeqRef.current;
     setState("loading");
     setErrorMessage(null);
     const panelLabel = tRef.current("sidebar.version.title", "Version");
@@ -209,7 +213,7 @@ export function VersionPanel({
     }
     try {
       const list = await fetchVersions(kind, entityId);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       const wasRetry = retryingRef.current;
       retryingRef.current = false;
       reportCount?.("version", list.length);
@@ -243,7 +247,7 @@ export function VersionPanel({
           );
       }
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setErrorMessage(err instanceof Error ? err.message : String(err));
       setState("error");
       if (isTab && announcer) {
