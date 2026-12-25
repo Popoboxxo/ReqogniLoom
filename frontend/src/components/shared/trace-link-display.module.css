@@ -30,8 +30,9 @@
 
 .badge {
   font-size: 0.7rem;
-  background: var(--color-badge-draft);
-  color: var(--color-badge-draft-text);
+  /* M-1298: a link-type badge is informational, not a workflow draft state. */
+  background: var(--color-badge-info-bg);
+  color: var(--color-badge-info-text);
   padding: 2px 6px;
   border-radius: var(--radius-full);
   flex-shrink: 0;
