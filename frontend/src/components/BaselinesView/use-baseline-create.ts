@@ -77,16 +77,17 @@ export function useBaselineCreateForm({
   const handleFormTagsChange = useCallback(
     (next: string[]): void => {
       setCreateError(null);
-      // TagInput only appends (or removes); a longer list means the last entry
-      // is the one just committed.
-      if (next.length > formTags.length) {
-        const added = next[next.length - 1] ?? "";
-        if (!isValidTagLabel(added)) {
-          setCreateError(t("baselines.tagInvalid", { label: added }));
-          return;
-        }
-        if (next.length > MAX_TAGS) {
-          setCreateError(t("baselines.tagLimit", { max: MAX_TAGS }));
+      // M-441: validate every added or replaced tag, not only a single trailing
+      // append. TagInput can add several labels at once or replace in place;
+      // removals (a shorter list) need no label validation.
+      if (next.length > MAX_TAGS) {
+        setCreateError(t("baselines.tagLimit", { max: MAX_TAGS }));
+        return;
+      }
+      const changed = next.filter((tag, index) => tag !== formTags[index]);
+      for (const tag of changed) {
+        if (!isValidTagLabel(tag)) {
+          setCreateError(t("baselines.tagInvalid", { label: tag }));
           return;
         }
       }

@@ -64,12 +64,19 @@ describe("useRiskDerivation", () => {
   });
 
   it("writes, reports the count and closes the dialog", async () => {
+    vi.mocked(architectureApi.deriveRisksPreview).mockResolvedValue({
+      architecture_element_id: "arch-1",
+      drafts: [{ title: "Risk A", description: "desc A" }],
+    });
     vi.mocked(architectureApi.deriveRisksWrite).mockResolvedValue({
       written: ["r1", "r2", "r3"],
     });
 
     const { result } = renderHook(() => useRiskDerivation(ELEMENT, t));
 
+    await act(async () => {
+      await result.current.openRiskDialog();
+    });
     await act(async () => {
       await result.current.decide(false);
     });
@@ -101,5 +108,23 @@ describe("useRiskDerivation", () => {
     // The drafts stay reviewable — a failed commit must not discard them.
     expect(result.current.riskOpen).toBe(true);
     expect(result.current.riskDrafts).toEqual([{ title: "Risk A", description: "desc A" }]);
+  });
+
+  it("M-201: reloads the preview instead of writing without current drafts", async () => {
+    vi.mocked(architectureApi.deriveRisksPreview).mockResolvedValue({
+      architecture_element_id: "arch-1",
+      drafts: [{ title: "Risk A", description: "desc A" }],
+    });
+
+    const { result } = renderHook(() => useRiskDerivation(ELEMENT, t));
+
+    await act(async () => {
+      await result.current.decide(false);
+    });
+
+    expect(architectureApi.deriveRisksPreview).toHaveBeenCalledWith("arch-1");
+    expect(architectureApi.deriveRisksWrite).not.toHaveBeenCalled();
+    expect(result.current.riskDrafts).toEqual([{ title: "Risk A", description: "desc A" }]);
+    expect(result.current.riskOpen).toBe(true);
   });
 });
