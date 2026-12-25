@@ -65,6 +65,7 @@ describe("useRiskDerivation", () => {
 
   it("writes, reports the count and closes the dialog", async () => {
     vi.mocked(architectureApi.deriveRisksPreview).mockResolvedValue({
+      architecture_element_id: "arch-1",
       drafts: [{ title: "Risk A", description: "desc A" }],
     });
     vi.mocked(architectureApi.deriveRisksWrite).mockResolvedValue({
@@ -111,6 +112,7 @@ describe("useRiskDerivation", () => {
 
   it("M-201: reloads the preview instead of writing without current drafts", async () => {
     vi.mocked(architectureApi.deriveRisksPreview).mockResolvedValue({
+      architecture_element_id: "arch-1",
       drafts: [{ title: "Risk A", description: "desc A" }],
     });
 
