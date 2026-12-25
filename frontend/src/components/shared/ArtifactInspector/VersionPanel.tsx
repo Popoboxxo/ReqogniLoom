@@ -394,6 +394,7 @@ export function VersionPanel({
           {isCurrent && (
             <span
               className={styles.currentDot}
+              role="img"
               aria-label={t("sidebar.version.currentLabel")}
               title={t("sidebar.version.currentLabel")}
             />
