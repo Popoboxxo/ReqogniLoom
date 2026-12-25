@@ -1646,6 +1646,10 @@
       "post"
     ],
     [
+      "/api/v1/risks/{id}/reset-override/",
+      "post"
+    ],
+    [
       "/api/v1/risks/{id}/transitions/",
       "get"
     ],

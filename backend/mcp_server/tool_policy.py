@@ -438,6 +438,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "risk.create",
             "risk.outdate",
             "risk.reactivate",
+            "risk.reset_override",
             "risk.update",
         ),
     ),
