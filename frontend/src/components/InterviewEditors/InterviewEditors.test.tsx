@@ -18,7 +18,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import "../../i18n/index";
+import { i18n } from "../../i18n/index";
 
 vi.mock("../../api/client", () => ({
   extractErrorMessage: vi.fn().mockReturnValue("Error"),
@@ -208,6 +208,27 @@ describe("InterviewEditors", () => {
     await user.click(screen.getByTestId("interview-start-Requirement"));
 
     await waitFor(() => expect(interviewsApi.start).toHaveBeenCalledWith("ws-001", "Requirement"));
+  });
+
+  it("M-257: renders localized artifact type labels in the start picker", async () => {
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage("de");
+    try {
+      renderPage();
+      const user = userEvent.setup();
+      await user.click(await screen.findByTestId("create-interview-btn"));
+      await screen.findByTestId("interview-start-dialog");
+
+      expect(screen.getByTestId("interview-start-Requirement")).toHaveTextContent("Anforderung");
+      expect(screen.getByTestId("interview-start-StakeholderNeed")).toHaveTextContent(
+        "Stakeholder-Bedarf"
+      );
+      expect(screen.getByTestId("interview-start-ArchitectureElement")).toHaveTextContent(
+        "Architekturelement"
+      );
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
   });
 
   it("abandons an in-progress session after confirmation", async () => {
