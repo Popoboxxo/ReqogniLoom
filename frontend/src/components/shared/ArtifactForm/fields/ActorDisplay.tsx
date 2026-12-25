@@ -11,8 +11,12 @@
 
 import type { ActorValue } from "../../../../types";
 
+/** Single actor, the `multiple` wrapper, or unset. */
+export type ActorDisplayValue =
+  ActorValue | { multiple: true; items: ActorValue[] } | null | undefined;
+
 export interface ActorDisplayProps {
-  value: ActorValue | null | undefined;
+  value: ActorDisplayValue;
   /**
    * Optional id -> display-name map. A missing entry falls back to the raw id
    * rather than hiding the assignment.
@@ -24,10 +28,18 @@ export interface ActorDisplayProps {
 }
 
 export function actorDisplayText(
-  value: ActorValue | null | undefined,
+  value: ActorDisplayValue,
   namesById?: ReadonlyMap<string, string>
 ): string | null {
   if (!value) return null;
+  // M-406: a multi-actor value used to fall through to "—"; render its names.
+  if ("multiple" in value) {
+    if (!Array.isArray(value.items)) return null;
+    const parts = value.items
+      .map((item) => actorDisplayText(item, namesById))
+      .filter((part): part is string => Boolean(part));
+    return parts.length > 0 ? parts.join(", ") : null;
+  }
   if (value.kind === "external") return value.name;
   return namesById?.get(value.id) ?? value.id;
 }
