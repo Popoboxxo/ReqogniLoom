@@ -608,7 +608,7 @@ export default function ReviewsView({
   // independent checkboxes that could leave the UI in an ambiguous state.
   const modeControls = (
     <fieldset className={styles.modeGroup} data-testid="reviews-mode-group">
-      <legend className="visually-hidden">{t("reviews.modeLabel", "Choose view")}</legend>
+      <legend className="visually-hidden">{t("reviews.modeLabel")}</legend>
       <label data-testid="reviews-mode-review" className={styles.queueModeRow}>
         <input
           type="radio"
@@ -617,7 +617,7 @@ export default function ReviewsView({
           checked={listMode === "review"}
           onChange={() => setListMode("review")}
         />
-        {t("nav.reviews", "Reviews")}
+        {t("nav.reviews")}
       </label>
 
       <label data-testid="reviews-queue-mode-toggle" className={styles.queueModeRow}>
@@ -750,7 +750,7 @@ export default function ReviewsView({
   return (
     <div data-testid="reviews-view">
       <PageHeader
-        title={t("nav.reviews", "Reviews")}
+        title={t("nav.reviews")}
         count={{
           shown: filtered.length,
           total: items.length,
