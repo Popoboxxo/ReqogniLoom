@@ -443,11 +443,12 @@ export function VersionPanel({
             <span aria-hidden="true">⋯</span>
           </button>
           {openMenuFor === entry.version && (
-            <ul className={styles.menu} role="menu">
-              <li role="none">
+            // M-1053: native buttons in a plain list — `role="menu"` would
+            // require Arrow/Escape keyboard management this popover lacks.
+            <ul className={styles.menu}>
+              <li>
                 <button
                   type="button"
-                  role="menuitem"
                   className={`btn-ghost ${styles.menuItem}`}
                   disabled={!canSwitch}
                   title={
@@ -464,10 +465,9 @@ export function VersionPanel({
                   {t("sidebar.version.menu.switch", { n: entry.version })}
                 </button>
               </li>
-              <li role="none">
+              <li>
                 <button
                   type="button"
-                  role="menuitem"
                   className={`btn-ghost ${styles.menuItem}`}
                   disabled={!canCompare}
                   onClick={(): void => {
@@ -490,9 +490,9 @@ export function VersionPanel({
     return (
       <ol
         className={styles.list}
-        {...(isTab
-          ? { "aria-label": t("sidebar.version.title") }
-          : { "aria-labelledby": "inspector-version-label" })}
+        // M-1055: in tab form the surrounding tabpanel already names this
+        // area — do not name the same list again.
+        {...(isTab ? {} : { "aria-labelledby": "inspector-version-label" })}
       >
         {versions.map(renderRow)}
       </ol>
@@ -502,13 +502,10 @@ export function VersionPanel({
   return (
     <section
       className={styles.panel}
-      role="region"
       // Tab form: the surrounding `role="tabpanel"` already labels this area
       // through its own `aria-labelledby`; a nested `region` with the same
-      // name would announce the same area twice.
-      {...(isTab
-        ? { "aria-label": t("sidebar.version.title") }
-        : { "aria-labelledby": "inspector-version-label" })}
+      // name would announce the same area twice (M-1055).
+      {...(isTab ? {} : { role: "region", "aria-labelledby": "inspector-version-label" })}
       data-testid="inspector-version-panel"
     >
       {renderHeader()}
