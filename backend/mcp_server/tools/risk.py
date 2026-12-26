@@ -44,7 +44,7 @@ class RiskActionToolGroup(BaseToolGroup):
         {
             "name": "risk.reset_override",
             "description": (
-                "Clear one manually kept automation override on a risk and "
+                "Clear one manually kept automation override on a Risk and "
                 "recompute its value through the reaction rule (write). "
                 "Mirrors POST /api/v1/risks/{id}/reset-override/: the field is "
                 "reset to its rule-computed value and the manual_overrides "

@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.16",
-  "tool_count": 379,
+  "generated_from": "reqogniloom==1.9.0-beta.17",
+  "tool_count": 380,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -9123,6 +9123,33 @@
         },
         "required": [
           "id"
+        ]
+      }
+    },
+    {
+      "name": "risk.reset_override",
+      "prefix": "risk",
+      "is_write": true,
+      "description": "Clear one manually kept automation override on a Risk and recompute its value through the reaction rule (write). Mirrors POST /api/v1/risks/{id}/reset-override/: the field is reset to its rule-computed value and the manual_overrides marker is cleared; no target value is accepted. Requires the same workspace/item write authority as risk.update; the reaction engine still runs every rule, so a blocking rule refusal is not bypassed. Returns the updated risk.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Required. UUID of the risk."
+          },
+          "attribute": {
+            "type": "string",
+            "description": "Required. Name of the overridden automation attribute to reset, e.g. 'severity'."
+          },
+          "change_reason": {
+            "type": "string",
+            "description": "Optional audit reason recorded on the reset."
+          }
+        },
+        "required": [
+          "id",
+          "attribute"
         ]
       }
     },
