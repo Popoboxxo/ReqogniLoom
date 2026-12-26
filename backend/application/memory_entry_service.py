@@ -91,6 +91,24 @@ VALID_SCOPES = ("user", "workspace", "artifact")
 MAX_ASK_QUERY_CHARS = 10000
 
 
+def _parse_clamped_int(
+    raw: Any,
+    *,
+    source: str,
+    minimum: int,
+    maximum: int | None = None,
+) -> int:
+    """Parse *raw* as an int and clamp it to ``[minimum, maximum]`` (#1514)."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"{source} must be an integer, got {raw!r}"
+        ) from exc
+    value = max(minimum, value)
+    return value if maximum is None else min(value, maximum)
+
+
 def _parse_score(raw: Any, *, source: str) -> float:
     """Validate one relevance floor as a float in ``[0, 1]`` (#2261)."""
     if isinstance(raw, bool):
@@ -262,8 +280,10 @@ class MemoryEntryService(ServiceBase):
                     "Permission denied: only System-Admins may filter by contributor"
                 )
 
-        page = max(1, int(page))
-        page_size = max(1, min(int(page_size), MAX_PAGE_SIZE))
+        page = _parse_clamped_int(page, source="page", minimum=1)
+        page_size = _parse_clamped_int(
+            page_size, source="page_size", minimum=1, maximum=MAX_PAGE_SIZE
+        )
         offset = (page - 1) * page_size
 
         with _tenant_context(ctx.tenant_id):
@@ -409,7 +429,9 @@ class MemoryEntryService(ServiceBase):
                 f"{', '.join(VALID_QUERY_SOURCES)}"
             )
         scope_list = self._normalize_scopes(scopes, workspace_id, artifact_id)
-        top_k = max(1, min(int(top_k), MAX_PAGE_SIZE))
+        top_k = _parse_clamped_int(
+            top_k, source="top_k", minimum=1, maximum=MAX_PAGE_SIZE
+        )
         score_floor = resolve_search_min_score(
             ctx, workspace_id=workspace_id, min_score=min_score
         )
