@@ -235,7 +235,7 @@ def build_summary(
         f"{TOP_FINDING_TYPES}): " + _format_counts(type_counts, TOP_FINDING_TYPES)
     )
 
-    hops = [row[2] for row in finding_rows]
+    hops = [row[2] for row in finding_rows if row[2] is not None]
     if hops:
         average = (Decimal(sum(hops)) / Decimal(len(hops))).quantize(Decimal("0.01"))
         lines.append(
