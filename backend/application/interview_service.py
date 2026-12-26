@@ -290,14 +290,21 @@ class InterviewService(
         """
         try:
             parsed = json.loads(raw_response)
-            extracted = parsed.get("extracted_fields", {}) or {}
-            reply = parsed.get("reply", "")
-        except (ValueError, AttributeError):
+        except ValueError:
             # Model didn't follow the JSON contract -- degrade to "no fields
             # extracted, relay the raw text" rather than crashing the chat.
             # This is a response-shape leniency, distinct from the provider-
             # availability contract above: the call itself succeeded.
+            return {}, raw_response
+        if not isinstance(parsed, dict):
+            # Valid JSON that is not an object (list/scalar/...) does not
+            # match the reply contract either.
+            return {}, raw_response
+        extracted = parsed.get("extracted_fields", {})
+        if not isinstance(extracted, dict):
             extracted = {}
+        reply = parsed.get("reply", "")
+        if not isinstance(reply, str):
             reply = raw_response
         return extracted, reply
 
