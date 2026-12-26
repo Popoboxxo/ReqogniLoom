@@ -104,6 +104,8 @@ export const SAVE_SHORTCUT_LABEL = "Ctrl+S";
  * is left entirely alone in that case — no `preventDefault` either.
  */
 export function isSaveShortcutEvent(event: KeyboardEvent): boolean {
+  // M-1069: a held-down chord repeats keydown events; only the first one saves.
+  if (event.repeat) return false;
   if (event.altKey) return false;
   // Ctrl+Shift+S is the browser's own "Save page as…" — leave it alone.
   if (event.shiftKey) return false;

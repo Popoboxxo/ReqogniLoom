@@ -153,15 +153,25 @@ export function useSheetViewport(panelRef: RefObject<HTMLElement | null>): void 
 
     const sync = (): void => {
       const visibleHeight = Math.round(viewport.height);
-      const covered = Math.max(0, Math.round(window.innerHeight) - visibleHeight);
+      // M-1060: the visual viewport can be scrolled (offsetTop > 0) while the
+      // keyboard is open; only the part below its bottom edge is covered.
+      const offsetTop = Math.max(
+        0,
+        Math.round(Number.isFinite(viewport.offsetTop) ? viewport.offsetTop : 0)
+      );
+      const covered = Math.max(0, Math.round(window.innerHeight) - visibleHeight - offsetTop);
       panel.style.setProperty("--sheet-viewport-height", `${visibleHeight}px`);
       panel.style.setProperty("--sheet-keyboard-inset", `${covered}px`);
     };
 
     sync();
     viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    window.addEventListener("scroll", sync, { passive: true });
     return () => {
       viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+      window.removeEventListener("scroll", sync);
       // Leaving the properties behind would keep the *previous* dialog's
       // viewport when this panel's slot is reused by the next one.
       panel.style.removeProperty("--sheet-viewport-height");

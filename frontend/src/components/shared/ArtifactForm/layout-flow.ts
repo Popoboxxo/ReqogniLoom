@@ -234,7 +234,9 @@ export function resolveAttributeFlow(
         columns: attributeSpanColumns(span),
       });
     } else if (token.kind === "spacer") {
-      const size = token.size in SPACER_COLUMNS ? token.size : ("md" as SpacerSize);
+      // M-129: `in` also matches inherited Object.prototype keys; test against
+      // the explicit size list instead.
+      const size: SpacerSize = SPACER_SIZES.includes(token.size) ? token.size : "md";
       entries.push({ kind: "spacer", size, columns: spacerColumns(size) });
     }
   }

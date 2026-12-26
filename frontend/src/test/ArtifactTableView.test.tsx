@@ -301,6 +301,23 @@ describe("ArtifactTableView", () => {
     expect(written.columns.map((column) => column.field)).toEqual(["status"]);
   });
 
+  it("M-229: keeps the last visible column instead of falling back to all columns", async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByTestId("table-row-row-1");
+
+    await user.click(screen.getByTestId("column-picker-toggle"));
+    await user.click(screen.getByTestId("column-toggle-title"));
+
+    const lastToggle = screen.getByTestId("column-toggle-status") as HTMLInputElement;
+    expect(lastToggle.checked).toBe(true);
+    expect(lastToggle).toBeDisabled();
+
+    await user.click(lastToggle);
+    expect(screen.getByTestId("sort-status")).toBeInTheDocument();
+    expect(screen.queryByTestId("sort-title")).not.toBeInTheDocument();
+  });
+
   it("shows the empty state together with active filter chips", async () => {
     const user = userEvent.setup();
     query.mockResolvedValue(page([]));

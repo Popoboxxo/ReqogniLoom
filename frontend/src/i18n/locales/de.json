@@ -82,6 +82,9 @@
     "typeBoolean": "Boolean",
     "remove": "Feld entfernen"
   },
+  "listToolbar": {
+    "searchLabel": "Suchen"
+  },
   "nav": {
     "dashboard": "Workspace-Auswahl",
     "changeRequests": "Änderungsanträge",
@@ -812,6 +815,7 @@
     "typeIssue": "Problem"
   },
   "reviews": {
+    "modeLabel": "Ansicht wählen",
     "searchPlaceholder": "Freigaben durchsuchen...",
     "typeLabel": "Typ",
     "type": {
@@ -2790,7 +2794,8 @@
       "filter": {
         "label": "Nach Typ filtern",
         "clear": "Zurücksetzen",
-        "allSelected": "Alle Typen"
+        "allSelected": "Alle Typen",
+        "selectAll": "Alle auswählen"
       },
       "create": "Trace-Link hinzufügen",
       "viewAll": "Vollständigen Graph anzeigen",
@@ -4309,6 +4314,7 @@
   },
   "preferences": {
     "title": "Darstellung",
+    "inheritOption": "Standard (erben)",
     "inherited": "Geerbt von {{source}}",
     "setHere": "Hier gesetzt",
     "reset": "Zurücksetzen",
@@ -4421,6 +4427,7 @@
     "bulkTargetState": "Zielstatus",
     "bulkNoCommonState": "Kein gemeinsamer Status erreichbar",
     "inlineConflict": "Von jemand anderem geändert, bitte neu laden.",
+    "inlineInvalidNumber": "Bitte eine gültige Zahl eingeben.",
     "definitionUnavailable": "Attributdefinition nicht verfügbar.",
     "previousPage": "Zurück",
     "nextPage": "Weiter",

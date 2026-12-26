@@ -130,7 +130,10 @@ export function FieldShell({
   readOnly = false,
   children,
 }: FieldShellProps): JSX.Element {
-  const help = helpText(attribute, language);
+  // M-128: fall back to the other locale, matching `ariaProps`'s check, so
+  // `aria-describedby` never points at a help element that was not rendered.
+  const help =
+    helpText(attribute, language) || helpText(attribute, language.startsWith("de") ? "en" : "de");
   const isRequired = isEffectiveRequired(attribute);
   // Issue #1393: the marker used to be `content: " *"` on `.required`, i.e. a
   // CSS pseudo-element that no `textContent` and no measurement tool can see —

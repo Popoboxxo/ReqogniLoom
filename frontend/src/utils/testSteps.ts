@@ -40,28 +40,37 @@ export function newStep(step_type: StepType = "when"): TestCaseStep {
   return { step_type, text: "" };
 }
 
+/** A legacy `{step, expected_result}` entry without a typed `step_type`. */
+function isLegacyPairEntry(entry: unknown): entry is Record<string, unknown> {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const record = entry as Record<string, unknown>;
+  if (typeof record.step_type === "string") return false;
+  return "step" in record || "expected_result" in record;
+}
+
 /** Any stored/legacy list -> typed steps (legacy pairs become when + then). */
 export function normalizeSteps(steps: unknown): TestCaseStep[] {
   if (!Array.isArray(steps)) return [];
-  const hasTyped = steps.some(
-    (entry) =>
-      entry &&
-      typeof entry === "object" &&
-      typeof (entry as Record<string, unknown>).step_type === "string"
-  );
-  if (hasTyped) return steps.map(normalizeStep);
-  if (
-    steps.some(
-      (entry) =>
-        entry &&
-        typeof entry === "object" &&
-        ("step" in (entry as Record<string, unknown>) ||
-          "expected_result" in (entry as Record<string, unknown>))
-    )
-  ) {
-    return pairsToSteps(stepsToPairs(steps));
+  // M-1040: normalize entry by entry. A mixed list used to take the typed
+  // `.map` branch and silently drop every legacy `expected_result`.
+  const result: TestCaseStep[] = [];
+  for (const entry of steps) {
+    if (isLegacyPairEntry(entry)) {
+      const record = entry as Record<string, unknown>;
+      result.push(
+        ...pairsToSteps([
+          {
+            step: typeof record.step === "string" ? record.step : "",
+            expected_result:
+              typeof record.expected_result === "string" ? record.expected_result : "",
+          },
+        ])
+      );
+    } else {
+      result.push(normalizeStep(entry));
+    }
   }
-  return steps.map(normalizeStep);
+  return result;
 }
 
 /** Typed steps -> action/expected pairs (derive panel layout, tests). */

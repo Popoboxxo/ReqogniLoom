@@ -112,6 +112,22 @@ function artifactTypeToKind(rawType: string | undefined): ArtifactKind {
       return "stakeholderNeed";
     case "Adr":
       return "adr";
+    // M-1194: these known types used to fall through to `requirement` and
+    // opened the wrong editor from a trace link.
+    case "Risk":
+      return "risk";
+    case "Issue":
+      return "issue";
+    case "Goal":
+      return "goal";
+    case "MainGoal":
+      return "mainGoal";
+    case "Icd":
+      return "icd";
+    case "Diagram":
+      return "diagram";
+    case "GlossaryTerm":
+      return "glossary";
     case "Requirement":
     default:
       return "requirement";
@@ -135,6 +151,14 @@ function mapTraceLink(link: TraceLink, currentArtifactId: string): TraceLinkRow 
   const rawUid = isSource ? link.target_uid : link.source_uid;
   const title = rawTitle ?? "";
   const otherKind = artifactTypeToKind(rawType);
+  // M-1194: diagram/glossary have kind-specific route prefixes that the generic
+  // artifact route map does not carry.
+  const otherRoute =
+    otherKind === "diagram"
+      ? `/diagrams/${otherId}`
+      : otherKind === "glossary"
+        ? "/glossary"
+        : getArtifactRoute(otherKind, otherId);
 
   return {
     id: link.id,
@@ -144,7 +168,7 @@ function mapTraceLink(link: TraceLink, currentArtifactId: string): TraceLinkRow 
       id: otherId,
       title,
       kind: otherKind,
-      route: getArtifactRoute(otherKind, otherId),
+      route: otherRoute,
       // Readable id when the API supplies one — the row uses it as its
       // title fallback (see renderRow). Undefined on today's serializer.
       uid: rawUid,
@@ -182,6 +206,8 @@ export function TracePanel({
   const rowsOnly = LINKS_ROWS_ONLY.has(kind);
   // A retry announces its own outcome, never an extra `linksLoaded`.
   const retryingRef = useRef(false);
+  /** Latest load request; older responses are ignored (M-1199). */
+  const loadSeqRef = useRef(0);
   // Late fetch after unmount must not announce (see VersionPanel).
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -210,6 +236,9 @@ export function TracePanel({
   // -------------------------------------------------------------------------
 
   const load = useCallback(async (): Promise<void> => {
+    // M-1199: a slower response for the previous artifact/workspace must not
+    // overwrite the rows of the current one.
+    const seq = ++loadSeqRef.current;
     setState("loading");
     setErrorMessage(null);
     const panelLabel = tRef.current("sidebar.inspector.tab.links", "Links");
@@ -242,7 +271,7 @@ export function TracePanel({
       const mapped = paginated.results
         .map((link) => mapTraceLink(link, String(entityId)))
         .filter((row): row is TraceLinkRow => row !== null);
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       if (mapped.length === 0) {
         setLinks([]);
         setState("empty");
@@ -253,7 +282,7 @@ export function TracePanel({
       setState("ready");
       announceOutcome(mapped.length, mapped.filter((row) => isSpineLinkType(row.linkType)).length);
     } catch (err) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setErrorMessage(err instanceof Error ? err.message : String(err));
       setState("error");
       if (isTab && announcer) {
@@ -279,6 +308,12 @@ export function TracePanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    // M-1195: a type switched off on one artifact must not hide rows on the
+    // next artifact or workspace.
+    setDeselected(new Set<LinkType>());
+  }, [entityId, activeWorkspace?.id]);
 
   // -------------------------------------------------------------------------
   // Filtering
@@ -495,7 +530,8 @@ export function TracePanel({
           data-testid="trace-filter-toggle-all"
           onClick={allSelected ? clearFilters : selectAllFilters}
         >
-          {allSelected ? t("sidebar.trace.filter.clear") : t("sidebar.trace.filter.allSelected")}
+          {/* M-1196: label the ACTION (select all / clear), not a state name. */}
+          {allSelected ? t("sidebar.trace.filter.clear") : t("sidebar.trace.filter.selectAll")}
         </button>
       </div>
     );

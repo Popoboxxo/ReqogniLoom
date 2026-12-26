@@ -180,3 +180,12 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* M-1946: on narrow viewports the editor/preview split stacks vertically
+ * instead of squeezing both panes side by side. */
+@media (max-width: 640px) {
+  .splitView {
+    flex-direction: column;
+    min-height: 0;
+  }
+}

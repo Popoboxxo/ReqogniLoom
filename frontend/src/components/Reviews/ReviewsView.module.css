@@ -101,11 +101,10 @@
   background: var(--color-card-active-bg);
 }
 
-/* The global `.btn-ghost:hover:not(:disabled)` has the same specificity and
- * would repaint a hovered row with the neutral hover surface, erasing the
- * selection tint. This file is injected after global.css, so the equal-
- * specificity rule here wins. */
-.reviewItemSelected:hover:not(:disabled) {
+/* M-301: raise specificity explicitly instead of relying on stylesheet
+ * injection order after global.css — the global `.btn-ghost:hover:not(:disabled)`
+ * would otherwise repaint a hovered selected row with the neutral surface. */
+.reviewItemSelected.reviewItemSelected:hover:not(:disabled) {
   background: var(--color-card-active-bg);
 }
 
@@ -165,6 +164,14 @@
  * appended to it. `flex` with a gap keeps the hint visually attached to its
  * own toggle rather than drifting into the row below.
  */
+/* M-627: the three mutually exclusive views form one radio group. */
+.modeGroup {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 .queueModeRow {
   display: flex;
   align-items: center;

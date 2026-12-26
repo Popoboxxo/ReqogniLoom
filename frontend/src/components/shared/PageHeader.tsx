@@ -299,7 +299,8 @@ export function PageHeader({
                 type="button"
                 className="btn-secondary"
                 data-testid="page-header-overflow-trigger"
-                aria-haspopup="menu"
+                // M-136: a disclosure of native buttons, not a role="menu"
+                // widget (which would require menu keyboard management).
                 aria-expanded={menuOpen}
                 aria-controls={menuOpen ? menuId : undefined}
                 aria-label={t("pageHeader.moreLabel", "Weitere Aktionen anzeigen")}
@@ -309,18 +310,11 @@ export function PageHeader({
                 <span aria-hidden="true">⋯</span>
               </button>
               {menuOpen && (
-                <div
-                  id={menuId}
-                  role="menu"
-                  data-testid="page-header-overflow-menu"
-                  aria-label={t("pageHeader.more", "Weitere Aktionen")}
-                  className={styles.menu}
-                >
+                <div id={menuId} data-testid="page-header-overflow-menu" className={styles.menu}>
                   {overflowActions.map((action) => (
                     <button
                       key={action.label}
                       type="button"
-                      role="menuitem"
                       data-testid={action.testId}
                       disabled={action.disabled}
                       onClick={() => {

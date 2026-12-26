@@ -252,7 +252,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-radio"));
 
     for (const item of PROPOSAL_ITEMS) {
       await waitFor(() => {
@@ -278,7 +278,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-radio"));
     await userEvent.click(await screen.findByTestId("review-list-item-req-prop-1"));
 
     await waitFor(() => {
@@ -294,7 +294,7 @@ describe("ReviewsView — AI proposals queue (#1089)", () => {
 
     renderReviewsView();
 
-    await userEvent.click(screen.getByTestId("reviews-queue-mode-checkbox"));
+    await userEvent.click(screen.getByTestId("reviews-queue-mode-radio"));
     await userEvent.click(await screen.findByTestId("review-list-item-req-prop-1"));
 
     await waitFor(() => {

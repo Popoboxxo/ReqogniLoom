@@ -179,7 +179,8 @@
   margin-left: auto;
   padding: var(--space-1) var(--space-4);
   background: var(--color-primary);
-  color: white;
+  /* M-1941: on-primary token instead of a literal white. */
+  color: var(--color-on-primary);
   border: none;
   border-radius: var(--radius-btn);
   cursor: pointer;

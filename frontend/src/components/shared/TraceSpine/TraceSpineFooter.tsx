@@ -274,7 +274,10 @@ export function TraceSpineFooter({
     ];
   }, [stations, activeIndex, collapsed]);
 
-  const hiddenCount = collapsed ? stations.length - 4 : 0;
+  // M-1478: count what is actually hidden. With no current station the
+  // collapsed branch shows the whole chain, so `length - 4` advertised a
+  // "[+N]" that was not collapsed at all.
+  const hiddenCount = Math.max(0, stations.length - visibleStations.length);
 
   const activeStation = openStationKey
     ? (stations.find((station) => station.key === openStationKey) ?? null)
@@ -364,7 +367,10 @@ export function TraceSpineFooter({
       <div className={styles.chainWrap}>
         {stations.length === 0 ? (
           <span className={styles.hint} role="status" data-testid={`${testId}-placeholder`}>
-            {t("traceSpine.loading", "Kette wird geladen...")}
+            {/* M-1479: an empty chain is not a loading chain. */}
+            {chain.isLoading
+              ? t("traceSpine.loading", "Kette wird geladen...")
+              : t("traceSpine.empty")}
           </span>
         ) : stations.length === 1 ? (
           // One station = the opened artifact with no chain. One line, no crash.
