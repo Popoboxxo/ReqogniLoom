@@ -171,6 +171,12 @@ export function useFocusTrap({
      */
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
+      // M-1059: `stopPropagation` does not separate listeners bound to the
+      // same document target. Only the topmost open dialog may consume Escape;
+      // dialogs portal in mount order, so the last one in DOM order is topmost.
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      const topmost = dialogs[dialogs.length - 1];
+      if (topmost && topmost !== container) return;
       // A *nested* dialog owns the key; leave it alone.
       const activeDialog = document.activeElement?.closest?.('[role="dialog"]');
       if (activeDialog && activeDialog !== container) return;
