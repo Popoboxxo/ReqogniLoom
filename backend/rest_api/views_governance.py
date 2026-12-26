@@ -421,6 +421,9 @@ _RISK_CREATE_RESPONSE = write_response_serializer(
 _RISK_UPDATE_RESPONSE = write_response_serializer(
     "RiskUpdateResponseSerializer", RiskSerializer
 )
+_RISK_RESET_OVERRIDE_RESPONSE = write_response_serializer(
+    "RiskResetOverrideResponseSerializer", RiskSerializer
+)
 _RISK_TRANSITION_RESPONSE = transition_response_serializer(
     "RiskTransitionResponseSerializer",
     entity_serializer=RiskSerializer,
@@ -3926,10 +3929,11 @@ class RiskViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
         request=RiskResetOverrideSerializer,
         responses={
             200: OpenApiResponse(
-                response=RiskSerializer,
+                response=_RISK_RESET_OVERRIDE_RESPONSE,
                 description=(
                     "The updated risk; the field is recomputed by its reaction "
-                    "rule and its manual_overrides marker is cleared."
+                    "rule and its manual_overrides marker is cleared. Rule "
+                    "warnings are attached top-level when non-empty."
                 ),
             ),
             400: OpenApiResponse(
