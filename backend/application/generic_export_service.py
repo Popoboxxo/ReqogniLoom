@@ -245,7 +245,10 @@ class GenericArtifactExportService(ServiceBase):
             raise ValidationError("max_rows must be >= 1")
 
         self._set_tenant_context(ctx)
-        ws_uuid = UUID(str(workspace_id))
+        try:
+            ws_uuid = UUID(str(workspace_id))
+        except (ValueError, TypeError, AttributeError) as error:
+            raise ValidationError(f"Invalid workspace_id {workspace_id!r}") from error
         from persistence.models import Workspace
 
         if not Workspace.objects.filter(id=ws_uuid, tenant_id=ctx.tenant_id).exists():
