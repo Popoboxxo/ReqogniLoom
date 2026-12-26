@@ -109,7 +109,11 @@ class DlqService:
         if not Workspace.objects.filter(id=workspace_id).exists():
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
-        safe_limit = max(1, min(int(limit or DEFAULT_LIMIT), LIST_LIMIT_CAP))
+        try:
+            parsed_limit = int(limit or DEFAULT_LIMIT)
+        except (TypeError, ValueError):
+            parsed_limit = DEFAULT_LIMIT
+        safe_limit = max(1, min(parsed_limit, LIST_LIMIT_CAP))
 
         qs = (
             DomainEventDLQ.objects.filter(workspace_id=workspace_id)
