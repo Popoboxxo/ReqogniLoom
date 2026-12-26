@@ -82,10 +82,10 @@ class CaptureRateLimitedError(ValidationError):
     error_code = "RATE_LIMITED"
     http_status = 429
 
-    def __init__(self, message: str, *, limit: str, value: int | None = None) -> None:
+    def __init__(self, message: str, *, quota: str, limit: int | None = None) -> None:
         super().__init__(message)
         self.message = message
-        self.details = {"quota": limit, "limit": value}
+        self.details = {"quota": quota, "limit": limit}
 
 
 class WorkspaceForbiddenError(PermissionDeniedError):
