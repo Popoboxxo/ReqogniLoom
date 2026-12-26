@@ -25,7 +25,9 @@ export function Spinner({ size = "sm", label = "Loading" }: SpinnerProps): JSX.E
         aria-hidden="true"
         data-testid="spinner"
       />
-      <span className={styles.srOnly}>{label}</span>
+      <span role="status" aria-live="polite" className={styles.srOnly}>
+        {label}
+      </span>
     </>
   );
 }

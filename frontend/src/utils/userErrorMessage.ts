@@ -43,9 +43,14 @@ const TRANSPORT_MESSAGES = new Set([
  * `extractErrorMessage`, so the transport set exists exactly once.
  */
 export function isTransportError(err: unknown): boolean {
-  if (err instanceof TypeError) return true;
-  if (err instanceof Error) {
-    return TRANSPORT_MESSAGES.has(err.message.trim().toLowerCase());
+  if (!(err instanceof Error)) return false;
+  const message = err.message.trim().toLowerCase();
+  if (TRANSPORT_MESSAGES.has(message)) return true;
+  // M-1039: a TypeError from buggy code ("Cannot read properties of
+  // undefined") is not a network failure; only fetch/network-flavoured
+  // TypeError messages count.
+  if (err instanceof TypeError) {
+    return /\b(fetch|network|load failed|connection)\b/.test(message);
   }
   return false;
 }
