@@ -206,11 +206,20 @@ def _resolve_workspace_id(instance) -> str | None:
         return str(ws_id)
 
     # Requirement / ArchitectureElement carry the workspace via their artifact.
-    artifact = getattr(instance, "artifact", None)
-    if artifact is not None:
-        artifact_ws = getattr(artifact, "workspace_id", None)
-        if artifact_ws is not None:
-            return str(artifact_ws)
+    # Resolving the relation can raise (a dangling FK answers
+    # RelatedObjectDoesNotExist, a broken connection a DatabaseError) — this
+    # resolver is best-effort and must never break the surrounding write.
+    try:
+        artifact = getattr(instance, "artifact", None)
+        if artifact is not None:
+            artifact_ws = getattr(artifact, "workspace_id", None)
+            if artifact_ws is not None:
+                return str(artifact_ws)
+    except Exception:  # pragma: no cover - defensive; never break write
+        logger.debug(
+            "cache_invalidation: artifact workspace resolve skip",
+            exc_info=True,
+        )
 
     # Workspace itself.
     if type(instance).__name__ == "Workspace":
