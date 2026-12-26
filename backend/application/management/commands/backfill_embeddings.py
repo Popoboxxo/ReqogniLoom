@@ -133,7 +133,11 @@ class Command(BaseCommand):
 
         tenants = Tenant.objects.all().order_by("slug")
         if options["tenant"]:
-            tenants = tenants.filter(id=UUID(str(options["tenant"])))
+            try:
+                tenant_uuid = UUID(str(options["tenant"]))
+            except ValueError as error:
+                raise CommandError(f"Invalid tenant id {options['tenant']}.") from error
+            tenants = tenants.filter(id=tenant_uuid)
             if not tenants.exists():
                 raise CommandError(f"No tenant with id {options['tenant']}.")
 
