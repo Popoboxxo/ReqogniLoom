@@ -22,7 +22,9 @@ export function IncludeDeletedToggle({
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
       />
-      {t("editor.showOutdated", "Show outdated")}
+      {/* M-1661: label the include-deleted control with its own wording, not
+          the lifecycle status term "outdated". */}
+      {t("editor.showDeleted", "Show deleted")}
     </label>
   );
 }

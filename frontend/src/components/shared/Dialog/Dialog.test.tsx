@@ -263,6 +263,27 @@ describe("<Dialog> — UI concept ch. 12.8", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("M-1059: closes only the topmost of two stacked dialogs on Escape", async () => {
+    const user = userEvent.setup();
+    const onCloseOuter = vi.fn();
+    const onCloseInner = vi.fn();
+    render(
+      <>
+        <Dialog title="Outer" onClose={onCloseOuter}>
+          <button type="button">outer</button>
+        </Dialog>
+        <Dialog title="Inner" onClose={onCloseInner}>
+          <button type="button">inner</button>
+        </Dialog>
+      </>
+    );
+
+    await user.keyboard("{Escape}");
+
+    expect(onCloseInner).toHaveBeenCalledTimes(1);
+    expect(onCloseOuter).not.toHaveBeenCalled();
+  });
+
   it("a non-dismissible dialog ignores Escape, the close button and the backdrop (#2577)", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
@@ -577,6 +598,7 @@ function dragHandle(handle: HTMLElement, from: number, ...waypoints: number[]): 
 
 interface VisualViewportStub {
   height: number;
+  offsetTop?: number;
   addEventListener: (type: string, listener: () => void) => void;
   removeEventListener: (type: string, listener: () => void) => void;
 }
@@ -586,6 +608,7 @@ function installVisualViewport(height: number, innerHeight: number) {
   const listeners = new Set<() => void>();
   const viewport: VisualViewportStub = {
     height,
+    offsetTop: 0,
     addEventListener: (_type, listener) => {
       listeners.add(listener);
     },
@@ -607,6 +630,10 @@ function installVisualViewport(height: number, innerHeight: number) {
     listeners,
     resize: (nextHeight: number): void => {
       viewport.height = nextHeight;
+      for (const listener of listeners) listener();
+    },
+    scrollTo: (nextOffsetTop: number): void => {
+      viewport.offsetTop = nextOffsetTop;
       for (const listener of listeners) listener();
     },
   };
@@ -754,6 +781,10 @@ describe("<Dialog> — bottom sheet on smartphones (issue #874)", () => {
     viewport.resize(620);
     expect(panel.style.getPropertyValue("--sheet-viewport-height")).toBe("620px");
     expect(panel.style.getPropertyValue("--sheet-keyboard-inset")).toBe("180px");
+
+    // M-1060: a scrolled visual viewport (offsetTop) moves the covered area.
+    viewport.scrollTo(100);
+    expect(panel.style.getPropertyValue("--sheet-keyboard-inset")).toBe("80px");
   });
 
   it("drops the viewport properties and its listener on unmount", () => {
