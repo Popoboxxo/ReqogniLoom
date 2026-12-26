@@ -18,7 +18,7 @@ ReqogniLoom workspace through its native MCP server (`/mcp/sse/`, JSON-RPC 2.0).
 ### Tool whitelists are deliberate role subsets
 
 Each template's `tools:` list is a hand-picked subset of the full MCP catalogue
-(`tool-manifest.json`: 379 tools, 52 prefixes), not a mirror
+(`tool-manifest.json`: 380 tools, 52 prefixes), not a mirror
 of it. Two rules made the lists small on purpose:
 
 * **Least authority.** A role gets the verbs its work needs and nothing that
