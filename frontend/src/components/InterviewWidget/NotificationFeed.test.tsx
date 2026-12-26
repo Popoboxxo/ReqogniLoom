@@ -24,9 +24,8 @@
  *   stays silent when the feed fails   → "surfaces a load failure in the feed tab and
  *                                        keeps the widget working"
  *
- * The `role="menu"` / `role="menuitem"` contract the old dropdown carried is
- * pinned explicitly at the end, because it is the one piece of semantics that
- * was deliberately not redesigned.
+ * M-261: the feed uses a labelled <nav> with native buttons (Tab-operable)
+ * instead of the old `role="menu"` widget that had no Arrow/Escape handling.
  */
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -282,17 +281,20 @@ describe("notification feed in the assistant panel (ADR-009, carried over from N
     expect(screen.getByTestId("interview-widget-notifications-error")).toBeInTheDocument();
   });
 
-  it("keeps the role=menu / role=menuitem contract the old dropdown had", async () => {
+  it("M-261: uses a labelled nav with native buttons instead of a role=menu widget", async () => {
     const user = userEvent.setup();
     renderWidget();
     await screen.findByTestId("interview-widget-badge");
 
     await openFeed(user);
 
-    const menu = screen.getByTestId("interview-widget-notifications-menu");
-    expect(menu).toHaveAttribute("role", "menu");
-    const item = within(menu).getByTestId("interview-widget-notification-item-n1");
-    expect(item).toHaveAttribute("role", "menuitem");
+    const nav = screen.getByTestId("interview-widget-notifications-menu");
+    expect(nav.tagName).toBe("NAV");
+    expect(nav).toHaveAttribute("aria-label");
+    expect(nav).not.toHaveAttribute("role", "menu");
+    const item = within(nav).getByTestId("interview-widget-notification-item-n1");
+    expect(item.tagName).toBe("BUTTON");
+    expect(item).not.toHaveAttribute("role", "menuitem");
     expect(item).toHaveTextContent(unread.message);
   });
 });
