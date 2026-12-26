@@ -126,6 +126,13 @@ export interface PaginatedResponse<T> {
 export interface ApiErrorDetail {
   field?: string;
   errors?: string[];
+  /**
+   * Endpoint-specific structured extras some errors attach next to `field` /
+   * `errors` — e.g. the API-key active-key cap names the keys occupying the
+   * slots under `active_keys` (backend #2463). Optional and additive: consumers
+   * that only know `field`/`errors` keep working unchanged.
+   */
+  [key: string]: unknown;
 }
 
 export interface ApiError {

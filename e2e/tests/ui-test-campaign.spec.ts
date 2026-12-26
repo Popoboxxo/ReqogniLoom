@@ -16,7 +16,7 @@
  */
 
 import { test, expect, Page, BrowserContext } from '../helpers/test-base';
-import { TEST_USER } from '../helpers/auth';
+import { TEST_USER, revokeAllApiKeys } from '../helpers/auth';
 import { getLlmProvider, llmRequestTimeoutMs, llmSkipHint } from '../helpers/llm';
 // #2169: unchecked writes are silent losses; see helpers/write-response.mjs.
 import { assertWriteOk } from '../helpers/write-response.mjs';
@@ -301,42 +301,21 @@ test.describe('[REQ-134] API-Key Management — UI Journey', () => {
 
   test.beforeAll(async () => {
     token = await getToken();
-    // Clean up E2E keys to stay under the 10-key cap.
-    //
-    // W16 hardening (same state-drift class as #1347/#1348): the list endpoint
-    // is paginated (default 25, oldest first) and DELETE only soft-revokes, so
-    // on a long-lived dev database the *active* E2E keys are beyond page 1 and
-    // a single unpaged request cleaned nothing. Ask for the documented maximum
-    // (default page size is 25); a tenant with more than 100 keys would need
-    // the full page walk that helpers/auth.ts::revokeAllApiKeys implements.
-    const { request } = await import('@playwright/test');
-    const ctx = await request.newContext({ baseURL: BACKEND_URL });
-    const listResp = await ctx.get('/api/v1/api-keys/', {
-      headers: { Authorization: `Bearer ${token}` },
-      params: { page_size: '100' },
-    });
-    if (listResp.ok()) {
-      const body = await listResp.json();
-      // Tolerate both response shapes: bare array (w1) and StandardPagination
-      // envelope {count, next, previous, results} (w2, INT-05/AUD-2026-09-074).
-      const keys: Array<{ id: string; name?: string; revoked?: boolean }> = Array.isArray(body)
-        ? body
-        : (body?.results ?? []);
-      for (const key of keys) {
-        if (key.revoked) continue;
-        if ((key.name ?? '').includes('E2E') || (key.name ?? '').includes('UI-Campaign') ||
-            (key.name ?? '').includes('Hermes') || (key.name ?? '').includes('REQ')) {
-          await assertWriteOk(
-            await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-              headers: { Authorization: `Bearer ${token}` },
-            }),
-            'DELETE',
-            'api-key cleanup'
-          );
-        }
-      }
+    // Clean up E2E keys to stay under the 10-key cap. The shared helper walks
+    // every page and revokes only keys carrying an E2E marker — the inline
+    // page-1-only variant here silently missed active keys once the list grew
+    // past one page (revoked rows sort first), so keys leaked towards the cap.
+    await revokeAllApiKeys(token);
+  });
+
+  // Each run mints a fresh key; revoke the suite's own keys afterwards so one
+  // campaign run does not consume the next run's slot against the cap.
+  test.afterAll(async () => {
+    try {
+      await revokeAllApiKeys(token);
+    } catch {
+      // beforeAll never produced a token — nothing to clean up.
     }
-    await ctx.dispose();
   });
 
   test('[REQ-134] /profile page shows API keys section', async ({ page }) => {
@@ -698,32 +677,13 @@ test.describe('[REQ-129] MCP Tools Deduplication', () => {
 
   test.beforeAll(async () => {
     token = await getToken();
-    // Clean up stale E2E API keys before creating a fresh MCP key
+    // Clean up stale E2E API keys before creating a fresh MCP key. The shared
+    // helper walks every page — the previous inline request had no page_size
+    // and only ever saw page 1 (25 oldest, all already revoked), so it revoked
+    // nothing and each run leaked one more active key towards the cap.
+    await revokeAllApiKeys(token);
     const { request } = await import('@playwright/test');
     const ctx = await request.newContext({ baseURL: BACKEND_URL });
-    const listResp = await ctx.get('/api/v1/api-keys/', {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (listResp.ok()) {
-      const body = await listResp.json();
-      // Tolerate both response shapes: bare array (w1) and StandardPagination
-      // envelope {count, next, previous, results} (w2, INT-05/AUD-2026-09-074).
-      const keys: Array<{ id: string; name?: string; revoked?: boolean }> = Array.isArray(body)
-        ? body
-        : (body?.results ?? []);
-      for (const key of keys) {
-        if (key.revoked) continue;
-        if ((key.name ?? '').match(/E2E|MCP|REQ|Hermes|UI-Campaign/)) {
-          await assertWriteOk(
-            await ctx.delete(`/api/v1/api-keys/${key.id}/`, {
-              headers: { Authorization: `Bearer ${token}` },
-            }),
-            'DELETE',
-            'api-key cleanup'
-          );
-        }
-      }
-    }
 
     const createResp = await ctx.post('/api/v1/api-keys/', {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -733,6 +693,15 @@ test.describe('[REQ-129] MCP Tools Deduplication', () => {
     const keyBody = await createResp.json();
     mcpKey = keyBody.plaintext;
     await ctx.dispose();
+  });
+
+  // Release the slot this run just took (see the REQ-134 describe above).
+  test.afterAll(async () => {
+    try {
+      await revokeAllApiKeys(token);
+    } catch {
+      // beforeAll never produced a token — nothing to clean up.
+    }
   });
 
   test('[REQ-129] tools/list returns no duplicate tool names', async ({ request }) => {
