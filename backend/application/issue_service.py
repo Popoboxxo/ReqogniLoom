@@ -23,9 +23,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from uuid import UUID
 
 from django.db.models import F, Q, QuerySet
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 
 from application.artifact_service import (
     _clean_custom_fields,
@@ -59,6 +62,45 @@ from application.reaction_rules.writes import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_due_date(value: object) -> datetime | None:
+    """Validate and normalise an Issue ``due_date`` input.
+
+    REST reaches the service through DRF's ``DateTimeField`` (a datetime),
+    while the MCP generic tool group forwards the raw JSON value (an
+    ISO-8601 string or ``None``). The baseline rollback restores a snapshot
+    value through ``date.fromisoformat`` (a ``date``). Accept all shapes and
+    reject anything else with a ``ValidationError`` instead of storing an
+    arbitrary object. A naive datetime — and a date-only value — is attached
+    to (midnight in) the current timezone, matching REST/MCP behaviour for
+    other datetime fields.
+    """
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, date):
+        parsed = datetime(value.year, value.month, value.day)
+    elif isinstance(value, str):
+        parsed = parse_datetime(value)
+        if parsed is None:
+            parsed_date = parse_date(value)
+            if parsed_date is None:
+                raise ValidationError(
+                    f"Invalid due_date {value!r}; expected an ISO-8601 datetime."
+                )
+            parsed = datetime(
+                parsed_date.year, parsed_date.month, parsed_date.day
+            )
+    else:
+        raise ValidationError(
+            f"Invalid due_date {value!r}; expected an ISO-8601 datetime."
+        )
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed)
+    return parsed
+
 
 #: Task 20 review finding F-2: ``update_issue``'s ``due_date`` default used to
 #: be plain ``None``, which cannot distinguish "the client omitted this
@@ -210,7 +252,7 @@ class IssueService(ServiceBase):
             description: Optional description.
             category: One of {"defect", "improvement", "documentation", "question"}.
             assignee_id: Optional UUID of the assignee.
-            due_date: Optional due datetime.
+            due_date: Optional due datetime (datetime or ISO-8601 string).
             tags: Optional list of string tags.
 
         Returns:
@@ -222,6 +264,7 @@ class IssueService(ServiceBase):
         IssueValidator.validate_create(
             title=title, severity=severity, category=category
         )
+        due_date = _normalize_due_date(due_date)
 
         # REQ-L2-TE-020: create the backing Artifact first so the Issue can
         # participate in the Artifact-to-Artifact TraceLink graph. Mirrors
@@ -329,7 +372,8 @@ class IssueService(ServiceBase):
             description: New description (optional).
             severity: New severity (optional).
             category: New category (optional).
-            due_date: New due date, or ``None`` to explicitly clear it.
+            due_date: New due date (datetime or ISO-8601 string), or ``None``
+                to explicitly clear it.
                 Defaults to the ``_UNSET`` sentinel, meaning "not sent by the
                 caller, leave the stored value unchanged" — distinct from an
                 explicit ``None`` (F-2 fix, Task 20 review round).
@@ -383,7 +427,8 @@ class IssueService(ServiceBase):
                 raise ValidationError(f"Invalid category '{category}'")
             issue.category = category
         if due_date is not _UNSET:
-            issue.due_date = due_date
+            normalized_due_date = _normalize_due_date(due_date)
+            issue.due_date = normalized_due_date
         if tags is not None:
             issue.tags = tags
 
