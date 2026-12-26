@@ -129,7 +129,7 @@ class DlqService:
 
     def replay_dlq_event(
         self, ctx: AuthContext, event_id: UUID, *, workspace_id: UUID
-    ) -> DomainEventDLQ:
+    ) -> _DlqSnapshot:
         """Re-insert a DLQ event into the Outbox and remove the DLQ row.
 
         Admin-only. The replay is atomic: either both the new outbox row
@@ -148,7 +148,7 @@ class DlqService:
                 DLQ event just by supplying its event_id).
 
         Returns:
-            The DLQ row that was removed (snapshot fields before delete).
+            The `_DlqSnapshot` of the removed DLQ row (snapshot fields before delete).
 
         Raises:
             PermissionDeniedError: If the caller is not an admin.
