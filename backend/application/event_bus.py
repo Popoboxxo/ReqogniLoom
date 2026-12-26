@@ -202,11 +202,11 @@ class DomainEvent:
     def to_dict(self) -> dict[str, Any]:
         """Serialise for outbox payload field."""
         return {
+            **self.payload,
             "event_id": str(self.event_id),
             "event_type": self.event_type,
             "entity_id": str(self.entity_id),
             "workspace_id": str(self.workspace_id),
-            **self.payload,
         }
 
 
