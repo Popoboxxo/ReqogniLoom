@@ -211,7 +211,7 @@ def _definition_attributes(ctx, workspace_id, artifact_type: str) -> dict[str, d
 def _attribute_choices(attribute: dict[str, Any]) -> list[str]:
     """Option values of an enum attribute (``options`` or ``choices`` spelling)."""
     raw = attribute.get("options")
-    if raw is None:
+    if not raw:
         raw = attribute.get("choices")
     if not isinstance(raw, list):
         return []
