@@ -52,6 +52,12 @@ import {
   type OptionalArtifactFeature,
 } from "../api/preferences";
 
+/** Safe preset lookup (M-1008): an unknown preset must not throw. */
+function presetVisibilityFor(preset: WorkspacePreset, feature: string): boolean {
+  const table = (PRESET_VISIBILITY as Record<string, Record<string, boolean> | undefined>)[preset];
+  return table?.[feature] ?? true;
+}
+
 export interface UseWorkspacePreferencesOptions {
   /** Whether a session is established (gates the preference fetch). */
   isAuthenticated: boolean;
@@ -112,7 +118,7 @@ export function useWorkspacePreferences({
     const preset: WorkspacePreset = activeWorkspace?.preset ?? "standard";
     for (const f of OPTIONAL_FEATURES) {
       const stored = userOverrides[f];
-      if (stored !== undefined && PRESET_VISIBILITY[preset][f] !== stored) {
+      if (stored !== undefined && presetVisibilityFor(preset, f) !== stored) {
         keys.add(f);
       }
     }
@@ -182,7 +188,7 @@ export function useWorkspacePreferences({
       const preset: WorkspacePreset = activeWorkspace?.preset ?? "standard";
       // Defensive: an unknown preset (e.g. injected via setActiveWorkspace by
       // a caller that bypassed normalization) must not throw here (R2F-005).
-      return PRESET_VISIBILITY[preset]?.[feature] ?? true;
+      return presetVisibilityFor(preset, feature);
     },
     [activeWorkspace, userOverrides, hideAllOptional]
   );
@@ -221,7 +227,7 @@ export function useWorkspacePreferences({
       if (!workspaceId) return;
       // "Reset to preset" = set the override back to the preset value.
       const preset: WorkspacePreset = activeWorkspace?.preset ?? "standard";
-      const presetValue = PRESET_VISIBILITY[preset][feature] === true;
+      const presetValue = presetVisibilityFor(preset, feature);
       await setFeatureVisible(feature, presetValue);
     },
     [activeWorkspace, setFeatureVisible]

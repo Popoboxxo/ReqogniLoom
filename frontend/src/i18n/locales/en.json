@@ -82,6 +82,9 @@
     "typeBoolean": "Boolean",
     "remove": "Remove field"
   },
+  "listToolbar": {
+    "searchLabel": "Search"
+  },
   "nav": {
     "dashboard": "Workspace selection",
     "changeRequests": "Change Requests",
@@ -4311,6 +4314,7 @@
   },
   "preferences": {
     "title": "Display",
+    "inheritOption": "Default (inherit)",
     "inherited": "Inherited from {{source}}",
     "setHere": "Set here",
     "reset": "Reset",
