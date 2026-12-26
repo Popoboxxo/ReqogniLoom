@@ -7,8 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.17] — 2026-12-26
+
+### Added
+- feat(reaction-rules): tenant-wide reaction rules are shipped end to end (#2603) — computed fields, hooks, jobs, UI and release gates, backed by the spec/plan/review/system-audit docs (#2599); the deferred minors from the reaction-rules backlog are closed in #2604.
+- feat(prompts): prompt IntelliSense, git prompt libraries and an actor filter (#2598).
+- feat(risk): manual overrides can be reset through the full stack — transport (#2632), risk editor action (#2634), serializer/facade guard (#2636), and the MCP `risk.reset_override` twin with parity fixtures (#2637).
+- feat(mcp): the MCP surface now publishes 379 tools in 52 groups; `docs/FEATURE_CATALOG.md` and the generated surface docs are refreshed (#2635).
+
 ### Changed
 - refactor(risk): `Risk.severity` is computed by the one shipped tenant-wide `risk_severity` reaction rule (same matrix as `Risk.score_to_severity`) and is nullable — empty means "nicht bewertet" (SPEC-reaction-rules 7.4, A-04/A-05). **Deliberate contract break (#1707):** a client-supplied severity that deviates from the matrix is no longer rejected via `editable="automation"` but accepted, kept and recorded in `Artifact.manual_overrides`; a matrix-conforming value counts as computed (an explicit empty severity on a service path clears the value). `editable="automation"` keeps refusing non-overridable computed fields for every other rule. Existing values stay; ones that deviate from the matrix are marked manual at introduction, which ends their automatic recomputation. Read surfaces treat an empty severity as "not assessed": SE metrics report an extra `unassessed` bucket instead of counting it as `low`, exports emit an empty cell, and the severity query can select the unassessed rows.
+- chore(ci): the staging/production deploy workflow was removed (#2596); dependency floors and lockfiles were consolidated (#2631) plus Dependabot bumps for TypeScript, Playwright, React types, Vite, eslint, react-router-dom, tanstack-virtual, CodeQL action and Pages artifact.
+
+### Fixed
+- fix(audit): MEDIUM audit sweeps parts 2–4 are addressed — frontend accessibility/state fixes from #2520 and #2521 (metric history, localized settings labels, MFA heading, stale glossary terms, admin-banner markdown, reorder errors, in-flight workspace writes, CSS specificity/tokens, time/date formatting, review-view radio group, confirm/overlay behaviours, tooltips, touch targets, live regions, menu keyboard semantics, trace-link routes/pagination, comment drafts) and backend `application` fixes from #2522 (CSV formula neutralisation incl. newline/whitespace, capture rate-limit fields, command/log filters, change-impact anchor/hop handling) landed as tested PRs (#2645–#2656, #2662).
+- fix(audit): low-severity audit batches (#2605, #2606, #2608, #2609, #2610), the deferred reaction-rule minors (#2604), unused-import/file-read cleanup (#2630) and the style/JS audit follow-ups (#2640, #2641) are applied; #2607 fixes the 429 fake logout and binds admin RBAC gates.
+- fix(auth,import): API-key scope is enforced on document view and import fingerprinting aborts correctly on failures (#2644).
+- fix(helper): removed shell-injection paths, stale verdict handling and ambiguous patch selection (#2642).
+- fix(api): suggestion decision rows are locked and expired dedup is skipped (#2639); plugin HTTP error bodies are normalised in the MCP client (#2633); the gunicorn recycle threshold is raised for single-worker deploys (#2612).
 
 ## [1.9.0-beta.16] — 2026-12-21
 

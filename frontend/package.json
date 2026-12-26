@@ -1,7 +1,7 @@
 {
   "name": "reqflow-frontend",
-  "version": "1.9.0-beta.16",
-  "description": "ReqogniLoom Frontend \u2014 ARCH-L1-001 ReactFrontend",
+  "version": "1.9.0-beta.17",
+  "description": "ReqogniLoom Frontend — ARCH-L1-001 ReactFrontend",
   "private": true,
   "type": "module",
   "engines": {

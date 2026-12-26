@@ -58,7 +58,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
-| MCP-Tools | 380 | `tool-manifest.json` |
+| MCP-Tools | 379 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
@@ -137,7 +137,7 @@ Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 | **TestRun** | — | nein | n/a | `/api/v1/test-runs/` | `test` (16) | Vier-Phasen-Lebenszyklus, aggregierter Status |
 | **TestPlan** | `test_plan_default` | ja | ja | `/api/v1/test-plans/` | `test_plan` (6) | Teststrategie nach ISTQB CTAL-TM |
 | **Adr** | `adr_default` | ja | ja | `/api/v1/adrs/` | `adr` (7) | — |
-| **Risk** | `risk_default` | ja | ja | `/api/v1/risks/` | `risk` (7) | — |
+| **Risk** | `risk_default` | ja | ja | `/api/v1/risks/` | `risk` (6) | — |
 | **Issue** | `issue_default` | ja | ja | `/api/v1/issues/` | `issue` (6) | — |
 | **Goal** | `goal_default` | ja | ja | `/api/v1/goals/` | `goal` (9) | lineage-versioniert, unveränderliche Versionen |
 | **MainGoal** | `main_goal_default` | ja | ja | `/api/v1/main-goals/` | `main_goal` (6) | aggregiert freigegebene Ziele |
@@ -293,7 +293,7 @@ Dateien mit "(kein Test)".
 | ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
 |----|----------|-------------|------|------------|----------|-------------------|
 | `RC-01` | **ADRs** | Architecture Decision Records mit Supersede-Verknüpfung, derive-from-decision, den Workflow-Zuständen und dem Diff-/Versions-Read. | `/api/v1/adrs/`, `/api/v1/adrs/{pk}/supersede/`, `/api/v1/adrs/{pk}/diff/`, `/api/v1/adrs/{pk}/versions/`, `/api/v1/adrs/derive-from-decision/` | `adr` (7) | `/adrs` | `backend/rest_api/tests/test_adr_viewset_rest.py`, `backend/application/tests/test_adr_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
-| `RC-02` | **Risiken** | Risikoregister mit Eintrittswahrscheinlichkeit/Auswirkung, Mitigationsstrategie und Trace-Links auf das Bedrohte. | `/api/v1/risks/` | `risk` (7) | `/risks` | `backend/rest_api/tests/test_risk_issue_change_request_views_rest.py`, `backend/application/tests/test_risk_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
+| `RC-02` | **Risiken** | Risikoregister mit Eintrittswahrscheinlichkeit/Auswirkung, Mitigationsstrategie und Trace-Links auf das Bedrohte. | `/api/v1/risks/` | `risk` (6) | `/risks` | `backend/rest_api/tests/test_risk_issue_change_request_views_rest.py`, `backend/application/tests/test_risk_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
 | `RC-03` | **Issues** | Verfolgte Defekte/Verbesserungen mit Schweregrad, Tags, Assignees und einer kleingeschriebenen Workflow-Vokabel. | `/api/v1/issues/` | `issue` (6) | `/issues` | `backend/rest_api/tests/test_issue_tags.py`, `backend/application/tests/test_issue_service.py`, `backend/mcp_server/tests/test_entity_surface_parity.py` |
 
 ### A14 · Interview-gestützte Elicitation
@@ -855,7 +855,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `requirement` | 18 | `requirement.accept_decomposition`, `requirement.acceptance_criteria.check`, `requirement.acceptance_criteria.get`, `requirement.acceptance_criteria.set`, `requirement.check_consistency`, `requirement.check_consistency_status`, `requirement.create`, `requirement.decompose`, `requirement.delete`, `requirement.derive`, `requirement.get`, `requirement.outdate`, `requirement.query`, `requirement.reactivate`, `requirement.release`, `requirement.suggest_level`, `requirement.update`, `requirement.validate` |
 | `requirement_bundle` | 3 | `requirement_bundle.attribute_schema`, `requirement_bundle.compression_status`, `requirement_bundle.export` |
 | `review` | 4 | `review.approve`, `review.list_pending`, `review.reject`, `review.request_changes` |
-| `risk` | 7 | `risk.create`, `risk.outdate`, `risk.query`, `risk.reactivate`, `risk.read`, `risk.reset_override`, `risk.update` |
+| `risk` | 6 | `risk.create`, `risk.outdate`, `risk.query`, `risk.reactivate`, `risk.read`, `risk.update` |
 | `saved_view` | 5 | `saved_view.apply`, `saved_view.create`, `saved_view.delete`, `saved_view.list`, `saved_view.update` |
 | `suggestion` | 4 | `suggestion.accept`, `suggestion.capture`, `suggestion.list`, `suggestion.reject` |
 | `summary` | 2 | `summary.get`, `summary.refresh` |
