@@ -50,6 +50,41 @@ describe("useAllowedTransitions", () => {
     expect(result.current.error).toBe(forbidden);
   });
 
+  it("M-158: clears the previous artifact's transitions while the next one loads", async () => {
+    vi.mocked(workflowTransitionsApi.getTransitions).mockResolvedValueOnce({
+      current_state: "draft",
+      states: ["draft", "approved"],
+      allowed_transitions: [TRANSITION],
+      proposed_by: null,
+    });
+
+    const { result, rerender } = renderHook(
+      ({ id }: { id: string }) => useAllowedTransitions("requirement", id),
+      { initialProps: { id: "r-1" } }
+    );
+    await waitFor(() => expect(result.current.transitions).toEqual([TRANSITION]));
+
+    let resolveSecond: (value: unknown) => void = () => {};
+    vi.mocked(workflowTransitionsApi.getTransitions).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve;
+        }) as never
+    );
+
+    rerender({ id: "r-2" });
+    await waitFor(() => expect(result.current.isLoading).toBe(true));
+    expect(result.current.transitions).toEqual([]);
+
+    resolveSecond({
+      current_state: "draft",
+      states: ["draft"],
+      allowed_transitions: [],
+      proposed_by: null,
+    });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+  });
+
   it("does not call the API and reports no error without an artifact", () => {
     const { result } = renderHook(() => useAllowedTransitions(undefined, null));
 

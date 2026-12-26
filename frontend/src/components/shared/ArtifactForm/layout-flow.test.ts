@@ -193,6 +193,21 @@ describe("stored flow is respected, stale tokens are additive-safe", () => {
     expect(entries[3]).toMatchObject({ kind: "attribute", columns: 12 });
   });
 
+  it("M-129: ignores inherited Object.prototype keys as spacer sizes", () => {
+    const entries = resolveAttributeFlow(
+      section({
+        attribute_flow: [
+          { kind: "spacer", size: "constructor" as unknown as "md" },
+          { kind: "spacer", size: "toString" as unknown as "md" },
+        ],
+      }),
+      []
+    );
+    expect(entries).toHaveLength(2);
+    expect(entries[0]).toMatchObject({ kind: "spacer", size: "md", columns: 2 });
+    expect(entries[1]).toMatchObject({ kind: "spacer", size: "md", columns: 2 });
+  });
+
   it("drops a stored attribute token whose attribute no longer exists", () => {
     const tokens = effectiveAttributeFlowTokens(
       section({
