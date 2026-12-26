@@ -65,7 +65,9 @@ def legacy_get_anchor(
     and the explicit ``tenant_id`` filter are preserved unchanged — callers
     map ``None`` to the exact former ``NOT_FOUND`` error.
     """
-    model = _ANCHOR_MODELS[entity_type]
+    model = _ANCHOR_MODELS.get(entity_type)
+    if model is None:
+        return None
 
     TenantContext.set_tenant(tenant_id)
     try:

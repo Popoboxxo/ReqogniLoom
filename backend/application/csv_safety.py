@@ -19,7 +19,7 @@ from typing import Any
 #: Google Sheets) interprets as the start of a formula rather than literal
 #: text. A cell beginning with any of these is prefixed with a single quote
 #: on export — the OWASP-documented CSV-injection mitigation.
-CSV_FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
+CSV_FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def neutralize_csv_formula(value: Any) -> Any:
@@ -41,7 +41,10 @@ def neutralize_csv_formula(value: Any) -> Any:
         The original value, or the string prefixed with ``'`` if it starts
         with one of :data:`CSV_FORMULA_TRIGGERS`.
     """
-    if isinstance(value, str) and value.startswith(CSV_FORMULA_TRIGGERS):
+    if isinstance(value, str) and (
+        value.startswith(CSV_FORMULA_TRIGGERS)
+        or value.lstrip().startswith(CSV_FORMULA_TRIGGERS)
+    ):
         return "'" + value
     return value
 

@@ -475,8 +475,8 @@ class CaptureService(ServiceBase):
                 "This workspace already has "
                 f"{CAPTURE_MAX_OPEN_SUGGESTIONS} open suggestions; review them "
                 "before capturing more.",
-                limit="open_suggestions",
-                value=CAPTURE_MAX_OPEN_SUGGESTIONS,
+                quota="open_suggestions",
+                limit=CAPTURE_MAX_OPEN_SUGGESTIONS,
             )
 
         # 9. One stateless model call ------------------------------------
@@ -666,8 +666,8 @@ class CaptureService(ServiceBase):
             raise CaptureRateLimitedError(
                 f"Capture is limited to {CAPTURE_CALLS_PER_HOUR} calls per hour "
                 "per key and workspace.",
-                limit="calls_per_hour",
-                value=CAPTURE_CALLS_PER_HOUR,
+                quota="calls_per_hour",
+                limit=CAPTURE_CALLS_PER_HOUR,
             )
 
     # ------------------------------------------------------------------
@@ -771,7 +771,7 @@ class CaptureService(ServiceBase):
             raise CaptureRateLimitedError(
                 "The daily token budget is exhausted; capture stops until it "
                 "resets.",
-                limit="daily_tokens",
+                quota="daily_tokens",
             )
 
         prompt = self._build_prompt(ctx, workspace_id, redacted_text, existing)
