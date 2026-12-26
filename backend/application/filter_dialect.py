@@ -297,7 +297,7 @@ def _tokenize(expression: str, limits: FilterLimits) -> list[_Token]:
                             "\\": "\\",
                             "'": "'",
                             '"': '"',
-                        }.get(escaped, escaped)
+                        }.get(escaped, "\\" + escaped)
                     )
                 else:
                     buffer.append(current)
