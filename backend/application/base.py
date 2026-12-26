@@ -1186,6 +1186,9 @@ class ServiceBase:
 
 
 __all__ = [
+    "AdoptionHashMismatchError",
+    "AllocationConflictError",
+    "AnchorsPresentError",
     "BaselineGateBlockedError",
     "ChangeImpactAdoptConflictError",
     "ChangeImpactGateError",
@@ -1207,12 +1210,14 @@ __all__ = [
     "OptimisticLockError",
     "PermissionDeniedError",
     "ProducerContextRequiredError",
+    "ReleaseStateError",
     "ReleaseTooLargeError",
     "ServiceBase",
     "SuppressionExpiredError",
     "ValidationError",
     "WaiverFindingNotBlockingError",
     "WaiverReasonPolicyViolation",
+    "WorkflowFrozenError",
     "WorkflowInitializationFailedError",
     "is_producer_context",
     "llm_error_for_code",

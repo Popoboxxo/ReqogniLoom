@@ -415,7 +415,7 @@ class DocumentService(ServiceBase):
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        workspace = Workspace.objects.filter(id=workspace_id, tenant_id=ctx.tenant_id).first()
         if workspace is None:
             raise NotFoundError(f"Workspace {workspace_id} not found")
 

@@ -244,6 +244,8 @@ class AttributeCatalogService(ServiceBase):
         include_deprecated: bool = False,
     ) -> list[dict[str, Any]]:
         """Search the catalog by a required ``name`` substring (+ filters)."""
+        ServiceBase._assert_permission(ctx, "admin")
+        self._set_tenant_context(ctx)
         if not query or not str(query).strip():
             raise AttributeSchemaError(["'query' is required for a catalog search"])
         return self.list_entries(
