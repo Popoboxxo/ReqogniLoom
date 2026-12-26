@@ -37,6 +37,9 @@ export function useAllowedTransitions(
       return;
     }
     let cancelled = false;
+    // M-158: never show the previous artifact's transitions while the next
+    // artifact is still loading.
+    setTransitions([]);
     setIsLoading(true);
     setError(null);
     const load = async (): Promise<void> => {

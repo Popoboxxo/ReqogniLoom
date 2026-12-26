@@ -207,7 +207,9 @@ describe("TraceabilityView (REQ-053 smoke tests)", () => {
 
     render(<TraceabilityView />);
 
-    expect(screen.getByRole("status")).toBeInTheDocument();
+    // The loading panel carries the status role; the Spinner inside adds its
+    // own status live region (M-141), so pin the panel rather than a count.
+    expect(screen.getByTestId("traceability-loading")).toHaveAttribute("role", "status");
   });
 
   it("[REQ-053] renders traceability-view container after data resolves", async () => {

@@ -17,6 +17,13 @@ describe("classifyUserError", () => {
     expect(classifyUserError(new Error("Load failed"))).toBe("network");
   });
 
+  it("M-1039: does not classify a programming TypeError as a network error", () => {
+    expect(classifyUserError(new TypeError("Cannot read properties of undefined"))).toBe("generic");
+    expect(
+      extractApiErrorMessage(new TypeError("cannot read properties of undefined (reading 'x')"))
+    ).toBe("cannot read properties of undefined (reading 'x')");
+  });
+
   it("classifies timeouts, statuses and unknown values", () => {
     expect(classifyUserError(new RequestTimeoutError("/x", 1000))).toBe("timeout");
     expect(classifyUserError(new ApiRequestError({ status: 429, message: "slow down" }))).toBe(

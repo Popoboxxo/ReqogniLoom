@@ -84,6 +84,12 @@ describe("isSaveShortcutEvent", () => {
       isSaveShortcutEvent(new KeyboardEvent("keydown", { ...CTRL_S, isComposing: true }))
     ).toBe(false);
   });
+
+  it("M-1069: ignores auto-repeat keydown events from a held chord", () => {
+    expect(isSaveShortcutEvent(new KeyboardEvent("keydown", { ...CTRL_S, repeat: true }))).toBe(
+      false
+    );
+  });
 });
 
 describe("useSaveShortcut", () => {
