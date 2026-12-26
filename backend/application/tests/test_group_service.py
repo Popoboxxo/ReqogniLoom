@@ -94,6 +94,49 @@ def test_move_member_reorders_without_touching_tiers():
     )
 
 
+def test_move_member_after_legacy_null_sort_key_anchor():
+    """Legacy NULL ``sort_key`` members get concrete keys and a real anchor.
+
+    Rows created before migration 0137 have no ``sort_key``. Moving one member
+    behind another must backfill both keys in their current display order and
+    place the moved row behind the anchor with a distinct key — not at the
+    front with a duplicate key.
+    """
+    tenant, workspace, ctx = _env("group-legacy-null")
+    service = GroupService()
+    first = _requirement(tenant, workspace, "LegacyFirst")
+    second = _requirement(tenant, workspace, "LegacySecond")
+    group = service.create(workspace.id, "Legacy", ctx)
+    service.add_member(group.id, first.id, ctx)
+    service.add_member(group.id, second.id, ctx)
+    TraceLink.unscoped.filter(
+        target_id=group.id, link_type="grouped-in"
+    ).update(sort_key=None)
+
+    legacy_members = service.members(group.id, ctx)
+    assert all(row["sort_key"] is None for row in legacy_members)
+    assert len(legacy_members) == 2
+    moving_row, anchor_row = legacy_members[0], legacy_members[1]
+    moving_req_id = (
+        first.id
+        if str(first.artifact_id) == moving_row["requirement_artifact_id"]
+        else second.id
+    )
+
+    service.move_member(
+        group.id, moving_req_id, ctx, after_id=anchor_row["trace_link_id"]
+    )
+
+    rows = service.members(group.id, ctx)
+    assert [row["requirement_artifact_id"] for row in rows] == [
+        anchor_row["requirement_artifact_id"],
+        moving_row["requirement_artifact_id"],
+    ]
+    keys = [row["sort_key"] for row in rows]
+    assert all(key is not None for key in keys)
+    assert len(set(keys)) == len(keys)
+
+
 # ---------------------------------------------------------------------------
 # Workspace boundary (review finding 2026-11-25, MAJOR)
 # ---------------------------------------------------------------------------

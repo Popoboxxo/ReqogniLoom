@@ -123,6 +123,33 @@ class GroupService(ServiceBase):
                 "Requirement belongs to a different workspace than the group."
             )
 
+    def _normalize_member_sort_keys(self, group_id: UUID) -> None:
+        """Backfill NULL ``sort_key`` membership rows of one group.
+
+        Legacy membership rows created before migration 0137 carry a NULL
+        ``sort_key``. ``members()`` orders them after the keyed rows (NULLS
+        LAST) by ``created_at, id``, so give those rows distinct keys after the
+        current maximum in exactly that order. That preserves the displayed
+        order while guaranteeing every member has a concrete insertion anchor.
+        Must be called inside ``transaction.atomic()``.
+        """
+        links = list(
+            TraceLink.objects.select_for_update()
+            .filter(target_id=group_id, link_type=_MEMBER_LINK)
+            .order_by("created_at", "id")
+        )
+        if not any(link.sort_key is None for link in links):
+            return
+        existing_keys = [link.sort_key for link in links if link.sort_key is not None]
+        previous_key = max(existing_keys) if existing_keys else None
+        for link in links:
+            if link.sort_key is not None:
+                continue
+            new_key = key_between(previous_key, None)
+            TraceLink.objects.filter(id=link.id).update(sort_key=new_key)
+            link.sort_key = new_key
+            previous_key = new_key
+
     def add_member(
         self,
         group_id: UUID,
@@ -145,28 +172,29 @@ class GroupService(ServiceBase):
         ).exists():
             raise ValidationError("Requirement is already a member of this group.")
 
-        before_key = None
-        after_key = None
-        if after_id is not None:
-            anchor = TraceLink.objects.filter(
-                id=after_id, target_id=group.id, link_type=_MEMBER_LINK
-            ).first()
-            if anchor is None:
-                raise ValidationError("after_id is not a member of this group.")
-            before_key = anchor.sort_key
-        else:
-            last = (
-                TraceLink.objects.filter(
-                    target_id=group.id, link_type=_MEMBER_LINK
-                )
-                .exclude(sort_key__isnull=True)
-                .order_by("-sort_key")
-                .first()
-            )
-            before_key = last.sort_key if last else None
-            after_key = None
-
         with transaction.atomic():
+            self._normalize_member_sort_keys(group.id)
+            before_key = None
+            after_key = None
+            if after_id is not None:
+                anchor = TraceLink.objects.filter(
+                    id=after_id, target_id=group.id, link_type=_MEMBER_LINK
+                ).first()
+                if anchor is None:
+                    raise ValidationError("after_id is not a member of this group.")
+                before_key = anchor.sort_key
+            else:
+                last = (
+                    TraceLink.objects.filter(
+                        target_id=group.id, link_type=_MEMBER_LINK
+                    )
+                    .exclude(sort_key__isnull=True)
+                    .order_by("-sort_key")
+                    .first()
+                )
+                before_key = last.sort_key if last else None
+                after_key = None
+
             return TraceLink.objects.create(
                 tenant_id=group.tenant_id,
                 source_id=requirement_artifact_id,
@@ -203,50 +231,54 @@ class GroupService(ServiceBase):
         group = self._group(group_id)
         requirement_artifact_id = self._requirement_artifact_id(requirement_id)
         self._assert_member_in_group_workspace(group, requirement_artifact_id)
-        row = TraceLink.objects.filter(
-            source_id=requirement_artifact_id,
-            target_id=group.id,
-            link_type=_MEMBER_LINK,
-        ).first()
-        if row is None:
-            raise NotFoundError("Requirement is not a member of this group.")
+        with transaction.atomic():
+            self._normalize_member_sort_keys(group.id)
+            row = TraceLink.objects.filter(
+                source_id=requirement_artifact_id,
+                target_id=group.id,
+                link_type=_MEMBER_LINK,
+            ).first()
+            if row is None:
+                raise NotFoundError("Requirement is not a member of this group.")
 
-        if after_id is None:
-            following = (
-                TraceLink.objects.filter(target_id=group.id, link_type=_MEMBER_LINK)
-                .exclude(id=row.id)
-                .exclude(sort_key__isnull=True)
-                .order_by("sort_key")
-                .first()
-            )
-            before_key, after_key = None, (following.sort_key if following else None)
-        else:
-            anchor = (
-                TraceLink.objects.filter(
-                    id=after_id, target_id=group.id, link_type=_MEMBER_LINK
+            if after_id is None:
+                following = (
+                    TraceLink.objects.filter(target_id=group.id, link_type=_MEMBER_LINK)
+                    .exclude(id=row.id)
+                    .exclude(sort_key__isnull=True)
+                    .order_by("sort_key")
+                    .first()
                 )
-                .exclude(id=row.id)
-                .first()
-            )
-            if anchor is None:
-                raise ValidationError("after_id is not a member of this group.")
-            next_member = (
-                TraceLink.objects.filter(
-                    target_id=group.id,
-                    link_type=_MEMBER_LINK,
-                    sort_key__gt=anchor.sort_key,
+                before_key, after_key = None, (
+                    following.sort_key if following else None
                 )
-                .exclude(id=row.id)
-                .order_by("sort_key")
-                .first()
-            )
-            before_key = anchor.sort_key
-            after_key = next_member.sort_key if next_member else None
+            else:
+                anchor = (
+                    TraceLink.objects.filter(
+                        id=after_id, target_id=group.id, link_type=_MEMBER_LINK
+                    )
+                    .exclude(id=row.id)
+                    .first()
+                )
+                if anchor is None:
+                    raise ValidationError("after_id is not a member of this group.")
+                next_member = (
+                    TraceLink.objects.filter(
+                        target_id=group.id,
+                        link_type=_MEMBER_LINK,
+                        sort_key__gt=anchor.sort_key,
+                    )
+                    .exclude(id=row.id)
+                    .order_by("sort_key")
+                    .first()
+                )
+                before_key = anchor.sort_key
+                after_key = next_member.sort_key if next_member else None
 
-        new_key = key_between(before_key, after_key)
-        TraceLink.objects.filter(id=row.id).update(sort_key=new_key)
-        row.sort_key = new_key
-        return row
+            new_key = key_between(before_key, after_key)
+            TraceLink.objects.filter(id=row.id).update(sort_key=new_key)
+            row.sort_key = new_key
+            return row
 
     def members(self, group_id: UUID, ctx: AuthContext) -> list[dict]:
         self._set_tenant_context(ctx)
