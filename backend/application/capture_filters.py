@@ -33,7 +33,7 @@ __all__ = [
 MIN_MESSAGE_LENGTH = 40
 
 #: Characters that make a client treat the line as a command, not a message.
-_COMMAND_PREFIXES = ("/", "!", "$", "#", ">")
+_COMMAND_PREFIXES = ("/", "!", "$")
 
 #: A line that looks like source code or a log record. Used for the *paste*
 #: rule: a message is a paste when MOST of its non-empty lines match.
@@ -48,7 +48,8 @@ _CODE_OR_LOG_LINE = re.compile(
       | \d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}          # timestamp
       | \s*(?:INFO|DEBUG|WARN|WARNING|ERROR|FATAL|TRACE)\b
       | \s*(?:Traceback|File\s+"|at\s+[\w.$]+\()
-      | \s*[\w.$-]+\s*[:=]\s*\S+\s*$   # key: value / key=value line
+      | \s*[\w.$-]+\s*=\s*\S+\s*$     # key=value assignment
+      | \s*[\w.$-]+:\S+\s*$            # key:value without whitespace
     )""",
     re.VERBOSE,
 )
