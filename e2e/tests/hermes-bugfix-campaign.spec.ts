@@ -231,6 +231,17 @@ test.describe('[REQ-134] API-Key Management — retrieve endpoint', () => {
     await ctx.dispose();
   });
 
+  // Release the key this run created: without it every run leaks one active
+  // key towards the 10-key cap (revokeAllApiKeys in beforeAll only frees keys
+  // from earlier runs, so the account drifts upwards anyway).
+  test.afterAll(async () => {
+    try {
+      await revokeAllApiKeys(await getAuthToken());
+    } catch {
+      // cleanup is best-effort — never turn a report into a failure.
+    }
+  });
+
   test('[REQ-134] GET /api/v1/api-keys/ returns 200 with list', async ({ request }) => {
     const response = await request.get(`${BACKEND_URL}/api/v1/api-keys/`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -682,6 +693,15 @@ test.describe('[REQ-129] MCP tools/list deduplication', () => {
     const body = await resp.json();
     mcpKey = body.plaintext;
     await ctx.dispose();
+  });
+
+  // Release the key this run created (see the REQ-134 describe above).
+  test.afterAll(async () => {
+    try {
+      await revokeAllApiKeys(await getAuthToken());
+    } catch {
+      // cleanup is best-effort — never turn a report into a failure.
+    }
   });
 
   test('[REQ-129] tools/list returns no duplicate tool names', async ({ request }) => {
