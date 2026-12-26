@@ -1897,7 +1897,13 @@ class ChangeImpactEngine(ServiceBase):
                 run.id,
                 exc_info=True,
             )
-            self._clear_llm_provenance(run)
+            try:
+                self._clear_llm_provenance(run)
+            except Exception:  # noqa: BLE001 - advisory cleanup must not fail the run
+                logger.exception(
+                    "Failed to clear LLM provenance for change-impact run %s",
+                    run.id,
+                )
 
     def _annotation_findings(
         self, run: ChangeImpactRun
@@ -2114,10 +2120,14 @@ class ChangeImpactEngine(ServiceBase):
 
 def _to_decimal(value: Any) -> Decimal:
     """Return *value* as a ``Decimal`` clamped to ``[0, 1]``."""
+    if value is None:
+        return _ZERO
     if isinstance(value, Decimal):
         number = value
     else:
         number = Decimal(str(value))
+    if not number.is_finite():
+        return _ZERO
     if number < _ZERO:
         return _ZERO
     if number > _ONE:
