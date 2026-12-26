@@ -380,8 +380,19 @@ def _attributes_by_section(
     """
     by_section: dict[str, list[dict]] = {}
     for attribute in attributes:
+        if not isinstance(attribute, dict):
+            raise ProtocolValidationError(
+                f"Attribute of {artifact_type!r} must be a mapping, got "
+                f"{type(attribute).__name__}."
+            )
         if not attribute.get("ai_elicit"):
             continue
+        name = attribute.get("name")
+        if not isinstance(name, str) or not name.strip():
+            raise ProtocolValidationError(
+                f"Elicitable attribute of {artifact_type!r} is missing a "
+                "non-empty 'name'."
+            )
         attribute_type = attribute.get("type")
         if attribute_type == "widget":
             # Issue #1991: a widget is a VIEW over core fields (ADR's
@@ -402,7 +413,7 @@ def _attributes_by_section(
             ):
                 continue
             raise ProtocolValidationError(
-                f"Widget {attribute['name']!r} of {artifact_type!r} is marked "
+                f"Widget {name!r} of {artifact_type!r} is marked "
                 "ai_elicit but none of its bound fields is elicitable; "
                 "an interview cannot ask a widget."
             )
@@ -411,10 +422,16 @@ def _attributes_by_section(
             # type to free text, so a misconfigured definition produced a
             # broken interview instead of a readable error. Reject explicitly.
             raise ProtocolValidationError(
-                f"Attribute {attribute['name']!r} of {artifact_type!r} has "
+                f"Attribute {name!r} of {artifact_type!r} has "
                 f"unsupported type {attribute_type!r} for an interview field."
             )
-        by_section.setdefault(attribute["section"], []).append(attribute)
+        section = attribute.get("section")
+        if not isinstance(section, str) or not section.strip():
+            raise ProtocolValidationError(
+                f"Attribute {name!r} of {artifact_type!r} is missing a "
+                "non-empty 'section'."
+            )
+        by_section.setdefault(section, []).append(attribute)
 
     if not by_section:
         raise ProtocolValidationError(
