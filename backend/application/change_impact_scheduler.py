@@ -179,10 +179,11 @@ def _stale_change_requests(
         ChangeImpactRun.objects.filter(
             workspace_id=workspace_id, change_request_id__in=item_ids
         )
-        .order_by("created_at")
+        .order_by("created_at", "id")
         .values("change_request_id", "created_at")
     ):
-        # Ordered ascending, so the last write per CR is the newest run.
+        # Ascending (created_at, id), so the last write per CR is the newest
+        # run; id deterministically breaks ties between equal timestamps.
         latest_by_cr[run["change_request_id"]] = run["created_at"]
 
     cutoff = now - timedelta(hours=max(1, int(interval_hours)))
