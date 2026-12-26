@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0-beta.18] — 2026-12-26
+
+### Fixed
+- fix(release): the `v1.9.0-beta.17` Docker CI gate exposed four pre-existing full-CI failures on `main` (#2664) — the `risk.reset_override` MCP tool is now exported to the tool manifest (380 tools, 52 prefixes, 207 write entries) with updated policy baselines and counts; the risk reset-override 200 response documents the additive reaction-rule `warnings`; import idempotency aborts receive the request fingerprint again so CSV/ReqIF failure paths return their 400/422 result envelopes instead of raising `TypeError` (500); the reaction-rule modules are recorded in the existing architecture import-cycle allowlist.
+- fix(docs): remaining 379-tool references in `AGENTS.md`, `CLAUDE.md`, `README.md`, `docs/agent-templates/README.md`, `clients/registry.yaml` and `docs/api/MCP-SURFACE.md` updated to the 380-tool manifest, the MCP surface §2 table was regenerated, and reset-override reuses the existing `RiskUpdateResponseSerializer` schema so the OpenAPI contract snapshot stays stable (#2665).
+
 ## [1.9.0-beta.17] — 2026-12-26
 
 ### Added
