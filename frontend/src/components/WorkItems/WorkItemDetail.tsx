@@ -26,6 +26,16 @@ import { WorkItemEditForm } from "./WorkItemEditForm";
 import { workItemKindLabel, workItemKindVariant, workItemStatusLabel } from "./workItemLabels";
 import styles from "./WorkItems.module.css";
 
+/** M-451: locale-aware activity timestamp instead of an ISO string slice. */
+function formatActivityTimestamp(raw: string): string {
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(parsed);
+}
+
 export interface WorkItemDetailProps {
   item: WorkItem;
   canWrite: boolean;
@@ -222,7 +232,7 @@ export function WorkItemDetail({
         {t("work_items.lastActivity", {
           actor: item.last_actor || t("work_items.unknownActor"),
           date: item.last_activity_at
-            ? item.last_activity_at.slice(0, 16).replace("T", " ")
+            ? formatActivityTimestamp(item.last_activity_at)
             : t("work_items.never"),
         })}
       </p>

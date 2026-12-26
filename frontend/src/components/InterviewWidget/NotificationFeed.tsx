@@ -98,12 +98,11 @@ export function NotificationFeed({
       )}
 
       {status === "success" && notifications.length > 0 && (
-        // The menu region exists only when it has menuitems in it — an empty
-        // `role="menu"` is a widget with nothing in it, which is what the
-        // empty state above is for.
-        <div
+        // M-261: a labelled nav + native buttons is fully Tab-operable; a
+        // `role="menu"` widget would require Arrow/Escape keyboard handling
+        // that this list does not implement.
+        <nav
           className={styles.menu}
-          role="menu"
           aria-label={t("notifications.ariaLabel", "Notifications")}
           data-testid="interview-widget-notifications-menu"
         >
@@ -112,7 +111,6 @@ export function NotificationFeed({
               <li key={notification.id}>
                 <button
                   type="button"
-                  role="menuitem"
                   className={
                     notification.read
                       ? `${styles.item} btn-ghost`
@@ -137,7 +135,7 @@ export function NotificationFeed({
               {t("notifications.markAllRead", "Mark all as read")}
             </button>
           </div>
-        </div>
+        </nav>
       )}
     </div>
   );

@@ -1,0 +1,28 @@
+/* M-280: form-content styles for <CreateWorkspaceModal> (Ratchet #876);
+ * overlay/panel/header chrome comes from <Dialog>, field hints from FieldHints. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+}
+
+.label {
+  font-weight: 600;
+  display: block;
+  margin-bottom: var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
