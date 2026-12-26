@@ -115,7 +115,7 @@ context_file:
 variables:
   PROJECT_NAME: ReqogniLoom
   PROJECT_DESCRIPTION: AI-natives Requirements- und Test-Management-Tool mit MBSE-kompatibler
-    Artefakt-Zerlegung, REST API + nativem MCP Server (52 Tool-Gruppen-Präfixe, 379
+    Artefakt-Zerlegung, REST API + nativem MCP Server (52 Tool-Gruppen-Präfixe, 380
     Tools), LLM-Adapter (Anthropic/OpenAI/Ollama/Azure/opencode_go/mock), Multi-Tenancy mit Row-Level-Isolation,
     20 built-in Trace-Link-Typen (tenant-extensibler Katalog), Baselines (3 Scopes)
     mit Feld-Diff, AI-Long-Term-Memory (pgvector; optional Honcho/Qdrant), 3 Rigor-Presets
@@ -185,7 +185,7 @@ variables:
     (admin/editor/viewer/approver) plus Item-Level-Permissions (read/write/none); OpenAPI via
     drf-spectacular) und nativer MCP Server unter /mcp/ (JSON-RPC 2.0; Transports: Streamable
     HTTP, SSE und stdio-Bridge; /api/v1/mcp/ ist ein deprecated Alias mit
-    Deprecation-/Sunset-Headern; 52 Tool-Gruppen-Präfixe mit 379 Tools laut
+    Deprecation-/Sunset-Headern; 52 Tool-Gruppen-Präfixe mit 380 Tools laut
     docs/agent-templates/tool-manifest.json; API-Key `reqlo_*`).
     Domänen-Artefakte: StakeholderNeed, Requirement, ArchitectureElement, TestCase, TestRun,
     TestPlan, Adr, Risk, Issue, Document, WorkItem, Goal, MainGoal, ChangeRequest, Milestone,
@@ -225,7 +225,7 @@ variables:
       memory/                                # AI Long-Term Memory (Workspace + Tenant-global)
       application/                           # Layer 2 (109 *_service.py Domain-Services, Single Entry Point; Zählbasis: `find backend -name '*_service.py' -not -path '*/tests/*'` = SSOT in scripts/generate_doc_counts.py)
       rest_api/                              # Layer 3 (DRF ViewSets + drf-spectacular OpenAPI)
-      mcp_server/                            # Layer 3 (MCP-Tool-Registry: 379 Tools, 52 Gruppen)
+      mcp_server/                            # Layer 3 (MCP-Tool-Registry: 380 Tools, 52 Gruppen)
       diagram/                               # Ext (SVG/PNG/Mermaid/PlantUML Renderer)
       icd/                                   # Ext (Interface Control Document Management)
       se_metrics/                            # Ext (KPI-Aggregation, Read-Model)
@@ -288,7 +288,7 @@ variables:
     scripts/build.sh                   — Release-Build mit APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME
   KEY_PATTERNS: |-
     - Django REST Framework (DRF): 31 ViewSets über 36 Router-Registrierungen plus explizite APIView-Routen
-    - MCP-Server (JSON-RPC 2.0) mit 52 Tool-Gruppen-Präfixen und 379 Tools (kanonisches Manifest:
+    - MCP-Server (JSON-RPC 2.0) mit 52 Tool-Gruppen-Präfixen und 380 Tools (kanonisches Manifest:
       docs/agent-templates/tool-manifest.json, Drift-Gate: backend/mcp_server/tests/test_tool_manifest_drift.py);
       kanonischer Pfad /mcp/, /api/v1/mcp/ nur noch deprecated Alias
     - Funktionskatalog docs/FEATURE_CATALOG.md: generiertes Inventar (UI-Routen, Entities, REST-Pfade,
@@ -490,7 +490,7 @@ variables:
     6. git tag v<version> (z.B. v1.9.0-beta.15) und Tag pushen — der Tag-Push ist der Release-Trigger für ZWEI voneinander unabhängige Pipelines: .github/workflows/docker-publish.yml publiziert die Server-Images nach GHCR, .github/workflows/android-release.yml baut Debug- und Release-APK (`gradle :app:assembleDebug :app:assembleRelease -PappVersion=<version>` in android/) und hängt den signierten Release-APK an das GitHub-Release des Tags. VORAUSSETZUNG für den Android-Teil: VERSION muss exakt dem Tag ohne "v"-Präfix entsprechen (der Job bricht sonst mit "bump VERSION before tagging" ab, DEV-07) UND alle vier Secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD müssen im Repository hinterlegt sein — fehlen sie, schlägt der Job absichtlich fehl (Signatur-Gate gegen 03:7F:47:FC…) und das Release bleibt unvollständig. ZWEITE VORAUSSETZUNG: das `release`-Environment muss die Schutzregel `required_reviewers` tragen — der `release-apks`-Job deklariert `environment: release` und fährt vor jedem Write einen fail-closed Preflight, der ohne diese Regel abbricht (gleicher Mechanismus wie das `staging`-Gate in docker-publish.yml). Ein Tag-Push released den APK deshalb NICHT mehr automatisch: er wartet auf ein freigegebenes Deployment im `release`-Environment. Die vier Secrets UND die Reviewer-Regel sind beide Voraussetzungen; wer die Schutzregel löscht, bekommt einen fehlschlagenden Job statt einer stillen Publikation.
     7. Verifikation nach dem Tag-Push: beide CI-Läufe (docker-publish, android-release) grün — docker-publish erst nach Freigabe des `staging`-Deployments, android-release erst nach Freigabe des `release`-Deployments (ein Tag-Push allein released keinen APK); am GitHub-Release des Tags hängt `reqogniloom-android-<version>-release.apk` (signiert), der Debug-APK liegt nur als CI-Artifact vor; GET /api/v1/version/ liefert APP_VERSION/GIT_COMMIT_SHA/BUILD_TIME. Client-Publishing (npm, Marketplace, MCP-Registry, Client-Artefakte) ist NICHT Teil des Tag-Push-Pfads — es bleibt manuell per `workflow_dispatch` (`enable_publish=false`).
     8. `docker compose -f deploy/docker-compose.yml --project-directory . push` (optional, Self-Hosted-First)
-    Stand VERSION 1.9.0-beta.17: 106 E2E-Spec-Dateien unter e2e/tests/ (4 CI-Shards), MCP-Katalog 379 Tools in 52 Gruppen. Die Dateizahlen der Unit-Test-Suiten (Backend `test_*.py` unter backend/, Frontend `*.test.ts`/`*.test.tsx` unter frontend/src/) stehen bewusst NICHT hier: sie sind volatil — jeder PR, der eine Testdatei hinzufügt, würde die Angabe still veralten lassen — und werden bei Bedarf gemessen, Single Source of Truth ist `python3 scripts/generate_doc_counts.py` (Schlüssel `backend_test_files`/`frontend_test_files`, am HEAD gemessen). Release-Reports liegen unter docs/se/reports/ — der jüngste ist RELEASE_v1.9.0-beta.15.md, davor RELEASE_v1.9.0-beta.12.md, RELEASE_v1.9.0-beta.8.md, RELEASE_v1.9.0-beta.6.md und RELEASE_v1.9.0-beta.1.md sowie (bis beta.18) RELEASE_v1.8.0-beta.x.md; für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt ein Report. Anzahl der pytest-/Playwright-Testfälle ist ebenfalls bewusst NICHT hier hinterlegt — sie nur per Testlauf ermitteln (`make test-backend`, `make test-frontend`, `npm run test:e2e` in e2e/), CI-Zahlen stehen im jeweiligen Release-Report.
+    Stand VERSION 1.9.0-beta.17: 106 E2E-Spec-Dateien unter e2e/tests/ (4 CI-Shards), MCP-Katalog 380 Tools in 52 Gruppen. Die Dateizahlen der Unit-Test-Suiten (Backend `test_*.py` unter backend/, Frontend `*.test.ts`/`*.test.tsx` unter frontend/src/) stehen bewusst NICHT hier: sie sind volatil — jeder PR, der eine Testdatei hinzufügt, würde die Angabe still veralten lassen — und werden bei Bedarf gemessen, Single Source of Truth ist `python3 scripts/generate_doc_counts.py` (Schlüssel `backend_test_files`/`frontend_test_files`, am HEAD gemessen). Release-Reports liegen unter docs/se/reports/ — der jüngste ist RELEASE_v1.9.0-beta.15.md, davor RELEASE_v1.9.0-beta.12.md, RELEASE_v1.9.0-beta.8.md, RELEASE_v1.9.0-beta.6.md und RELEASE_v1.9.0-beta.1.md sowie (bis beta.18) RELEASE_v1.8.0-beta.x.md; für 1.9.0-beta.9 bis 1.9.0-beta.11 fehlt ein Report. Anzahl der pytest-/Playwright-Testfälle ist ebenfalls bewusst NICHT hier hinterlegt — sie nur per Testlauf ermitteln (`make test-backend`, `make test-frontend`, `npm run test:e2e` in e2e/), CI-Zahlen stehen im jeweiligen Release-Report.
   SE_MIN_DEPTH: 1
   SE_MAX_DEPTH: 4
   SE_MAX_CRITIC_ITERATIONS: 1

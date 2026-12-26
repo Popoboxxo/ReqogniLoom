@@ -896,12 +896,16 @@ def _finalize_import_idempotency(
             user_id=ctx.user_id,
             endpoint=endpoint,
             key=idem_key,
+            fingerprint=fingerprint or "",
         )
 
 
 
 def _abort_import_idempotency(
-    ctx: Any, endpoint: str, idem_key: str | None
+    ctx: Any,
+    endpoint: str,
+    idem_key: str | None,
+    fingerprint: str | None = None,
 ) -> None:
     """Release a failed import's idempotency claim (ADR-014 §3)."""
     if idem_key:
@@ -910,6 +914,7 @@ def _abort_import_idempotency(
             user_id=ctx.user_id,
             endpoint=endpoint,
             key=idem_key,
+            fingerprint=fingerprint or "",
         )
 
 
@@ -1026,6 +1031,7 @@ class CsvImportView(APIView):
         lang: str,
         idem_key: str | None,
         *,
+        fingerprint: str | None = None,
         dry_run: bool = False,
         conflict_policy: str = "version-guard",
         reconcile_status: bool = False,
@@ -1052,16 +1058,22 @@ class CsvImportView(APIView):
                 None,
             )
         except ValidationError as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             return None, Response(
                 build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except (NotFoundError, PermissionDeniedError) as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             return None, _service_error_response(exc, lang)
         except Exception as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             logger.exception("CsvImportView: unhandled exception")
             return None, _service_error_response(exc, lang)
 
@@ -1179,6 +1191,7 @@ class CsvImportView(APIView):
             ctx,
             lang,
             idem_key,
+            fingerprint=fingerprint,
             dry_run=dry_run,
             conflict_policy=conflict_policy,
             reconcile_status=reconcile_status,
@@ -1579,6 +1592,7 @@ class ReqifImportView(APIView):
         lang: str,
         dry_run: bool,
         idem_key: str | None,
+        fingerprint: str | None = None,
     ) -> tuple[Any, Response | None]:
         """Run ReqifImportService.import_reqif and map failures to Responses.
 
@@ -1601,7 +1615,9 @@ class ReqifImportView(APIView):
                 None,
             )
         except ReqifParseError as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             if contract_v2:
                 # ADR-014 §2: file-level parse error -> 422 PARSE_ERROR.
                 parse_result = ReqifImportResult.parse_failure(
@@ -1618,7 +1634,9 @@ class ReqifImportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except ValidationError as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             return None, Response(
                 _with_request_id(
                     build_error_response("VALIDATION_ERROR", lang, message=str(exc))
@@ -1626,10 +1644,14 @@ class ReqifImportView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except (NotFoundError, PermissionDeniedError) as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             return None, _service_error_response(exc, lang)
         except Exception as exc:
-            _abort_import_idempotency(ctx, self._IDEMPOTENCY_ENDPOINT, idem_key)
+            _abort_import_idempotency(
+                ctx, self._IDEMPOTENCY_ENDPOINT, idem_key, fingerprint
+            )
             logger.exception("ReqifImportView: unhandled exception")
             return None, _service_error_response(exc, lang)
 
@@ -1782,7 +1804,7 @@ class ReqifImportView(APIView):
                 return idem_error
 
         result, import_error = self._run_reqif_import(
-            reqif_text, pk, ctx, lang, dry_run, idem_key
+            reqif_text, pk, ctx, lang, dry_run, idem_key, fingerprint=fingerprint
         )
         if import_error is not None:
             return import_error

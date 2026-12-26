@@ -242,7 +242,7 @@ def test_manifest_lists_it_once_as_read_and_the_count_is_current() -> None:
     # AUD-043's removal of the six duplicate ``{prefix}.delete`` tools plus the
     # TestPlan ``delete`` spelling retired by the generic group (382 -> 375) and
     # #2592's interview workflow pair (375 -> 377).
-    assert manifest["tool_count"] == 379
+    assert manifest["tool_count"] == 380
     assert manifest["tool_count"] == len(manifest["tools"])
 
 

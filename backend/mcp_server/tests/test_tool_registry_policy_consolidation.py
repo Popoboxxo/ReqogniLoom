@@ -120,7 +120,7 @@ def test_write_tool_names_are_pinned() -> None:
     # #2592 added the `interview.transition` write (the generic
     # single-transition tool, same engine path as `artifact.transition`):
     # 205 -> 206.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 206
+    assert len(registry._WRITE_TOOL_PREFIXES) == 207
 
 
 def test_read_only_tool_names_are_pinned() -> None:

@@ -471,6 +471,13 @@ CYCLIC_SCC_ALLOWLIST: tuple[tuple[frozenset[str], str, str], ...] = (
                 # D5 (2026-12-15): the WorkItem capture adapter reaches
                 # work_item_service, which loops back through the same seam.
                 "application.work_item_service",
+                # #2603 (2026-12-26): reaction rules join the same pre-existing
+                # ServiceBase/event-bus/task SCC through the risk/artifact
+                # write hooks; same architectural debt, same decomposition
+                # ticket, no new cycle class.
+                "application.reaction_rule_service",
+                "application.reaction_rules.engine",
+                "application.reaction_rules.runner",
             }
         ),
         "2026-11-21",
