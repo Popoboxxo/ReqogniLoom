@@ -39,8 +39,10 @@ export function InstallAppEntry(): JSX.Element | null {
   if (standalone || dismissed) return null;
 
   const onInstall = async (): Promise<void> => {
-    if (platform !== "android" || !canInstall) {
-      setHintOpen(true);
+    // M-1660: the iOS share-menu sheet is iOS-only; every other platform uses
+    // the real prompt when the browser offers one (desktop Chromium included).
+    if (!canInstall) {
+      if (platform === "ios") setHintOpen(true);
       return;
     }
     try {
