@@ -2383,6 +2383,8 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             carrier = self._field_carrier(
                 carrier_model if carrier_model is not None else Artifact, name
             )
+            if carrier is None:
+                continue
             if carrier == "type" and carrier_model is not None:
                 type_updates[name] = before
             elif name in _ARTIFACT_ACTOR_FIELDS:
