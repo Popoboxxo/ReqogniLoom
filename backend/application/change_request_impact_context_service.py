@@ -1079,10 +1079,16 @@ class ChangeRequestImpactContextService(ServiceBase):
 
     @staticmethod
     def _audit_cache_key(cr: Any, ctx: Any) -> str:
-        """Return the per-(tenant, workspace) cache key of the audit report."""
+        """Return the per-(tenant, workspace, roles) cache key of the audit report."""
+        roles_key = ",".join(
+            sorted(
+                str(role).lower()
+                for role in (getattr(ctx, "active_roles", ()) or ())
+            )
+        )
         return (
             f"change_request_impact_context:se_audit:{ctx.tenant_id}:"
-            f"{cr.workspace_id}"
+            f"{cr.workspace_id}:{roles_key}"
         )
 
     def _cached_audit_findings(
