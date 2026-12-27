@@ -61,14 +61,26 @@ from application.reaction_rules.writes import (
 
 def _creator_display_name(ctx) -> str:
     """Human-readable attribution for the legacy ``created_by_name`` column."""
-    if getattr(ctx, "is_agent", False) and (getattr(ctx, "agent_label", "") or "").strip():
-        return ctx.agent_label.strip()
-    username = (
-        User.objects.filter(id=getattr(ctx, "user_id", None))
-        .values_list("username", flat=True)
-        .first()
-    )
-    return username or str(getattr(ctx, "user_id", ""))
+    label = getattr(ctx, "agent_label", "")
+    if (
+        getattr(ctx, "is_agent", False) is True
+        and isinstance(label, str)
+        and label.strip()
+    ):
+        return label.strip()
+    user_id = getattr(ctx, "user_id", None)
+    if user_id is not None:
+        try:
+            username = (
+                User.objects.filter(id=user_id)
+                .values_list("username", flat=True)
+                .first()
+            )
+        except (TypeError, ValueError):
+            username = None
+        if isinstance(username, str) and username.strip():
+            return username.strip()
+    return str(user_id) if user_id is not None else ""
 
 
 logger = logging.getLogger(__name__)
