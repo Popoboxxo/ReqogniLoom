@@ -205,6 +205,8 @@ def _resolve_workspace_id(instance) -> str | None:
         ArchitectureElement),
       * the Workspace itself (its own primary key).
     """
+    from persistence.models import TraceLink, Workspace
+
     # Direct workspace FK — read the *_id attribute to avoid a DB round-trip.
     ws_id = getattr(instance, "workspace_id", None)
     if ws_id is not None:
@@ -227,14 +229,14 @@ def _resolve_workspace_id(instance) -> str | None:
         )
 
     # Workspace itself.
-    if type(instance).__name__ == "Workspace":
+    if isinstance(instance, Workspace):
         return str(instance.pk)
 
     # TraceLink carries the workspace via its source artifact (REQ-104, BE-22).
     # A trace link never crosses workspaces (ADR-L3-AS005-01), so the source
     # endpoint's workspace is authoritative. Resolve it via source_id to avoid
     # loading the full related Artifact on post_delete.
-    if type(instance).__name__ == "TraceLink":
+    if isinstance(instance, TraceLink):
         source_id = getattr(instance, "source_id", None)
         if source_id is not None:
             # #625: this handler serves both post_save and post_delete.
@@ -280,7 +282,9 @@ def _resolve_artifact_id(instance) -> str | None:
       * an ``Artifact`` invalidates its own id,
       * a Requirement / ArchitectureElement invalidates via its ``artifact_id``.
     """
-    if type(instance).__name__ == "Artifact":
+    from persistence.models import Artifact
+
+    if isinstance(instance, Artifact):
         return str(instance.pk)
 
     artifact_id = getattr(instance, "artifact_id", None)
