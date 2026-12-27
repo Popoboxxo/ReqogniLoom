@@ -1063,6 +1063,8 @@ class ArtifactService(ServiceBase):
             with the stdlib JSON encoder, which cannot encode UUIDs.
         """
         self._set_tenant_context(ctx)
+        if offset < 0 or limit < 0:
+            raise ValidationError("offset and limit must be non-negative")
 
         queryset = Artifact.objects.all()
         if workspace_id is not None:
