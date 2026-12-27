@@ -2109,15 +2109,28 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
                 outcome["errors"].append({"assertion": assertion, "message": "unparsable"})
                 continue
             metric, operator, expected = parsed
-            actual = int(summary.get(metric, 0))
-            passed = {
+            if metric not in summary:
+                outcome["counts"]["failed"] += 1
+                outcome["errors"].append(
+                    {"assertion": assertion, "message": f"unknown metric {metric}"}
+                )
+                continue
+            actual = int(summary[metric])
+            comparisons = {
                 "==": actual == expected,
                 "!=": actual != expected,
                 "<": actual < expected,
                 "<=": actual <= expected,
                 ">": actual > expected,
                 ">=": actual >= expected,
-            }[operator]
+            }
+            if operator not in comparisons:
+                outcome["counts"]["failed"] += 1
+                outcome["errors"].append(
+                    {"assertion": assertion, "message": f"unknown operator {operator}"}
+                )
+                continue
+            passed = comparisons[operator]
             if passed:
                 outcome["counts"]["matched"] += 1
             else:
