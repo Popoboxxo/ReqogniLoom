@@ -1269,11 +1269,18 @@ class AttributeMigrationService(ServiceBase):
             )
             batch = _ArtifactBatch()
             for position, target in enumerate(targets):
-                value = (
-                    parts[position]
-                    if parts is not None and position < len(parts)
-                    else source_value
-                )
+                if parts is not None:
+                    if position >= len(parts):
+                        self._record_skip(
+                            outcome,
+                            row,
+                            target["to"],
+                            "not enough split parts",
+                        )
+                        continue
+                    value = parts[position]
+                else:
+                    value = source_value
                 current = self._read_value(row, target["to"])
                 result = self._apply_transform(
                     value, target.get("transform"), value_map=None, fallback=None
