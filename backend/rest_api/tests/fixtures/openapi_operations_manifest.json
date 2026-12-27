@@ -142,6 +142,10 @@
       "post"
     ],
     [
+      "/api/v1/api-keys/purge-revoked/",
+      "post"
+    ],
+    [
       "/api/v1/api-keys/{id}/",
       "delete"
     ],

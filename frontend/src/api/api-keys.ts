@@ -143,6 +143,17 @@ export const apiKeysApi = {
   revoke(id: UUID): Promise<void> {
     return apiClient.delete(`/api-keys/${id}/`);
   },
+
+  /**
+   * POST /api/v1/api-keys/purge-revoked/ — delete the caller's revoked keys.
+   *
+   * Revoking is the soft, audited step; this clears the dead rows the list
+   * keeps forever (and that made the active-key cap error unexplainable). Only
+   * `revoked_at`-set rows of the caller are removed — active keys survive.
+   */
+  purgeRevoked(): Promise<{ deleted: number }> {
+    return apiClient.post<{ deleted: number }>("/api-keys/purge-revoked/", {});
+  },
 };
 
 /** One key that occupies a slot against the active-key cap (backend #2463). */

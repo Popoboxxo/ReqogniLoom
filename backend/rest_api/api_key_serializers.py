@@ -551,6 +551,18 @@ class ApiKeyUpdateSerializer(UnknownFieldRejectionMixin, serializers.Serializer)
     )
 
 
+class ApiKeyPurgeResponseSerializer(serializers.Serializer):
+    """The 200 body of ``POST /api/v1/api-keys/purge-revoked/``.
+
+    ``deleted`` is the number of already-revoked keys that were removed; 0
+    means there was nothing to purge (the call is idempotent).
+    """
+
+    deleted = serializers.IntegerField(
+        help_text="Number of already-revoked keys removed from the caller's account.",
+    )
+
+
 class ApiKeyValidationErrorDetailSerializer(serializers.Serializer):
     """One field problem inside a multi-problem 400 (#1439).
 

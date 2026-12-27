@@ -81,6 +81,10 @@ export function ApiKeysSection(): JSX.Element {
   // "Only active keys" filter: the cap counts active keys only, so this is the
   // view that answers "why am I at the limit when I only see a few keys?".
   const [showActiveOnly, setShowActiveOnly] = useState(false);
+  // Purge of the dead rows: revoking is soft/audited, so revoked keys pile up
+  // forever and could not be removed from the UI at all.
+  const [isPurging, setIsPurging] = useState(false);
+  const [pendingPurge, setPendingPurge] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setIsLoading(true);
@@ -268,6 +272,26 @@ export function ApiKeysSection(): JSX.Element {
     setPendingRevokeId(null);
     void handleRevoke(id);
   }, [pendingRevokeId, handleRevoke]);
+
+  /** Delete the caller's revoked keys (backend purge; active keys survive). */
+  const handlePurgeRevoked = useCallback(async (): Promise<void> => {
+    setIsPurging(true);
+    setError(null);
+    setLimitInfo(null);
+    try {
+      await apiKeysApi.purgeRevoked();
+      await load();
+    } catch (err) {
+      setError(toUserErrorMessage(err, t));
+    } finally {
+      setIsPurging(false);
+    }
+  }, [load, t]);
+
+  const confirmPurge = useCallback((): void => {
+    setPendingPurge(false);
+    void handlePurgeRevoked();
+  }, [handlePurgeRevoked]);
 
   /** #2501: capture_enabled is the only post-issuance mutable property. */
   const handleToggleCapture = useCallback(
@@ -607,6 +631,21 @@ export function ApiKeysSection(): JSX.Element {
             />
             {t("apiKeys.activeOnly", "Nur aktive anzeigen")}
           </label>
+          {revokedKeyCount > 0 && (
+            <button
+              type="button"
+              data-testid="api-keys-purge-btn"
+              className={`btn-secondary ${styles.purgeButton}`}
+              onClick={() => setPendingPurge(true)}
+              disabled={isPurging}
+            >
+              {isPurging
+                ? "…"
+                : t("apiKeys.purgeRevoked", "Widerrufene entfernen ({{count}})", {
+                    count: revokedKeyCount,
+                  })}
+            </button>
+          )}
         </div>
       )}
 
@@ -725,6 +764,20 @@ export function ApiKeysSection(): JSX.Element {
           onConfirm={confirmRevoke}
           onCancel={() => setPendingRevokeId(null)}
           testId="api-key-revoke-confirm"
+        />
+      )}
+
+      {pendingPurge && (
+        <ConfirmDialog
+          title={t("apiKeys.purgeTitle", "Widerrufene entfernen")}
+          message={t(
+            "apiKeys.purgeConfirm",
+            "Alle widerrufenen Schlüssel endgültig löschen? Die Einträge verschwinden aus der Liste; aktive Schlüssel bleiben unberührt."
+          )}
+          confirmLabel={t("apiKeys.purgeTitle", "Widerrufene entfernen")}
+          onConfirm={confirmPurge}
+          onCancel={() => setPendingPurge(false)}
+          testId="api-key-purge-confirm"
         />
       )}
     </section>

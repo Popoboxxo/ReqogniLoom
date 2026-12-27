@@ -21,6 +21,7 @@ vi.mock("../api/api-keys", async (importOriginal) => {
       create: vi.fn(),
       updateCapture: vi.fn(),
       revoke: vi.fn(),
+      purgeRevoked: vi.fn(),
     },
   };
 });
@@ -286,5 +287,26 @@ describe("ApiKeysSection", () => {
     const box = await screen.findByTestId("api-key-limit-box");
     expect(box).toHaveTextContent("10");
     expect(screen.getByTestId("api-key-limit-keys")).toHaveTextContent("MCP-UI-Campaign-REQ129-1");
+  });
+
+  it("removes revoked keys only after the confirmation", async () => {
+    vi.mocked(apiKeysApi.list).mockResolvedValue([
+      key({ id: "k-live" }),
+      key({ id: "k-dead", revoked: true }),
+    ]);
+    vi.mocked(apiKeysApi.purgeRevoked).mockResolvedValue({ deleted: 1 });
+
+    render(<ApiKeysSection />);
+
+    const purgeButton = await screen.findByTestId("api-keys-purge-btn");
+    expect(purgeButton).toHaveTextContent("(1)");
+
+    fireEvent.click(purgeButton);
+    expect(apiKeysApi.purgeRevoked).not.toHaveBeenCalled();
+
+    fireEvent.click(await screen.findByTestId("api-key-purge-confirm-confirm"));
+
+    await waitFor(() => expect(apiKeysApi.purgeRevoked).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiKeysApi.list).toHaveBeenCalledTimes(2));
   });
 });
