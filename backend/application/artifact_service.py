@@ -501,7 +501,6 @@ class ArtifactService(ServiceBase):
             # workspace half was missing, so a cross-workspace parent id was
             # written into the tree without a word.
             self._assert_parent_in_workspace(parent_id, workspace_id)
-            self._validate_no_cycle(artifact_id=UUID(str(parent_id)), new_parent_id=None)
 
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
         if tenant is None:
