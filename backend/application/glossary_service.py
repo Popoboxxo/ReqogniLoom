@@ -280,9 +280,12 @@ class GlossaryService(ServiceBase):
                 workspace_id=workspace_id,
                 ctx=ctx,
             )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug(
-                "GlossaryService: workflow init skipped for term=%s", gt.id
+        except Exception:  # noqa: BLE001 — best-effort workflow init
+            logger.warning(
+                "GlossaryService: workflow init failed for term=%s; workflow "
+                "state will self-heal on outdate()",
+                gt.id,
+                exc_info=True,
             )
 
         # Plan A, T-A2-4: index hook (outbox row in this same transaction).
