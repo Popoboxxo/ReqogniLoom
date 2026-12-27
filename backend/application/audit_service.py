@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from django.utils import timezone
@@ -783,15 +783,19 @@ class AuditService(ServiceBase):
         all_records = load_suppressions(
             workspace_id, ctx.tenant_id, include_expired=True, now=now
         )
-        active_ids = {
-            record.id
-            for record in load_suppressions(
-                workspace_id, ctx.tenant_id, include_expired=False, now=now
-            )
-        }
+        resolved_now = now or timezone.now()
+        if timezone.is_naive(resolved_now):
+            resolved_now = resolved_now.replace(tzinfo=UTC)
         views: list[SuppressionView] = []
         for record in all_records:
-            record_state = "active" if record.id in active_ids else "expired"
+            expires_at = record.expires_at
+            if expires_at is not None and timezone.is_naive(expires_at):
+                expires_at = expires_at.replace(tzinfo=UTC)
+            record_state = (
+                "expired"
+                if expires_at is not None and expires_at <= resolved_now
+                else "active"
+            )
             if state != "all" and record_state != state:
                 continue
             views.append(
@@ -1005,11 +1009,17 @@ class AuditService(ServiceBase):
         suppression_records = load_suppressions(
             workspace_id, tenant_id, include_expired=True, now=now
         )
+        suppressions_by_key: dict[str, list[SuppressionRecord]] = {}
+        for record in suppression_records:
+            suppressions_by_key.setdefault(record.finding_key, []).append(record)
         suppression_by_index: dict[int, SuppressionRecord] = {}
         total_suppressed = 0
         total_suppressed_blockers = 0
         for index, finding in indexed:
-            record = self._match_suppression(suppression_records, finding, now=now)
+            key = finding_key(finding.rule_id, finding.artifact_ids)
+            record = self._match_suppression(
+                suppressions_by_key.get(key, ()), finding, now=now
+            )
             if record is None:
                 continue
             suppression_by_index[index] = record
