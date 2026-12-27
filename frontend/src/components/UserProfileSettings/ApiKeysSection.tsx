@@ -617,7 +617,7 @@ export function ApiKeysSection(): JSX.Element {
       {!isLoading && keys.length > 0 && (
         <div className={styles.summaryRow}>
           <p data-testid="api-keys-summary" className={styles.summaryText}>
-            {t("apiKeys.summary", "{{active}} aktiv · {{revoked}} widerrufen", {
+            {t("apiKeys.summary", {
               active: activeKeyCount,
               revoked: revokedKeyCount,
             })}
@@ -629,7 +629,7 @@ export function ApiKeysSection(): JSX.Element {
               checked={showActiveOnly}
               onChange={(event) => setShowActiveOnly(event.target.checked)}
             />
-            {t("apiKeys.activeOnly", "Nur aktive anzeigen")}
+            {t("apiKeys.activeOnly")}
           </label>
           {revokedKeyCount > 0 && (
             <button
@@ -641,7 +641,7 @@ export function ApiKeysSection(): JSX.Element {
             >
               {isPurging
                 ? "…"
-                : t("apiKeys.purgeRevoked", "Widerrufene entfernen ({{count}})", {
+                : t("apiKeys.purgeRevoked", {
                     count: revokedKeyCount,
                   })}
             </button>
@@ -769,12 +769,9 @@ export function ApiKeysSection(): JSX.Element {
 
       {pendingPurge && (
         <ConfirmDialog
-          title={t("apiKeys.purgeTitle", "Widerrufene entfernen")}
-          message={t(
-            "apiKeys.purgeConfirm",
-            "Alle widerrufenen Schlüssel endgültig löschen? Die Einträge verschwinden aus der Liste; aktive Schlüssel bleiben unberührt."
-          )}
-          confirmLabel={t("apiKeys.purgeTitle", "Widerrufene entfernen")}
+          title={t("apiKeys.purgeTitle")}
+          message={t("apiKeys.purgeConfirm")}
+          confirmLabel={t("apiKeys.purgeTitle")}
           onConfirm={confirmPurge}
           onCancel={() => setPendingPurge(false)}
           testId="api-key-purge-confirm"
