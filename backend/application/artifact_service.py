@@ -1078,7 +1078,7 @@ class ArtifactService(ServiceBase):
             queryset = queryset.filter(workspace_id__in=accessible)
 
         rows = list(
-            queryset.order_by("-created_at").values("id", "artifact_type")[
+            queryset.order_by("-created_at", "-id").values("id", "artifact_type")[
                 offset : offset + limit
             ]
         )
