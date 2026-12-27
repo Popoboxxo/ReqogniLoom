@@ -1225,15 +1225,16 @@ class MemoryEntryService(ServiceBase):
 
         A backend that returns a non-UUID id (not possible for the local mirror,
         but the backend contract admits an external id) cannot be represented as
-        an audit ``entity_id`` — fall back to a random UUID so the audit write
-        (which is mandatory) still succeeds rather than aborting the write.
+        an audit ``entity_id`` — fall back to a deterministic UUID derived from the
+        backend id so the audit write (which is mandatory) still succeeds rather than
+        aborting the write.
         """
         uid = parse_uuid_or_none(entry_id)
         if uid is not None:
             return uid
-        from uuid import uuid4
+        from uuid import NAMESPACE_URL, uuid5
 
-        return uuid4()
+        return uuid5(NAMESPACE_URL, f"memory-entry:{entry_id}")
 
     def _views_for_refs(
         self,
