@@ -1347,8 +1347,9 @@ class BaselineFacade(ServiceBase):
         tenant-*scoped* manager, so it needs an active ``TenantContext``; without
         one every status silently comes back empty and the drift verdict is
         wrong. This method therefore arms the context itself when none is
-        active (``armed_here``) and clears it again in ``finally`` — it never
-        touches a context it did not set. That matters because the callers are
+        active or switches to ``ctx.tenant_id`` when a different tenant is
+        active (``armed_here``); it restores the exact prior context in
+        ``finally``. That matters because the callers are
         request-scoped service methods whose subsequent ``self._audit(...)``
         write needs the ambient context: an unconditional
         ``clear_request_tenant()`` would break that write
@@ -1381,7 +1382,7 @@ class BaselineFacade(ServiceBase):
         self._assert_permission_read(ctx)
 
         prior_tenant_id = TenantContext.get_tenant() if TenantContext.is_set() else None
-        armed_here = prior_tenant_id is None
+        armed_here = prior_tenant_id != ctx.tenant_id
         try:
             # Arming inside the try (spec review MINOR-3): if `SET` itself
             # raises after touching the thread-local, the `finally` below still
@@ -1392,7 +1393,10 @@ class BaselineFacade(ServiceBase):
             return self._memberships_armed(artifact_id, ctx)
         finally:
             if armed_here:
-                clear_request_tenant()
+                if prior_tenant_id is None:
+                    clear_request_tenant()
+                else:
+                    set_request_tenant(prior_tenant_id)
 
     @staticmethod
     def _assert_permission_read(ctx: AuthContext) -> None:
