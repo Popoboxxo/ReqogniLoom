@@ -257,9 +257,8 @@ def _import_value(cell: Any, kind: str, *, column: str = "") -> Any:
             return []
         try:
             return json.loads(stripped)
-        except (ValueError, TypeError):
-            # Legacy / non-JSON payload: wrap the raw value so nothing is dropped.
-            return [stripped]
+        except (ValueError, TypeError) as exc:
+            raise _CellValueError(column, kind, stripped) from exc
     if kind == "datetime":
         if not stripped:
             return None
