@@ -1564,8 +1564,17 @@ class ImportService(ServiceBase):
             workspace_id=str(workspace_id), item_type=entity_type
         ).first()
 
+        entity_qs = model.objects.filter(**scope)
+        artifact_ids = entity_qs.exclude(artifact_id__isnull=True).values_list(
+            "artifact_id", flat=True
+        )
+        artifacts_by_id = {
+            str(pk): artifact
+            for pk, artifact in Artifact.unscoped.filter(pk__in=artifact_ids).in_bulk().items()
+        }
+
         reconciled = 0
-        for entity in model.objects.filter(**scope).iterator():
+        for entity in entity_qs.iterator():
             candidates: list[tuple[str, str]] = []
             uid = getattr(entity, "uid", None)
             if uid:
@@ -1580,7 +1589,7 @@ class ImportService(ServiceBase):
             artifact_id = getattr(entity, "artifact_id", None)
             if artifact_id is None:
                 continue
-            artifact = Artifact.unscoped.filter(pk=artifact_id).first()
+            artifact = artifacts_by_id.get(str(artifact_id))
             if artifact is None:
                 continue
             custom_fields = dict(artifact.custom_fields or {})
