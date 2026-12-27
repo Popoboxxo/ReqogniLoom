@@ -2277,7 +2277,8 @@ class ImportService(ServiceBase):
     ) -> list[ImportRowError]:
         """Validate every row against the workspace's resolved AttributeDefinition.
 
-        Reuses ``AttributeDefinitionService.validate_artifact_fields`` -- the
+        Reuses the same resolved definition and validation gate as
+        ``AttributeDefinitionService.validate_artifact_fields`` -- the
         same central gate ``WorkflowTransitionsMixin._validate_attribute_definition``
         wires into the 9 REST ViewSets and
         ``mcp_server.tools.base.validate_artifact_write`` wires into the MCP
@@ -2299,19 +2300,69 @@ class ImportService(ServiceBase):
             AttributeSchemaError,
             FieldValidationError,
         )
+        from application.create_form_config_service import CreateFormConfigService
+        from attribute_definitions.field_validation import (
+            EXTENDED_PAYLOAD_KEY,
+            _is_empty,
+            validate_values,
+        )
         from presets.exceptions import CrossTenantWorkspaceError
 
         errors: list[ImportRowError] = []
+        if not rows:
+            return errors
+
         service = AttributeDefinitionService()
+        try:
+            # Resolve the definition and form requirements once per import,
+            # rather than once per CSV row (M-1883).
+            definition = service.resolve(ctx, entity_type, workspace_id)
+        except (AttributeDefinitionNotFound, CrossTenantWorkspaceError):
+            # No bootstrapped definition for this item type/preset, or a
+            # cross-tenant workspace id -- every row would degrade
+            # identically, and _insert_rows' own Workspace lookup is the
+            # authoritative answer for the latter.
+            return errors
+        except AttributeSchemaError as exc:
+            return [
+                ImportRowError(
+                    row_number=row_num,
+                    field="attribute_definition",
+                    message=msg,
+                )
+                for row_num, _row in rows
+                for msg in exc.errors
+            ]
+
+        try:
+            required = CreateFormConfigService().required_field_keys(
+                ctx, entity_type, workspace_id
+            )
+        except Exception:  # noqa: BLE001 — a config read must not break an import
+            logger.warning(
+                "attribute_definition_service: required-field validation skipped "
+                "for item_type=%s workspace=%s (create-form config read failed)",
+                entity_type,
+                workspace_id,
+                exc_info=True,
+            )
+            required = []
+
+        extended = {
+            attribute["name"]
+            for attribute in definition["attributes"]
+            if isinstance(attribute, dict) and attribute.get("kind") == "extended"
+        }
+
         for row_num, row in rows:
+            changed_fields = dict(row)
             try:
-                service.validate_artifact_fields(ctx, entity_type, workspace_id, dict(row), None)
-            except (AttributeDefinitionNotFound, CrossTenantWorkspaceError):
-                # No bootstrapped definition for this item type/preset, or a
-                # cross-tenant workspace id -- every row would degrade
-                # identically, and _insert_rows' own Workspace lookup is the
-                # authoritative answer for the latter.
-                break
+                validate_values(
+                    definition["attributes"],
+                    changed_fields,
+                    None,
+                    definition["sections"],
+                )
             except FieldValidationError as exc:
                 for name, messages in sorted(exc.errors.items()):
                     for msg in messages:
@@ -2332,6 +2383,7 @@ class ImportService(ServiceBase):
                                 row_number=row_num, field=name, message=message
                             )
                         )
+                continue
             except AttributeSchemaError as exc:
                 errors.extend(
                     ImportRowError(
@@ -2339,6 +2391,25 @@ class ImportService(ServiceBase):
                     )
                     for msg in exc.errors
                 )
+                continue
+
+            supplied_extended = changed_fields.get(EXTENDED_PAYLOAD_KEY) or {}
+            if not isinstance(supplied_extended, dict):
+                supplied_extended = {}
+            for name in sorted(required):
+                value = (
+                    supplied_extended.get(name)
+                    if name in extended
+                    else changed_fields.get(name)
+                )
+                if _is_empty(value):
+                    errors.append(
+                        ImportRowError(
+                            row_number=row_num,
+                            field=name,
+                            message=f"Required field '{name}' is missing or empty.",
+                        )
+                    )
         return errors
 
     def _insert_rows(
