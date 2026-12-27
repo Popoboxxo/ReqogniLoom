@@ -2455,7 +2455,11 @@
     "workspaceScopeSelected": "Selected workspaces",
     "workspaceFilterPlaceholder": "Filter workspaces …",
     "workspaceSelectedCount": "{{count}} workspace(s) selected",
-    "workspaceMoreHint": "{{count}} more — narrow the filter"
+    "workspaceMoreHint": "{{count}} more — narrow the filter",
+    "summary": "{{active}} active · {{revoked}} revoked",
+    "activeOnly": "Show active only",
+    "noActive": "No active keys.",
+    "limitReached": "Active-key limit reached ({{limit}}). Revoke one of these keys and try again:"
   },
   "memorySelfService": {
     "title": "My Memory",
