@@ -507,6 +507,12 @@ class ArtifactService(ServiceBase):
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
 
+        # Serialise concurrent creates/additions in the same sibling block.
+        if parent_id is not None:
+            Artifact.unscoped.select_for_update().filter(id=parent_id).first()
+        else:
+            Workspace.objects.select_for_update().filter(id=workspace_id).first()
+
         artifact = Artifact.objects.create(
             tenant=tenant,
             workspace=workspace,
