@@ -574,6 +574,7 @@ class ArtifactService(ServiceBase):
         artifact = Artifact.objects.filter(id=artifact_id).first()
         if artifact is None:
             raise NotFoundError(f"Artifact {artifact_id} not found")
+        self._assert_not_frozen(artifact)
 
         _attributes_before = attribute_values(artifact)
         _parent_changed = False
