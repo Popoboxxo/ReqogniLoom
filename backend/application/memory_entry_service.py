@@ -36,6 +36,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+
 from memory.backends import (
     DEFAULT_SEARCH_MIN_SCORE,
     SEARCH_MIN_SCORE_KEY,
@@ -224,7 +226,7 @@ class MemoryEntryService(ServiceBase):
         self._validate_scope(scope)
         self._validate_scope_target(scope, workspace_id, artifact_id)
 
-        with _tenant_context(ctx.tenant_id):
+        with _tenant_context(ctx.tenant_id), transaction.atomic():
             MemoryPolicy.assert_can_write(
                 ctx, scope=scope, workspace_id=workspace_id, artifact_id=artifact_id
             )
