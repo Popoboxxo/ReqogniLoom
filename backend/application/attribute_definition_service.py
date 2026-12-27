@@ -953,6 +953,13 @@ class AttributeDefinitionService(ServiceBase):
                 ctx, item_type, workspace_id
             )
         except Exception:  # noqa: BLE001 — a config read must not break a create
+            logger.warning(
+                "attribute_definition_service: required-field validation skipped "
+                "for item_type=%s workspace=%s (create-form config read failed)",
+                item_type,
+                workspace_id,
+                exc_info=True,
+            )
             return
         if not required:
             return
