@@ -205,6 +205,21 @@ _WHITESPACE = re.compile(r"\s+")
 #: 500 — the whole point of an idempotency key is that a retry is harmless.
 _IDEMPOTENCY_CONSTRAINT = "uq_suggestion_workspace_idempotency_key"
 
+
+def _is_idempotency_collision(exc: Exception) -> bool:
+    """Return True only if *exc* was raised by the idempotency UNIQUE constraint.
+
+    Prefers psycopg's structured diagnostics
+    (``exc.__cause__.diag.constraint_name``), which cannot be spoofed by
+    unrelated error text. Falls back to the constraint name in ``str(exc)``
+    for bare/mocked IntegrityErrors with no ``__cause__``.
+    """
+    diag = getattr(getattr(exc, "__cause__", None), "diag", None)
+    constraint_name = getattr(diag, "constraint_name", None)
+    if constraint_name is not None:
+        return constraint_name == _IDEMPOTENCY_CONSTRAINT
+    return _IDEMPOTENCY_CONSTRAINT in str(exc)
+
 #: Column width of ``Suggestion.idempotency_key``.
 _IDEMPOTENCY_KEY_MAX = 128
 
@@ -1206,7 +1221,7 @@ class CaptureService(ServiceBase):
                     },
                 )
         except IntegrityError as exc:
-            if _IDEMPOTENCY_CONSTRAINT in str(exc):
+            if _is_idempotency_collision(exc):
                 return [], True
             raise
 
