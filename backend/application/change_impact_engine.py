@@ -776,6 +776,11 @@ class ChangeImpactEngine(ServiceBase):
                 f"{len(missing)} root artifact(s) are not part of this workspace"
             )
 
+        for value in requested:
+            self._assert_item_read_permission(
+                ctx, UUID(value), workspace_id=cr.workspace_id
+            )
+
         return _Roots(
             ids=requested,
             source=ChangeImpactRun.RootsSource.EXPLICIT,
