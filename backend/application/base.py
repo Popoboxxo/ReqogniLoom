@@ -1124,28 +1124,27 @@ class ServiceBase:
             memberships = BaselineFacade().memberships_for_artifact(
                 artifact_id, ctx
             )
+            drifted = [m for m in memberships if m.drifted]
+            if not drifted:
+                return None
+            return {
+                "baseline_drift": [
+                    {
+                        "baseline_id": str(m.baseline_id),
+                        "scope": m.scope,
+                        "baselined_version": m.baselined_version,
+                        "current_version": m.current_version,
+                        "drift_known": m.drift_known,
+                    }
+                    for m in drifted
+                ]
+            }
         except Exception:  # noqa: BLE001 — never fail the edit for a label
             logger.exception(
                 "ServiceBase._baseline_drift_details: drift lookup failed for %s",
                 artifact_id,
             )
             return None
-
-        drifted = [m for m in memberships if m.drifted]
-        if not drifted:
-            return None
-        return {
-            "baseline_drift": [
-                {
-                    "baseline_id": str(m.baseline_id),
-                    "scope": m.scope,
-                    "baselined_version": m.baselined_version,
-                    "current_version": m.current_version,
-                    "drift_known": m.drift_known,
-                }
-                for m in drifted
-            ]
-        }
 
     # ---------- DomainEvent emission ----------
 
