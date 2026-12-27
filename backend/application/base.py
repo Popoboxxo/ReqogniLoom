@@ -1006,7 +1006,7 @@ class ServiceBase:
                 .exclude(permission_level=ITEM_PERMISSION_NONE)
                 .values("artifact_id")
             )
-            return Q(artifact_id__in=kept)
+            return Q(artifact_id__isnull=True) | Q(artifact_id__in=kept)
         return ~Q(artifact_id__in=denied)
 
     # ---------- Tenant Context ----------
