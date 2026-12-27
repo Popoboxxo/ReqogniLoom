@@ -69,11 +69,17 @@ def legacy_get_anchor(
     if model is None:
         return None
 
+    previous_tenant = TenantContext.get_tenant() if TenantContext.is_set() else None
     TenantContext.set_tenant(tenant_id)
     try:
         return model.objects.get(id=entity_id, tenant_id=tenant_id)
     except model.DoesNotExist:
         return None
+    finally:
+        if previous_tenant is None:
+            TenantContext.clear_tenant()
+        else:
+            TenantContext.set_tenant(previous_tenant)
 
 
 def legacy_decomposition_children(
