@@ -722,7 +722,7 @@ class BaselineRollbackService(ServiceBase):
             f"{summary['created_since']}, trace links to recreate: "
             f"{summary['links_to_recreate']}."
         )
-        cr_title = title or f"Rollback to baseline '{plan.baseline_name}'"[:255]
+        cr_title = (title or f"Rollback to baseline '{plan.baseline_name}'")[:255]
 
         service = ChangeRequestService()
         cr = service.create_change_request(
