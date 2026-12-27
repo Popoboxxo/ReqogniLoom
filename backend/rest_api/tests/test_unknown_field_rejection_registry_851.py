@@ -381,6 +381,10 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
     # The create request serializer is the bespoke-guarded entry above; every
     # other class in that module only describes a response body.
     "ApiKeyCreateResponseSerializer": "read-only 201 response serializer",
+    "ApiKeyPurgeResponseSerializer": (
+        "read-only 200 body of POST /api/v1/api-keys/purge-revoked/; the "
+        "route accepts no request body"
+    ),
     "ApiKeyMetadataSerializer": "read-only list/retrieve response serializer",
     "ApiKeyValidationErrorDetailSerializer": (
         "OpenAPI documentation-only serializer: one 400 detail entry, never a "

@@ -2459,7 +2459,10 @@
     "summary": "{{active}} active · {{revoked}} revoked",
     "activeOnly": "Show active only",
     "noActive": "No active keys.",
-    "limitReached": "Active-key limit reached ({{limit}}). Revoke one of these keys and try again:"
+    "limitReached": "Active-key limit reached ({{limit}}). Revoke one of these keys and try again:",
+    "purgeRevoked": "Remove revoked ({{count}})",
+    "purgeTitle": "Remove revoked",
+    "purgeConfirm": "Permanently delete all revoked keys? They disappear from the list; active keys are untouched."
   },
   "memorySelfService": {
     "title": "My Memory",

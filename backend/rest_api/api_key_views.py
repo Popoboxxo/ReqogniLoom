@@ -23,6 +23,7 @@ Endpoints:
   GET    /api/v1/api-keys/<pk>/    — retrieve one key (metadata only)
   POST   /api/v1/api-keys/         — create key (plaintext returned ONCE)
   DELETE /api/v1/api-keys/<pk>/    — revoke key
+  POST   /api/v1/api-keys/purge-revoked/ — delete the caller's revoked keys
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ from uuid import UUID
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ViewSet
@@ -49,6 +51,7 @@ from rest_api.api_key_serializers import (
     ApiKeyCreateSerializer,
     ApiKeyErrorResponseSerializer,
     ApiKeyMetadataSerializer,
+    ApiKeyPurgeResponseSerializer,
     ApiKeyUpdateSerializer,
 )
 from rest_api.serializers import (
@@ -73,6 +76,7 @@ class ApiKeyViewSet(ViewSet):
     create:  POST /api/v1/api-keys/         — create, plaintext returned once
     partial_update: PATCH /api/v1/api-keys/<pk>/ — toggle the capture right (#2456)
     destroy: DEL  /api/v1/api-keys/<pk>/    — revoke key
+    purge_revoked: POST /api/v1/api-keys/purge-revoked/ — delete revoked keys
 
     Authentication: Bearer token (AuthTenancyAuthentication via DRF default classes).
     Permissions:  MINTING a key (POST) is workspace governance and requires the
@@ -605,3 +609,78 @@ class ApiKeyViewSet(ViewSet):
             )
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    # -- purge-revoked (POST /api/v1/api-keys/purge-revoked/) --------------
+
+    @extend_schema(
+        summary="Delete the caller's already-revoked API keys",
+        request=None,
+        responses={200: ApiKeyPurgeResponseSerializer},
+        description=(
+            "Hard-deletes only the caller's own keys whose ``revoked_at`` is set. "
+            "Active (working) keys are never touched — revoke first — and another "
+            "user's keys are invisible here. Revoking stays the audited soft step; "
+            "purging clears the dead rows the list would otherwise keep forever. "
+            "One audit entry per removed key records what was deleted."
+        ),
+    )
+    @action(detail=False, methods=["post"], url_path="purge-revoked")
+    def purge_revoked(self, request: Request, **kwargs: Any) -> Response:
+        """Remove the caller's revoked key rows and report how many.
+
+        Returns 200 ``{"deleted": N}`` (0 when there was nothing to purge —
+        the call is idempotent). Only keys owned by the caller with
+        ``revoked_at`` set are deleted; every active key survives. Request
+        body is ignored.
+        """
+        user_id = self._get_user_id(request)
+        if user_id is None:
+            return Response(
+                build_error_response(code="authentication_required", message="Not authenticated"),
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        removed = self._authn.purge_revoked_api_keys(user_id=UUID(user_id))
+        self._write_purge_audit(user_id=user_id, removed=removed)
+        return Response({"deleted": len(removed)}, status=status.HTTP_200_OK)
+
+    @staticmethod
+    def _write_purge_audit(*, user_id: str, removed: list[dict[str, object]]) -> None:
+        """Record one audit entry per purged key — the append-only evidence.
+
+        Mirrors the operator command ``revoke_api_key`` (same event, same
+        non-secret metadata): the row is gone after the purge, so the audit
+        trail is the only place that still names what was deleted.
+        """
+        if not removed:
+            return
+
+        # Deferred imports: audit is only needed on the purge path, and keeping
+        # it out of module import time avoids a cycle via rest_api imports.
+        from audit.events import AuditableOperationOccurred
+        from audit.models import AuditEntry
+        from audit.writer import get_writer
+
+        writer = get_writer()
+        for row in removed:
+            writer.write(
+                AuditableOperationOccurred(
+                    actor=user_id,
+                    actor_type=AuditEntry.ACTOR_TYPE_USER,
+                    op=AuditEntry.OP_DELETE,
+                    entity_type="ApiKey",
+                    entity_id=UUID(str(row["id"])),
+                    version=None,
+                    change_reason="purge revoked API key",
+                    details={
+                        "origin": "rest",
+                        "action": "purge_revoked_api_keys",
+                        "owner_user_id": user_id,
+                        "name": row["name"],
+                        "scope": row["scope"],
+                        "principal_type": row["principal_type"],
+                        "revoked_at": row["revoked_at"],
+                    },
+                    ctx={"source": "rest"},
+                )
+            )
