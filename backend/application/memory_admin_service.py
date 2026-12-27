@@ -27,6 +27,7 @@ a view-level coercion loop that a cached response would have to repeat.
 """
 from __future__ import annotations
 
+import logging
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -46,6 +47,8 @@ from persistence.models import Artifact, User, Workspace
 from persistence.transactions import atomic_transaction
 
 from .base import NotFoundError, PermissionDeniedError, ServiceBase, ValidationError
+
+logger = logging.getLogger(__name__)
 
 # Two entries land in the same cluster when their cosine similarity reaches
 # this value, transitively (Phase 5 plan Ruling 8). Module-level constant, not
@@ -630,7 +633,15 @@ class MemoryAdminService(ServiceBase):
                 if time.monotonic() >= deadline:
                     timed_out = True
                     continue
-                embedding = generate_embedding(row["content"])
+                try:
+                    embedding = generate_embedding(row["content"])
+                except Exception:
+                    logger.warning(
+                        "memory projection: embedding failed for row %s",
+                        row["id"],
+                        exc_info=True,
+                    )
+                    embedding = None
             if embedding is None:
                 excluded_no_embedding += 1
                 continue
