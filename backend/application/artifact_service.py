@@ -1381,7 +1381,7 @@ class ArtifactService(ServiceBase):
         for row in rows:
             if row.parent_id in nodes:
                 nodes[row.parent_id].children.append(nodes[row.id])
-            else:
+            elif row.parent_id is None:
                 roots.append(nodes[row.id])
         return roots
 
