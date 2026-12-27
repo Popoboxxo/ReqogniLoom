@@ -171,6 +171,18 @@ def embed_rows(
             totals["failed"] = totals.get("failed", 0) + len(pending)
         return 0
 
+    vectors = list(vectors)
+    if len(vectors) < len(pending):
+        missing = len(pending) - len(vectors)
+        logger.warning(
+            "embed_rows: provider returned %d vectors for %d rows; %d rows uncounted",
+            len(vectors),
+            len(pending),
+            missing,
+        )
+        if totals is not None:
+            totals["failed"] = totals.get("failed", 0) + missing
+
     embedded = 0
     for (row_id, _text), vector in zip(pending, vectors):
         if vector is None:
