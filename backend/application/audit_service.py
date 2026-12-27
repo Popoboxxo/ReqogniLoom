@@ -847,6 +847,7 @@ class AuditService(ServiceBase):
                 ) != str(normalized_scope_artifact or ""):
                     continue
                 return finding
+            return None
         return candidates[0]
 
     @staticmethod
