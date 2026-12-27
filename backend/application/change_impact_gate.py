@@ -284,7 +284,7 @@ def evaluate_change_impact_gate(
         # minimal/standard: no block and no hint (spec §4.5, AC-6/7).
         return None
 
-    cr = ChangeRequest.objects.filter(id=item_id).first()
+    cr = ChangeRequest.objects.filter(id=item_id, workspace_id=workspace_id).first()
     if cr is None:
         # Existence is the structural rules' concern; do not invent a refusal.
         return None
