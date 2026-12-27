@@ -594,11 +594,11 @@ class ArtifactService(ServiceBase):
         artifact.save()
         if custom_fields is not _UNSET:
             refresh_head_revision(artifact.id, ctx)
-        if _parent_changed and artifact.artifact_type == "Requirement":
-            # ADR-005 — see the docstring. A non-Requirement artifact is skipped
-            # by the artifact_type check; the derivation itself re-checks against
-            # the Requirement table, so a mislabelled type cannot corrupt it.
-            _recompute_derived_levels([artifact.id])
+        if _parent_changed:
+            if artifact.artifact_type == "Requirement":
+                _recompute_derived_levels([artifact.id])
+            else:
+                recompute_requirement_levels(workspace_id=artifact.workspace_id)
         note_write(
             ctx,
             artifact,
