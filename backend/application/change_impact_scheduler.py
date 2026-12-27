@@ -225,12 +225,13 @@ def scan_workspace(
 
     interval = schedule_interval_hours(tenant_id, workspace_id)
     moment = now or timezone.now()
-    if not _is_due(tenant_id, workspace_id, interval):
-        counts["skipped"] = 1
-        return counts
 
     ctx = _agent_context(tenant_id, workspace_id)
     if ctx is None:
+        counts["skipped"] = 1
+        return counts
+
+    if not _is_due(tenant_id, workspace_id, interval):
         counts["skipped"] = 1
         return counts
 
