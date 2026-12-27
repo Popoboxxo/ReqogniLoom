@@ -273,6 +273,8 @@ class BaselineFacade(ServiceBase):
                 "Baseline cannot be created: workspace_id is not a valid UUID."
             ) from exc
 
+        self._assert_ctx_workspace_matches(ctx, ws_id)
+
         # F4.2: validate tags before the expensive gate/build so a malformed
         # label fails as a clean 400 without a partial baseline build attempt.
         normalised_tags = self._normalise_tags(tags)
@@ -1507,6 +1509,19 @@ class BaselineFacade(ServiceBase):
                 f"role in its workspace {target}; user has {sorted(roles)}"
             )
 
+    @staticmethod
+    def _assert_ctx_workspace_matches(ctx: AuthContext, workspace_id: UUID | str) -> None:
+        """Reject a context scoped to a different workspace than the target."""
+        if not isinstance(ctx, AuthContext):
+            return
+        scoped = getattr(ctx, "workspace_id", None)
+        if scoped is None:
+            return
+        if str(scoped) != str(workspace_id):
+            raise PermissionDeniedError(
+                "The requested workspace does not match the request scope."
+            )
+
     def _memberships_armed(
         self, artifact_id: UUID, ctx: AuthContext
     ) -> list[ArtifactBaselineMembership]:
@@ -1523,6 +1538,7 @@ class BaselineFacade(ServiceBase):
             raise NotFoundError(f"Artifact {artifact_id} not found")
 
         workspace_id = artifact.workspace_id
+        self._assert_ctx_workspace_matches(ctx, workspace_id)
         current_version = artifact.version
         item_key = str(artifact_id)
 
