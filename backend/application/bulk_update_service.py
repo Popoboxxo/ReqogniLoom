@@ -508,11 +508,18 @@ class BulkUpdateService(ServiceBase):
                 f"entries must not contain more than {MAX_ENTRIES} items "
                 f"(got {len(checked)})"
             )
+        seen: set[str] = set()
         for position, entry in enumerate(checked):
             if not isinstance(entry, BulkEntry):
                 raise ValidationError(
                     f"entries[{position}] is not a BulkEntry"
                 )
+            if str(entry.artifact_id) in seen:
+                raise ValidationError(
+                    f"entries[{position}] repeats artifact {entry.artifact_id}: "
+                    "a row cannot be updated twice in one request"
+                )
+            seen.add(str(entry.artifact_id))
         return checked
 
     # ------------------------------------------------------------------
