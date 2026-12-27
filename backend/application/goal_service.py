@@ -496,19 +496,23 @@ class GoalService(ServiceBase):
             sequence_number).
         """
         self._set_tenant_context(ctx)
-        qs = Goal.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
-        if not include_archived:
-            qs = qs.exclude(
-                id__in=state_reader.item_ids_in_state(
-                    "Goal", ARCHIVED_STATE, tenant_id=ctx.tenant_id
-                )
-            )
-        latest_ids = (
-            qs.order_by("lineage_id", "-sequence_number")
+        all_rows = Goal.objects.filter(
+            workspace_id=workspace_id, tenant_id=ctx.tenant_id
+        )
+        latest_ids = list(
+            all_rows.order_by("lineage_id", "-sequence_number")
             .distinct("lineage_id")
             .values_list("id", flat=True)
         )
-        return list(Goal.objects.filter(id__in=list(latest_ids)))
+        if not include_archived:
+            archived_ids = {
+                str(value)
+                for value in state_reader.item_ids_in_state(
+                    "Goal", ARCHIVED_STATE, tenant_id=ctx.tenant_id
+                )
+            }
+            latest_ids = [gid for gid in latest_ids if str(gid) not in archived_ids]
+        return list(Goal.objects.filter(id__in=latest_ids))
 
     def list_effective(self, workspace_id: uuid.UUID, ctx: Any) -> list[Goal]:
         """Return the *effective* (approved) version of every lineage.
