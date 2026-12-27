@@ -38,15 +38,121 @@ req_id  : REQ-216
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from celery import shared_task
 
-# Shared worker-context helpers: only ids cross the queue boundary (ADR-03), the
-# worker re-arms the tenant and rebuilds the caller's context. Kept in
-# ``application.tasks`` because the traceability/release long-runners use the
-# same helpers.
-from application.tasks import _coerce_auth_method, _resolve_agent_context
+if TYPE_CHECKING:
+    from auth_tenancy.context import AuthContext, AuthMethod
+
+# Worker-context helpers are defined locally so this module does not import
+# private helpers from ``application.tasks`` (ADR-03).
+def _resolve_agent_context(tenant_id: str, api_key_id: str | None) -> AuthContext:
+    """Rebuild the producer's agent :class:`AuthContext` inside the worker.
+
+    ADR-03: only ``tenant_id`` and the API-key **id** cross the queue boundary,
+    never the credential. The key is looked up under the propagated tenant
+    (armed by ``set_request_tenant``; RLS at the DB layer narrows it further),
+    so a foreign-tenant key id cannot be used to forge provenance. Fail-closed:
+    a missing id, an id that does not resolve to an active key in this tenant,
+    or a key whose scope cannot author content raises
+    :class:`~application.base.ProducerContextRequiredError` — a human or system
+    context must never produce an unstamped proposal (ADR-019 7(f)).
+
+    #1987: the key's *principal label* is not the gate — the credential is. The
+    worker accepts an agent-principal key and a user-principal plugin key with
+    the explicit ``author`` scope, exactly like the dispatcher's
+    :func:`~application.base.require_producer_context`, and runs that very same
+    helper on the rebuilt context so the two paths cannot drift. A human bearer
+    (no propagated key id) and a read-only key stay refused.
+    """
+    from uuid import UUID
+
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from application.base import ProducerContextRequiredError, require_producer_context
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from auth_tenancy.models import ApiKey
+    from auth_tenancy.services.authentication import resolve_api_key_actor_type
+
+    if not api_key_id:
+        raise ProducerContextRequiredError(
+            "run_traceability_suggest_links: no api_key_id was propagated; "
+            "refusing to produce a suggestion outside an agent/API-key context."
+        )
+    # No principal_type filter: a user-principal author-scoped plugin key is a
+    # legitimate producer too (#1987). The scope gate below narrows this set.
+    key = (
+        ApiKey.objects.filter(
+            id=api_key_id,
+            revoked_at__isnull=True,
+        )
+        # H-58: an expired key is as dead as a revoked one -- rebuilding the
+        # worker context must not resurrect it (same predicate the auth path
+        # applies: authentication.py).
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()))
+        .select_related("user")
+        .first()
+    )
+    if key is None:
+        raise ProducerContextRequiredError(
+            "run_traceability_suggest_links: the propagated api_key_id does not "
+            "resolve to an active API key in this tenant."
+        )
+    ctx = AuthContext(
+        user_id=key.user_id,
+        tenant_id=UUID(str(tenant_id)),
+        active_roles=(),
+        auth_method=AuthMethod.API_KEY,
+        api_key_id=key.id,
+        # Keep the M2 proposal stamp / self-confirm block aligned with the
+        # synchronous path for user-principal author keys as well.
+        actor_type=resolve_api_key_actor_type(
+            principal_type=key.principal_type, scope=key.scope
+        ),
+        agent_label=key.agent_label or "",
+        scope=key.scope,
+        api_key_workspace_ids=tuple(key.workspace_ids or ()),
+    )
+    # Single source of truth: the exact gate the synchronous dispatcher path
+    # uses. Refuses a read-only / unknown scope and any non-key-shaped context.
+    require_producer_context(ctx)
+    # Narrower than the scope gate on purpose: a user-principal key with a
+    # legacy scope other than 'author' keeps ``actor_type="user"``, and the M2
+    # proposal stamp in TraceLinkService keys off that flag. Refusing it here
+    # keeps this worker gate at least as strict as the original
+    # ``principal_type="agent"`` filter — the only widening is the #1987 case
+    # (author-scoped plugin keys, which resolve to ``agent`` above). No
+    # unstamped, unreviewed proposal can be persisted.
+    if not ctx.is_agent:
+        raise ProducerContextRequiredError(
+            "run_traceability_suggest_links: the propagated API key is not an "
+            "agent producer context; refusing to write an unstamped proposal."
+        )
+    return ctx
+
+
+def _coerce_auth_method(raw: str | None) -> AuthMethod:
+    """Map the request's auth-method value back onto :class:`AuthMethod`.
+
+    Only the *mechanism* crosses the queue boundary (ADR-03: never a
+    credential), so ``API_KEY`` is deliberately not representable: an
+    ``AuthContext`` claiming ``API_KEY`` with ``api_key_id=None`` is a context
+    that never existed (see ``_resolve_agent_context`` for the path that does
+    rebuild a key context — it needs the key id). Such a caller degrades to
+    ``BEARER_TOKEN``, and every unknown value does too instead of guessing a
+    privileged mechanism.
+    """
+    from auth_tenancy.context import AuthMethod
+
+    try:
+        method = raw if isinstance(raw, AuthMethod) else AuthMethod(raw)
+    except ValueError:
+        return AuthMethod.BEARER_TOKEN
+    if method is AuthMethod.API_KEY:
+        return AuthMethod.BEARER_TOKEN
+    return method
 
 logger = logging.getLogger(__name__)
 
