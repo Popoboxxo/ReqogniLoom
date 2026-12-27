@@ -1487,6 +1487,7 @@ class ImportService(ServiceBase):
             rows, entity_type, workspace_id, artifact_type_tag
         )
         model_fields = {f.name for f in ic.entity_model._meta.fields}
+        forbidden_fields = {"id", "tenant_id", "workspace_id", "artifact_id"}
         # H-227: resolve each target exactly like ``_split_by_conflict_policy``
         # matched it -- by case-folded natural key. The split matches
         # case-insensitively ("req-1" finds the stored "REQ-1"), so an
@@ -1506,7 +1507,7 @@ class ImportService(ServiceBase):
             if entity is None:
                 continue
             for field, field_value in parsed.content.items():
-                if field in model_fields and field != "id":
+                if field in model_fields and field not in forbidden_fields:
                     setattr(entity, field, field_value)
             source_version = parsed.identity.get("version")
             if source_version is not None and "version" in model_fields:
