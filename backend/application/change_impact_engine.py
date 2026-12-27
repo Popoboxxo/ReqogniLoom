@@ -1626,7 +1626,7 @@ class ChangeImpactEngine(ServiceBase):
             findings: list[ChangeImpactFinding] = []
             chains: list[ChangeImpactChain] = []
             for spec in finding_specs:
-                inherited = inherited_findings.get(spec["artifact_id"])
+                inherited = inherited_findings.get((spec["artifact_id"], spec["severity"]))
                 if inherited is not None and inherited.severity != spec["severity"]:
                     # A severity change re-opens the finding: a carried-over
                     # waiver must not open the gate after a weight/catalog change.
@@ -2087,8 +2087,11 @@ class ChangeImpactEngine(ServiceBase):
 
     def _inheritance_maps(
         self, predecessor: ChangeImpactRun | None
-    ) -> tuple[dict[str, ChangeImpactFinding], dict[tuple[str, str, str], Any]]:
-        """Return ``(findings_by_artifact, chains_by_(artifact, severity, hash))``.
+    ) -> tuple[
+        dict[tuple[str, str], ChangeImpactFinding],
+        dict[tuple[str, str, str], Any],
+    ]:
+        """Return ``(findings_by_artifact_and_severity, chains_by_(artifact, severity, hash))``.
 
         Dispositions of the last *completed* run are carried over only when
         ``(artifact_id, severity)`` (finding) resp. ``(artifact_id, severity,
@@ -2101,8 +2104,8 @@ class ChangeImpactEngine(ServiceBase):
                 "chains"
             )
         )
-        findings_by_artifact = {
-            finding.artifact_id: finding for finding in findings
+        findings_by_artifact_and_severity = {
+            (finding.artifact_id, finding.severity): finding for finding in findings
         }
         chains: dict[tuple[str, str, str], Any] = {}
         for finding in findings:
@@ -2110,7 +2113,7 @@ class ChangeImpactEngine(ServiceBase):
                 chains[
                     (finding.artifact_id, finding.severity, chain.path_hash)
                 ] = chain
-        return findings_by_artifact, chains
+        return findings_by_artifact_and_severity, chains
 
 
 # ---------------------------------------------------------------------------
