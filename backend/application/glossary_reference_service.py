@@ -345,6 +345,7 @@ class GlossaryReferenceService(ServiceBase):
         goal — the usage is visible in the trace graph — is already met.
         """
         from application.trace_link_service import TraceLinkService
+        from persistence.models import TraceLink
 
         try:
             TraceLinkService().create_trace_link(
@@ -354,8 +355,12 @@ class GlossaryReferenceService(ServiceBase):
                 ctx=ctx,
                 rationale="glossary reference inserted in a text field (#1266)",
             )
-        except ValidationError as exc:
-            if "already exists" in str(exc):
+        except ValidationError:
+            if TraceLink.objects.filter(
+                source_id=source_artifact_id,
+                target_id=target_artifact_id,
+                link_type=link_type,
+            ).exists():
                 return
             raise
 
