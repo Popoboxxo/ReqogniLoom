@@ -269,14 +269,14 @@ class ChangeRequestService(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
+        ChangeRequestValidator.validate_create(title=title, description=description)
+
         from persistence.models import Workspace
 
         if not Workspace.objects.filter(
             id=workspace_id, tenant_id=ctx.tenant_id
         ).exists():
             raise NotFoundError(f"Workspace {workspace_id} not found")
-
-        ChangeRequestValidator.validate_create(title=title, description=description)
 
         cr = ChangeRequest.objects.create(
             workspace_id=workspace_id,
