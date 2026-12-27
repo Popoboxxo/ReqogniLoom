@@ -266,7 +266,12 @@ class BaselineFacade(ServiceBase):
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
-        ws_id = UUID(str(workspace_id))
+        try:
+            ws_id = UUID(str(workspace_id))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise ValidationError(
+                "Baseline cannot be created: workspace_id is not a valid UUID."
+            ) from exc
 
         # F4.2: validate tags before the expensive gate/build so a malformed
         # label fails as a clean 400 without a partial baseline build attempt.
