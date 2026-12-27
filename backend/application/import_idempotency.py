@@ -330,7 +330,14 @@ def begin(
                     "A request with this Idempotency-Key is still in progress.",
                     retry_after=max(1, int(IN_FLIGHT_STALE_SECONDS - age)),
                 )
-            # Stale claim (crashed worker): take it over.
+            # Stale claim (crashed worker): take it over, but only for the
+            # same request payload -- a different payload under the same key
+            # is a key reuse and must not silently replace the crashed claim.
+            if record.request_fingerprint != fingerprint:
+                raise IdempotencyConflict(
+                    CODE_KEY_REUSED,
+                    "Idempotency-Key was already used with a different request payload.",
+                )
             record.request_fingerprint = fingerprint
             record.claimed_at = now
             record.expires_at = now + _ttl()
