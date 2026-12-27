@@ -556,7 +556,17 @@ class InterviewSessionMixin:
                 f"valid fields are {valid_names!r}."
             )
         self._validate_field_value_type(protocol_field, value)
-        session.collected_fields = {**session.collected_fields, field: value}
+        locked_session = (
+            InterviewSession.objects.select_for_update()
+            .filter(id=session.id)
+            .only("id", "collected_fields", "version")
+            .first()
+        )
+        if locked_session is not None:
+            base_fields = locked_session.collected_fields
+        else:
+            base_fields = session.collected_fields
+        session.collected_fields = {**base_fields, field: value}
         session.version = F("version") + 1
         session.save(update_fields=["collected_fields", "modified_at", "version"])
         session.refresh_from_db(fields=["version"])
