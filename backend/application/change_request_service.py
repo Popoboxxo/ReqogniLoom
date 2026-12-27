@@ -1303,6 +1303,20 @@ class ChangeRequestService(ServiceBase):
             if value is not None:
                 setattr(row, name, value)
         row.save()
+        ChangeRequest.objects.filter(id=cr.id).update(version=F("version") + 1)
+        cr.refresh_from_db(fields=["version"])
+        self._emit_event(
+            self._make_event(
+                event_type=DomainEventOutbox.EventType.CHANGE_REQUEST_UPDATED,
+                entity_id=cr.id,
+                workspace_id=cr.workspace_id,
+                payload={
+                    "change_reason": "",
+                    "version": cr.version,
+                    "affected_item_fields": changed,
+                },
+            )
+        )
 
         self._audit(
             ctx=ctx,
