@@ -148,16 +148,21 @@ class InlineAnchorService(ServiceBase):
         for ref in parsed:
             desired.setdefault(ref.raw, ref.global_uuid)
 
-        existing = {
-            anchor.token: anchor
-            for anchor in InlineAnchor.objects.filter(
+        orphaned_link_ids: set[UUID] = set()
+        existing: dict[str, InlineAnchor] = {}
+        rows = list(
+            InlineAnchor.objects.filter(
                 source_artifact_id=artifact.id,
                 field=field,
                 tenant_id=ctx.tenant_id,
-            )
-        }
-
-        orphaned_link_ids: set[UUID] = set()
+            ).order_by("created_at", "id")
+        )
+        for anchor in rows:
+            if anchor.token in existing:
+                orphaned_link_ids.add(anchor.link_id)
+                anchor.delete()
+                continue
+            existing[anchor.token] = anchor
         for token, anchor in existing.items():
             if token in desired:
                 continue
