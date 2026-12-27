@@ -242,8 +242,9 @@ class MainGoalService(ServiceBase):
 
         Raises:
             PermissionDeniedError: ``Workspace.goals_enabled`` is False.
-            ValidationError: ``Workspace.goals_ai_enabled`` is False, or no
-                approved Goal exists yet.
+            ValidationError: ``Workspace.goals_ai_enabled`` is False, no
+                approved Goal exists yet, or the provider returned empty
+                content.
             NotFoundError: Tenant or Workspace not found.
         """
         self._set_tenant_context(ctx)
@@ -334,6 +335,13 @@ class MainGoalService(ServiceBase):
         if is_mock_fallback:
             content = content[len(MOCK_FALLBACK_MARKER):].strip()
 
+        # Never persist an empty answer (including a mock-fallback marker with
+        # nothing after it) as a MainGoal's content.
+        if not content.strip():
+            raise ValidationError(
+                "AI generation returned empty content; no MainGoal was created"
+            )
+
         # Only the persistence step is atomic (REQ-L3-PL003-001/002):
         # _create_row derives the next sequence_number from a read and then
         # writes an Artifact + MainGoal, so those must stay in one unit.
@@ -356,7 +364,9 @@ class MainGoalService(ServiceBase):
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        workspace = Workspace.objects.filter(
+            id=workspace_id, tenant_id=tenant.id
+        ).first()
         if workspace is None:
             raise NotFoundError(f"Workspace {workspace_id} not found")
 

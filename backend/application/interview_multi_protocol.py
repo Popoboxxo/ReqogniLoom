@@ -48,6 +48,7 @@ MAX_PROPOSAL_ITEMS = 50
 MAX_PROPOSAL_FIELDS_PER_ITEM = 50
 MAX_PROPOSAL_LINKS_PER_ITEM = 50
 MAX_PROPOSAL_STRING_LENGTH = 5_000
+MAX_TRANSCRIPT_CHARS = 20_000
 
 
 def _fields_within_limits(fields: Any) -> bool:
@@ -352,6 +353,28 @@ def _render_field_contracts(ctx: Any, workspace_id) -> str:
     return "\n".join(lines)
 
 
+def _render_transcript_bounded(transcript: Any) -> str:
+    """Render role/content turns safely, capped at MAX_TRANSCRIPT_CHARS."""
+    lines: list[str] = []
+    total = 0
+    for turn in transcript or []:
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        content = turn.get("content")
+        if not isinstance(role, str) or not isinstance(content, str):
+            continue
+        line = f"{role}: {content}"
+        if total + len(line) + 1 > MAX_TRANSCRIPT_CHARS:
+            remaining = MAX_TRANSCRIPT_CHARS - total
+            if remaining > 0:
+                lines.append(line[:remaining])
+            break
+        lines.append(line)
+        total += len(line) + 1
+    return "\n".join(lines)
+
+
 def get_multi_protocol_prompt(ctx: Any, workspace_id, user_message: str, transcript: list) -> str:
     """Render the multi-artifact interview protocol for this chat turn.
 
@@ -360,7 +383,7 @@ def get_multi_protocol_prompt(ctx: Any, workspace_id, user_message: str, transcr
     ``field_contracts`` carries the per-type required-field list rendered from
     the same contract the proposal gate enforces.
     """
-    transcript_text = "\n".join(f"{turn['role']}: {turn['content']}" for turn in transcript)
+    transcript_text = _render_transcript_bounded(transcript)
     return resolve_and_render(
         _MULTI_PROTOCOL_SLOT,
         ctx,

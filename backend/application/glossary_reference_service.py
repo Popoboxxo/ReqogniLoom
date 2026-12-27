@@ -216,6 +216,18 @@ class GlossaryReferenceService(ServiceBase):
             resolved_revision = ref.revision
 
         definition = self._definition_at(term, resolved_revision, head_revision)
+        if definition is None:
+            return ResolvedReference(
+                global_uuid=ref.global_uuid,
+                requested_revision=ref.revision,
+                resolved_revision=resolved_revision,
+                head_revision=head_revision,
+                term=term.term,
+                definition="",
+                resolved=False,
+                drift=False,
+                mode=mode,
+            )
         return ResolvedReference(
             global_uuid=ref.global_uuid,
             requested_revision=ref.revision,
@@ -235,13 +247,10 @@ class GlossaryReferenceService(ServiceBase):
         )
 
     @staticmethod
-    def _definition_at(term: GlossaryTerm, revision: int, head_revision: int) -> str:
-        """Definition of *term* at *revision*, falling back to the live row.
-
-        The snapshot is the authoritative source (that is the point of pinning);
-        the live row is the fallback for a term whose snapshot predates the
-        field or whose requested revision has no stored row.
-        """
+    def _definition_at(
+        term: GlossaryTerm, revision: int, head_revision: int
+    ) -> str | None:
+        """Definition of *term* at *revision*, or None if unavailable."""
         if revision == head_revision:
             # Cheapest correct answer — the live row *is* the head snapshot.
             return term.definition
@@ -256,7 +265,7 @@ class GlossaryReferenceService(ServiceBase):
             definition = payload.get("definition")
             if isinstance(definition, str):
                 return definition
-        return term.definition
+        return None
 
     # ---------- insertion (+ usage trace link) ----------
 
@@ -336,6 +345,7 @@ class GlossaryReferenceService(ServiceBase):
         goal — the usage is visible in the trace graph — is already met.
         """
         from application.trace_link_service import TraceLinkService
+        from persistence.models import TraceLink
 
         try:
             TraceLinkService().create_trace_link(
@@ -345,8 +355,12 @@ class GlossaryReferenceService(ServiceBase):
                 ctx=ctx,
                 rationale="glossary reference inserted in a text field (#1266)",
             )
-        except ValidationError as exc:
-            if "already exists" in str(exc):
+        except ValidationError:
+            if TraceLink.objects.filter(
+                source_id=source_artifact_id,
+                target_id=target_artifact_id,
+                link_type=link_type,
+            ).exists():
                 return
             raise
 

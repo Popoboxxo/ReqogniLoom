@@ -170,8 +170,11 @@ def test_golden_fingerprint_for_a_fixed_small_graph() -> None:
 #: is untouched, so both images moved only through ``catalog_hash``.
 #: Re-baselined in #2443: ChangeRequest became a ``references`` source and a
 #: ``documented-in`` source, which moves the same catalog hash again.
-GOLDEN_GRAPH = "27c98fbd12307e0e205d579777988941b6add2d8d6f94baef62f9505878599f2"
-GOLDEN_GATE = "902f5008050d3bdb95b3037e12a87ffcb98bfbe40fcf3b5b8d22a6073b14b7e1"
+#: Re-baselined after M-211: policy_hash excludes trigger/schedule_interval
+#: (cadence-only keys) and M-2037 was reverted per spec §4.3.5 (graph
+#: fingerprint excludes suspect; gate fingerprint keeps it).
+GOLDEN_GRAPH = "8480b56499a9880a6940f644343479d0d6a457df3d530200a5798629623bcf9a"
+GOLDEN_GATE = "579a06307ca85f23da9e3b7e8a4c7e2f6dec2c73c1e8410d7b26b779a129fa1b"
 
 
 # ---------------------------------------------------------------------------

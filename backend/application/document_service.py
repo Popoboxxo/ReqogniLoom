@@ -235,6 +235,29 @@ class DocumentService(ServiceBase):
             return None
         return candidates.pop()
 
+    @classmethod
+    def _is_rework_transition(
+        cls, workspace_id: UUID, release_state: str, new_state: str
+    ) -> bool:
+        """Whether moving release_state -> new_state re-opens the document.
+
+        Uses the single unambiguous rework target when one exists. For an
+        ambiguous workflow (several candidate targets) any explicit transition
+        out of release_state to a state that is not outdated-equivalent clears
+        the freeze; archived/outdated-equivalent targets keep it frozen.
+        """
+        rework_state = cls._resolve_rework_state(workspace_id, release_state)
+        if rework_state is not None:
+            return new_state == rework_state
+        if new_state == release_state:
+            return False
+        from workflow.definition_store import get_state_meta
+
+        workflow_json = cls._workflow_json(workspace_id)
+        return not get_state_meta(workflow_json, new_state).get(
+            "is_outdated_equivalent"
+        )
+
     # ---------- Freeze helpers ----------
 
     @staticmethod
@@ -829,8 +852,8 @@ class DocumentService(ServiceBase):
         elif (
             release_state is not None
             and previous_state == release_state
-            and new_state == self._resolve_rework_state(
-                document.workspace_id, release_state
+            and self._is_rework_transition(
+                document.workspace_id, release_state, new_state
             )
         ):
             document.frozen_at = None

@@ -231,7 +231,26 @@ class InterviewSessionMixin:
         """
         # Fail fast if the protocol config is missing/broken rather than
         # creating a session that can never progress past get_state.
-        get_protocol(ctx, artifact_type, workspace_id)
+        protocol = get_protocol(ctx, artifact_type, workspace_id)
+        validated_seed: dict[str, Any] = {}
+        for field_name, value in (seed_context or {}).items():
+            protocol_field = InterviewSessionMixin._find_protocol_field(
+                protocol, field_name
+            )
+            if protocol_field is None:
+                valid_names = sorted(
+                    {
+                        f.name
+                        for phase in protocol.phases
+                        for f in phase.required_fields
+                    }
+                )
+                raise ValidationError(
+                    f"Unknown field {field_name!r} for artifact_type={artifact_type!r}; "
+                    f"valid fields are {valid_names!r}."
+                )
+            InterviewSessionMixin._validate_field_value_type(protocol_field, value)
+            validated_seed[field_name] = value
         from persistence.models import Artifact
 
         artifact = Artifact.objects.create(
@@ -245,7 +264,7 @@ class InterviewSessionMixin:
             artifact=artifact,
             artifact_type=artifact_type,
             session_kind=session_kind,
-            collected_fields=(seed_context or {}),
+            collected_fields=validated_seed,
         )
         _register_session_workflow_state(ctx, session, workspace_id)
         return session
