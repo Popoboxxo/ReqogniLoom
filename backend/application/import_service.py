@@ -2163,7 +2163,8 @@ class ImportService(ServiceBase):
             # into a field (Finding 080). The error is reported with its cause
             # instead of the misleading "title is missing or empty" (083).
             reader = csv.DictReader(io.StringIO(clean_text), strict=True)
-            for line_num, row in enumerate(reader, start=2):  # 2 = header is line 1
+            for row in reader:
+                line_num = reader.line_num
                 # H-228: a short row leaves the uncovered cells as ``None``
                 # (csv.DictReader's ``restval``). A CSV cell is text, so an
                 # absent cell becomes "" here and every downstream consumer
