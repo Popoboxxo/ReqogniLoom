@@ -138,10 +138,11 @@ class GlossaryService(ServiceBase):
         entities (TestCase, Issue, ADR, Risk, StakeholderNeed), which report
         ``status="outdated"`` on GET after delete via their mirrored column.
         """
+        self._set_tenant_context(ctx)
         term = GlossaryTerm.objects.select_related(
             "artifact", "artifact__owner", "artifact__reporter"
         ).filter(
-            id=term_id
+            id=term_id, tenant_id=ctx.tenant_id
         ).first()
         if not term:
             raise NotFoundError(f"GlossaryTerm {term_id} not found.")
@@ -179,7 +180,7 @@ class GlossaryService(ServiceBase):
         qs = GlossaryTerm.objects.select_related(
             "artifact", "artifact__owner", "artifact__reporter"
         ).filter(
-            Q(workspace_id=workspace_id)
+            Q(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
             | Q(workspace__isnull=True, tenant_id=ctx.tenant_id)
         )
         if not include_deleted and status != "outdated":
@@ -219,10 +220,13 @@ class GlossaryService(ServiceBase):
         abbreviation: str = "",
         custom_fields: dict | None = None,
     ) -> GlossaryTermDTO:
+        self._set_tenant_context(ctx)
         if not term.strip() or not definition.strip():
             raise ValidationError("Term and definition are required.")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        workspace = Workspace.objects.filter(
+            id=workspace_id, tenant_id=ctx.tenant_id
+        ).first()
         if not workspace:
             raise NotFoundError(f"Workspace {workspace_id} not found.")
 
