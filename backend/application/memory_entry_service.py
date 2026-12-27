@@ -680,7 +680,12 @@ class MemoryEntryService(ServiceBase):
             raise ValidationError(
                 f"Unsupported promote target_scope: {target_scope!r} (only 'workspace')"
             )
-        target_workspace_id = parse_uuid_or_none(workspace_id) or getattr(ctx, "workspace_id", None)
+        if workspace_id is None:
+            target_workspace_id = getattr(ctx, "workspace_id", None)
+        else:
+            target_workspace_id = parse_uuid_or_none(workspace_id)
+            if target_workspace_id is None:
+                raise ValidationError(f"Invalid workspace_id: {workspace_id!r}")
         if target_workspace_id is None:
             raise ValidationError("workspace_id is required to promote into workspace scope")
 
