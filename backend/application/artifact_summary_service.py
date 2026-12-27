@@ -1424,8 +1424,14 @@ def _roster_rows(spec: Any, workspace: Workspace, artifact_type: str) -> list[An
     queryset = manager.filter(tenant_id=workspace.tenant_id)
     if any(field.name == "workspace" for field in model._meta.get_fields()):
         queryset = queryset.filter(workspace_id=workspace.id)
-    rows = [row for row in queryset if spec.workspace(row) == workspace.id]
-    rows.sort(key=lambda row: str(row.pk))
+    queryset = queryset.order_by("pk")
+    rows: list[Any] = []
+    for row in queryset.iterator():
+        if spec.workspace(row) != workspace.id:
+            continue
+        rows.append(row)
+        if len(rows) >= ROSTER_MAX_ITEMS:
+            break
     return rows
 
 
