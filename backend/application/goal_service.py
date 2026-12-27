@@ -299,13 +299,14 @@ class GoalService(ServiceBase):
             if sequence_number == 1
             else lineage_anchor_artifact_id(Goal, resolved_lineage_id)
         )
-        if anchor_artifact_id is not None:
-            ArtifactVersionService().record(
-                anchor_artifact_id,
-                snapshot_fields(goal, "Goal"),
-                ctx,
-                revision=sequence_number,
-            )
+        if anchor_artifact_id is None:
+            anchor_artifact_id = goal.artifact_id
+        ArtifactVersionService().record(
+            anchor_artifact_id,
+            snapshot_fields(goal, "Goal"),
+            ctx,
+            revision=sequence_number,
+        )
 
         # Initialize workflow state (best-effort, mirrors RiskService).
         # Absent a provisioned WorkflowEngineDefinition for this
