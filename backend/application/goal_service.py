@@ -41,7 +41,7 @@ from application.base import (
     ValidationError,
 )
 from application.models import DomainEventOutbox, Goal
-from persistence.models import Artifact, Tenant, Workspace
+from persistence.models import Artifact, Tenant, User, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
 
@@ -58,6 +58,17 @@ from application.reaction_rules.writes import (
     rule_write,
 )
 
+
+def _creator_display_name(ctx) -> str:
+    """Human-readable attribution for the legacy ``created_by_name`` column."""
+    if getattr(ctx, "is_agent", False) and (getattr(ctx, "agent_label", "") or "").strip():
+        return ctx.agent_label.strip()
+    username = (
+        User.objects.filter(id=getattr(ctx, "user_id", None))
+        .values_list("username", flat=True)
+        .first()
+    )
+    return username or str(getattr(ctx, "user_id", ""))
 
 
 logger = logging.getLogger(__name__)
@@ -258,7 +269,7 @@ class GoalService(ServiceBase):
                         sequence_number=sequence_number,
                         title=title,
                         description=resolved_description,
-                        created_by_name=str(ctx.user_id),
+                        created_by_name=_creator_display_name(ctx),
                     )
                     goal_candidate.save()
                 # Assign only AFTER the atomic block committed: on an
