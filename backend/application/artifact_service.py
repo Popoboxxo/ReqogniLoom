@@ -526,13 +526,14 @@ class ArtifactService(ServiceBase):
             entity_type="Artifact",
             entity_id=artifact.id,
         )
-        self._emit_event(
-            self._make_event(
-                event_type=DomainEventOutbox.EventType.REQUIREMENT_CREATED,
-                entity_id=artifact.id,
-                workspace_id=workspace_id,
+        if artifact_type == "Requirement":
+            self._emit_event(
+                self._make_event(
+                    event_type=DomainEventOutbox.EventType.REQUIREMENT_CREATED,
+                    entity_id=artifact.id,
+                    workspace_id=workspace_id,
+                )
             )
-        )
         return artifact
 
     @atomic_transaction
