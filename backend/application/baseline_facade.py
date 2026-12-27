@@ -1575,9 +1575,10 @@ class BaselineFacade(ServiceBase):
             if baseline_key not in membership:
                 continue
             baselined_version, recorded_state = membership[baseline_key]
-            if recorded_state is None:
-                # Legacy entry created before full-state capture existed: only
-                # the version counter is available, so drift is a version
+            if recorded_state is None or current_state is None:
+                # Legacy entry created before full-state capture existed, or
+                # the current curated state could not be captured: only the
+                # version counter is available, so drift is a version
                 # comparison and must not claim to be authoritative.
                 drift_known = False
                 drifted = baselined_version != current_version
