@@ -652,12 +652,6 @@ class ChangeRequestService(ServiceBase):
             # Clearing the addendum: no reason required. Only a ``hybrid``
             # provenance has to be detached, because it was justified by the
             # very text that is now gone.
-            if supplied_reason == "" and stored_source == IMPACT_SOURCE_HYBRID:
-                raise ValidationError(
-                    "impact_override_reason cannot be cleared while "
-                    "impact_source is 'hybrid'; clear impact_assessment first "
-                    "to detach the addendum."
-                )
             cr.impact_assessment = impact_assessment
             if impact_override_reason is not None:
                 cr.impact_override_reason = impact_override_reason

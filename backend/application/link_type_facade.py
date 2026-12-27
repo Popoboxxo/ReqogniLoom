@@ -130,6 +130,13 @@ class LinkTypeFacade(ServiceBase):
         validator both need this on every ordinary request.
         """
         self._set_tenant_context(ctx)
+        if not any(
+            ctx.has_role(role)
+            for role in ("admin", "editor", "viewer", "approver")
+        ):
+            raise PermissionDeniedError(
+                "Reading a workspace's link-type catalog requires workspace access."
+            )
         return [
             _workspace_to_dict(row)
             for row in self._workspace.list(ctx.tenant_id, workspace_id)

@@ -202,11 +202,11 @@ class DomainEvent:
     def to_dict(self) -> dict[str, Any]:
         """Serialise for outbox payload field."""
         return {
+            **self.payload,
             "event_id": str(self.event_id),
             "event_type": self.event_type,
             "entity_id": str(self.entity_id),
             "workspace_id": str(self.workspace_id),
-            **self.payload,
         }
 
 
@@ -996,25 +996,33 @@ def _move_to_dlq(record: DomainEventOutbox, error_message: str) -> None:
     """
     try:
         with transaction.atomic():
+            locked = (
+                DomainEventOutbox.objects
+                .select_for_update()
+                .filter(pk=record.pk)
+                .first()
+            )
+            if locked is None or locked.published:
+                return
             # get_or_create keyed on the unique event_id: if a previous attempt
             # inserted the DLQ row but failed before deleting the outbox row,
             # the retry must not trip the unique constraint.
             DomainEventDLQ.objects.get_or_create(
-                event_id=record.event_id,
+                event_id=locked.event_id,
                 defaults={
-                    "event_type": record.event_type,
-                    "workspace_id": record.workspace_id,
+                    "event_type": locked.event_type,
+                    "workspace_id": locked.workspace_id,
                     # #1183 / A4: carry the outbox row's tenant onto the DLQ row.
                     # The caller runs inside an armed per-row tenant context, so
                     # the policy's WITH CHECK accepts only this value.
-                    "tenant_id": record.tenant_id,
-                    "entity_id": record.entity_id,
-                    "payload": record.payload,
+                    "tenant_id": locked.tenant_id,
+                    "entity_id": locked.entity_id,
+                    "payload": locked.payload,
                     "error_message": error_message,
-                    "retry_count": record.retry_count,
+                    "retry_count": locked.retry_count,
                 },
             )
-            DomainEventOutbox.objects.filter(pk=record.pk).delete()
+            DomainEventOutbox.objects.filter(pk=locked.pk, published=False).delete()
     except Exception:
         logger.exception(
             "DomainEventBus: DLQ move failed for event %s — the outbox row is "
@@ -1043,7 +1051,7 @@ def _finalize_failure(pk: Any, error_message: str) -> None:
         record = (
             DomainEventOutbox.objects
             .select_for_update()
-            .filter(pk=pk)
+            .filter(pk=pk, published=False)
             .first()
         )
         if record is None:

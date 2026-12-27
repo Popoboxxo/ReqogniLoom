@@ -126,7 +126,9 @@ def _formalize_grounded_update(ctx, session, title: str) -> list[str]:
         )
     svc = RequirementService()
     target = Requirement.objects.filter(
-        artifact_id=session.target_artifact_id
+        artifact_id=session.target_artifact_id,
+        workspace_id=session.workspace_id,
+        artifact__lifecycle_status="active",
     ).first()
     if target is None:
         raise NotFoundError(

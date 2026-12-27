@@ -22,6 +22,7 @@ from uuid import UUID
 
 from django.apps import apps
 from django.db import models
+from django.db.models import Q
 
 from application.artifact_transfer_contract import (
     SNAPSHOT_EXCLUSIONS,
@@ -130,11 +131,11 @@ def _serialize_row(obj: models.Model) -> dict[str, Any]:
             continue
         if any(fragment in lowered for fragment in _SENSITIVE_FRAGMENTS):
             continue
-        value = _export_value(getattr(obj, name, None))
-        if field.is_relation and value is not None:
-            row[f"{name}_id"] = str(getattr(obj, f"{name}_id", value))
-        else:
-            row[name] = value
+        if field.is_relation:
+            related_id = getattr(obj, field.attname, None)
+            row[f"{name}_id"] = str(related_id) if related_id is not None else None
+            continue
+        row[name] = _export_value(getattr(obj, name, None))
     return row
 
 
@@ -252,8 +253,12 @@ class GenericArtifactExportService(ServiceBase):
             raise NotFoundError(f"Workspace {ws_uuid} not found")
 
         model = _model_for(spec)
-        queryset = model.objects.filter(**_workspace_filter(model, ws_uuid, ctx))
-        queryset = queryset[: max_rows + 1]
+        if model.__name__ == "TraceLink":
+            visibility = Q(source__workspace_id=ws_uuid) | Q(target__workspace_id=ws_uuid)
+            queryset = model.objects.filter(visibility)
+        else:
+            queryset = model.objects.filter(**_workspace_filter(model, ws_uuid, ctx))
+        queryset = queryset.order_by("pk")[: max_rows + 1]
         objects = list(queryset)
         truncated = len(objects) > max_rows
         rows = [_serialize_row(obj) for obj in objects[:max_rows]]

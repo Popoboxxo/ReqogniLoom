@@ -487,10 +487,16 @@ def _neighbour_entry(neighbour: _Neighbour, label: str, *, char_limit: int) -> d
         "hop": neighbour.hop,
         "rationale": neighbour.rationale,
     }
-    while entry["rationale"] and len(json.dumps(entry, ensure_ascii=False)) > char_limit:
-        entry["rationale"] = entry["rationale"][
-            : max(0, len(entry["rationale"]) - 20)
-        ]
+    while len(json.dumps(entry, ensure_ascii=False)) > char_limit:
+        if entry["rationale"]:
+            entry["rationale"] = entry["rationale"][
+                : max(0, len(entry["rationale"]) - 20)
+            ]
+            continue
+        if entry["label"]:
+            entry["label"] = entry["label"][: max(0, len(entry["label"]) - 20)]
+            continue
+        break
     return entry
 
 
@@ -1418,8 +1424,14 @@ def _roster_rows(spec: Any, workspace: Workspace, artifact_type: str) -> list[An
     queryset = manager.filter(tenant_id=workspace.tenant_id)
     if any(field.name == "workspace" for field in model._meta.get_fields()):
         queryset = queryset.filter(workspace_id=workspace.id)
-    rows = [row for row in queryset if spec.workspace(row) == workspace.id]
-    rows.sort(key=lambda row: str(row.pk))
+    queryset = queryset.order_by("pk")
+    rows: list[Any] = []
+    for row in queryset.iterator():
+        if spec.workspace(row) != workspace.id:
+            continue
+        rows.append(row)
+        if len(rows) >= ROSTER_MAX_ITEMS:
+            break
     return rows
 
 

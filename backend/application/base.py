@@ -652,12 +652,17 @@ def require_capture_context(ctx: AuthContext) -> None:
             "(author or admin). A read_only key is refused."
         )
 
-    granted = (
+    row = (
         ApiKey.objects.filter(id=ctx.api_key_id)
         .values_list("capture_enabled", flat=True)
         .first()
     )
-    if not granted:
+    if row is None:
+        raise ProducerContextRequiredError(
+            "The API key for this context is not available; cannot verify the "
+            "'capture' right."
+        )
+    if not row:
         raise ProducerContextRequiredError(
             "This API key has not been granted the 'capture' right "
             "(capture_enabled=false). Grant it on the key to use "
@@ -1006,7 +1011,7 @@ class ServiceBase:
                 .exclude(permission_level=ITEM_PERMISSION_NONE)
                 .values("artifact_id")
             )
-            return Q(artifact_id__in=kept)
+            return Q(artifact_id__isnull=True) | Q(artifact_id__in=kept)
         return ~Q(artifact_id__in=denied)
 
     # ---------- Tenant Context ----------

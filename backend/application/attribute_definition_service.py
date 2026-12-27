@@ -953,6 +953,13 @@ class AttributeDefinitionService(ServiceBase):
                 ctx, item_type, workspace_id
             )
         except Exception:  # noqa: BLE001 — a config read must not break a create
+            logger.warning(
+                "attribute_definition_service: required-field validation skipped "
+                "for item_type=%s workspace=%s (create-form config read failed)",
+                item_type,
+                workspace_id,
+                exc_info=True,
+            )
             return
         if not required:
             return
@@ -1046,26 +1053,26 @@ class AttributeDefinitionService(ServiceBase):
         """
         ServiceBase._assert_permission(ctx, "admin")
         self._set_tenant_context(ctx)
-        if workspace_id is not None:
-            row = self._workspace.resolve(
-                ctx.tenant_id, workspace_id, item_type, self._workspace_preset(workspace_id)
-            )
-        elif preset is not None:
-            row = self._global.get(ctx.tenant_id, item_type, preset)
-            if row is None:
-                raise AttributeDefinitionNotFound(
-                    f"No global attribute definition for '{item_type}/{preset}'"
-                )
-            self._global.ensure_sections(row)
-        else:
+        if (preset is None) == (workspace_id is None):
             # AttributeSchemaError, not a bare ValueError: every caller of this
             # module catches the module's own taxonomy (the REST views'
             # ``except AttributeSchemaError`` clauses, the MCP tool group's
             # error mapping). A bare ValueError matches none of them and would
             # surface as a 500 for what is a malformed request.
             raise AttributeSchemaError(
-                ["export_definition requires either preset or workspace_id"]
+                ["export_definition requires exactly one of preset or workspace_id"]
             )
+        if workspace_id is not None:
+            row = self._workspace.resolve(
+                ctx.tenant_id, workspace_id, item_type, self._workspace_preset(workspace_id)
+            )
+        else:
+            row = self._global.get(ctx.tenant_id, item_type, preset)
+            if row is None:
+                raise AttributeDefinitionNotFound(
+                    f"No global attribute definition for '{item_type}/{preset}'"
+                )
+            self._global.ensure_sections(row)
         document: dict[str, Any] = {
             "schema_version": _EXPORT_SCHEMA_VERSION,
             "item_type": item_type,
@@ -1154,20 +1161,20 @@ class AttributeDefinitionService(ServiceBase):
                 raise AttributeSchemaError(["'section_flow', if present, must be a list"])
             incoming_section_flow = raw_flow
 
+        if (preset is None) == (workspace_id is None):
+            raise AttributeSchemaError(
+                ["import_definition requires exactly one of preset or workspace_id"]
+            )
         if workspace_id is not None:
             current_row = self._workspace.resolve(
                 ctx.tenant_id, workspace_id, item_type, self._workspace_preset(workspace_id)
             )
-        elif preset is not None:
+        else:
             current_row = self._global.get(ctx.tenant_id, item_type, preset)
             if current_row is None:
                 raise AttributeDefinitionNotFound(
                     f"No global attribute definition for '{item_type}/{preset}'"
                 )
-        else:
-            raise AttributeSchemaError(
-                ["import_definition requires either preset or workspace_id"]
-            )
 
         merged = self._merge_import(
             stored_attributes(current_row.definition_json),
