@@ -313,10 +313,14 @@ class InlineAnchorService(ServiceBase):
             ctx, workspace_id, text
         )
         by_uuid = {resolution.global_uuid: resolution for resolution in resolutions}
+        refs = parse_references(text)
+        dead_by_uuid = self._dead_by_uuid(
+            ctx, sorted({ref.global_uuid for ref in refs}, key=str)
+        )
         resolved: list[ResolvedAnchor] = []
-        for ref in parse_references(text):
+        for ref in refs:
             resolution = by_uuid.get(ref.global_uuid)
-            dead = self._target_is_dead(ctx, ref.global_uuid)
+            dead = dead_by_uuid.get(ref.global_uuid, True)
             resolved.append(
                 ResolvedAnchor(
                     token=ref.raw,
@@ -372,6 +376,49 @@ class InlineAnchorService(ServiceBase):
             return False
         workflow_json = get_workflow_json(term.workspace_id, "GlossaryTerm") or {}
         return bool(get_state_meta(workflow_json, state).get("is_outdated_equivalent"))
+
+    @staticmethod
+    def _dead_by_uuid(ctx: AuthContext, target_ids: list[UUID]) -> dict[UUID, bool]:
+        """Batch variant of _target_is_dead: {artifact_id: is_dead}."""
+        if not target_ids:
+            return {}
+        from persistence.models import GlossaryTerm
+        from workflow import state_reader
+        from workflow.definition_store import get_state_meta
+        from workflow.services import get_workflow_json
+
+        active_ids = set(
+            Artifact.objects.filter(
+                id__in=target_ids,
+                tenant_id=ctx.tenant_id,
+                lifecycle_status="active",
+            ).values_list("id", flat=True)
+        )
+        result = {uuid: uuid not in active_ids for uuid in target_ids}
+        live = [uuid for uuid in target_ids if uuid in active_ids]
+        if not live:
+            return result
+        terms = list(
+            GlossaryTerm.objects.filter(
+                artifact_id__in=live, tenant_id=ctx.tenant_id
+            ).values("id", "artifact_id", "workspace_id")
+        )
+        if not terms:
+            return result
+        states = state_reader.current_states(
+            "GlossaryTerm", [t["id"] for t in terms], tenant_id=ctx.tenant_id
+        )
+        workflow_cache: dict[Any, Any] = {}
+        for term in terms:
+            state = states.get(str(term["id"]))
+            if state is None:
+                continue
+            ws_id = term["workspace_id"]
+            if ws_id not in workflow_cache:
+                workflow_cache[ws_id] = get_workflow_json(ws_id, "GlossaryTerm") or {}
+            if get_state_meta(workflow_cache[ws_id], state).get("is_outdated_equivalent"):
+                result[term["artifact_id"]] = True
+        return result
 
 
 __all__ = [
