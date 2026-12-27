@@ -487,10 +487,16 @@ def _neighbour_entry(neighbour: _Neighbour, label: str, *, char_limit: int) -> d
         "hop": neighbour.hop,
         "rationale": neighbour.rationale,
     }
-    while entry["rationale"] and len(json.dumps(entry, ensure_ascii=False)) > char_limit:
-        entry["rationale"] = entry["rationale"][
-            : max(0, len(entry["rationale"]) - 20)
-        ]
+    while len(json.dumps(entry, ensure_ascii=False)) > char_limit:
+        if entry["rationale"]:
+            entry["rationale"] = entry["rationale"][
+                : max(0, len(entry["rationale"]) - 20)
+            ]
+            continue
+        if entry["label"]:
+            entry["label"] = entry["label"][: max(0, len(entry["label"]) - 20)]
+            continue
+        break
     return entry
 
 
