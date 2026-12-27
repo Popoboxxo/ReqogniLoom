@@ -2520,7 +2520,11 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             if direction == "outgoing"
             else TraceLink.objects.filter(target_id=row.artifact_id, link_type=link_type)
         )
-        link = query.select_related("target", "source").first()
+        link = (
+            query.select_related("target", "source")
+            .order_by("id")
+            .first()
+        )
         if link is None:
             return _EMPTY
         other = link.target if direction == "outgoing" else link.source
