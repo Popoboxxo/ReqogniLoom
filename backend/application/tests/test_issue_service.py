@@ -786,12 +786,14 @@ class TestAssignIssue:
             patch("application.issue_service.IssueService._set_tenant_context"),
             patch("application.issue_service.IssueService._assert_write_permission"),
             patch("application.issue_service.IssueService._audit") as mock_audit,
+            patch("application.issue_service.IssueService._emit_event") as mock_emit,
             patch("django.utils.timezone.now", return_value="2026-06-24T10:00:00Z"),
         ):
             mock_mgr.filter.return_value.first.return_value = existing
             result = svc.assign_issue(
                 issue_id=ISSUE_ID, assignee_id=new_assignee, ctx=ctx
             )
+            mock_emit.assert_called_once()
 
         assert result.assignee_id == new_assignee
         assert result.version == 2
@@ -811,10 +813,12 @@ class TestAssignIssue:
             patch("application.issue_service.IssueService._set_tenant_context"),
             patch("application.issue_service.IssueService._assert_write_permission"),
             patch("application.issue_service.IssueService._audit"),
+            patch("application.issue_service.IssueService._emit_event") as mock_emit,
             patch("django.utils.timezone.now", return_value="2026-06-24T10:00:00Z"),
         ):
             mock_mgr.filter.return_value.first.return_value = existing
             result = svc.assign_issue(issue_id=ISSUE_ID, assignee_id=None, ctx=ctx)
+            mock_emit.assert_called_once()
 
         assert result.assignee_id is None
 
