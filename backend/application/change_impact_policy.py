@@ -116,7 +116,9 @@ SOURCE_DEFAULT: Final = "default"
 
 #: Policy keys deliberately kept out of :func:`policy_hash` because they change
 #: *when* a run happens, not *what* it computes. See :func:`policy_hash`.
-POLICY_HASH_EXCLUDED_KEYS: Final[frozenset[str]] = frozenset({IMPACT_ON_SUBMIT_KEY})
+POLICY_HASH_EXCLUDED_KEYS: Final[frozenset[str]] = frozenset(
+    {IMPACT_ON_SUBMIT_KEY, TRIGGER_KEY, SCHEDULE_INTERVAL_KEY}
+)
 
 # ---------------------------------------------------------------------------
 # Registry specs
