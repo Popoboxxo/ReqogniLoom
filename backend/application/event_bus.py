@@ -692,15 +692,35 @@ class DomainEventBus:
         for subscriber in subscribers:
             try:
                 start = time.monotonic()
-                subscriber(event)
-                elapsed = time.monotonic() - start
-                if elapsed > timeout_seconds:
+                failure: list[BaseException] = []
+
+                def _run(subscriber=subscriber, failure=failure) -> None:
+                    try:
+                        subscriber(event)
+                    except BaseException as exc:  # noqa: BLE001 - re-raised below
+                        failure.append(exc)
+
+                worker = threading.Thread(
+                    target=_run,
+                    name=f"event-subscriber-{event.event_type}",
+                    daemon=True,
+                )
+                worker.start()
+                worker.join(timeout_seconds)
+                if worker.is_alive():
+                    elapsed = time.monotonic() - start
                     logger.warning(
                         "DomainEventBus: subscriber %s exceeded timeout %.1fs for event %s",
                         subscriber,
                         elapsed,
                         event.event_type,
                     )
+                    errors.append(
+                        f"{subscriber!r}: timed out after {elapsed:.1f}s"
+                    )
+                    continue
+                if failure:
+                    raise failure[0]
             except Exception as exc:
                 logger.exception(
                     "DomainEventBus: subscriber %s failed for event %s id=%s",
