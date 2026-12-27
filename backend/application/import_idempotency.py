@@ -270,7 +270,9 @@ def begin(
             _acquire_tenant_lock(tenant_id)
             # Opportunistic cleanup: expired successes and abandoned in-flight
             # claims do not accumulate unboundedly (ADR-014 §3/§7).
-            ImportIdempotencyRecord.objects.filter(expires_at__lt=now).delete()
+            ImportIdempotencyRecord.objects.filter(
+                tenant_id=tenant_id, expires_at__lt=now
+            ).delete()
             # Admission control (ADR-014 §3/§7): reject a *new* key once the
             # tenant already holds its maximum number of keys, instead of
             # letting many unique keys exhaust the store. Existing keys are
