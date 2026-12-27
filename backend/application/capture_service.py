@@ -467,9 +467,16 @@ class CaptureService(ServiceBase):
 
         # 8. Quotas (before spending anything) ---------------------------
         self._assert_call_quota(ctx, workspace_id)
-        open_count = Suggestion.objects.filter(
-            workspace_id=workspace_id, status=Suggestion.Status.OPEN
-        ).count()
+        now = timezone.now()
+        from django.db.models import Q
+
+        open_count = (
+            Suggestion.objects.filter(
+                workspace_id=workspace_id, status=Suggestion.Status.OPEN
+            )
+            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+            .count()
+        )
         if open_count >= CAPTURE_MAX_OPEN_SUGGESTIONS:
             raise CaptureRateLimitedError(
                 "This workspace already has "
