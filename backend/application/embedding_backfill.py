@@ -183,6 +183,7 @@ def embed_rows(
         if totals is not None:
             totals["failed"] = totals.get("failed", 0) + missing
 
+    updates: list = []
     embedded = 0
     for (row_id, _text), vector in zip(pending, vectors):
         if vector is None:
@@ -194,17 +195,15 @@ def embed_rows(
             if totals is not None:
                 totals["failed"] = totals.get("failed", 0) + 1
             continue
-        # Bare .update(): mirrors the service write path — no version bump, no
-        # domain event, no updated_at churn for a derived value. T-A0-6: the
-        # provenance id rides in the SAME UPDATE as the vector, so a
-        # ``--force`` re-embed (the backfill command's existing flag) also
-        # re-stamps the row with the model that produced the new vector.
-        model.objects.filter(id=row_id).update(
-            embedding=vector, embedding_model=model_id
+        updates.append(
+            model(id=row_id, embedding=vector, embedding_model=model_id)
         )
         embedded += 1
-        if totals is not None:
-            totals["embedded"] = totals.get("embedded", 0) + 1
+
+    if updates:
+        model.objects.bulk_update(updates, ["embedding", "embedding_model"])
+    if totals is not None:
+        totals["embedded"] = totals.get("embedded", 0) + embedded
 
     return embedded
 
