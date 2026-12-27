@@ -1271,11 +1271,19 @@ class AuditService(ServiceBase):
         """
         from application.trace_link_service import TraceLinkService
 
-        params = proposal.params
+        params = proposal.params or {}
+        try:
+            source_id = UUID(str(params["source_id"]))
+            target_id = UUID(str(params["target_id"]))
+            link_type = params["link_type"]
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise ValidationError(
+                "Remediation proposal has missing or invalid link parameters"
+            ) from exc
         link = TraceLinkService().create_trace_link(
-            source_id=UUID(params["source_id"]),
-            target_id=UUID(params["target_id"]),
-            link_type=params["link_type"],
+            source_id=source_id,
+            target_id=target_id,
+            link_type=link_type,
             ctx=ctx,
         )
         return str(getattr(link, "id", "")) or None
