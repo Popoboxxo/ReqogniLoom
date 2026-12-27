@@ -896,8 +896,10 @@ class ChangeImpactEngine(ServiceBase):
                             new_weight = _ONE
                         if new_weight < min_weight:
                             continue
-                        if hop.target_id not in next_paths and (
-                            len(depth_of) + len(next_paths) >= max_nodes
+                        if (
+                            hop.target_id not in next_paths
+                            and hop.target_id not in depth_of
+                            and len(depth_of) + len(next_paths) >= max_nodes
                         ):
                             truncated = True
                             truncated_reason = (
