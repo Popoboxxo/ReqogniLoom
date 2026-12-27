@@ -111,6 +111,11 @@ def _matrix_cache_keys(workspace_id: str) -> list[str]:
             traceability_matrix_cache_key(workspace_id, include_outdated=True),
         ]
     except Exception:  # noqa: BLE001 — never break invalidation  # pragma: no cover - defensive
+        logger.warning(
+            "cache_invalidation: matrix cache key lookup failed ws=%s",
+            workspace_id,
+            exc_info=True,
+        )
         return []
 
 
