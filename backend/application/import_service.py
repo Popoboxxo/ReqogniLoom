@@ -1883,9 +1883,12 @@ class ImportService(ServiceBase):
             if not lookup:
                 continue
             for entity in model.objects.filter(**scope, **lookup):
-                raw = getattr(entity, "uid", None) or getattr(entity, "id", None)
                 if column == "title":
                     raw = getattr(entity, "title", None)
+                elif column == "id":
+                    raw = getattr(entity, "id", None)
+                else:
+                    raw = getattr(entity, "uid", None)
                 if raw is None:
                     continue
                 by_key.setdefault((column, str(raw).casefold()), entity)
