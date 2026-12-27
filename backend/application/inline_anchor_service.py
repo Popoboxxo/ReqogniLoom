@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.glossary_reference_service import (
     GLOSSARY_REFERENCE_PATTERN,
@@ -192,18 +194,19 @@ class InlineAnchorService(ServiceBase):
 
     def sync_document(self, ctx: AuthContext, document: Any) -> None:
         """Synchronise the two markdown fields of a ``Document``."""
-        self.sync_text(
-            ctx,
-            document.artifact_id,
-            ANCHOR_FIELD_DESCRIPTION,
-            getattr(document, "description", "") or "",
-        )
-        self.sync_text(
-            ctx,
-            document.artifact_id,
-            ANCHOR_FIELD_BODY,
-            getattr(document, "body", "") or "",
-        )
+        with transaction.atomic():
+            self.sync_text(
+                ctx,
+                document.artifact_id,
+                ANCHOR_FIELD_DESCRIPTION,
+                getattr(document, "description", "") or "",
+            )
+            self.sync_text(
+                ctx,
+                document.artifact_id,
+                ANCHOR_FIELD_BODY,
+                getattr(document, "body", "") or "",
+            )
 
     def sync_work_item(self, ctx: AuthContext, item: Any) -> None:
         """Synchronise the markdown body of a ``WorkItem``."""
