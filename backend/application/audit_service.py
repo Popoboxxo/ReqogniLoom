@@ -532,8 +532,15 @@ class AuditService(ServiceBase):
         """
         from auth_tenancy.services.authorization import AuthorizationService
 
+        try:
+            parsed_workspace_id = UUID(str(workspace_id))
+        except (TypeError, ValueError, AttributeError):
+            raise NotFoundError(
+                f"Workspace '{workspace_id}' was not found in the caller's "
+                "tenant."
+            )
         if not AuthorizationService().workspace_exists_in_tenant(
-            workspace_id=UUID(str(workspace_id)), tenant_id=ctx.tenant_id
+            workspace_id=parsed_workspace_id, tenant_id=ctx.tenant_id
         ):
             raise NotFoundError(
                 f"Workspace '{workspace_id}' was not found in the caller's "
