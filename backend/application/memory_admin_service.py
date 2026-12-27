@@ -707,8 +707,7 @@ class MemoryAdminService(ServiceBase):
             "partial": partial,
             "timed_out": timed_out,
         }
-        if not partial:
-            cache.set(cache_key, result, _CACHE_TTL_SECONDS)
+        cache.set(cache_key, result, _CACHE_TTL_SECONDS)
         return result
 
 
