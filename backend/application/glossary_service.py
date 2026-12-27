@@ -353,6 +353,16 @@ class GlossaryService(ServiceBase):
         _attributes_before = attribute_values(gt)
         changed = False
         if term is not None and term != gt.term:
+            if (
+                GlossaryTerm.objects.filter(
+                    workspace_id=gt.workspace_id, term=term
+                )
+                .exclude(id=gt.id)
+                .exists()
+            ):
+                raise ValidationError(
+                    f"Glossary term '{term}' already exists in this workspace."
+                )
             gt.term = term
             changed = True
         if definition is not None and definition != gt.definition:
