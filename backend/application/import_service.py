@@ -1871,7 +1871,6 @@ class ImportService(ServiceBase):
         for column, values in columns.items():
             if not values:
                 continue
-            lookup = {column + "__in": list(set(values))}
             if column == "id":
                 valid = []
                 for value in set(values):
@@ -1879,10 +1878,15 @@ class ImportService(ServiceBase):
                         valid.append(str(UUID(value)))
                     except (ValueError, AttributeError, TypeError):
                         continue
-                lookup = {"pk__in": valid} if valid else {}
-            if not lookup:
-                continue
-            for entity in model.objects.filter(**scope, **lookup):
+                if not valid:
+                    continue
+                entities = model.objects.filter(**scope, pk__in=valid)
+            else:
+                q_filter = Q()
+                for value in set(values):
+                    q_filter |= Q(**{f"{column}__iexact": value})
+                entities = model.objects.filter(q_filter, **scope)
+            for entity in entities:
                 if column == "title":
                     raw = getattr(entity, "title", None)
                 elif column == "id":
