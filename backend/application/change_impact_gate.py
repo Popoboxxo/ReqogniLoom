@@ -383,7 +383,16 @@ def evaluate_change_impact_gate(
 
     # (f) freshness — recompute the gate fingerprint over the stored frontier.
     # Any incompleteness inside the re-check answers stale (fail-closed).
-    if not ChangeImpactEngine().recheck_gate_fingerprint(completed):
+    try:
+        fingerprint_ok = ChangeImpactEngine().recheck_gate_fingerprint(completed)
+    except Exception:  # fail-closed gate seam
+        logger.warning(
+            "change_impact_gate: fingerprint re-check failed for run=%s — blocking",
+            completed.id,
+            exc_info=True,
+        )
+        fingerprint_ok = False
+    if not fingerprint_ok:
         return GateVerdict(
             code=EC_CHANGE_IMPACT_STALE,
             message=(
