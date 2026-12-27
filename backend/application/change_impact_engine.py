@@ -436,13 +436,14 @@ def _root_tuple(node: NodeState) -> list[str]:
     return [node.artifact_id, node.content_hash, node.lifecycle_status]
 
 
+# Spec §4.3.5: graph fingerprints exclude suspect; gate fingerprints include it
+# via _gate_node_tuple.
 def _node_tuple(node: NodeState) -> list[str]:
     return [
         node.artifact_id,
         node.content_hash,
         node.lifecycle_status,
         node.workflow_state,
-        "1" if node.suspect else "0",
     ]
 
 
