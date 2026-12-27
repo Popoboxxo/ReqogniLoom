@@ -732,6 +732,7 @@ class BaselineRollbackService(ServiceBase):
             description=description,
             impact_assessment=description,
             change_reason=change_reason,
+            impact_override_reason=change_reason,
         )
         service.set_affected_items(cr_id=cr.id, item_ids=item_ids, ctx=ctx)
         service.link_baseline(cr_id=cr.id, ctx=ctx, baseline_id=plan.baseline_id)
