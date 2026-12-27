@@ -1851,14 +1851,14 @@ class ChangeImpactEngine(ServiceBase):
             # budget, the sync timeout and the audit log. No second provider
             # abstraction.
             service = AiDerivationService()
-            prompt = service._resolve_and_render(  # noqa: SLF001 - shared seam
+            prompt = service.resolve_and_render(
                 ctx,
                 ANNOTATION_PROMPT_SLOT,
                 run.workspace_id,
                 append_language_directive=True,
                 findings_json=json.dumps(payload, ensure_ascii=False),
             )
-            entries, is_mock_fallback = service._complete_json_list(  # noqa: SLF001
+            entries, is_mock_fallback = service.complete_json_list(
                 prompt,
                 purpose=ANNOTATION_PROMPT_SLOT,
                 artifact_id=cr.id,
