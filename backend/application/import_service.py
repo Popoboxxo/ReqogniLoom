@@ -2163,6 +2163,7 @@ class ImportService(ServiceBase):
             # into a field (Finding 080). The error is reported with its cause
             # instead of the misleading "title is missing or empty" (083).
             reader = csv.DictReader(io.StringIO(clean_text), strict=True)
+            header_fields = list(reader.fieldnames or [])
             for row in reader:
                 line_num = reader.line_num
                 # H-228: a short row leaves the uncovered cells as ``None``
@@ -2179,7 +2180,6 @@ class ImportService(ServiceBase):
                         },
                     )
                 )
-            header_fields = list(reader.fieldnames or [])
         except csv.Error as exc:
             errors.append(
                 ImportRowError(
