@@ -112,128 +112,137 @@ class InterviewTranscriptMixin:
         Mutates *session* in place and persists both fields; the caller does
         not need to re-save.
         """
-        from application.bundle_compression_service import MOCK_PROVIDER_NAME
-        from llm_adapter.audit_logger import LlmAuditLogger
-        from llm_adapter.token_tracking import is_over_daily_limit
-
-        window_entries = TRANSCRIPT_WINDOW_TURNS * 2
-        if len(session.transcript) <= window_entries:
-            return
-
-        overflow = session.transcript[:-window_entries]
-
-        provider, provider_name, _resolve_error = self._resolve_provider()
-        if provider is None or provider_name == MOCK_PROVIDER_NAME:
-            # Issue #442's rule, same as _rank_candidates_with_ai above: a
-            # *configured* mock provider is a placeholder, not a real signal.
-            # Critical here specifically -- MockLlmProvider.complete() has no
-            # branch for purpose="interview.transcript_summary" and falls
-            # through to its generic `json.dumps([])`, i.e. the literal "[]".
-            # That is a non-empty string, so without this guard the whole
-            # overflow would be replaced by "[]" and permanently deleted on
-            # the project's own default deployment (LLM_PROVIDER=mock).
-            logger.debug(
-                "InterviewService: no real LLM provider (provider=%s) for transcript "
-                "compression, session=%s -- deferring to the next turn",
-                provider_name,
-                session.id,
-            )
-            return
-
-        # Armed before the first audit write below, not just before the
-        # save(): reachable from the direct-call path too (tests, a future
-        # scheduled sweep), not only from generate_chat_turn where
-        # _get_session already armed it -- and AuditLogWriter needs an active
-        # tenant context or it drops the entry with a RuntimeWarning.
-        self._set_tenant_context(ctx)
-
-        audit_logger = LlmAuditLogger()
-        entity_id = str(session.id)
-
-        # REQ-106: per-tenant daily token budget. This free-form flow bypasses
-        # CapabilityRouter, so nothing else enforces it -- same reasoning as
-        # _rank_candidates_with_ai / generate_chat_turn. Unlike the chat turn
-        # this does NOT raise: compression is best-effort by contract (see
-        # docstring), so an exhausted budget just defers to the next turn.
-        if is_over_daily_limit():
-            audit_logger.log_llm_call(
-                provider=provider_name,
-                capability="interview.transcript_summary",
-                artifact_id=entity_id,
-                token_usage=None,
-                success=False,
-                error="LLM_TOKEN_LIMIT_EXCEEDED",
-            )
-            logger.debug(
-                "InterviewService: daily token limit exceeded, skipping transcript "
-                "compression for session=%s",
-                session.id,
-            )
-            return
-
-        # Everything below is inside the try: the template lookup hits the DB
-        # (workspace prompt override), _render and json.dumps can raise on odd
-        # input, and the save() is a write -- all of them run AFTER the chat
-        # turn already committed, so letting any of them escape would turn a
-        # successful turn into a 500. The docstring's "never raises" contract
-        # covers the whole body, not just the provider call.
         try:
-            summary = self._summarise_transcript_overflow(
-                ctx, provider, provider_name, audit_logger, entity_id, session, overflow
-            )
-            if summary is None:
+            from application.bundle_compression_service import MOCK_PROVIDER_NAME
+            from llm_adapter.audit_logger import LlmAuditLogger
+            from llm_adapter.token_tracking import is_over_daily_limit
+
+            window_entries = TRANSCRIPT_WINDOW_TURNS * 2
+            if len(session.transcript) <= window_entries:
                 return
 
-            # The provider call above blocks for up to ~25s. A concurrent
-            # request may have appended a turn in the meantime, and the
-            # in-memory `session.transcript` this method started from would
-            # silently drop it. Re-read, then keep *everything the summary
-            # does not already cover* -- i.e. the tail after the summarised
-            # prefix, not a fixed-size window slice. `transcript` is
-            # append-only on every write path, so `overflow` is still a
-            # prefix; the result may briefly exceed the window when a turn
-            # raced in, which the next turn's compression folds away.
-            session.refresh_from_db(fields=["transcript"])
-            if session.transcript[: len(overflow)] != overflow:
-                # Review finding F6: `transcript` only ever *grows* by appending
-                # -- the one exception is another compression run, which
-                # replaces it with a shorter tail. So if the persisted row no
-                # longer STARTS with the exact prefix this digest summarises, a
-                # concurrent request already folded that prefix away (and wrote
-                # its own digest). Slicing `len(overflow)` off that row would
-                # delete live turns and overwrite the newer summary with one
-                # derived from a stale `previous_summary`.
-                #
-                # Final-review finding I2: a pure length check missed the
-                # interleaving where the other compressor finishes AND >=
-                # len(overflow) new turns get appended afterwards -- long
-                # enough to pass, wrong prefix all the same. Comparing the
-                # prefix itself is strictly more precise at the same cost.
+            overflow = session.transcript[:-window_entries]
+
+            provider, provider_name, _resolve_error = self._resolve_provider()
+            if provider is None or provider_name == MOCK_PROVIDER_NAME:
+                # Issue #442's rule, same as _rank_candidates_with_ai above: a
+                # *configured* mock provider is a placeholder, not a real signal.
+                # Critical here specifically -- MockLlmProvider.complete() has no
+                # branch for purpose="interview.transcript_summary" and falls
+                # through to its generic `json.dumps([])`, i.e. the literal "[]".
+                # That is a non-empty string, so without this guard the whole
+                # overflow would be replaced by "[]" and permanently deleted on
+                # the project's own default deployment (LLM_PROVIDER=mock).
                 logger.debug(
-                    "InterviewService: transcript for session=%s was compressed "
-                    "concurrently -- discarding this digest",
+                    "InterviewService: no real LLM provider (provider=%s) for transcript "
+                    "compression, session=%s -- deferring to the next turn",
+                    provider_name,
                     session.id,
                 )
                 return
-            session.transcript_summary = summary
-            session.transcript = session.transcript[len(overflow):]
-            session.save(
-                update_fields=["transcript_summary", "transcript", "modified_at"]
-            )
+
+            # Armed before the first audit write below, not just before the
+            # save(): reachable from the direct-call path too (tests, a future
+            # scheduled sweep), not only from generate_chat_turn where
+            # _get_session already armed it -- and AuditLogWriter needs an active
+            # tenant context or it drops the entry with a RuntimeWarning.
+            self._set_tenant_context(ctx)
+
+            audit_logger = LlmAuditLogger()
+            entity_id = str(session.id)
+
+            # REQ-106: per-tenant daily token budget. This free-form flow bypasses
+            # CapabilityRouter, so nothing else enforces it -- same reasoning as
+            # _rank_candidates_with_ai / generate_chat_turn. Unlike the chat turn
+            # this does NOT raise: compression is best-effort by contract (see
+            # docstring), so an exhausted budget just defers to the next turn.
+            if is_over_daily_limit():
+                audit_logger.log_llm_call(
+                    provider=provider_name,
+                    capability="interview.transcript_summary",
+                    artifact_id=entity_id,
+                    token_usage=None,
+                    success=False,
+                    error="LLM_TOKEN_LIMIT_EXCEEDED",
+                )
+                logger.debug(
+                    "InterviewService: daily token limit exceeded, skipping transcript "
+                    "compression for session=%s",
+                    session.id,
+                )
+                return
+
+            # Everything below is inside the try: the template lookup hits the DB
+            # (workspace prompt override), _render and json.dumps can raise on odd
+            # input, and the save() is a write -- all of them run AFTER the chat
+            # turn already committed, so letting any of them escape would turn a
+            # successful turn into a 500. The docstring's "never raises" contract
+            # covers the whole body, not just the provider call.
+            try:
+                summary = self._summarise_transcript_overflow(
+                    ctx, provider, provider_name, audit_logger, entity_id, session, overflow
+                )
+                if summary is None:
+                    return
+
+                # The provider call above blocks for up to ~25s. A concurrent
+                # request may have appended a turn in the meantime, and the
+                # in-memory `session.transcript` this method started from would
+                # silently drop it. Re-read, then keep *everything the summary
+                # does not already cover* -- i.e. the tail after the summarised
+                # prefix, not a fixed-size window slice. `transcript` is
+                # append-only on every write path, so `overflow` is still a
+                # prefix; the result may briefly exceed the window when a turn
+                # raced in, which the next turn's compression folds away.
+                session.refresh_from_db(fields=["transcript"])
+                if session.transcript[: len(overflow)] != overflow:
+                    # Review finding F6: `transcript` only ever *grows* by appending
+                    # -- the one exception is another compression run, which
+                    # replaces it with a shorter tail. So if the persisted row no
+                    # longer STARTS with the exact prefix this digest summarises, a
+                    # concurrent request already folded that prefix away (and wrote
+                    # its own digest). Slicing `len(overflow)` off that row would
+                    # delete live turns and overwrite the newer summary with one
+                    # derived from a stale `previous_summary`.
+                    #
+                    # Final-review finding I2: a pure length check missed the
+                    # interleaving where the other compressor finishes AND >=
+                    # len(overflow) new turns get appended afterwards -- long
+                    # enough to pass, wrong prefix all the same. Comparing the
+                    # prefix itself is strictly more precise at the same cost.
+                    logger.debug(
+                        "InterviewService: transcript for session=%s was compressed "
+                        "concurrently -- discarding this digest",
+                        session.id,
+                    )
+                    return
+                session.transcript_summary = summary
+                session.transcript = session.transcript[len(overflow):]
+                session.save(
+                    update_fields=["transcript_summary", "transcript", "modified_at"]
+                )
+            except Exception as error:  # noqa: BLE001 -- best-effort by contract
+                audit_logger.log_llm_call(
+                    provider=provider_name,
+                    capability="interview.transcript_summary",
+                    artifact_id=entity_id,
+                    token_usage=None,
+                    success=False,
+                    error=str(error),
+                )
+                logger.debug(
+                    "InterviewService: transcript compression failed for session=%s "
+                    "(provider=%s) -- transcript left uncompressed, retrying next turn",
+                    session.id,
+                    provider_name,
+                    exc_info=True,
+                )
+                return
         except Exception as error:  # noqa: BLE001 -- best-effort by contract
-            audit_logger.log_llm_call(
-                provider=provider_name,
-                capability="interview.transcript_summary",
-                artifact_id=entity_id,
-                token_usage=None,
-                success=False,
-                error=str(error),
-            )
             logger.debug(
                 "InterviewService: transcript compression failed for session=%s "
-                "(provider=%s) -- transcript left uncompressed, retrying next turn",
+                "-- transcript left uncompressed, retrying next turn",
                 session.id,
-                provider_name,
                 exc_info=True,
             )
             return

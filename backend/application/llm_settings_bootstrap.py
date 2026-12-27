@@ -94,15 +94,14 @@ def seed_default_llm_settings(tenant_id: UUID | str) -> bool:
     from persistence.models import LlmSettings
 
     with _tenant_scope(tenant_id):
-        if LlmSettings.objects.filter(tenant_id=tenant_id).exists():
-            # Never overwrite an existing row — an admin (or an earlier seed)
-            # already owns this configuration.
-            return False
-        LlmSettings.objects.create(
+        _row, created = LlmSettings.objects.get_or_create(
             tenant_id=tenant_id,
-            provider="mock",
-            is_operator_configured=False,
+            defaults={"provider": "mock", "is_operator_configured": False},
         )
+        # Never overwrite an existing row — an admin (or an earlier seed)
+        # already owns this configuration.
+        if not created:
+            return False
 
     logger.info(
         "Seeded the default LLM settings row (provider=mock, "
