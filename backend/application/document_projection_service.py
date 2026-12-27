@@ -197,7 +197,9 @@ class DocumentProjectionService(ServiceBase):
         self._assert_read_permission(ctx)
 
         rows: list[ProjectionStatusRow] = []
-        documents = Document.objects.filter(workspace_id=workspace_id).order_by("id")
+        documents = Document.objects.filter(
+            workspace_id=workspace_id, tenant_id=ctx.tenant_id
+        ).order_by("id")
         glossary: dict[str, str] | None = None
         for document in documents:
             path = projection_path(document)
