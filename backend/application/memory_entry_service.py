@@ -615,8 +615,12 @@ class MemoryEntryService(ServiceBase):
                 ),
                 entity_type=entry.entity_type,
             )
-            new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = parse_uuid_or_none(ref.entry_id)
+            new_entry = self._resolve_entry(ref.entry_id)
+            new_uuid = (
+                new_entry.id
+                if new_entry is not None
+                else parse_uuid_or_none(ref.entry_id)
+            )
             if new_uuid is not None:
                 MemoryEntry.objects.filter(id=entry.id).update(superseded_by_id=new_uuid)
             view = self._view(ref=ref, row=new_entry, scope=scope, scope_id=scope_id)
@@ -713,8 +717,12 @@ class MemoryEntryService(ServiceBase):
                 confidence=entry.confidence,
                 entity_type=entry.entity_type,
             )
-            new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = parse_uuid_or_none(ref.entry_id)
+            new_entry = self._resolve_entry(ref.entry_id)
+            new_uuid = (
+                new_entry.id
+                if new_entry is not None
+                else parse_uuid_or_none(ref.entry_id)
+            )
             if new_uuid is not None:
                 # Same-tenant update through the tenant-scoped manager: the
                 # active instance cannot be used because it belongs to the
