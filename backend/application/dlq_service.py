@@ -109,7 +109,11 @@ class DlqService:
         if not Workspace.objects.filter(id=workspace_id).exists():
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
-        safe_limit = max(1, min(int(limit or DEFAULT_LIMIT), LIST_LIMIT_CAP))
+        try:
+            parsed_limit = int(limit or DEFAULT_LIMIT)
+        except (TypeError, ValueError):
+            parsed_limit = DEFAULT_LIMIT
+        safe_limit = max(1, min(parsed_limit, LIST_LIMIT_CAP))
 
         qs = (
             DomainEventDLQ.objects.filter(workspace_id=workspace_id)
@@ -125,7 +129,7 @@ class DlqService:
 
     def replay_dlq_event(
         self, ctx: AuthContext, event_id: UUID, *, workspace_id: UUID
-    ) -> DomainEventDLQ:
+    ) -> _DlqSnapshot:
         """Re-insert a DLQ event into the Outbox and remove the DLQ row.
 
         Admin-only. The replay is atomic: either both the new outbox row
@@ -144,7 +148,7 @@ class DlqService:
                 DLQ event just by supplying its event_id).
 
         Returns:
-            The DLQ row that was removed (snapshot fields before delete).
+            The `_DlqSnapshot` of the removed DLQ row (snapshot fields before delete).
 
         Raises:
             PermissionDeniedError: If the caller is not an admin.

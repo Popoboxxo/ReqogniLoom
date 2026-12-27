@@ -110,7 +110,7 @@ def min_interval_minutes() -> int:
         value = int(_setting("ARTIFACT_SUMMARY_MIN_INTERVAL_MINUTES", MIN_INTERVAL_MINUTES))
     except (TypeError, ValueError):
         value = MIN_INTERVAL_MINUTES
-    return max(1, value)
+    return max(MIN_INTERVAL_MINUTES, value)
 
 
 def interval_for_workspace(workspace: Any) -> int:
