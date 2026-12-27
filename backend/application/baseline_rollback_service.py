@@ -1465,6 +1465,7 @@ class BaselineRollbackService(ServiceBase):
             _HULL_FIELDS_WITHOUT_OWNER if item_type == "Risk" else _HULL_FIELDS
         )
 
+        skipped: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {}
         hull: dict[str, Any] = {}
         criteria_items: list | None = None
@@ -1477,6 +1478,15 @@ class BaselineRollbackService(ServiceBase):
                 kwargs["custom_fields"] = change["baseline"]
             elif name in content_names:
                 kwargs[name] = self._coerce(item_type, name, change["baseline"])
+            else:
+                skipped.append(
+                    {
+                        "kind": "field",
+                        "item_id": member.item_id,
+                        "fields": [name],
+                        "reason": "unsupported_field",
+                    }
+                )
 
         written = self._call_update_service(
             item_type, member, kwargs, ctx, change_reason
@@ -1495,7 +1505,6 @@ class BaselineRollbackService(ServiceBase):
             )
             written = True
 
-        skipped: list[dict[str, Any]] = []
         if hull:
             hull_skipped = self._write_hull_fields(
                 item_type, member, hull, ctx, skipped
