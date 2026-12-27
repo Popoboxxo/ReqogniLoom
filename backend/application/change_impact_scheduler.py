@@ -121,6 +121,15 @@ def _agent_context(tenant_id: UUID, workspace_id: UUID) -> Any | None:
             "missing or revoked."
         )
         return None
+    if key.workspace_ids and str(workspace_id) not in {
+        str(ws) for ws in key.workspace_ids
+    }:
+        logger.warning(
+            "scheduled change-impact scan skipped for workspace %s: the agent "
+            "key is not scoped to that workspace.",
+            workspace_id,
+        )
+        return None
     roles = AuthorizationService().active_roles_for(
         user_id=key.user_id, workspace_id=workspace_id
     )
