@@ -402,9 +402,16 @@ class ExportService(ServiceBase):
         buf.write(f"# terminology_profile: {terminology}\n")
 
         if rows:
+            fieldnames: list[str] = []
+            seen: set[str] = set()
+            for row in rows:
+                for key in row:
+                    if key not in seen:
+                        seen.add(key)
+                        fieldnames.append(key)
             writer = csv.DictWriter(
                 buf,
-                fieldnames=list(rows[0].keys()),
+                fieldnames=fieldnames,
                 extrasaction="ignore",
                 quoting=csv.QUOTE_ALL,
             )
