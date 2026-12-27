@@ -551,7 +551,9 @@ class CaptureService(ServiceBase):
                 "capture in."
             ) from exc
 
-        if not Workspace.objects.filter(id=resolved).exists():
+        if not Workspace.objects.filter(
+            id=resolved, tenant_id=ctx.tenant_id
+        ).exists():
             raise WorkspaceForbiddenError(
                 "The requested workspace is not available to this caller."
             )
