@@ -1173,18 +1173,20 @@ class ArtifactService(ServiceBase):
         sql = """
             WITH RECURSIVE tree AS (
                 SELECT id, parent_id, artifact_type, sort_key, custom_fields,
-                       lifecycle_status, 0 AS depth
+                       lifecycle_status, tenant_id, 0 AS depth
                 FROM pl_artifact
                 WHERE id = %s
                   AND workspace_id = %s
+                  AND tenant_id = %s
                   AND lifecycle_status <> 'outdated'
 
                 UNION ALL
 
                 SELECT a.id, a.parent_id, a.artifact_type, a.sort_key,
-                       a.custom_fields, a.lifecycle_status, t.depth + 1
+                       a.custom_fields, a.lifecycle_status, a.tenant_id, t.depth + 1
                 FROM pl_artifact a
                 INNER JOIN tree t ON a.parent_id = t.id
+                                 AND a.tenant_id = t.tenant_id
                 WHERE t.depth < 20
                   AND a.lifecycle_status <> 'outdated'
             )
@@ -1196,7 +1198,9 @@ class ArtifactService(ServiceBase):
 
         rows: dict[UUID, dict] = {}
         with connection.cursor() as cursor:
-            cursor.execute(sql, [str(root_id), str(workspace_id)])
+            cursor.execute(
+                sql, [str(root_id), str(workspace_id), str(ctx.tenant_id)]
+            )
             for (
                 row_id,
                 parent_id,
