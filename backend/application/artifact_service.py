@@ -416,9 +416,12 @@ class ArtifactService(ServiceBase):
             path.append(current_id)
             try:
                 artifact = Artifact.unscoped.filter(id=current_id).values("parent_id").first()
-            except Exception:
-                logger.debug("Cycle detection aborted at %s", current_id, exc_info=True)
-                break
+            except Exception as exc:
+                logger.exception("Cycle detection failed at node %s", current_id)
+                raise ValidationError(
+                    "Could not verify the artifact hierarchy for a cycle; "
+                    "the move was refused."
+                ) from exc
             if artifact is None:
                 break
             current_id = artifact["parent_id"]
