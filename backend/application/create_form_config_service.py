@@ -384,15 +384,17 @@ class CreateFormConfigService(ServiceBase):
         item_type: str,
         fields: list[dict[str, Any]] | None,
     ) -> None:
-        row, _created = UserDisplayPreference.objects.get_or_create(
-            user_id=ctx.user_id,
-            tenant_id=ctx.tenant_id,
-            defaults={},
-        )
-        mapping = self._as_map(row.create_form_fields)
-        self._apply(mapping, item_type, fields)
-        row.create_form_fields = mapping or None
-        row.save(update_fields=["create_form_fields", "modified_at"])
+        with transaction.atomic():
+            row, _created = UserDisplayPreference.objects.get_or_create(
+                user_id=ctx.user_id,
+                tenant_id=ctx.tenant_id,
+                defaults={},
+            )
+            row = UserDisplayPreference.objects.select_for_update().get(pk=row.pk)
+            mapping = self._as_map(row.create_form_fields)
+            self._apply(mapping, item_type, fields)
+            row.create_form_fields = mapping or None
+            row.save(update_fields=["create_form_fields", "modified_at"])
 
     def _set_workspace(
         self,
