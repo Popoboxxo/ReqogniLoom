@@ -792,8 +792,8 @@ class BaselineRollbackService(ServiceBase):
         affected-item snapshot writes that touch the CR row) acquires the two
         in the opposite order, so a concurrent CCB decision and an apply can
         deadlock. PostgreSQL aborts exactly one of them with an
-        ``OperationalError``; that is caught around the closing transition and
-        mapped to ``RollbackConflictError`` (409, ``ROLLBACK_CONFLICT``) instead
+        ``OperationalError``; that is caught around the whole apply transaction
+        and mapped to ``RollbackConflictError`` (409, ``ROLLBACK_CONFLICT``) instead
         of surfacing a 500. The CR-first order is kept because it is the ADR
         wording and it is what serialises two concurrent applies (R5).
 
@@ -816,6 +816,16 @@ class BaselineRollbackService(ServiceBase):
         try:
             with transaction.atomic():
                 return self._apply_locked(baseline_id, change_request_id, ctx)
+        except OperationalError as exc:
+            if self._is_lock_conflict(exc):
+                conflict = RollbackConflictError(
+                    "A concurrent change modified the rollback's rows; retry the rollback.",
+                    details={"change_request_id": str(change_request_id)},
+                )
+                self._log_rejection("apply", change_request_id, ctx, type(conflict))
+                raise conflict from exc
+            self._log_rejection("apply", change_request_id, ctx, type(exc))
+            raise
         except Exception as exc:
             # R6: every refused attempt leaves a WARNING with CR id, user and
             # error code. Deliberately broad — an OptimisticLockError from a
