@@ -1177,6 +1177,7 @@ class ArtifactService(ServiceBase):
                 FROM pl_artifact
                 WHERE id = %s
                   AND workspace_id = %s
+                  AND lifecycle_status <> 'outdated'
 
                 UNION ALL
 
@@ -1185,6 +1186,7 @@ class ArtifactService(ServiceBase):
                 FROM pl_artifact a
                 INNER JOIN tree t ON a.parent_id = t.id
                 WHERE t.depth < 20
+                  AND a.lifecycle_status <> 'outdated'
             )
             SELECT id, parent_id, artifact_type, sort_key, custom_fields,
                    lifecycle_status
