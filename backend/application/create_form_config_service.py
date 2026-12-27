@@ -43,6 +43,7 @@ Layer 2 placement mirrors ``application.tree_display_config_service``: the
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -66,6 +67,8 @@ from auth_tenancy.models import (
     UserDisplayPreference,
 )
 from persistence.errors import ValidationError
+
+logger = logging.getLogger(__name__)
 
 #: Task 9 (spec section 6 precedent): bumped only if the export document's
 #: shape ever changes in a way ``import_config`` cannot read compatibly.
@@ -512,6 +515,13 @@ class CreateFormConfigService(ServiceBase):
                 ],
             }
         except Exception:  # noqa: BLE001 — catalogue/validation must not fail
+            logger.warning(
+                "create_form_config: attribute definition resolution failed "
+                "for item_type=%s workspace=%s; using empty definition",
+                item_type,
+                workspace_id,
+                exc_info=True,
+            )
             return empty
 
     @staticmethod
