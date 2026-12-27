@@ -195,41 +195,60 @@ def parse_protocol_yaml(content: str) -> ProtocolConfig:
     for raw_phase in raw_phases:
         if not isinstance(raw_phase, dict):
             raise ProtocolValidationError("Each phase must be a dict, not a list item or scalar.")
-        if "name" not in raw_phase:
+        phase_name = raw_phase.get("name")
+        if not isinstance(phase_name, str) or not phase_name:
             raise ProtocolValidationError("Each phase needs a 'name'.")
         raw_fields = raw_phase.get("required_fields") or []
         fields = []
         for raw_field in raw_fields:
             if not isinstance(raw_field, dict):
                 raise ProtocolValidationError("Each required_field must be a dict.")
-            if "name" not in raw_field:
+            field_name = raw_field.get("name")
+            if not isinstance(field_name, str) or not field_name:
                 raise ProtocolValidationError("Each required_field needs a 'name'.")
             field_type = raw_field.get("type", "text")
             if field_type not in _VALID_FIELD_TYPES:
                 raise ProtocolValidationError(
-                    f"Unknown field type {field_type!r} for field {raw_field['name']!r}."
+                    f"Unknown field type {field_type!r} for field {field_name!r}."
                 )
             choices = raw_field.get("choices")
+            if choices is not None and (
+                not isinstance(choices, (list, tuple))
+                or not all(isinstance(choice, str) for choice in choices)
+            ):
+                raise ProtocolValidationError(
+                    f"Field {field_name!r} 'choices' must be a list or tuple of strings."
+                )
             if field_type == "enum" and not choices:
                 raise ProtocolValidationError(
-                    f"Field {raw_field['name']!r} has type 'enum' but no 'choices'."
+                    f"Field {field_name!r} has type 'enum' but no 'choices'."
+                )
+            required = raw_field.get("required", True)
+            if not isinstance(required, bool):
+                raise ProtocolValidationError(
+                    f"Field {field_name!r} 'required' must be a bool."
                 )
             fields.append(
                 ProtocolField(
-                    name=raw_field["name"],
+                    name=field_name,
                     type=field_type,
                     choices=choices,
                     # H-156: a protocol may declare a field as elicited but
                     # not required (``required: false``); it stays answerable
                     # but no longer gates the phase's completion.
-                    required=raw_field.get("required", True),
+                    required=required,
                 )
+            )
+        prompt_fragment = raw_phase.get("prompt_fragment", "")
+        if not isinstance(prompt_fragment, str):
+            raise ProtocolValidationError(
+                f"Phase {phase_name!r} 'prompt_fragment' must be a string."
             )
         phases.append(
             ProtocolPhase(
-                name=raw_phase["name"],
+                name=phase_name,
                 required_fields=fields,
-                prompt_fragment=raw_phase.get("prompt_fragment", ""),
+                prompt_fragment=prompt_fragment,
             )
         )
     return ProtocolConfig(phases=phases)
