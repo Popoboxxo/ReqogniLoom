@@ -1258,7 +1258,7 @@ class ImportService(ServiceBase):
                 )
                 reconciled = (
                     self._reconcile_not_in_source(
-                        rows=valid_rows + update_rows,
+                        rows=rows,
                         entity_type=entity_type,
                         workspace_id=workspace_id,
                         ctx=ctx,
