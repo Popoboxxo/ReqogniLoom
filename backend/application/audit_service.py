@@ -360,6 +360,7 @@ class AuditReport:
                 self.total_suppressed_blockers_available
             ),
             "suppressed_filtered": self.suppressed_filtered,
+            "include_suppressed": self.include_suppressed,
             "offset": self.offset,
             "next_offset": self.next_offset,
             "findings": [fv.to_dict() for fv in self.findings],
