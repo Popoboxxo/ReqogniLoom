@@ -884,6 +884,11 @@ class ChangeImpactEngine(ServiceBase):
                         known_depth = depth_of.get(hop.target_id)
                         if known_depth is not None and known_depth < depth:
                             continue
+                        new_weight = path.weight * hop.weight
+                        if new_weight > _ONE:
+                            new_weight = _ONE
+                        if new_weight < min_weight:
+                            continue
                         if hop.target_id not in next_paths and (
                             len(depth_of) + len(next_paths) >= max_nodes
                         ):
@@ -891,11 +896,6 @@ class ChangeImpactEngine(ServiceBase):
                             truncated_reason = (
                                 truncated_reason or TRUNCATION_NODES
                             )
-                            continue
-                        new_weight = path.weight * hop.weight
-                        if new_weight > _ONE:
-                            new_weight = _ONE
-                        if new_weight < min_weight:
                             continue
                         candidate = PathState(
                             hops=path.hops + (hop,),
