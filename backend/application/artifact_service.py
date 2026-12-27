@@ -151,8 +151,16 @@ def append_sort_key(
     if artifact_type not in _ORDERED_ARTIFACT_TYPES:
         return None
     block = ensure_sibling_keys(workspace_id, parent_id, artifact_type)
-    last_key = block[-1][1] if block else None
-    return key_between(last_key, None)
+    if not block:
+        return key_between(None, None)
+    last_key = block[-1][1]
+    try:
+        return key_between(last_key, None)
+    except ValueError:
+        rebuilt = rebalance_keys(len(block))
+        for (row_id, _old), fresh in zip(block, rebuilt, strict=True):
+            Artifact.unscoped.filter(id=row_id).update(sort_key=fresh)
+        return key_between(rebuilt[-1], None)
 
 
 def assign_sort_keys_in_order(artifacts: list[Artifact]) -> None:
@@ -732,11 +740,9 @@ class ArtifactService(ServiceBase):
             if row[0] != artifact.id
         ]
         if after_id is _UNSET:
-            before_key = block[-1][1] if block else None
-            following_key = None
+            insertion_index = len(block)
         elif after_id is None:
-            before_key = None
-            following_key = block[0][1] if block else None
+            insertion_index = 0
         else:
             index = next(
                 (i for i, (row_id, _) in enumerate(block) if row_id == after_id),
@@ -746,10 +752,22 @@ class ArtifactService(ServiceBase):
                 raise ValidationError(
                     f"after_id {after_id} is not a child of the target parent"
                 )
-            before_key = block[index][1]
-            following_key = block[index + 1][1] if index + 1 < len(block) else None
+            insertion_index = index + 1
 
-        new_key = key_between(before_key, following_key)
+        before_key = block[insertion_index - 1][1] if insertion_index > 0 else None
+        following_key = (
+            block[insertion_index][1] if insertion_index < len(block) else None
+        )
+        try:
+            new_key = key_between(before_key, following_key)
+        except ValueError:
+            ordered_ids = [row_id for row_id, _ in block]
+            ordered_ids.insert(insertion_index, artifact.id)
+            rebuilt = rebalance_keys(len(ordered_ids))
+            for row_id, fresh in zip(ordered_ids, rebuilt, strict=True):
+                if row_id != artifact.id:
+                    Artifact.unscoped.filter(id=row_id).update(sort_key=fresh)
+            new_key = rebuilt[insertion_index]
 
         Artifact.unscoped.filter(id=artifact.id).update(
             parent_id=new_parent_id, sort_key=new_key
