@@ -165,14 +165,14 @@ class GroupService(ServiceBase):
         requirement_artifact_id = self._requirement_artifact_id(requirement_id)
         self._assert_member_in_group_workspace(group, requirement_artifact_id)
 
-        if TraceLink.objects.filter(
-            source_id=requirement_artifact_id,
-            target_id=group.id,
-            link_type=_MEMBER_LINK,
-        ).exists():
-            raise ValidationError("Requirement is already a member of this group.")
-
         with transaction.atomic():
+            if TraceLink.objects.filter(
+                source_id=requirement_artifact_id,
+                target_id=group.id,
+                link_type=_MEMBER_LINK,
+            ).exists():
+                raise ValidationError("Requirement is already a member of this group.")
+
             self._normalize_member_sort_keys(group.id)
             before_key = None
             after_key = None
