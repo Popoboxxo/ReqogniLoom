@@ -1153,12 +1153,12 @@ class AuthenticationService:
         """
         with transaction.atomic():
             rows = list(
-                ApiKey.unscoped.filter(
+                ApiKey.objects.filter(
                     user_id=user_id, revoked_at__isnull=False
                 ).values("id", "name", "scope", "principal_type", "revoked_at")
             )
             if rows:
-                ApiKey.unscoped.filter(id__in=[row["id"] for row in rows]).delete()
+                ApiKey.objects.filter(id__in=[row["id"] for row in rows]).delete()
         return [
             {
                 "id": str(row["id"]),
