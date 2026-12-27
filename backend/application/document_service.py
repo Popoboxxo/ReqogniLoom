@@ -432,8 +432,8 @@ class DocumentService(ServiceBase):
 
         _validate_title(title)
         _validate_kind(kind)
-        clean_free_text_field(description, "description")
-        _clean_body(body)
+        description = clean_free_text_field(description, "description") or ""
+        body = _clean_body(body)
 
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
         if tenant is None:
@@ -589,9 +589,9 @@ class DocumentService(ServiceBase):
         if kind is not None:
             _validate_kind(kind)
         if description is not None:
-            clean_free_text_field(description, "description")
+            description = clean_free_text_field(description, "description") or ""
         if body is not None:
-            _clean_body(body)
+            body = _clean_body(body)
 
         supplied = self._supplied_fields(
             title=title,
