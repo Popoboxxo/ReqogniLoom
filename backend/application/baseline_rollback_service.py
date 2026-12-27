@@ -1012,6 +1012,11 @@ class BaselineRollbackService(ServiceBase):
             was_reactivated = self._reactivate_if_outdated(member, ctx)
             if was_reactivated:
                 reactivated += 1
+                refreshed = self._resolve_entity_ids({member.item_id}, ctx).get(
+                    member.item_id
+                )
+                if refreshed is not None:
+                    member.entity_id, member.current_version = refreshed
 
             written, hull_skipped = self._restore_item(member, ctx, change_reason)
             if written:
