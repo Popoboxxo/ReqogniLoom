@@ -2324,12 +2324,14 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
                     id=row.artifact_id, version=row.artifact.version
                 ).update(**artifact_fields, version=F("version") + 1, modified_at=now)
                 self._assert_locked(updated, row)
-                row.artifact.version += 1
             if type_updates:
                 updated = type(row).objects.filter(id=row.id, version=row.version).update(
                     **type_updates, version=F("version") + 1, modified_at=now
                 )
                 self._assert_locked(updated, row)
+            if artifact_fields:
+                row.artifact.version += 1
+            if type_updates:
                 row.version += 1
 
             audit_artifacts = (
