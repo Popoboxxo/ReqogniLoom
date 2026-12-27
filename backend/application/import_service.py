@@ -1301,6 +1301,8 @@ class ImportService(ServiceBase):
             # which the REST layer could only answer with 422. The atomic block
             # is already rolled back when this handler runs.
             raise
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            raise
         except Exception as exc:
             # Finding 079: a rollback must name its cause. The previous empty
             # ``errors`` list made a failed import indistinguishable from a
