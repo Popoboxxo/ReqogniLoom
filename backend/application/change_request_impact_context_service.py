@@ -199,7 +199,16 @@ class ChangeRequestImpactContextService(ServiceBase):
 
         # -- change set -------------------------------------------------
         affected_rows = self._change_requests.list_affected_items(cr.id, ctx)
+        total_affected_rows = len(affected_rows)
         affected_rows = affected_rows[:MAX_AFFECTED_ITEMS]
+        if total_affected_rows > MAX_AFFECTED_ITEMS:
+            warnings.append(
+                _warning(
+                    WARNING_TRUNCATED_SCOPE,
+                    f"change set truncated to {MAX_AFFECTED_ITEMS} of "
+                    f"{total_affected_rows} affected items",
+                )
+            )
 
         # -- analysis run + findings ------------------------------------
         # The analysis bundle (findings, truncation, freshness verdict) is the
