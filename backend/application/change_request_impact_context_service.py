@@ -41,6 +41,7 @@ Design notes (ADR-01, single entry point):
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from typing import Any
 from uuid import UUID
@@ -51,6 +52,8 @@ from django.db.models import Max
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.change_impact_summary import latest_completed_run
 from application.change_request_service import ChangeRequestService
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Contract constants
@@ -512,7 +515,14 @@ class ChangeRequestImpactContextService(ServiceBase):
             )
         except Exception:  # noqa: BLE001 — never fail the read for a projection
             # Fail-closed per item: an unresolvable permission question hides
-            # every row instead of showing rows the caller may not read.
+            # every row instead of showing rows the caller may not read. Log the
+            # failure so an outage is distinguishable from an ordinary denial.
+            logger.warning(
+                "change_request_impact_context: permission resolution failed; "
+                "hiding all %d candidate artifact(s)",
+                len(uuids),
+                exc_info=True,
+            )
             return set()
 
         return {
