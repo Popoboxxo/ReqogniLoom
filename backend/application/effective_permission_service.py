@@ -181,6 +181,17 @@ class EffectivePermissionService:
             )
 
         rbac_level, rbac_reason = self._resolve_rbac_level(active_roles)
+        if rbac_level == "deny":
+            effective_level, effective_reason = self._apply_scope_gate(
+                rbac_level, rbac_reason, scope=scope, queried_level=queried_level
+            )
+            return EffectivePermission(
+                level=effective_level,
+                reason=effective_reason,
+                is_allowed=level_satisfies_level(effective_level, queried_level),
+                queried_level=queried_level,
+                governance_allowed=scope_allows(scope, Operation.WORKSPACE_CONFIG),
+            )
 
         item_decision: PermissionDecision = self._item_permissions.check_permission(
             user_id=user_id,
