@@ -554,7 +554,12 @@ class BaselineRollbackService(ServiceBase):
         # A glossary term is reported (never silently dropped) but cannot be
         # restored — see the module docstring's "Known, deliberate limits".
         for entry in term_entries:
-            if term_artifact.get(entry.item_id) not in readable:
+            artifact_id = term_artifact.get(entry.item_id)
+            if artifact_id is None:
+                member = self._analyse(entry, current_states.get(entry.item_id))
+                items.append(self._to_item(member))
+                continue
+            if artifact_id not in readable:
                 continue
             member = self._analyse(entry, current_states.get(entry.item_id))
             items.append(self._to_item(member))
