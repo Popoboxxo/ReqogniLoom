@@ -252,14 +252,11 @@ class ChangeRequestImpactContextService(ServiceBase):
         ]
         affected_items = [item for item in affected_items if item is not None]
 
+        outdated_findings = [
+            f for f in finding_rows if str(f.artifact_id) not in metadata
+        ]
         visible_findings = [
             f for f in finding_rows if str(f.artifact_id) in visible_ids
-        ]
-        outdated_findings = [
-            f for f in visible_findings if str(f.artifact_id) not in metadata
-        ]
-        visible_findings = [
-            f for f in visible_findings if str(f.artifact_id) in metadata
         ]
 
         total_findings = len(visible_findings)
