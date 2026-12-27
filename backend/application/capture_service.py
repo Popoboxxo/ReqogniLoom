@@ -1071,6 +1071,8 @@ class CaptureService(ServiceBase):
         if not isinstance(title, str) or not title.strip():
             return None
         wanted = _normalize_title(title)
+        best_entry: dict[str, Any] | None = None
+        best_ratio = -1.0
         for entry in existing.values():
             if entry["type"] != artifact_type:
                 continue
@@ -1079,12 +1081,11 @@ class CaptureService(ServiceBase):
                 continue
             if wanted == candidate:
                 return entry
-            if (
-                difflib.SequenceMatcher(None, wanted, candidate).ratio()
-                >= CAPTURE_TITLE_MATCH_THRESHOLD
-            ):
-                return entry
-        return None
+            ratio = difflib.SequenceMatcher(None, wanted, candidate).ratio()
+            if ratio >= CAPTURE_TITLE_MATCH_THRESHOLD and ratio > best_ratio:
+                best_ratio = ratio
+                best_entry = entry
+        return best_entry
 
     # ------------------------------------------------------------------
     # Persistence
