@@ -565,15 +565,20 @@ class ExportService(ServiceBase):
             from presets.services import get_preset
 
             preset = get_preset(workspace_id)
-            # preset object may expose terminology_profile attribute or dict key
-            return str(getattr(preset, "terminology_profile", "default"))
-        except Exception:  # noqa: BLE001 — ok; logged warning below
+        except Exception:  # noqa: BLE001 — export must not fail on a read-only lookup
             logger.warning(
                 "ExportService: could not fetch terminology profile for ws=%s, "
                 "using 'default'",
                 workspace_id,
+                exc_info=True,
             )
             return "default"
+        value = (
+            preset.get("terminology_profile")
+            if isinstance(preset, dict)
+            else getattr(preset, "terminology_profile", None)
+        )
+        return str(value) if value is not None else "default"
 
     @staticmethod
     def _fetch_entities(
