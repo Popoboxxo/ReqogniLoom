@@ -683,11 +683,10 @@ class ArtifactService(ServiceBase):
                     f"A {artifact.artifact_type} cannot be moved under a "
                     f"{parent_artifact.artifact_type}"
                 )
-            self._validate_no_cycle(artifact.id, parent_artifact.id)
-
         # Serialise concurrent moves/additions in the same sibling block.
         if parent_artifact is not None:
             Artifact.unscoped.select_for_update().filter(id=parent_artifact.id).first()
+            self._validate_no_cycle(artifact.id, parent_artifact.id)
         else:
             Workspace.objects.select_for_update().filter(id=workspace_id).first()
 
