@@ -36,6 +36,8 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+
 from memory.backends import (
     DEFAULT_SEARCH_MIN_SCORE,
     SEARCH_MIN_SCORE_KEY,
@@ -89,6 +91,24 @@ VALID_SCOPES = ("user", "workspace", "artifact")
 #: indistinguishable to the caller. Validated here so an over-long question is
 #: a clear ``ValidationError`` instead.
 MAX_ASK_QUERY_CHARS = 10000
+
+
+def _parse_clamped_int(
+    raw: Any,
+    *,
+    source: str,
+    minimum: int,
+    maximum: int | None = None,
+) -> int:
+    """Parse *raw* as an int and clamp it to ``[minimum, maximum]`` (#1514)."""
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(
+            f"{source} must be an integer, got {raw!r}"
+        ) from exc
+    value = max(minimum, value)
+    return value if maximum is None else min(value, maximum)
 
 
 def _parse_score(raw: Any, *, source: str) -> float:
@@ -206,7 +226,7 @@ class MemoryEntryService(ServiceBase):
         self._validate_scope(scope)
         self._validate_scope_target(scope, workspace_id, artifact_id)
 
-        with _tenant_context(ctx.tenant_id):
+        with _tenant_context(ctx.tenant_id), transaction.atomic():
             MemoryPolicy.assert_can_write(
                 ctx, scope=scope, workspace_id=workspace_id, artifact_id=artifact_id
             )
@@ -262,8 +282,10 @@ class MemoryEntryService(ServiceBase):
                     "Permission denied: only System-Admins may filter by contributor"
                 )
 
-        page = max(1, int(page))
-        page_size = max(1, min(int(page_size), MAX_PAGE_SIZE))
+        page = _parse_clamped_int(page, source="page", minimum=1)
+        page_size = _parse_clamped_int(
+            page_size, source="page_size", minimum=1, maximum=MAX_PAGE_SIZE
+        )
         offset = (page - 1) * page_size
 
         with _tenant_context(ctx.tenant_id):
@@ -409,7 +431,9 @@ class MemoryEntryService(ServiceBase):
                 f"{', '.join(VALID_QUERY_SOURCES)}"
             )
         scope_list = self._normalize_scopes(scopes, workspace_id, artifact_id)
-        top_k = max(1, min(int(top_k), MAX_PAGE_SIZE))
+        top_k = _parse_clamped_int(
+            top_k, source="top_k", minimum=1, maximum=MAX_PAGE_SIZE
+        )
         score_floor = resolve_search_min_score(
             ctx, workspace_id=workspace_id, min_score=min_score
         )
@@ -593,8 +617,12 @@ class MemoryEntryService(ServiceBase):
                 ),
                 entity_type=entry.entity_type,
             )
-            new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = parse_uuid_or_none(ref.entry_id)
+            new_entry = self._resolve_entry(ref.entry_id)
+            new_uuid = (
+                new_entry.id
+                if new_entry is not None
+                else parse_uuid_or_none(ref.entry_id)
+            )
             if new_uuid is not None:
                 MemoryEntry.objects.filter(id=entry.id).update(superseded_by_id=new_uuid)
             view = self._view(ref=ref, row=new_entry, scope=scope, scope_id=scope_id)
@@ -658,7 +686,12 @@ class MemoryEntryService(ServiceBase):
             raise ValidationError(
                 f"Unsupported promote target_scope: {target_scope!r} (only 'workspace')"
             )
-        target_workspace_id = parse_uuid_or_none(workspace_id) or getattr(ctx, "workspace_id", None)
+        if workspace_id is None:
+            target_workspace_id = getattr(ctx, "workspace_id", None)
+        else:
+            target_workspace_id = parse_uuid_or_none(workspace_id)
+            if target_workspace_id is None:
+                raise ValidationError(f"Invalid workspace_id: {workspace_id!r}")
         if target_workspace_id is None:
             raise ValidationError("workspace_id is required to promote into workspace scope")
 
@@ -686,8 +719,12 @@ class MemoryEntryService(ServiceBase):
                 confidence=entry.confidence,
                 entity_type=entry.entity_type,
             )
-            new_entry = self._fetch_entry(ref.entry_id)
-            new_uuid = parse_uuid_or_none(ref.entry_id)
+            new_entry = self._resolve_entry(ref.entry_id)
+            new_uuid = (
+                new_entry.id
+                if new_entry is not None
+                else parse_uuid_or_none(ref.entry_id)
+            )
             if new_uuid is not None:
                 # Same-tenant update through the tenant-scoped manager: the
                 # active instance cannot be used because it belongs to the
@@ -1190,15 +1227,16 @@ class MemoryEntryService(ServiceBase):
 
         A backend that returns a non-UUID id (not possible for the local mirror,
         but the backend contract admits an external id) cannot be represented as
-        an audit ``entity_id`` — fall back to a random UUID so the audit write
-        (which is mandatory) still succeeds rather than aborting the write.
+        an audit ``entity_id`` — fall back to a deterministic UUID derived from the
+        backend id so the audit write (which is mandatory) still succeeds rather than
+        aborting the write.
         """
         uid = parse_uuid_or_none(entry_id)
         if uid is not None:
             return uid
-        from uuid import uuid4
+        from uuid import NAMESPACE_URL, uuid5
 
-        return uuid4()
+        return uuid5(NAMESPACE_URL, f"memory-entry:{entry_id}")
 
     def _views_for_refs(
         self,

@@ -93,39 +93,61 @@ def run_change_impact_analysis(
     from auth_tenancy.services.authorization import AuthorizationService
 
     with armed_tenant(tenant_id):
-        tenant_uuid = UUID(str(tenant_id))
-        workspace_uuid = UUID(str(workspace_id))
-        if api_key_id:
-            ctx = _resolve_agent_context(tenant_id, api_key_id)
-        else:
-            user_uuid = UUID(str(user_id))
-            ctx = AuthContext(
-                user_id=user_uuid,
-                tenant_id=tenant_uuid,
-                active_roles=AuthorizationService().active_roles_for(
-                    user_id=user_uuid, workspace_id=workspace_uuid
-                ),
-                auth_method=_coerce_auth_method(auth_method),
-                api_key_id=None,
-                workspace_id=workspace_uuid,
+        run_uuid = None
+        try:
+            run_uuid = UUID(str(run_id))
+            tenant_uuid = UUID(str(tenant_id))
+            workspace_uuid = UUID(str(workspace_id))
+            if api_key_id:
+                ctx = _resolve_agent_context(tenant_id, api_key_id)
+            else:
+                user_uuid = UUID(str(user_id))
+                ctx = AuthContext(
+                    user_id=user_uuid,
+                    tenant_id=tenant_uuid,
+                    active_roles=AuthorizationService().active_roles_for(
+                        user_id=user_uuid, workspace_id=workspace_uuid
+                    ),
+                    auth_method=_coerce_auth_method(auth_method),
+                    api_key_id=None,
+                    workspace_id=workspace_uuid,
+                )
+            run = ChangeImpactRunWorker().execute(
+                run_uuid,
+                ctx,
+                trigger=trigger,
+                max_depth=max_depth,
+                max_nodes=max_nodes,
+                include_semantic=include_semantic,
+                include_llm=include_llm,
+                root_item_ids=root_item_ids,
+                force=force,
             )
-        run = ChangeImpactRunWorker().execute(
-            UUID(str(run_id)),
-            ctx,
-            trigger=trigger,
-            max_depth=max_depth,
-            max_nodes=max_nodes,
-            include_semantic=include_semantic,
-            include_llm=include_llm,
-            root_item_ids=root_item_ids,
-            force=force,
-        )
-        return {
-            "run_id": str(run.id),
-            "change_request_id": str(run.change_request_id),
-            "status": run.status,
-            "error": run.error,
-        }
+            return {
+                "run_id": str(run.id),
+                "change_request_id": str(run.change_request_id),
+                "status": run.status,
+                "error": run.error,
+            }
+        except Exception as exc:  # noqa: BLE001 — terminal, never retry
+            logger.exception(
+                "run_change_impact_analysis failed for run=%s", run_id
+            )
+            if run_uuid is not None:
+                try:
+                    ChangeImpactRunWorker._mark_failed(  # noqa: SLF001 — shared failure seam
+                        run_uuid, f"{type(exc).__name__}: {exc}"
+                    )
+                except Exception:  # noqa: BLE001 — marking failure must not mask it
+                    logger.exception(
+                        "could not mark change-impact run %s failed", run_uuid
+                    )
+            return {
+                "run_id": str(run_id),
+                "change_request_id": str(cr_id),
+                "status": "failed",
+                "error": type(exc).__name__,
+            }
 
 
 @shared_task(name="application.sweep_change_impact_runs")

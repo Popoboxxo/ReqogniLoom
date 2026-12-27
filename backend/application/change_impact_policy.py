@@ -116,7 +116,9 @@ SOURCE_DEFAULT: Final = "default"
 
 #: Policy keys deliberately kept out of :func:`policy_hash` because they change
 #: *when* a run happens, not *what* it computes. See :func:`policy_hash`.
-POLICY_HASH_EXCLUDED_KEYS: Final[frozenset[str]] = frozenset({IMPACT_ON_SUBMIT_KEY})
+POLICY_HASH_EXCLUDED_KEYS: Final[frozenset[str]] = frozenset(
+    {IMPACT_ON_SUBMIT_KEY, TRIGGER_KEY, SCHEDULE_INTERVAL_KEY}
+)
 
 # ---------------------------------------------------------------------------
 # Registry specs
@@ -427,8 +429,9 @@ def clamp_parameters(
         parameters[MAX_DEPTH_KEY] = depth_ceiling
     else:
         _assert_int(MAX_DEPTH_KEY, max_depth)
-        parameters[MAX_DEPTH_KEY] = min(max_depth, depth_ceiling, MAX_DEPTH_HARD_CAP)
-        if parameters[MAX_DEPTH_KEY] != max_depth:
+        clamped_depth = max(1, min(max_depth, depth_ceiling, MAX_DEPTH_HARD_CAP))
+        parameters[MAX_DEPTH_KEY] = clamped_depth
+        if clamped_depth != max_depth:
             clamped.append(MAX_DEPTH_KEY)
 
     nodes_ceiling = min(_ceiling(effective, MAX_NODES_KEY), MAX_NODES_HARD_CAP)
@@ -436,8 +439,9 @@ def clamp_parameters(
         parameters[MAX_NODES_KEY] = nodes_ceiling
     else:
         _assert_int(MAX_NODES_KEY, max_nodes)
-        parameters[MAX_NODES_KEY] = min(max_nodes, nodes_ceiling, MAX_NODES_HARD_CAP)
-        if parameters[MAX_NODES_KEY] != max_nodes:
+        clamped_nodes = max(1, min(max_nodes, nodes_ceiling, MAX_NODES_HARD_CAP))
+        parameters[MAX_NODES_KEY] = clamped_nodes
+        if clamped_nodes != max_nodes:
             clamped.append(MAX_NODES_KEY)
 
     parameters[SEMANTIC_EDGES_KEY] = _resolve_flag(

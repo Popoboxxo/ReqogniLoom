@@ -689,9 +689,16 @@ class AttributeCatalogService(ServiceBase):
                 existing = by_name.get(clean["name"])
                 if existing is None:
                     created += 1
-                    entry = AttributeCatalogEntry.objects.create(
-                        tenant_id=ctx.tenant_id, **clean
-                    )
+                    try:
+                        with transaction.atomic():
+                            entry = AttributeCatalogEntry.objects.create(
+                                tenant_id=ctx.tenant_id, **clean
+                            )
+                    except IntegrityError as exc:
+                        # Concurrent import/create won the unique-index race.
+                        raise AttributeSchemaError(
+                            [f"catalog entry '{clean['name']}' already exists"]
+                        ) from exc
                     self._audit(
                         ctx,
                         operation=AuditEntry.OP_CREATE,

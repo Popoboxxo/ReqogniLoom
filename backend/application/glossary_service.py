@@ -138,10 +138,11 @@ class GlossaryService(ServiceBase):
         entities (TestCase, Issue, ADR, Risk, StakeholderNeed), which report
         ``status="outdated"`` on GET after delete via their mirrored column.
         """
+        self._set_tenant_context(ctx)
         term = GlossaryTerm.objects.select_related(
             "artifact", "artifact__owner", "artifact__reporter"
         ).filter(
-            id=term_id
+            id=term_id, tenant_id=ctx.tenant_id
         ).first()
         if not term:
             raise NotFoundError(f"GlossaryTerm {term_id} not found.")
@@ -179,7 +180,7 @@ class GlossaryService(ServiceBase):
         qs = GlossaryTerm.objects.select_related(
             "artifact", "artifact__owner", "artifact__reporter"
         ).filter(
-            Q(workspace_id=workspace_id)
+            Q(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
             | Q(workspace__isnull=True, tenant_id=ctx.tenant_id)
         )
         if not include_deleted and status != "outdated":
@@ -219,10 +220,13 @@ class GlossaryService(ServiceBase):
         abbreviation: str = "",
         custom_fields: dict | None = None,
     ) -> GlossaryTermDTO:
+        self._set_tenant_context(ctx)
         if not term.strip() or not definition.strip():
             raise ValidationError("Term and definition are required.")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        workspace = Workspace.objects.filter(
+            id=workspace_id, tenant_id=ctx.tenant_id
+        ).first()
         if not workspace:
             raise NotFoundError(f"Workspace {workspace_id} not found.")
 
@@ -276,9 +280,12 @@ class GlossaryService(ServiceBase):
                 workspace_id=workspace_id,
                 ctx=ctx,
             )
-        except Exception:  # noqa: BLE001 — best-effort workflow init; logged at debug
-            logger.debug(
-                "GlossaryService: workflow init skipped for term=%s", gt.id
+        except Exception:  # noqa: BLE001 — best-effort workflow init
+            logger.warning(
+                "GlossaryService: workflow init failed for term=%s; workflow "
+                "state will self-heal on outdate()",
+                gt.id,
+                exc_info=True,
             )
 
         # Plan A, T-A2-4: index hook (outbox row in this same transaction).
@@ -349,6 +356,16 @@ class GlossaryService(ServiceBase):
         _attributes_before = attribute_values(gt)
         changed = False
         if term is not None and term != gt.term:
+            if (
+                GlossaryTerm.objects.filter(
+                    workspace_id=gt.workspace_id, term=term
+                )
+                .exclude(id=gt.id)
+                .exists()
+            ):
+                raise ValidationError(
+                    f"Glossary term '{term}' already exists in this workspace."
+                )
             gt.term = term
             changed = True
         if definition is not None and definition != gt.definition:

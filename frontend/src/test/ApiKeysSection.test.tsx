@@ -2,23 +2,28 @@
  * ARCH-L1-001 ReactFrontend — ApiKeysSection (UserProfileSettings).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { ApiKeysSection } from "../components/UserProfileSettings/ApiKeysSection";
 import { apiKeysApi, type ApiKeyMetadata } from "../api/api-keys";
+import { ApiRequestError } from "../api/errors";
 import { workspacesApi } from "../api/workspaces";
 import { getMfaStatus } from "../api/mfa";
 import type { Workspace } from "../types";
 import "../i18n/index";
 import { i18n } from "../i18n/index";
 
-vi.mock("../api/api-keys", () => ({
-  apiKeysApi: {
-    list: vi.fn(),
-    create: vi.fn(),
-    updateCapture: vi.fn(),
-    revoke: vi.fn(),
-  },
-}));
+vi.mock("../api/api-keys", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/api-keys")>();
+  return {
+    ...actual,
+    apiKeysApi: {
+      list: vi.fn(),
+      create: vi.fn(),
+      updateCapture: vi.fn(),
+      revoke: vi.fn(),
+    },
+  };
+});
 
 vi.mock("../api/workspaces", () => ({
   workspacesApi: {
@@ -221,5 +226,65 @@ describe("ApiKeysSection", () => {
 
     await waitFor(() => expect(apiKeysApi.create).toHaveBeenCalledTimes(1));
     expect(vi.mocked(apiKeysApi.create).mock.calls[0][0].workspaceIds).toEqual([]);
+  });
+
+  it("counts active keys, lists them first and filters to them", async () => {
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage("de");
+    vi.mocked(apiKeysApi.list).mockResolvedValue([
+      key({ id: "k-old-revoked", revoked: true, created_at: "2026-01-01T00:00:00Z" }),
+      key({ id: "k-new-revoked", revoked: true, created_at: "2026-12-01T00:00:00Z" }),
+      key({ id: "k-active", created_at: "2026-11-01T00:00:00Z" }),
+      key({ id: "k-expired", expired: true, created_at: "2026-12-20T00:00:00Z" }),
+    ]);
+
+    render(<ApiKeysSection />);
+
+    const summary = await screen.findByTestId("api-keys-summary");
+    expect(summary).toHaveTextContent("1 aktiv · 2 widerrufen");
+
+    const rows = within(screen.getByTestId("api-keys-list")).getAllByTestId(/^api-key-row-/);
+    expect(rows[0]).toHaveAttribute("data-testid", "api-key-row-k-active");
+
+    fireEvent.click(screen.getByTestId("api-keys-active-only"));
+
+    const filtered = screen.getAllByTestId(/^api-key-row-/);
+    expect(filtered).toHaveLength(1);
+    expect(filtered[0]).toHaveAttribute("data-testid", "api-key-row-k-active");
+    await i18n.changeLanguage(previousLanguage);
+  });
+
+  it("names the blocking keys when the active-key cap is hit (#2463)", async () => {
+    vi.mocked(apiKeysApi.create).mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: "VALIDATION_ERROR",
+        message: "User already has the maximum of 10 active API keys.",
+        details: [
+          {
+            field: "keys",
+            errors: ["User already has the maximum of 10 active API keys."],
+            active_keys: [
+              {
+                id: "k-blocker",
+                name: "MCP-UI-Campaign-REQ129-1",
+                created_at: "2026-12-19T10:00:00Z",
+                last_used_at: null,
+              },
+            ],
+          },
+        ],
+      })
+    );
+
+    render(<ApiKeysSection />);
+    fireEvent.change(await screen.findByTestId("api-key-name-input"), {
+      target: { value: "neu" },
+    });
+    fireEvent.click(screen.getByTestId("api-key-create-btn"));
+
+    const box = await screen.findByTestId("api-key-limit-box");
+    expect(box).toHaveTextContent("10");
+    expect(screen.getByTestId("api-key-limit-keys")).toHaveTextContent("MCP-UI-Campaign-REQ129-1");
   });
 });

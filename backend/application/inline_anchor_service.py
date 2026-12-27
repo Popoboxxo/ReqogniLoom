@@ -39,6 +39,8 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
+from django.db import transaction
+
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.glossary_reference_service import (
     GLOSSARY_REFERENCE_PATTERN,
@@ -146,16 +148,21 @@ class InlineAnchorService(ServiceBase):
         for ref in parsed:
             desired.setdefault(ref.raw, ref.global_uuid)
 
-        existing = {
-            anchor.token: anchor
-            for anchor in InlineAnchor.objects.filter(
+        orphaned_link_ids: set[UUID] = set()
+        existing: dict[str, InlineAnchor] = {}
+        rows = list(
+            InlineAnchor.objects.filter(
                 source_artifact_id=artifact.id,
                 field=field,
                 tenant_id=ctx.tenant_id,
-            )
-        }
-
-        orphaned_link_ids: set[UUID] = set()
+            ).order_by("created_at", "id")
+        )
+        for anchor in rows:
+            if anchor.token in existing:
+                orphaned_link_ids.add(anchor.link_id)
+                anchor.delete()
+                continue
+            existing[anchor.token] = anchor
         for token, anchor in existing.items():
             if token in desired:
                 continue
@@ -192,18 +199,19 @@ class InlineAnchorService(ServiceBase):
 
     def sync_document(self, ctx: AuthContext, document: Any) -> None:
         """Synchronise the two markdown fields of a ``Document``."""
-        self.sync_text(
-            ctx,
-            document.artifact_id,
-            ANCHOR_FIELD_DESCRIPTION,
-            getattr(document, "description", "") or "",
-        )
-        self.sync_text(
-            ctx,
-            document.artifact_id,
-            ANCHOR_FIELD_BODY,
-            getattr(document, "body", "") or "",
-        )
+        with transaction.atomic():
+            self.sync_text(
+                ctx,
+                document.artifact_id,
+                ANCHOR_FIELD_DESCRIPTION,
+                getattr(document, "description", "") or "",
+            )
+            self.sync_text(
+                ctx,
+                document.artifact_id,
+                ANCHOR_FIELD_BODY,
+                getattr(document, "body", "") or "",
+            )
 
     def sync_work_item(self, ctx: AuthContext, item: Any) -> None:
         """Synchronise the markdown body of a ``WorkItem``."""
@@ -305,10 +313,14 @@ class InlineAnchorService(ServiceBase):
             ctx, workspace_id, text
         )
         by_uuid = {resolution.global_uuid: resolution for resolution in resolutions}
+        refs = parse_references(text)
+        dead_by_uuid = self._dead_by_uuid(
+            ctx, sorted({ref.global_uuid for ref in refs}, key=str)
+        )
         resolved: list[ResolvedAnchor] = []
-        for ref in parse_references(text):
+        for ref in refs:
             resolution = by_uuid.get(ref.global_uuid)
-            dead = self._target_is_dead(ctx, ref.global_uuid)
+            dead = dead_by_uuid.get(ref.global_uuid, True)
             resolved.append(
                 ResolvedAnchor(
                     token=ref.raw,
@@ -364,6 +376,49 @@ class InlineAnchorService(ServiceBase):
             return False
         workflow_json = get_workflow_json(term.workspace_id, "GlossaryTerm") or {}
         return bool(get_state_meta(workflow_json, state).get("is_outdated_equivalent"))
+
+    @staticmethod
+    def _dead_by_uuid(ctx: AuthContext, target_ids: list[UUID]) -> dict[UUID, bool]:
+        """Batch variant of _target_is_dead: {artifact_id: is_dead}."""
+        if not target_ids:
+            return {}
+        from persistence.models import GlossaryTerm
+        from workflow import state_reader
+        from workflow.definition_store import get_state_meta
+        from workflow.services import get_workflow_json
+
+        active_ids = set(
+            Artifact.objects.filter(
+                id__in=target_ids,
+                tenant_id=ctx.tenant_id,
+                lifecycle_status="active",
+            ).values_list("id", flat=True)
+        )
+        result = {uuid: uuid not in active_ids for uuid in target_ids}
+        live = [uuid for uuid in target_ids if uuid in active_ids]
+        if not live:
+            return result
+        terms = list(
+            GlossaryTerm.objects.filter(
+                artifact_id__in=live, tenant_id=ctx.tenant_id
+            ).values("id", "artifact_id", "workspace_id")
+        )
+        if not terms:
+            return result
+        states = state_reader.current_states(
+            "GlossaryTerm", [t["id"] for t in terms], tenant_id=ctx.tenant_id
+        )
+        workflow_cache: dict[Any, Any] = {}
+        for term in terms:
+            state = states.get(str(term["id"]))
+            if state is None:
+                continue
+            ws_id = term["workspace_id"]
+            if ws_id not in workflow_cache:
+                workflow_cache[ws_id] = get_workflow_json(ws_id, "GlossaryTerm") or {}
+            if get_state_meta(workflow_cache[ws_id], state).get("is_outdated_equivalent"):
+                result[term["artifact_id"]] = True
+        return result
 
 
 __all__ = [

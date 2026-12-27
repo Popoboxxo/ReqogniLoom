@@ -124,7 +124,13 @@ def complete_summary(
         log.warning("%s: mock provider configured; returning degraded", log_prefix)
         return None, degraded_reason_factory(_REASON_UNAVAILABLE)
 
-    if is_over_daily_limit():
+    try:
+        over_limit = is_over_daily_limit()
+    except Exception:  # noqa: BLE001 - degrade, never fail the caller's request
+        log.exception("%s: daily token budget check failed", log_prefix)
+        return None, degraded_reason_factory(_REASON_UNAVAILABLE)
+
+    if over_limit:
         log.warning("%s: daily token budget exhausted; degraded", log_prefix)
         return None, degraded_reason_factory(_REASON_BUDGET)
 

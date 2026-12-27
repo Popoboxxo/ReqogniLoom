@@ -109,6 +109,8 @@ def lineage_anchor_artifact_id(
         The anchor Artifact id, or ``None`` if the scope has no version 1
         (possible only for pre-lineage legacy rows).
     """
+    if lineage_id is None and workspace_id is None:
+        return None
     filters: dict[str, Any] = {"sequence_number": 1}
     if lineage_id is not None:
         filters["lineage_id"] = lineage_id
@@ -116,6 +118,7 @@ def lineage_anchor_artifact_id(
         filters["workspace_id"] = workspace_id
     return (
         model.objects.filter(**filters)
+        .order_by("id")
         .values_list("artifact_id", flat=True)
         .first()
     )
