@@ -442,6 +442,7 @@ def _node_tuple(node: NodeState) -> list[str]:
         node.content_hash,
         node.lifecycle_status,
         node.workflow_state,
+        "1" if node.suspect else "0",
     ]
 
 
