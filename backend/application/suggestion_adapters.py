@@ -321,6 +321,17 @@ class TraceLinkSuggestionAdapter(SuggestionAdapter):
         )
 
 
+def _validated_suggested_level(value: Any) -> int:
+    """Coerce a suggested V-model level and map malformed input to ValidationError."""
+    try:
+        level = int(value)
+    except (TypeError, ValueError):
+        raise ValidationError("A suggested level must be in 1..4.") from None
+    if not 1 <= level <= 4:
+        raise ValidationError("A suggested level must be in 1..4.")
+    return level
+
+
 class RequirementLevelSuggestionAdapter(SuggestionAdapter):
     """#1289: a suggested V-model cascade level for a Requirement.
 
@@ -355,8 +366,7 @@ class RequirementLevelSuggestionAdapter(SuggestionAdapter):
                 "a 'requirement_id' (no source determined a level, or the "
                 "requirement was not identified)."
             )
-        if not 1 <= int(level) <= 4:
-            raise ValidationError("A suggested level must be in 1..4.")
+        level = _validated_suggested_level(level)
         return service.create(
             kind=self.kind,
             ctx=ctx,
@@ -388,8 +398,9 @@ class RequirementLevelSuggestionAdapter(SuggestionAdapter):
             raise ValidationError(
                 "This requirement_level suggestion has no requirement/level to apply."
             )
+        level = _validated_suggested_level(level)
         RequirementService().set_manual_level(
-            requirement_id, ctx, int(level), change_reason="accepted level suggestion"
+            requirement_id, ctx, level, change_reason="accepted level suggestion"
         )
 
     def reject(
