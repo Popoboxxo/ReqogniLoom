@@ -252,6 +252,8 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "ArtifactService.move",
             "assign_sort_keys_in_order",
             "ensure_sibling_keys",
+            # Computes or rebalances sibling sort keys; only tree position is written.
+            "append_sort_key",
         ),
     ),
     (
@@ -271,6 +273,8 @@ _EXCEPTION_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
                 "application/change_request_service",
                 "ChangeRequestService._link_baseline_if_enabled",
                 "ChangeRequestService.set_affected_items",
+                # CCB impact-row metadata; the detected write is the CR version bump.
+                "ChangeRequestService.update_affected_item",
             ),
             *_each(
                 "application/document_projection_service",
