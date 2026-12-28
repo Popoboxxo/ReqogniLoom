@@ -295,20 +295,6 @@ class ChangeRequestService(ServiceBase):
             created_by_name=str(ctx.user_id),
         )
 
-        if impact_assessment or impact_override_reason:
-            self._apply_impact_freetext_rule(
-                cr=cr,
-                impact_assessment=impact_assessment,
-                impact_override_reason=impact_override_reason,
-            )
-            cr.save(
-                update_fields=[
-                    "impact_assessment",
-                    "impact_override_reason",
-                    "impact_source",
-                ]
-            )
-
         # Datenmodell-Konsolidierung Phase 3 (spec §4, correction V-1): create
         # the backing Artifact up front — unlike its five sibling models, a
         # ChangeRequest never had one before, so it was never a valid
