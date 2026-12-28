@@ -1859,6 +1859,27 @@ class ImportService(ServiceBase):
         }
         return models[entity_type]
 
+    @staticmethod
+    def _coerce_valid_uuids(values: list[str]) -> list[str]:
+        """Return valid UUID strings from *values*, skipping invalid values."""
+        valid = []
+        for value in set(values):
+            try:
+                valid.append(str(UUID(value)))
+            except (ValueError, AttributeError, TypeError):
+                continue
+        return valid
+
+    @staticmethod
+    def _entity_column_raw(entity: Any, column: str) -> Any:
+        """Return the raw value of the entity's natural-key column."""
+        if column == "title":
+            return getattr(entity, "title", None)
+        elif column == "id":
+            return getattr(entity, "id", None)
+        else:
+            return getattr(entity, "uid", None)
+
     @classmethod
     def _existing_entities_by_key(
         cls,
@@ -1884,12 +1905,7 @@ class ImportService(ServiceBase):
             if not values:
                 continue
             if column == "id":
-                valid = []
-                for value in set(values):
-                    try:
-                        valid.append(str(UUID(value)))
-                    except (ValueError, AttributeError, TypeError):
-                        continue
+                valid = cls._coerce_valid_uuids(values)
                 if not valid:
                     continue
                 entities = model.objects.filter(**scope, pk__in=valid)
@@ -1899,12 +1915,7 @@ class ImportService(ServiceBase):
                     q_filter |= Q(**{f"{column}__iexact": value})
                 entities = model.objects.filter(q_filter, **scope)
             for entity in entities:
-                if column == "title":
-                    raw = getattr(entity, "title", None)
-                elif column == "id":
-                    raw = getattr(entity, "id", None)
-                else:
-                    raw = getattr(entity, "uid", None)
+                raw = cls._entity_column_raw(entity, column)
                 if raw is None:
                     continue
                 by_key.setdefault((column, str(raw).casefold()), entity)
