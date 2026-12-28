@@ -2142,14 +2142,21 @@ class ReqifImportService(ServiceBase):
         """Resolve a relation's link type from its SPEC-RELATION-TYPE reference.
 
         Prefers the document's long name, then falls back to stripping a
-        ``SRT-`` prefix, then the raw ref. Anything outside
-        ``VALID_LINK_TYPES`` raises ``_SoftError(UNKNOWN_TYPE)`` (ADR-014 §1)
+        ``SRT-`` prefix, then the raw ref. Names are matched exactly against
+        ``VALID_LINK_TYPES`` first, then after trimming whitespace and case-folding;
+        genuinely unknown names raise ``_SoftError(UNKNOWN_TYPE)`` (ADR-014 §1)
         — the relation stays skipped rather than creating an unknown link.
         """
         link_type = relation_type_long_names.get(relation.relation_type_ref)
         if not link_type:
             ref = relation.relation_type_ref or ""
             link_type = ref[len("SRT-"):] if ref.startswith("SRT-") else ref
+        if link_type not in VALID_LINK_TYPES:
+            folded = (link_type or "").strip().casefold()
+            for valid_link_type in VALID_LINK_TYPES:
+                if valid_link_type.casefold() == folded:
+                    link_type = valid_link_type
+                    break
         if link_type not in VALID_LINK_TYPES:
             raise _SoftError(
                 f"Relation {relation.identifier}: unknown link type "

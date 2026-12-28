@@ -215,7 +215,7 @@ def _clean_name(name: Any) -> str:
 
 
 def _clean_visibility(visibility: Any) -> str:
-    if visibility not in VISIBILITIES:
+    if not isinstance(visibility, str) or visibility not in VISIBILITIES:
         allowed = ", ".join(sorted(VISIBILITIES))
         raise ValidationError(
             f"Unknown visibility {visibility!r}; expected one of {allowed}"
