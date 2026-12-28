@@ -26,26 +26,33 @@ graphify-out/
 
 # --- agent-meta managed (do not edit) ---
 *.sync-backup-*
-.agents/hooks/
-.claude/
-.gemini/
+*.user-backup-*
 .gemini/settings.local.json
 .mcp.json
+.meta-config/artifact-locations.resolved.json
 .meta-config/env.ps1
 .meta-config/env.sh
 .meta-config/env.unset.ps1
 .meta-config/env.unset.sh
 .meta-config/platform-defaults.resolved.yaml
+.meta-config/project.yaml.local
 .meta-config/secrets.local.yaml
-.opencode/
 .opencode/mcp.local.json
 .tmp/
+/.claude/*
+/.claude/3-project/*
+/.gemini/
+/.opencode/
 AGENTS.personal.md
 CLAUDE.local.md
 CLAUDE.personal.md
+agent-meta.config.yaml.local
 opencode.json
 opencode.jsonc
 sync.log
+!/.claude/3-project/
+!/.claude/3-project/rules/
+!/.claude/agent-memory/
 # --- end agent-meta managed ---
 
 # agent-meta upgrade backups
