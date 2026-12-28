@@ -59,6 +59,21 @@ from application.reaction_rules.writes import (
 )
 
 
+def _lookup_username(user_id: Any) -> str:
+    """Return the username for a creator, falling back to the user id as text."""
+    try:
+        username = (
+            User.objects.filter(id=user_id)
+            .values_list("username", flat=True)
+            .first()
+        )
+    except (TypeError, ValueError):
+        username = None
+    if isinstance(username, str) and username.strip():
+        return username.strip()
+    return str(user_id)
+
+
 def _creator_display_name(ctx) -> str:
     """Human-readable attribution for the legacy ``created_by_name`` column."""
     label = getattr(ctx, "agent_label", "")
@@ -70,16 +85,7 @@ def _creator_display_name(ctx) -> str:
         return label.strip()
     user_id = getattr(ctx, "user_id", None)
     if user_id is not None:
-        try:
-            username = (
-                User.objects.filter(id=user_id)
-                .values_list("username", flat=True)
-                .first()
-            )
-        except (TypeError, ValueError):
-            username = None
-        if isinstance(username, str) and username.strip():
-            return username.strip()
+        return _lookup_username(user_id)
     return str(user_id) if user_id is not None else ""
 
 
