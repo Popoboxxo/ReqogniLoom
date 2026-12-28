@@ -809,6 +809,14 @@ class IssueService(ServiceBase):
                 "new_assignee": str(assignee_id) if assignee_id else None,
             },
         )
+        self._emit_event(
+            self._make_event(
+                event_type=DomainEventOutbox.EventType.ISSUE_UPDATED,
+                entity_id=issue_id,
+                workspace_id=issue.workspace_id,
+                payload={"change_reason": change_reason, "version": issue.version},
+            )
+        )
         note_write(ctx, issue, "Issue", _attributes_before, ["assignee_id"])
         return issue
 

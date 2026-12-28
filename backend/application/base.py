@@ -840,47 +840,49 @@ class ServiceBase:
         # A non-UUID here means the caller (or a test double) never had a
         # persisted row to restrict, and querying with it would raise inside
         # Django's UUID coercion instead of answering "no rule".
+        armed_here = False
         if not TenantContext.is_set():
-            # No active tenant means no tenant-scoped rule can be resolved.
-            # Every live REST/MCP write arms the context first
-            # (``_set_tenant_context``); only a direct service caller that
-            # deliberately skips it lands here, and such a caller cannot read
-            # or write a tenant-scoped row at all. Do not arm it here: the
-            # service's own (often patched) context is authoritative.
-            return
-        if not isinstance(ctx.user_id, UUID) or not isinstance(workspace_id, UUID):
-            return
-        if artifact_id is not None and not isinstance(artifact_id, UUID):
-            return
-
+            if not isinstance(ctx, AuthContext):
+                return
+            TenantContext.set_tenant(ctx.tenant_id)
+            armed_here = True
         try:
-            decision = ItemPermissionService().check_permission(
-                user_id=ctx.user_id,
-                workspace_id=workspace_id,
-                artifact_id=artifact_id,
-            )
-        except NotFoundError:
-            # No visible workspace/artifact under the caller's tenant: the item
-            # layer has no rule to apply, and the service's own tenant-scoped
-            # load below decides (normally 404). This also keeps direct service
-            # unit tests with mocked ORM rows green; a real rule always returns
-            # a decision, not NotFoundError.
-            return
+            if not isinstance(ctx.user_id, UUID) or not isinstance(workspace_id, UUID):
+                return
+            if artifact_id is not None and not isinstance(artifact_id, UUID):
+                return
 
-        if not decision.has_explicit_rule:
-            return
-        if decision.level == ITEM_PERMISSION_WRITE:
-            return
-        if decision.level == ITEM_PERMISSION_READ:
-            raise PermissionDeniedError(
-                "Permission denied: an item-level rule grants read-only access "
-                "to this artifact."
+            try:
+                decision = ItemPermissionService().check_permission(
+                    user_id=ctx.user_id,
+                    workspace_id=workspace_id,
+                    artifact_id=artifact_id,
+                )
+            except NotFoundError:
+                # No visible workspace/artifact under the caller's tenant: the item
+                # layer has no rule to apply, and the service's own tenant-scoped
+                # load below decides (normally 404). This also keeps direct service
+                # unit tests with mocked ORM rows green; a real rule always returns
+                # a decision, not NotFoundError.
+                return
+
+            if not decision.has_explicit_rule:
+                return
+            if decision.level == ITEM_PERMISSION_WRITE:
+                return
+            if decision.level == ITEM_PERMISSION_READ:
+                raise PermissionDeniedError(
+                    "Permission denied: an item-level rule grants read-only access "
+                    "to this artifact."
+                )
+            raise NotFoundError(
+                f"Artifact {artifact_id} not found"
+                if artifact_id is not None
+                else "No writable artifact for this item-level rule"
             )
-        raise NotFoundError(
-            f"Artifact {artifact_id} not found"
-            if artifact_id is not None
-            else "No writable artifact for this item-level rule"
-        )
+        finally:
+            if armed_here:
+                TenantContext.clear_tenant()
 
     @staticmethod
     def _assert_item_read_permission(
@@ -1124,28 +1126,27 @@ class ServiceBase:
             memberships = BaselineFacade().memberships_for_artifact(
                 artifact_id, ctx
             )
+            drifted = [m for m in memberships if m.drifted]
+            if not drifted:
+                return None
+            return {
+                "baseline_drift": [
+                    {
+                        "baseline_id": str(m.baseline_id),
+                        "scope": m.scope,
+                        "baselined_version": m.baselined_version,
+                        "current_version": m.current_version,
+                        "drift_known": m.drift_known,
+                    }
+                    for m in drifted
+                ]
+            }
         except Exception:  # noqa: BLE001 — never fail the edit for a label
             logger.exception(
                 "ServiceBase._baseline_drift_details: drift lookup failed for %s",
                 artifact_id,
             )
             return None
-
-        drifted = [m for m in memberships if m.drifted]
-        if not drifted:
-            return None
-        return {
-            "baseline_drift": [
-                {
-                    "baseline_id": str(m.baseline_id),
-                    "scope": m.scope,
-                    "baselined_version": m.baselined_version,
-                    "current_version": m.current_version,
-                    "drift_known": m.drift_known,
-                }
-                for m in drifted
-            ]
-        }
 
     # ---------- DomainEvent emission ----------
 

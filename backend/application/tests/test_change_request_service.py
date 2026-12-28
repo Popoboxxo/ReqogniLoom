@@ -143,11 +143,14 @@ class TestCreateChangeRequest:
             patch.object(svc, "_set_tenant_context"),
             patch.object(svc, "_assert_write_permission"),
             patch("application.change_request_service.ChangeRequest.objects") as mock_objects,
+            patch("persistence.models.Workspace.objects") as mock_ws,
+            patch.object(svc, "_structured_change_impact_enabled", return_value=False),
             patch.object(svc, "_audit"),
             patch.object(svc, "_emit_event"),
             patch("workflow.services.initialize_workflow_states", return_value=[]),
         ):
             mock_objects.create.return_value = cr
+            mock_ws.filter.return_value.exists.return_value = True
             result = svc.create_change_request(
                 workspace_id=WS_ID,
                 title="Upgrade auth system",
@@ -189,11 +192,13 @@ class TestCreateChangeRequest:
             patch.object(svc, "_set_tenant_context"),
             patch.object(svc, "_assert_write_permission"),
             patch("application.change_request_service.ChangeRequest.objects") as mock_objects,
+            patch("persistence.models.Workspace.objects") as mock_ws,
             patch.object(svc, "_audit"),
             patch.object(svc, "_emit_event"),
             patch("workflow.services.initialize_workflow_states", return_value=[]),
         ):
             mock_objects.create.return_value = cr
+            mock_ws.filter.return_value.exists.return_value = True
             svc.create_change_request(workspace_id=WS_ID, title="Valid Title", ctx=ctx)
 
         call_kwargs = mock_objects.create.call_args[1]
@@ -208,11 +213,13 @@ class TestCreateChangeRequest:
             patch.object(svc, "_set_tenant_context"),
             patch.object(svc, "_assert_write_permission"),
             patch("application.change_request_service.ChangeRequest.objects") as mock_objects,
+            patch("persistence.models.Workspace.objects") as mock_ws,
             patch.object(svc, "_audit"),
             patch.object(svc, "_emit_event") as mock_emit,
             patch("workflow.services.initialize_workflow_states", return_value=[]),
         ):
             mock_objects.create.return_value = cr
+            mock_ws.filter.return_value.exists.return_value = True
             svc.create_change_request(workspace_id=WS_ID, title="Valid Title", ctx=ctx)
 
         mock_emit.assert_called_once()

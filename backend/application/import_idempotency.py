@@ -270,7 +270,9 @@ def begin(
             _acquire_tenant_lock(tenant_id)
             # Opportunistic cleanup: expired successes and abandoned in-flight
             # claims do not accumulate unboundedly (ADR-014 §3/§7).
-            ImportIdempotencyRecord.objects.filter(expires_at__lt=now).delete()
+            ImportIdempotencyRecord.objects.filter(
+                tenant_id=tenant_id, expires_at__lt=now
+            ).delete()
             # Admission control (ADR-014 §3/§7): reject a *new* key once the
             # tenant already holds its maximum number of keys, instead of
             # letting many unique keys exhaust the store. Existing keys are
@@ -330,7 +332,14 @@ def begin(
                     "A request with this Idempotency-Key is still in progress.",
                     retry_after=max(1, int(IN_FLIGHT_STALE_SECONDS - age)),
                 )
-            # Stale claim (crashed worker): take it over.
+            # Stale claim (crashed worker): take it over, but only for the
+            # same request payload -- a different payload under the same key
+            # is a key reuse and must not silently replace the crashed claim.
+            if record.request_fingerprint != fingerprint:
+                raise IdempotencyConflict(
+                    CODE_KEY_REUSED,
+                    "Idempotency-Key was already used with a different request payload.",
+                )
             record.request_fingerprint = fingerprint
             record.claimed_at = now
             record.expires_at = now + _ttl()

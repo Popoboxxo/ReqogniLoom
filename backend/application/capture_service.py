@@ -205,6 +205,21 @@ _WHITESPACE = re.compile(r"\s+")
 #: 500 — the whole point of an idempotency key is that a retry is harmless.
 _IDEMPOTENCY_CONSTRAINT = "uq_suggestion_workspace_idempotency_key"
 
+
+def _is_idempotency_collision(exc: Exception) -> bool:
+    """Return True only if *exc* was raised by the idempotency UNIQUE constraint.
+
+    Prefers psycopg's structured diagnostics
+    (``exc.__cause__.diag.constraint_name``), which cannot be spoofed by
+    unrelated error text. Falls back to the constraint name in ``str(exc)``
+    for bare/mocked IntegrityErrors with no ``__cause__``.
+    """
+    diag = getattr(getattr(exc, "__cause__", None), "diag", None)
+    constraint_name = getattr(diag, "constraint_name", None)
+    if constraint_name is not None:
+        return constraint_name == _IDEMPOTENCY_CONSTRAINT
+    return _IDEMPOTENCY_CONSTRAINT in str(exc)
+
 #: Column width of ``Suggestion.idempotency_key``.
 _IDEMPOTENCY_KEY_MAX = 128
 
@@ -467,9 +482,16 @@ class CaptureService(ServiceBase):
 
         # 8. Quotas (before spending anything) ---------------------------
         self._assert_call_quota(ctx, workspace_id)
-        open_count = Suggestion.objects.filter(
-            workspace_id=workspace_id, status=Suggestion.Status.OPEN
-        ).count()
+        now = timezone.now()
+        from django.db.models import Q
+
+        open_count = (
+            Suggestion.objects.filter(
+                workspace_id=workspace_id, status=Suggestion.Status.OPEN
+            )
+            .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+            .count()
+        )
         if open_count >= CAPTURE_MAX_OPEN_SUGGESTIONS:
             raise CaptureRateLimitedError(
                 "This workspace already has "
@@ -551,7 +573,9 @@ class CaptureService(ServiceBase):
                 "capture in."
             ) from exc
 
-        if not Workspace.objects.filter(id=resolved).exists():
+        if not Workspace.objects.filter(
+            id=resolved, tenant_id=ctx.tenant_id
+        ).exists():
             raise WorkspaceForbiddenError(
                 "The requested workspace is not available to this caller."
             )
@@ -1062,6 +1086,8 @@ class CaptureService(ServiceBase):
         if not isinstance(title, str) or not title.strip():
             return None
         wanted = _normalize_title(title)
+        best_entry: dict[str, Any] | None = None
+        best_ratio = -1.0
         for entry in existing.values():
             if entry["type"] != artifact_type:
                 continue
@@ -1070,12 +1096,11 @@ class CaptureService(ServiceBase):
                 continue
             if wanted == candidate:
                 return entry
-            if (
-                difflib.SequenceMatcher(None, wanted, candidate).ratio()
-                >= CAPTURE_TITLE_MATCH_THRESHOLD
-            ):
-                return entry
-        return None
+            ratio = difflib.SequenceMatcher(None, wanted, candidate).ratio()
+            if ratio >= CAPTURE_TITLE_MATCH_THRESHOLD and ratio > best_ratio:
+                best_ratio = ratio
+                best_entry = entry
+        return best_entry
 
     # ------------------------------------------------------------------
     # Persistence
@@ -1196,7 +1221,7 @@ class CaptureService(ServiceBase):
                     },
                 )
         except IntegrityError as exc:
-            if _IDEMPOTENCY_CONSTRAINT in str(exc):
+            if _is_idempotency_collision(exc):
                 return [], True
             raise
 

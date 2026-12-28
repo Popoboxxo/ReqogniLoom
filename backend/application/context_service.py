@@ -163,7 +163,12 @@ def get_context(
     safe_max_nodes = max(1, min(int(max_nodes or 50), 200))
 
     watermark = _watermark(workspace_id)
-    cache_key = f"cg:ctx:{artifact_id}:{depth}:{','.join(sorted(include_set))}:{watermark}"
+    roles_key = ",".join(sorted(str(role) for role in getattr(ctx, "active_roles", ())))
+    cache_key = (
+        f"cg:ctx:{artifact_id}:{depth}:{safe_max_nodes}:"
+        f"{getattr(ctx, 'user_id', '')}:{roles_key}:"
+        f"{','.join(sorted(include_set))}:{watermark}"
+    )
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -279,7 +284,13 @@ def _soft_edges_for_artifact(
 
     from context_graph.models import ContextEdge
 
-    qs = ContextEdge.objects.filter(Q(source_id=artifact_id) | Q(target_id=artifact_id))
+    artifact_uuid = (
+        artifact_id if isinstance(artifact_id, UUID) else UUID(str(artifact_id))
+    )
+    qs = ContextEdge.objects.filter(
+        Q(source_id=artifact_uuid) | Q(target_id=artifact_uuid),
+        tenant_id=tenant_id,
+    )
     if edge_kinds:
         qs = qs.filter(edge_kind__in=edge_kinds)
     if min_confidence:
@@ -291,13 +302,13 @@ def _soft_edges_for_artifact(
 
     rows = list(qs.values("source_id", "target_id", "edge_kind", "origin", "confidence", "evidence"))
     other_ids = [
-        (r["target_id"] if r["source_id"] == artifact_id else r["source_id"]) for r in rows
+        (r["target_id"] if r["source_id"] == artifact_uuid else r["source_id"]) for r in rows
     ]
     enrichment = _enrich_artifact_ids(other_ids, tenant_id)
 
     result = []
     for r in rows:
-        other_id = r["target_id"] if r["source_id"] == artifact_id else r["source_id"]
+        other_id = r["target_id"] if r["source_id"] == artifact_uuid else r["source_id"]
         info = enrichment.get(str(other_id), {})
         result.append(
             SoftEdgeDTO(

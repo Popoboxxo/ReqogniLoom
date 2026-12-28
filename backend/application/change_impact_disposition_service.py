@@ -135,15 +135,20 @@ class ChangeImpactDispositionService(ServiceBase):
         self._assert_expected_version(finding, expected_version)
 
         old_disposition = finding.disposition
-        finding.disposition = disposition
-        finding.note = cleaned_note
-        finding.decided_by_id = ctx.user_id
-        finding.decided_at = timezone.now()
-        finding.save(update_fields=["disposition", "note", "decided_by", "decided_at"])
-        ChangeImpactFinding.objects.filter(id=finding.id).update(
-            version=F("version") + 1
+        updated = ChangeImpactFinding.objects.filter(
+            id=finding.id, version=finding.version
+        ).update(
+            disposition=disposition,
+            note=cleaned_note,
+            decided_by_id=ctx.user_id,
+            decided_at=timezone.now(),
+            version=F("version") + 1,
         )
-        finding.refresh_from_db(fields=["version"])
+        if updated == 0:
+            raise OptimisticLockError(
+                "The finding changed since it was read; re-read it and retry."
+            )
+        finding.refresh_from_db()
 
         self._audit(
             ctx=ctx,

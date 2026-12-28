@@ -116,15 +116,17 @@ def legacy_resolve_mirrored_neighbors(
     initial-state fallback (Task 12 data-loss tradeoff); the ``status``
     column is intentionally absent from the ``values()`` projection.
     """
+    from persistence.tenancy import TenantContext
     from workflow import state_reader
 
     model = _MIRRORED_MODELS[type_name]
     artifact_ids = [neighbor["artifact_id"] for neighbor in neighbors]
+    queryset = model.objects.filter(artifact_id__in=artifact_ids)
+    if TenantContext.is_set():
+        queryset = queryset.filter(tenant_id=TenantContext.get_tenant())
     rows_by_artifact = {
         row["artifact_id"]: row
-        for row in model.objects.filter(artifact_id__in=artifact_ids).values(
-            "id", "artifact_id", "title"
-        )
+        for row in queryset.values("id", "artifact_id", "title")
     }
     states = state_reader.current_states(
         type_name, (row["id"] for row in rows_by_artifact.values())

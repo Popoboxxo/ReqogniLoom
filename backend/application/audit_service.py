@@ -32,7 +32,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from django.utils import timezone
@@ -360,6 +360,7 @@ class AuditReport:
                 self.total_suppressed_blockers_available
             ),
             "suppressed_filtered": self.suppressed_filtered,
+            "include_suppressed": self.include_suppressed,
             "offset": self.offset,
             "next_offset": self.next_offset,
             "findings": [fv.to_dict() for fv in self.findings],
@@ -532,8 +533,15 @@ class AuditService(ServiceBase):
         """
         from auth_tenancy.services.authorization import AuthorizationService
 
+        try:
+            parsed_workspace_id = UUID(str(workspace_id))
+        except (TypeError, ValueError, AttributeError):
+            raise NotFoundError(
+                f"Workspace '{workspace_id}' was not found in the caller's "
+                "tenant."
+            )
         if not AuthorizationService().workspace_exists_in_tenant(
-            workspace_id=UUID(str(workspace_id)), tenant_id=ctx.tenant_id
+            workspace_id=parsed_workspace_id, tenant_id=ctx.tenant_id
         ):
             raise NotFoundError(
                 f"Workspace '{workspace_id}' was not found in the caller's "
@@ -775,15 +783,19 @@ class AuditService(ServiceBase):
         all_records = load_suppressions(
             workspace_id, ctx.tenant_id, include_expired=True, now=now
         )
-        active_ids = {
-            record.id
-            for record in load_suppressions(
-                workspace_id, ctx.tenant_id, include_expired=False, now=now
-            )
-        }
+        resolved_now = now or timezone.now()
+        if timezone.is_naive(resolved_now):
+            resolved_now = resolved_now.replace(tzinfo=UTC)
         views: list[SuppressionView] = []
         for record in all_records:
-            record_state = "active" if record.id in active_ids else "expired"
+            expires_at = record.expires_at
+            if expires_at is not None and timezone.is_naive(expires_at):
+                expires_at = expires_at.replace(tzinfo=UTC)
+            record_state = (
+                "expired"
+                if expires_at is not None and expires_at <= resolved_now
+                else "active"
+            )
             if state != "all" and record_state != state:
                 continue
             views.append(
@@ -839,6 +851,7 @@ class AuditService(ServiceBase):
                 ) != str(normalized_scope_artifact or ""):
                     continue
                 return finding
+            return None
         return candidates[0]
 
     @staticmethod
@@ -996,11 +1009,17 @@ class AuditService(ServiceBase):
         suppression_records = load_suppressions(
             workspace_id, tenant_id, include_expired=True, now=now
         )
+        suppressions_by_key: dict[str, list[SuppressionRecord]] = {}
+        for record in suppression_records:
+            suppressions_by_key.setdefault(record.finding_key, []).append(record)
         suppression_by_index: dict[int, SuppressionRecord] = {}
         total_suppressed = 0
         total_suppressed_blockers = 0
         for index, finding in indexed:
-            record = self._match_suppression(suppression_records, finding, now=now)
+            key = finding_key(finding.rule_id, finding.artifact_ids)
+            record = self._match_suppression(
+                suppressions_by_key.get(key, ()), finding, now=now
+            )
             if record is None:
                 continue
             suppression_by_index[index] = record
@@ -1264,11 +1283,19 @@ class AuditService(ServiceBase):
         """
         from application.trace_link_service import TraceLinkService
 
-        params = proposal.params
+        params = proposal.params or {}
+        try:
+            source_id = UUID(str(params["source_id"]))
+            target_id = UUID(str(params["target_id"]))
+            link_type = params["link_type"]
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise ValidationError(
+                "Remediation proposal has missing or invalid link parameters"
+            ) from exc
         link = TraceLinkService().create_trace_link(
-            source_id=UUID(params["source_id"]),
-            target_id=UUID(params["target_id"]),
-            link_type=params["link_type"],
+            source_id=source_id,
+            target_id=target_id,
+            link_type=link_type,
             ctx=ctx,
         )
         return str(getattr(link, "id", "")) or None

@@ -435,7 +435,7 @@ def assert_no_forbidden_fields(
         attribute = by_name.get(name)
         if attribute is None:
             continue
-        editable = attribute.get("editable", True)
+        editable = attribute.get("editable", False)
         if editable is True:
             continue
         if editable == "workflow":

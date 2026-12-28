@@ -3108,6 +3108,30 @@ class AiDerivationService(ServiceBase):
             **data_kwargs,
         )
 
+    @staticmethod
+    def resolve_and_render(
+        ctx: AuthContext,
+        name: str,
+        workspace_id: UUID | None = None,
+        *,
+        config_overrides: dict[str, Any] | None = None,
+        artifact_id: UUID | str | None = None,
+        entity_type: str = "",
+        append_language_directive: bool = False,
+        **data_kwargs: Any,
+    ) -> str:
+        """Public seam for resolving a prompt slot and rendering it."""
+        return AiDerivationService._resolve_and_render(
+            ctx,
+            name,
+            workspace_id,
+            config_overrides=config_overrides,
+            artifact_id=artifact_id,
+            entity_type=entity_type,
+            append_language_directive=append_language_directive,
+            **data_kwargs,
+        )
+
     def _complete(
         self,
         prompt: str,
@@ -3552,6 +3576,26 @@ class AiDerivationService(ServiceBase):
                 )
                 raise
         return items, is_mock_fallback
+
+    def complete_json_list(
+        self,
+        prompt: str,
+        *,
+        purpose: str,
+        artifact_id: UUID | str,
+        context: dict[str, Any] | None = None,
+        require_objects: bool = True,
+        max_retries: int = 1,
+    ) -> tuple[list[Any], bool]:
+        """Public seam for the shared JSON-list completion."""
+        return self._complete_json_list(
+            prompt,
+            purpose=purpose,
+            artifact_id=artifact_id,
+            context=context,
+            require_objects=require_objects,
+            max_retries=max_retries,
+        )
 
     def _complete_json_object(
         self,

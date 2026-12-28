@@ -929,7 +929,9 @@ class ArtifactSummaryService(ServiceBase):
 
         self._set_tenant_context(ctx)
         workspace = (
-            Workspace.objects.filter(id=workspace_id)
+            Workspace.objects.filter(
+                id=workspace_id, tenant_id=ctx.tenant_id
+            )
             .only("id", "tenant_id", "language")
             .first()
         )

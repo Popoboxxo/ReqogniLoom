@@ -20,6 +20,7 @@ from application.base import ServiceBase
 from application.models import Comment, Notification
 from application.notification_service import create_notifications
 from auth_tenancy.context import AuthContext
+from auth_tenancy.models import ROLE_ADMIN
 from auth_tenancy.services.authorization import AuthorizationService, Operation
 from persistence.advisory_locks import acquire_tenant_advisory_lock
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
@@ -310,10 +311,10 @@ class CommentService(ServiceBase):
             raise NotFoundError(f"Comment {comment_id} not found")
 
         _workspace, active_roles = self._authorize_workspace(
-            ctx=ctx, workspace_id=workspace.id, operation=Operation.READ
+            ctx=ctx, workspace_id=workspace.id, operation=Operation.WRITE
         )
         is_author = comment.author_id == ctx.user_id
-        is_admin = any(role.lower() == "admin" for role in active_roles)
+        is_admin = any(role.lower() == ROLE_ADMIN for role in active_roles)
         if not (is_author or is_admin):
             raise PermissionDeniedError("Only the comment author or an admin may delete it")
 
