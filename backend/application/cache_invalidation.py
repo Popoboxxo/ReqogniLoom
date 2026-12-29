@@ -111,6 +111,11 @@ def _matrix_cache_keys(workspace_id: str) -> list[str]:
             traceability_matrix_cache_key(workspace_id, include_outdated=True),
         ]
     except Exception:  # noqa: BLE001 — never break invalidation  # pragma: no cover - defensive
+        logger.warning(
+            "cache_invalidation: matrix cache key lookup failed ws=%s",
+            workspace_id,
+            exc_info=True,
+        )
         return []
 
 
@@ -200,27 +205,38 @@ def _resolve_workspace_id(instance) -> str | None:
         ArchitectureElement),
       * the Workspace itself (its own primary key).
     """
+    from persistence.models import TraceLink, Workspace
+
     # Direct workspace FK — read the *_id attribute to avoid a DB round-trip.
     ws_id = getattr(instance, "workspace_id", None)
     if ws_id is not None:
         return str(ws_id)
 
     # Requirement / ArchitectureElement carry the workspace via their artifact.
-    artifact = getattr(instance, "artifact", None)
-    if artifact is not None:
-        artifact_ws = getattr(artifact, "workspace_id", None)
-        if artifact_ws is not None:
-            return str(artifact_ws)
+    # Resolving the relation can raise (a dangling FK answers
+    # RelatedObjectDoesNotExist, a broken connection a DatabaseError) — this
+    # resolver is best-effort and must never break the surrounding write.
+    try:
+        artifact = getattr(instance, "artifact", None)
+        if artifact is not None:
+            artifact_ws = getattr(artifact, "workspace_id", None)
+            if artifact_ws is not None:
+                return str(artifact_ws)
+    except Exception:  # pragma: no cover - defensive; never break write
+        logger.debug(
+            "cache_invalidation: artifact workspace resolve skip",
+            exc_info=True,
+        )
 
     # Workspace itself.
-    if type(instance).__name__ == "Workspace":
+    if isinstance(instance, Workspace):
         return str(instance.pk)
 
     # TraceLink carries the workspace via its source artifact (REQ-104, BE-22).
     # A trace link never crosses workspaces (ADR-L3-AS005-01), so the source
     # endpoint's workspace is authoritative. Resolve it via source_id to avoid
     # loading the full related Artifact on post_delete.
-    if type(instance).__name__ == "TraceLink":
+    if isinstance(instance, TraceLink):
         source_id = getattr(instance, "source_id", None)
         if source_id is not None:
             # #625: this handler serves both post_save and post_delete.
@@ -266,7 +282,9 @@ def _resolve_artifact_id(instance) -> str | None:
       * an ``Artifact`` invalidates its own id,
       * a Requirement / ArchitectureElement invalidates via its ``artifact_id``.
     """
-    if type(instance).__name__ == "Artifact":
+    from persistence.models import Artifact
+
+    if isinstance(instance, Artifact):
         return str(instance.pk)
 
     artifact_id = getattr(instance, "artifact_id", None)

@@ -121,6 +121,15 @@ def _agent_context(tenant_id: UUID, workspace_id: UUID) -> Any | None:
             "missing or revoked."
         )
         return None
+    if key.workspace_ids and str(workspace_id) not in {
+        str(ws) for ws in key.workspace_ids
+    }:
+        logger.warning(
+            "scheduled change-impact scan skipped for workspace %s: the agent "
+            "key is not scoped to that workspace.",
+            workspace_id,
+        )
+        return None
     roles = AuthorizationService().active_roles_for(
         user_id=key.user_id, workspace_id=workspace_id
     )
@@ -179,10 +188,11 @@ def _stale_change_requests(
         ChangeImpactRun.objects.filter(
             workspace_id=workspace_id, change_request_id__in=item_ids
         )
-        .order_by("created_at")
+        .order_by("created_at", "id")
         .values("change_request_id", "created_at")
     ):
-        # Ordered ascending, so the last write per CR is the newest run.
+        # Ascending (created_at, id), so the last write per CR is the newest
+        # run; id deterministically breaks ties between equal timestamps.
         latest_by_cr[run["change_request_id"]] = run["created_at"]
 
     cutoff = now - timedelta(hours=max(1, int(interval_hours)))
@@ -215,12 +225,13 @@ def scan_workspace(
 
     interval = schedule_interval_hours(tenant_id, workspace_id)
     moment = now or timezone.now()
-    if not _is_due(tenant_id, workspace_id, interval):
-        counts["skipped"] = 1
-        return counts
 
     ctx = _agent_context(tenant_id, workspace_id)
     if ctx is None:
+        counts["skipped"] = 1
+        return counts
+
+    if not _is_due(tenant_id, workspace_id, interval):
         counts["skipped"] = 1
         return counts
 

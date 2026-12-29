@@ -126,7 +126,9 @@ def _formalize_grounded_update(ctx, session, title: str) -> list[str]:
         )
     svc = RequirementService()
     target = Requirement.objects.filter(
-        artifact_id=session.target_artifact_id
+        artifact_id=session.target_artifact_id,
+        workspace_id=session.workspace_id,
+        artifact__lifecycle_status="active",
     ).first()
     if target is None:
         raise NotFoundError(
@@ -141,14 +143,20 @@ def _formalize_grounded_update(ctx, session, title: str) -> list[str]:
     # keeps C-1's rationale->description alias (with an explicitly
     # collected description winning).
     kwargs = _build_requirement_update_kwargs(session.collected_fields)
-    updated = svc.update_requirement(
-        target.id,
-        ctx,
-        title=title,
-        # The extended preset rejects an update without a reason.
-        change_reason="interview formalization",
-        **kwargs,
-    )
+    try:
+        updated = svc.update_requirement(
+            target.id,
+            ctx,
+            title=title,
+            # The extended preset rejects an update without a reason.
+            change_reason="interview formalization",
+            **kwargs,
+        )
+    except (KeyError, TypeError) as exc:
+        raise ValidationError(
+            f"cannot formalize {session.artifact_type!r} from the "
+            f"collected answers: {exc}"
+        ) from exc
     resulting_ids.append(str(updated.id))
     return resulting_ids
 

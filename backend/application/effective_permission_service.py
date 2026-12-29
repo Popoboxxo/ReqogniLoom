@@ -181,6 +181,17 @@ class EffectivePermissionService:
             )
 
         rbac_level, rbac_reason = self._resolve_rbac_level(active_roles)
+        if rbac_level == "deny":
+            effective_level, effective_reason = self._apply_scope_gate(
+                rbac_level, rbac_reason, scope=scope, queried_level=queried_level
+            )
+            return EffectivePermission(
+                level=effective_level,
+                reason=effective_reason,
+                is_allowed=level_satisfies_level(effective_level, queried_level),
+                queried_level=queried_level,
+                governance_allowed=scope_allows(scope, Operation.WORKSPACE_CONFIG),
+            )
 
         item_decision: PermissionDecision = self._item_permissions.check_permission(
             user_id=user_id,
@@ -247,6 +258,18 @@ class EffectivePermissionService:
             )
 
         rbac_level, rbac_reason = self._resolve_rbac_level(active_roles)
+        if rbac_level == "deny":
+            effective_level, effective_reason = self._apply_scope_gate(
+                rbac_level, rbac_reason, scope=scope, queried_level=queried_level
+            )
+            denied_permission = EffectivePermission(
+                level=effective_level,
+                reason=effective_reason,
+                is_allowed=level_satisfies_level(effective_level, queried_level),
+                queried_level=queried_level,
+                governance_allowed=scope_allows(scope, Operation.WORKSPACE_CONFIG),
+            )
+            return {artifact_id: denied_permission for artifact_id in artifact_ids}
 
         concrete_ids = [
             artifact_id for artifact_id in artifact_ids if artifact_id is not None
@@ -268,7 +291,13 @@ class EffectivePermissionService:
                     )
                 )
             else:
-                item_decision = decisions[artifact_id]
+                item_decision = decisions.get(artifact_id)
+                if item_decision is None:
+                    item_decision = self._item_permissions.check_permission(
+                        user_id=user_id,
+                        workspace_id=workspace_id,
+                        artifact_id=artifact_id,
+                    )
             effective_level, effective_reason = self._merge_effective(
                 rbac_level, rbac_reason, item_decision
             )

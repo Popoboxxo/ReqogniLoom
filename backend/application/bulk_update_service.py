@@ -457,6 +457,16 @@ class BulkUpdateService(ServiceBase):
             # Nothing has been written yet; the batch is refused as a whole.
             return BulkUpdateResult(updated=(), errors=tuple(errors))
 
+        seen_artifacts: set[str] = set()
+        for index, entry, _item_type, _row_id in resolved:
+            key = str(entry.artifact_id)
+            if key in seen_artifacts:
+                raise ValidationError(
+                    f"entries[{index}] repeats artifact {entry.artifact_id}: "
+                    "a row cannot be updated twice in one request"
+                )
+            seen_artifacts.add(key)
+
         services: dict[str, ServiceBase] = {}
         updated: list[Mapping[str, Any]] = []
         for index, entry, item_type, row_id in resolved:

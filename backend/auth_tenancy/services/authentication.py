@@ -1136,6 +1136,40 @@ class AuthenticationService:
             api_key.revoked_at = datetime.now(UTC)
             api_key.save(update_fields=["revoked_at", "modified_at"])
 
+    def purge_revoked_api_keys(self, *, user_id: UUID) -> list[dict[str, object]]:
+        """Hard-delete the caller's already-revoked keys; return what was removed.
+
+        Revoking (``DELETE /api/v1/api-keys/<id>/``) is the security step and
+        stays a soft delete so the row remains evidence. Purging only clears
+        rows that are already dead: ``GET /api/v1/api-keys/`` keeps every
+        revoked row forever, so a long-lived account accumulates pages of them
+        that the UI can neither hide nor remove — and the active-key cap error
+        ("maximum of N active API keys") then names keys the caller cannot find
+        in the list. Active (non-revoked) keys are never touched: a working
+        credential has to be revoked first.
+
+        Scoped to ``user_id`` like :meth:`revoke_api_key`: another user's keys
+        — including their revoked rows — are never visible here.
+        """
+        with transaction.atomic():
+            rows = list(
+                ApiKey.objects.filter(
+                    user_id=user_id, revoked_at__isnull=False
+                ).values("id", "name", "scope", "principal_type", "revoked_at")
+            )
+            if rows:
+                ApiKey.objects.filter(id__in=[row["id"] for row in rows]).delete()
+        return [
+            {
+                "id": str(row["id"]),
+                "name": row["name"],
+                "scope": row["scope"],
+                "principal_type": row["principal_type"],
+                "revoked_at": row["revoked_at"].isoformat() if row["revoked_at"] else None,
+            }
+            for row in rows
+        ]
+
 
 __all__ = [
     "ApiKeyCreationResult",

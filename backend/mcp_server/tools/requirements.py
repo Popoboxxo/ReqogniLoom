@@ -1696,10 +1696,16 @@ class RequirementsToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR", "Parameter 'index' is required for a check."
             )
         try:
+            index = int(params["index"])
+        except (TypeError, ValueError):
+            return ToolResult.error(
+                "VALIDATION_ERROR", "Parameter 'index' must be an integer."
+            )
+        try:
             result = self._service.update_acceptance_criterion(
                 req_id,
                 auth_context,
-                int(params["index"]),
+                index,
                 text=params.get("text"),
                 fulfilled=params.get("fulfilled"),
                 evidence_ref=params.get("evidence_ref"),

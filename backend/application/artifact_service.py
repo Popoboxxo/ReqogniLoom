@@ -151,8 +151,16 @@ def append_sort_key(
     if artifact_type not in _ORDERED_ARTIFACT_TYPES:
         return None
     block = ensure_sibling_keys(workspace_id, parent_id, artifact_type)
-    last_key = block[-1][1] if block else None
-    return key_between(last_key, None)
+    if not block:
+        return key_between(None, None)
+    last_key = block[-1][1]
+    try:
+        return key_between(last_key, None)
+    except ValueError:
+        rebuilt = rebalance_keys(len(block))
+        for (row_id, _old), fresh in zip(block, rebuilt, strict=True):
+            Artifact.unscoped.filter(id=row_id).update(sort_key=fresh)
+        return key_between(rebuilt[-1], None)
 
 
 def assign_sort_keys_in_order(artifacts: list[Artifact]) -> None:
@@ -416,9 +424,12 @@ class ArtifactService(ServiceBase):
             path.append(current_id)
             try:
                 artifact = Artifact.unscoped.filter(id=current_id).values("parent_id").first()
-            except Exception:
-                logger.debug("Cycle detection aborted at %s", current_id, exc_info=True)
-                break
+            except Exception as exc:
+                logger.exception("Cycle detection failed at node %s", current_id)
+                raise ValidationError(
+                    "Could not verify the artifact hierarchy for a cycle; "
+                    "the move was refused."
+                ) from exc
             if artifact is None:
                 break
             current_id = artifact["parent_id"]
@@ -498,11 +509,16 @@ class ArtifactService(ServiceBase):
             # workspace half was missing, so a cross-workspace parent id was
             # written into the tree without a word.
             self._assert_parent_in_workspace(parent_id, workspace_id)
-            self._validate_no_cycle(artifact_id=UUID(str(parent_id)), new_parent_id=None)
 
         tenant = Tenant.objects.filter(id=ctx.tenant_id).first()
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
+
+        # Serialise concurrent creates/additions in the same sibling block.
+        if parent_id is not None:
+            Artifact.unscoped.select_for_update().filter(id=parent_id).first()
+        else:
+            Workspace.objects.select_for_update().filter(id=workspace_id).first()
 
         artifact = Artifact.objects.create(
             tenant=tenant,
@@ -526,13 +542,14 @@ class ArtifactService(ServiceBase):
             entity_type="Artifact",
             entity_id=artifact.id,
         )
-        self._emit_event(
-            self._make_event(
-                event_type=DomainEventOutbox.EventType.REQUIREMENT_CREATED,
-                entity_id=artifact.id,
-                workspace_id=workspace_id,
+        if artifact_type == "Requirement":
+            self._emit_event(
+                self._make_event(
+                    event_type=DomainEventOutbox.EventType.REQUIREMENT_CREATED,
+                    entity_id=artifact.id,
+                    workspace_id=workspace_id,
+                )
             )
-        )
         return artifact
 
     @atomic_transaction
@@ -564,6 +581,7 @@ class ArtifactService(ServiceBase):
         artifact = Artifact.objects.filter(id=artifact_id).first()
         if artifact is None:
             raise NotFoundError(f"Artifact {artifact_id} not found")
+        self._assert_not_frozen(artifact)
 
         _attributes_before = attribute_values(artifact)
         _parent_changed = False
@@ -584,11 +602,11 @@ class ArtifactService(ServiceBase):
         artifact.save()
         if custom_fields is not _UNSET:
             refresh_head_revision(artifact.id, ctx)
-        if _parent_changed and artifact.artifact_type == "Requirement":
-            # ADR-005 — see the docstring. A non-Requirement artifact is skipped
-            # by the artifact_type check; the derivation itself re-checks against
-            # the Requirement table, so a mislabelled type cannot corrupt it.
-            _recompute_derived_levels([artifact.id])
+        if _parent_changed:
+            if artifact.artifact_type == "Requirement":
+                _recompute_derived_levels([artifact.id])
+            else:
+                recompute_requirement_levels(workspace_id=artifact.workspace_id)
         note_write(
             ctx,
             artifact,
@@ -672,11 +690,10 @@ class ArtifactService(ServiceBase):
                     f"A {artifact.artifact_type} cannot be moved under a "
                     f"{parent_artifact.artifact_type}"
                 )
-            self._validate_no_cycle(artifact.id, parent_artifact.id)
-
         # Serialise concurrent moves/additions in the same sibling block.
         if parent_artifact is not None:
             Artifact.unscoped.select_for_update().filter(id=parent_artifact.id).first()
+            self._validate_no_cycle(artifact.id, parent_artifact.id)
         else:
             Workspace.objects.select_for_update().filter(id=workspace_id).first()
 
@@ -723,11 +740,9 @@ class ArtifactService(ServiceBase):
             if row[0] != artifact.id
         ]
         if after_id is _UNSET:
-            before_key = block[-1][1] if block else None
-            following_key = None
+            insertion_index = len(block)
         elif after_id is None:
-            before_key = None
-            following_key = block[0][1] if block else None
+            insertion_index = 0
         else:
             index = next(
                 (i for i, (row_id, _) in enumerate(block) if row_id == after_id),
@@ -737,10 +752,22 @@ class ArtifactService(ServiceBase):
                 raise ValidationError(
                     f"after_id {after_id} is not a child of the target parent"
                 )
-            before_key = block[index][1]
-            following_key = block[index + 1][1] if index + 1 < len(block) else None
+            insertion_index = index + 1
 
-        new_key = key_between(before_key, following_key)
+        before_key = block[insertion_index - 1][1] if insertion_index > 0 else None
+        following_key = (
+            block[insertion_index][1] if insertion_index < len(block) else None
+        )
+        try:
+            new_key = key_between(before_key, following_key)
+        except ValueError:
+            ordered_ids = [row_id for row_id, _ in block]
+            ordered_ids.insert(insertion_index, artifact.id)
+            rebuilt = rebalance_keys(len(ordered_ids))
+            for row_id, fresh in zip(ordered_ids, rebuilt, strict=True):
+                if row_id != artifact.id:
+                    Artifact.unscoped.filter(id=row_id).update(sort_key=fresh)
+            new_key = rebuilt[insertion_index]
 
         Artifact.unscoped.filter(id=artifact.id).update(
             parent_id=new_parent_id, sort_key=new_key
@@ -1063,6 +1090,8 @@ class ArtifactService(ServiceBase):
             with the stdlib JSON encoder, which cannot encode UUIDs.
         """
         self._set_tenant_context(ctx)
+        if offset < 0 or limit < 0:
+            raise ValidationError("offset and limit must be non-negative")
 
         queryset = Artifact.objects.all()
         if workspace_id is not None:
@@ -1078,7 +1107,7 @@ class ArtifactService(ServiceBase):
             queryset = queryset.filter(workspace_id__in=accessible)
 
         rows = list(
-            queryset.order_by("-created_at").values("id", "artifact_type")[
+            queryset.order_by("-created_at", "-id").values("id", "artifact_type")[
                 offset : offset + limit
             ]
         )
@@ -1161,18 +1190,22 @@ class ArtifactService(ServiceBase):
         sql = """
             WITH RECURSIVE tree AS (
                 SELECT id, parent_id, artifact_type, sort_key, custom_fields,
-                       lifecycle_status, 0 AS depth
+                       lifecycle_status, tenant_id, 0 AS depth
                 FROM pl_artifact
                 WHERE id = %s
                   AND workspace_id = %s
+                  AND tenant_id = %s
+                  AND lifecycle_status <> 'outdated'
 
                 UNION ALL
 
                 SELECT a.id, a.parent_id, a.artifact_type, a.sort_key,
-                       a.custom_fields, a.lifecycle_status, t.depth + 1
+                       a.custom_fields, a.lifecycle_status, a.tenant_id, t.depth + 1
                 FROM pl_artifact a
                 INNER JOIN tree t ON a.parent_id = t.id
+                                 AND a.tenant_id = t.tenant_id
                 WHERE t.depth < 20
+                  AND a.lifecycle_status <> 'outdated'
             )
             SELECT id, parent_id, artifact_type, sort_key, custom_fields,
                    lifecycle_status
@@ -1182,7 +1215,9 @@ class ArtifactService(ServiceBase):
 
         rows: dict[UUID, dict] = {}
         with connection.cursor() as cursor:
-            cursor.execute(sql, [str(root_id), str(workspace_id)])
+            cursor.execute(
+                sql, [str(root_id), str(workspace_id), str(ctx.tenant_id)]
+            )
             for (
                 row_id,
                 parent_id,
@@ -1364,7 +1399,7 @@ class ArtifactService(ServiceBase):
         for row in rows:
             if row.parent_id in nodes:
                 nodes[row.parent_id].children.append(nodes[row.id])
-            else:
+            elif row.parent_id is None:
                 roots.append(nodes[row.id])
         return roots
 

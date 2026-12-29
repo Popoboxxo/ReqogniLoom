@@ -1269,11 +1269,18 @@ class AttributeMigrationService(ServiceBase):
             )
             batch = _ArtifactBatch()
             for position, target in enumerate(targets):
-                value = (
-                    parts[position]
-                    if parts is not None and position < len(parts)
-                    else source_value
-                )
+                if parts is not None:
+                    if position >= len(parts):
+                        self._record_skip(
+                            outcome,
+                            row,
+                            target["to"],
+                            "not enough split parts",
+                        )
+                        continue
+                    value = parts[position]
+                else:
+                    value = source_value
                 current = self._read_value(row, target["to"])
                 result = self._apply_transform(
                     value, target.get("transform"), value_map=None, fallback=None
@@ -2109,15 +2116,28 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
                 outcome["errors"].append({"assertion": assertion, "message": "unparsable"})
                 continue
             metric, operator, expected = parsed
-            actual = int(summary.get(metric, 0))
-            passed = {
+            if metric not in summary:
+                outcome["counts"]["failed"] += 1
+                outcome["errors"].append(
+                    {"assertion": assertion, "message": f"unknown metric {metric}"}
+                )
+                continue
+            actual = int(summary[metric])
+            comparisons = {
                 "==": actual == expected,
                 "!=": actual != expected,
                 "<": actual < expected,
                 "<=": actual <= expected,
                 ">": actual > expected,
                 ">=": actual >= expected,
-            }[operator]
+            }
+            if operator not in comparisons:
+                outcome["counts"]["failed"] += 1
+                outcome["errors"].append(
+                    {"assertion": assertion, "message": f"unknown operator {operator}"}
+                )
+                continue
+            passed = comparisons[operator]
             if passed:
                 outcome["counts"]["matched"] += 1
             else:
@@ -2311,12 +2331,14 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
                     id=row.artifact_id, version=row.artifact.version
                 ).update(**artifact_fields, version=F("version") + 1, modified_at=now)
                 self._assert_locked(updated, row)
-                row.artifact.version += 1
             if type_updates:
                 updated = type(row).objects.filter(id=row.id, version=row.version).update(
                     **type_updates, version=F("version") + 1, modified_at=now
                 )
                 self._assert_locked(updated, row)
+            if artifact_fields:
+                row.artifact.version += 1
+            if type_updates:
                 row.version += 1
 
             audit_artifacts = (
@@ -2361,6 +2383,8 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             carrier = self._field_carrier(
                 carrier_model if carrier_model is not None else Artifact, name
             )
+            if carrier is None:
+                continue
             if carrier == "type" and carrier_model is not None:
                 type_updates[name] = before
             elif name in _ARTIFACT_ACTOR_FIELDS:
@@ -2520,7 +2544,11 @@ WorkspaceAttributeDefinitionStore.reset` now refuses with a conflict —
             if direction == "outgoing"
             else TraceLink.objects.filter(target_id=row.artifact_id, link_type=link_type)
         )
-        link = query.select_related("target", "source").first()
+        link = (
+            query.select_related("target", "source")
+            .order_by("id")
+            .first()
+        )
         if link is None:
             return _EMPTY
         other = link.target if direction == "outgoing" else link.source

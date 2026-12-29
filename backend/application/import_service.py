@@ -257,9 +257,8 @@ def _import_value(cell: Any, kind: str, *, column: str = "") -> Any:
             return []
         try:
             return json.loads(stripped)
-        except (ValueError, TypeError):
-            # Legacy / non-JSON payload: wrap the raw value so nothing is dropped.
-            return [stripped]
+        except (ValueError, TypeError) as exc:
+            raise _CellValueError(column, kind, stripped) from exc
     if kind == "datetime":
         if not stripped:
             return None
@@ -1259,7 +1258,7 @@ class ImportService(ServiceBase):
                 )
                 reconciled = (
                     self._reconcile_not_in_source(
-                        rows=valid_rows + update_rows,
+                        rows=rows,
                         entity_type=entity_type,
                         workspace_id=workspace_id,
                         ctx=ctx,
@@ -1301,6 +1300,8 @@ class ImportService(ServiceBase):
             # 403) instead of being flattened into a batch-rollback envelope,
             # which the REST layer could only answer with 422. The atomic block
             # is already rolled back when this handler runs.
+            raise
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
             raise
         except Exception as exc:
             # Finding 079: a rollback must name its cause. The previous empty
@@ -1488,6 +1489,7 @@ class ImportService(ServiceBase):
             rows, entity_type, workspace_id, artifact_type_tag
         )
         model_fields = {f.name for f in ic.entity_model._meta.fields}
+        forbidden_fields = {"id", "tenant_id", "workspace_id", "artifact_id"}
         # H-227: resolve each target exactly like ``_split_by_conflict_policy``
         # matched it -- by case-folded natural key. The split matches
         # case-insensitively ("req-1" finds the stored "REQ-1"), so an
@@ -1507,7 +1509,7 @@ class ImportService(ServiceBase):
             if entity is None:
                 continue
             for field, field_value in parsed.content.items():
-                if field in model_fields and field != "id":
+                if field in model_fields and field not in forbidden_fields:
                     setattr(entity, field, field_value)
             source_version = parsed.identity.get("version")
             if source_version is not None and "version" in model_fields:
@@ -1564,8 +1566,17 @@ class ImportService(ServiceBase):
             workspace_id=str(workspace_id), item_type=entity_type
         ).first()
 
+        entity_qs = model.objects.filter(**scope)
+        artifact_ids = entity_qs.exclude(artifact_id__isnull=True).values_list(
+            "artifact_id", flat=True
+        )
+        artifacts_by_id = {
+            str(pk): artifact
+            for pk, artifact in Artifact.unscoped.filter(pk__in=artifact_ids).in_bulk().items()
+        }
+
         reconciled = 0
-        for entity in model.objects.filter(**scope).iterator():
+        for entity in entity_qs.iterator():
             candidates: list[tuple[str, str]] = []
             uid = getattr(entity, "uid", None)
             if uid:
@@ -1580,7 +1591,7 @@ class ImportService(ServiceBase):
             artifact_id = getattr(entity, "artifact_id", None)
             if artifact_id is None:
                 continue
-            artifact = Artifact.unscoped.filter(pk=artifact_id).first()
+            artifact = artifacts_by_id.get(str(artifact_id))
             if artifact is None:
                 continue
             custom_fields = dict(artifact.custom_fields or {})
@@ -1848,6 +1859,27 @@ class ImportService(ServiceBase):
         }
         return models[entity_type]
 
+    @staticmethod
+    def _coerce_valid_uuids(values: list[str]) -> list[str]:
+        """Return valid UUID strings from *values*, skipping invalid values."""
+        valid = []
+        for value in set(values):
+            try:
+                valid.append(str(UUID(value)))
+            except (ValueError, AttributeError, TypeError):
+                continue
+        return valid
+
+    @staticmethod
+    def _entity_column_raw(entity: Any, column: str) -> Any:
+        """Return the raw value of the entity's natural-key column."""
+        if column == "title":
+            return getattr(entity, "title", None)
+        elif column == "id":
+            return getattr(entity, "id", None)
+        else:
+            return getattr(entity, "uid", None)
+
     @classmethod
     def _existing_entities_by_key(
         cls,
@@ -1872,21 +1904,18 @@ class ImportService(ServiceBase):
         for column, values in columns.items():
             if not values:
                 continue
-            lookup = {column + "__in": list(set(values))}
             if column == "id":
-                valid = []
+                valid = cls._coerce_valid_uuids(values)
+                if not valid:
+                    continue
+                entities = model.objects.filter(**scope, pk__in=valid)
+            else:
+                q_filter = Q()
                 for value in set(values):
-                    try:
-                        valid.append(str(UUID(value)))
-                    except (ValueError, AttributeError, TypeError):
-                        continue
-                lookup = {"pk__in": valid} if valid else {}
-            if not lookup:
-                continue
-            for entity in model.objects.filter(**scope, **lookup):
-                raw = getattr(entity, "uid", None) or getattr(entity, "id", None)
-                if column == "title":
-                    raw = getattr(entity, "title", None)
+                    q_filter |= Q(**{f"{column}__iexact": value})
+                entities = model.objects.filter(q_filter, **scope)
+            for entity in entities:
+                raw = cls._entity_column_raw(entity, column)
                 if raw is None:
                     continue
                 by_key.setdefault((column, str(raw).casefold()), entity)
@@ -2156,7 +2185,9 @@ class ImportService(ServiceBase):
             # into a field (Finding 080). The error is reported with its cause
             # instead of the misleading "title is missing or empty" (083).
             reader = csv.DictReader(io.StringIO(clean_text), strict=True)
-            for line_num, row in enumerate(reader, start=2):  # 2 = header is line 1
+            header_fields = list(reader.fieldnames or [])
+            for row in reader:
+                line_num = reader.line_num
                 # H-228: a short row leaves the uncovered cells as ``None``
                 # (csv.DictReader's ``restval``). A CSV cell is text, so an
                 # absent cell becomes "" here and every downstream consumer
@@ -2171,7 +2202,6 @@ class ImportService(ServiceBase):
                         },
                     )
                 )
-            header_fields = list(reader.fieldnames or [])
         except csv.Error as exc:
             errors.append(
                 ImportRowError(
@@ -2258,7 +2288,8 @@ class ImportService(ServiceBase):
     ) -> list[ImportRowError]:
         """Validate every row against the workspace's resolved AttributeDefinition.
 
-        Reuses ``AttributeDefinitionService.validate_artifact_fields`` -- the
+        Reuses the same resolved definition and validation gate as
+        ``AttributeDefinitionService.validate_artifact_fields`` -- the
         same central gate ``WorkflowTransitionsMixin._validate_attribute_definition``
         wires into the 9 REST ViewSets and
         ``mcp_server.tools.base.validate_artifact_write`` wires into the MCP
@@ -2280,19 +2311,69 @@ class ImportService(ServiceBase):
             AttributeSchemaError,
             FieldValidationError,
         )
+        from application.create_form_config_service import CreateFormConfigService
+        from attribute_definitions.field_validation import (
+            EXTENDED_PAYLOAD_KEY,
+            _is_empty,
+            validate_values,
+        )
         from presets.exceptions import CrossTenantWorkspaceError
 
         errors: list[ImportRowError] = []
+        if not rows:
+            return errors
+
         service = AttributeDefinitionService()
+        try:
+            # Resolve the definition and form requirements once per import,
+            # rather than once per CSV row (M-1883).
+            definition = service.resolve(ctx, entity_type, workspace_id)
+        except (AttributeDefinitionNotFound, CrossTenantWorkspaceError):
+            # No bootstrapped definition for this item type/preset, or a
+            # cross-tenant workspace id -- every row would degrade
+            # identically, and _insert_rows' own Workspace lookup is the
+            # authoritative answer for the latter.
+            return errors
+        except AttributeSchemaError as exc:
+            return [
+                ImportRowError(
+                    row_number=row_num,
+                    field="attribute_definition",
+                    message=msg,
+                )
+                for row_num, _row in rows
+                for msg in exc.errors
+            ]
+
+        try:
+            required = CreateFormConfigService().required_field_keys(
+                ctx, entity_type, workspace_id
+            )
+        except Exception:  # noqa: BLE001 — a config read must not break an import
+            logger.warning(
+                "attribute_definition_service: required-field validation skipped "
+                "for item_type=%s workspace=%s (create-form config read failed)",
+                entity_type,
+                workspace_id,
+                exc_info=True,
+            )
+            required = []
+
+        extended = {
+            attribute["name"]
+            for attribute in definition["attributes"]
+            if isinstance(attribute, dict) and attribute.get("kind") == "extended"
+        }
+
         for row_num, row in rows:
+            changed_fields = dict(row)
             try:
-                service.validate_artifact_fields(ctx, entity_type, workspace_id, dict(row), None)
-            except (AttributeDefinitionNotFound, CrossTenantWorkspaceError):
-                # No bootstrapped definition for this item type/preset, or a
-                # cross-tenant workspace id -- every row would degrade
-                # identically, and _insert_rows' own Workspace lookup is the
-                # authoritative answer for the latter.
-                break
+                validate_values(
+                    definition["attributes"],
+                    changed_fields,
+                    None,
+                    definition["sections"],
+                )
             except FieldValidationError as exc:
                 for name, messages in sorted(exc.errors.items()):
                     for msg in messages:
@@ -2313,6 +2394,7 @@ class ImportService(ServiceBase):
                                 row_number=row_num, field=name, message=message
                             )
                         )
+                continue
             except AttributeSchemaError as exc:
                 errors.extend(
                     ImportRowError(
@@ -2320,6 +2402,25 @@ class ImportService(ServiceBase):
                     )
                     for msg in exc.errors
                 )
+                continue
+
+            supplied_extended = changed_fields.get(EXTENDED_PAYLOAD_KEY) or {}
+            if not isinstance(supplied_extended, dict):
+                supplied_extended = {}
+            for name in sorted(required):
+                value = (
+                    supplied_extended.get(name)
+                    if name in extended
+                    else changed_fields.get(name)
+                )
+                if _is_empty(value):
+                    errors.append(
+                        ImportRowError(
+                            row_number=row_num,
+                            field=name,
+                            message=f"Required field '{name}' is missing or empty.",
+                        )
+                    )
         return errors
 
     def _insert_rows(

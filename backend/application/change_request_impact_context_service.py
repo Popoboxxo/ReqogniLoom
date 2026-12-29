@@ -41,6 +41,7 @@ Design notes (ADR-01, single entry point):
 
 from __future__ import annotations
 
+import logging
 from collections import defaultdict
 from typing import Any
 from uuid import UUID
@@ -51,6 +52,8 @@ from django.db.models import Max
 from application.base import NotFoundError, ServiceBase, ValidationError
 from application.change_impact_summary import latest_completed_run
 from application.change_request_service import ChangeRequestService
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Contract constants
@@ -199,7 +202,16 @@ class ChangeRequestImpactContextService(ServiceBase):
 
         # -- change set -------------------------------------------------
         affected_rows = self._change_requests.list_affected_items(cr.id, ctx)
+        total_affected_rows = len(affected_rows)
         affected_rows = affected_rows[:MAX_AFFECTED_ITEMS]
+        if total_affected_rows > MAX_AFFECTED_ITEMS:
+            warnings.append(
+                _warning(
+                    WARNING_TRUNCATED_SCOPE,
+                    f"change set truncated to {MAX_AFFECTED_ITEMS} of "
+                    f"{total_affected_rows} affected items",
+                )
+            )
 
         # -- analysis run + findings ------------------------------------
         # The analysis bundle (findings, truncation, freshness verdict) is the
@@ -240,14 +252,11 @@ class ChangeRequestImpactContextService(ServiceBase):
         ]
         affected_items = [item for item in affected_items if item is not None]
 
+        outdated_findings = [
+            f for f in finding_rows if str(f.artifact_id) not in metadata
+        ]
         visible_findings = [
             f for f in finding_rows if str(f.artifact_id) in visible_ids
-        ]
-        outdated_findings = [
-            f for f in visible_findings if str(f.artifact_id) not in metadata
-        ]
-        visible_findings = [
-            f for f in visible_findings if str(f.artifact_id) in metadata
         ]
 
         total_findings = len(visible_findings)
@@ -503,7 +512,14 @@ class ChangeRequestImpactContextService(ServiceBase):
             )
         except Exception:  # noqa: BLE001 — never fail the read for a projection
             # Fail-closed per item: an unresolvable permission question hides
-            # every row instead of showing rows the caller may not read.
+            # every row instead of showing rows the caller may not read. Log the
+            # failure so an outage is distinguishable from an ordinary denial.
+            logger.warning(
+                "change_request_impact_context: permission resolution failed; "
+                "hiding all %d candidate artifact(s)",
+                len(uuids),
+                exc_info=True,
+            )
             return set()
 
         return {
@@ -1070,10 +1086,16 @@ class ChangeRequestImpactContextService(ServiceBase):
 
     @staticmethod
     def _audit_cache_key(cr: Any, ctx: Any) -> str:
-        """Return the per-(tenant, workspace) cache key of the audit report."""
+        """Return the per-(tenant, workspace, roles) cache key of the audit report."""
+        roles_key = ",".join(
+            sorted(
+                str(role).lower()
+                for role in (getattr(ctx, "active_roles", ()) or ())
+            )
+        )
         return (
             f"change_request_impact_context:se_audit:{ctx.tenant_id}:"
-            f"{cr.workspace_id}"
+            f"{cr.workspace_id}:{roles_key}"
         )
 
     def _cached_audit_findings(

@@ -284,7 +284,7 @@ def evaluate_change_impact_gate(
         # minimal/standard: no block and no hint (spec §4.5, AC-6/7).
         return None
 
-    cr = ChangeRequest.objects.filter(id=item_id).first()
+    cr = ChangeRequest.objects.filter(id=item_id, workspace_id=workspace_id).first()
     if cr is None:
         # Existence is the structural rules' concern; do not invent a refusal.
         return None
@@ -383,7 +383,16 @@ def evaluate_change_impact_gate(
 
     # (f) freshness — recompute the gate fingerprint over the stored frontier.
     # Any incompleteness inside the re-check answers stale (fail-closed).
-    if not ChangeImpactEngine().recheck_gate_fingerprint(completed):
+    try:
+        fingerprint_ok = ChangeImpactEngine().recheck_gate_fingerprint(completed)
+    except Exception:  # fail-closed gate seam
+        logger.warning(
+            "change_impact_gate: fingerprint re-check failed for run=%s — blocking",
+            completed.id,
+            exc_info=True,
+        )
+        fingerprint_ok = False
+    if not fingerprint_ok:
         return GateVerdict(
             code=EC_CHANGE_IMPACT_STALE,
             message=(

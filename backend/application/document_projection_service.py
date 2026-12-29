@@ -197,7 +197,9 @@ class DocumentProjectionService(ServiceBase):
         self._assert_read_permission(ctx)
 
         rows: list[ProjectionStatusRow] = []
-        documents = Document.objects.filter(workspace_id=workspace_id).order_by("id")
+        documents = Document.objects.filter(
+            workspace_id=workspace_id, tenant_id=ctx.tenant_id
+        ).order_by("id")
         glossary: dict[str, str] | None = None
         for document in documents:
             path = projection_path(document)
@@ -292,7 +294,18 @@ class DocumentProjectionService(ServiceBase):
         document.owner_mode = "loom"
         document.projection_mode = "generated"
         if source_path:
-            document.source_path = source_path
+            normalized_source_path = str(source_path).replace("\\", "/").strip()
+            parts = [part for part in normalized_source_path.split("/") if part]
+            if (
+                not normalized_source_path
+                or normalized_source_path.startswith("/")
+                or any(part in (".", "..") for part in parts)
+                or not parts
+            ):
+                raise ValidationError(
+                    "source_path must be a relative repository path without traversal segments."
+                )
+            document.source_path = "/".join(parts)
         document.projected_sha256 = candidate
         document.projected_version = document.version
         document.save(

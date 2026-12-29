@@ -41,7 +41,7 @@ from application.base import (
     ValidationError,
 )
 from application.models import DomainEventOutbox, Goal
-from persistence.models import Artifact, Tenant, Workspace
+from persistence.models import Artifact, Tenant, User, Workspace
 from persistence.transactions import atomic_transaction
 from workflow import state_reader
 
@@ -58,6 +58,35 @@ from application.reaction_rules.writes import (
     rule_write,
 )
 
+
+def _lookup_username(user_id: Any) -> str:
+    """Return the username for a creator, falling back to the user id as text."""
+    try:
+        username = (
+            User.objects.filter(id=user_id)
+            .values_list("username", flat=True)
+            .first()
+        )
+    except (TypeError, ValueError):
+        username = None
+    if isinstance(username, str) and username.strip():
+        return username.strip()
+    return str(user_id)
+
+
+def _creator_display_name(ctx) -> str:
+    """Human-readable attribution for the legacy ``created_by_name`` column."""
+    label = getattr(ctx, "agent_label", "")
+    if (
+        getattr(ctx, "is_agent", False) is True
+        and isinstance(label, str)
+        and label.strip()
+    ):
+        return label.strip()
+    user_id = getattr(ctx, "user_id", None)
+    if user_id is not None:
+        return _lookup_username(user_id)
+    return str(user_id) if user_id is not None else ""
 
 
 logger = logging.getLogger(__name__)
@@ -155,7 +184,7 @@ class GoalService(ServiceBase):
         if tenant is None:
             raise NotFoundError(f"Tenant {ctx.tenant_id} not found")
 
-        workspace = Workspace.objects.filter(id=workspace_id).first()
+        workspace = Workspace.objects.filter(id=workspace_id, tenant_id=ctx.tenant_id).first()
         if workspace is None:
             raise NotFoundError(f"Workspace {workspace_id} not found")
 
@@ -258,7 +287,7 @@ class GoalService(ServiceBase):
                         sequence_number=sequence_number,
                         title=title,
                         description=resolved_description,
-                        created_by_name=str(ctx.user_id),
+                        created_by_name=_creator_display_name(ctx),
                     )
                     goal_candidate.save()
                 # Assign only AFTER the atomic block committed: on an
@@ -299,13 +328,14 @@ class GoalService(ServiceBase):
             if sequence_number == 1
             else lineage_anchor_artifact_id(Goal, resolved_lineage_id)
         )
-        if anchor_artifact_id is not None:
-            ArtifactVersionService().record(
-                anchor_artifact_id,
-                snapshot_fields(goal, "Goal"),
-                ctx,
-                revision=sequence_number,
-            )
+        if anchor_artifact_id is None:
+            anchor_artifact_id = goal.artifact_id
+        ArtifactVersionService().record(
+            anchor_artifact_id,
+            snapshot_fields(goal, "Goal"),
+            ctx,
+            revision=sequence_number,
+        )
 
         # Initialize workflow state (best-effort, mirrors RiskService).
         # Absent a provisioned WorkflowEngineDefinition for this
@@ -495,19 +525,23 @@ class GoalService(ServiceBase):
             sequence_number).
         """
         self._set_tenant_context(ctx)
-        qs = Goal.objects.filter(workspace_id=workspace_id, tenant_id=ctx.tenant_id)
-        if not include_archived:
-            qs = qs.exclude(
-                id__in=state_reader.item_ids_in_state(
-                    "Goal", ARCHIVED_STATE, tenant_id=ctx.tenant_id
-                )
-            )
-        latest_ids = (
-            qs.order_by("lineage_id", "-sequence_number")
+        all_rows = Goal.objects.filter(
+            workspace_id=workspace_id, tenant_id=ctx.tenant_id
+        )
+        latest_ids = list(
+            all_rows.order_by("lineage_id", "-sequence_number")
             .distinct("lineage_id")
             .values_list("id", flat=True)
         )
-        return list(Goal.objects.filter(id__in=list(latest_ids)))
+        if not include_archived:
+            archived_ids = {
+                str(value)
+                for value in state_reader.item_ids_in_state(
+                    "Goal", ARCHIVED_STATE, tenant_id=ctx.tenant_id
+                )
+            }
+            latest_ids = [gid for gid in latest_ids if str(gid) not in archived_ids]
+        return list(Goal.objects.filter(id__in=latest_ids))
 
     def list_effective(self, workspace_id: uuid.UUID, ctx: Any) -> list[Goal]:
         """Return the *effective* (approved) version of every lineage.

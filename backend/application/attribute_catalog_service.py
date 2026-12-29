@@ -244,6 +244,8 @@ class AttributeCatalogService(ServiceBase):
         include_deprecated: bool = False,
     ) -> list[dict[str, Any]]:
         """Search the catalog by a required ``name`` substring (+ filters)."""
+        ServiceBase._assert_permission(ctx, "admin")
+        self._set_tenant_context(ctx)
         if not query or not str(query).strip():
             raise AttributeSchemaError(["'query' is required for a catalog search"])
         return self.list_entries(
@@ -687,9 +689,16 @@ class AttributeCatalogService(ServiceBase):
                 existing = by_name.get(clean["name"])
                 if existing is None:
                     created += 1
-                    entry = AttributeCatalogEntry.objects.create(
-                        tenant_id=ctx.tenant_id, **clean
-                    )
+                    try:
+                        with transaction.atomic():
+                            entry = AttributeCatalogEntry.objects.create(
+                                tenant_id=ctx.tenant_id, **clean
+                            )
+                    except IntegrityError as exc:
+                        # Concurrent import/create won the unique-index race.
+                        raise AttributeSchemaError(
+                            [f"catalog entry '{clean['name']}' already exists"]
+                        ) from exc
                     self._audit(
                         ctx,
                         operation=AuditEntry.OP_CREATE,

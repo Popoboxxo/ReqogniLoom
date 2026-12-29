@@ -187,6 +187,11 @@ class _CreateFormConfigBaseView(APIView):
                 item_type=item_type,
                 workspace_id=workspace_id,
             )
+        except PermissionDeniedError as exc:
+            return Response(
+                build_error_response("PERMISSION_DENIED", lang, message=str(exc)),
+                status=status.HTTP_403_FORBIDDEN,
+            )
         except ValidationError as exc:
             return _validation_error(lang, str(exc))
         return Response(payload)

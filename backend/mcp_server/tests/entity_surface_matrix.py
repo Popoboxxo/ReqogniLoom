@@ -546,6 +546,7 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         # same REST-only governance path (an MCP client must not be able to
         # grant itself the capture right either).
         ("PATCH", "/api/v1/api-keys/{id}/"),
+        ("POST", "/api/v1/api-keys/purge-revoked/"),
         reason=(
             "API-key management is a REST-only governance path by decision: no "
             "MCP tool may mint or revoke a key, so a compromised MCP client "

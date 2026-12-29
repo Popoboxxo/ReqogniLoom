@@ -15,6 +15,7 @@
  */
 
 import { apiClient, normalizeApiUrl } from "./client";
+import { ApiRequestError } from "./errors";
 import type { PaginatedResponse, UUID } from "../types";
 
 /** Who a key acts as: a human user or an agent principal. */
@@ -142,4 +143,55 @@ export const apiKeysApi = {
   revoke(id: UUID): Promise<void> {
     return apiClient.delete(`/api-keys/${id}/`);
   },
+
+  /**
+   * POST /api/v1/api-keys/purge-revoked/ — delete the caller's revoked keys.
+   *
+   * Revoking is the soft, audited step; this clears the dead rows the list
+   * keeps forever (and that made the active-key cap error unexplainable). Only
+   * `revoked_at`-set rows of the caller are removed — active keys survive.
+   */
+  purgeRevoked(): Promise<{ deleted: number }> {
+    return apiClient.post<{ deleted: number }>("/api-keys/purge-revoked/", {});
+  },
 };
+
+/** One key that occupies a slot against the active-key cap (backend #2463). */
+export interface ApiKeyLimitOccupant {
+  id?: string;
+  name?: string | null;
+  created_at?: string | null;
+  last_used_at?: string | null;
+}
+
+/** The active-key cap and the keys currently holding its slots. */
+export interface ApiKeyLimit {
+  limit: number;
+  activeKeys: ApiKeyLimitOccupant[];
+}
+
+/**
+ * Recognise the backend's "User already has the maximum of N active API keys."
+ * 400 (`ApiKeyLimitError`, backend #2463).
+ *
+ * The view already names the blocking keys in `details[field=keys].active_keys`
+ * next to the limit in the message, but the generic error path reduced that to
+ * one sentence — a capped caller saw "maximum of 10" without learning WHICH
+ * keys hold the slots, while those keys can sit far down a revoked-first list.
+ * Returns null for every other failure so callers keep the plain error text.
+ */
+export function parseApiKeyLimitError(err: unknown): ApiKeyLimit | null {
+  if (!(err instanceof ApiRequestError) || err.status !== 400) return null;
+  const detail = err.details.find((entry) => entry.field === "keys");
+  if (!detail) return null;
+  const raw = detail.active_keys;
+  if (!Array.isArray(raw)) return null;
+  const activeKeys = raw.filter(
+    (entry): entry is ApiKeyLimitOccupant => entry !== null && typeof entry === "object"
+  );
+  const limitMatch = /maximum of (\d+) active/i.exec(err.message);
+  return {
+    limit: limitMatch ? Number(limitMatch[1]) : activeKeys.length,
+    activeKeys,
+  };
+}

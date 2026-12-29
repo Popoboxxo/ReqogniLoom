@@ -170,12 +170,10 @@ def test_resolve_via_artifact_relation():
 
 
 def test_resolve_workspace_self_by_pk():
-    class Workspace:  # name-based branch in the resolver
-        workspace_id = None
-        artifact = None
-        pk = WS_ID
+    from persistence.models import Workspace
 
-    assert ci._resolve_workspace_id(Workspace()) == WS_ID
+    # isinstance dispatch in the resolver
+    assert ci._resolve_workspace_id(Workspace(pk=WS_ID)) == WS_ID
 
 
 def test_resolve_returns_none_when_unresolvable():

@@ -79,7 +79,12 @@ def _as_uuid(workspace_id: UUID | str | None) -> UUID | None:
         return None
     if isinstance(workspace_id, UUID):
         return workspace_id
-    return UUID(str(workspace_id))
+    try:
+        return UUID(str(workspace_id))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValidationError(
+            f"workspace_id must be a UUID: {workspace_id!r}"
+        ) from exc
 
 
 def extract_placeholders(content: str) -> list[str]:

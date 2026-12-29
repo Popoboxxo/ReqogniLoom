@@ -447,7 +447,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.create — generic Artifact create (REST POST /artifacts/)."""
-        from application.base import ValidationError
+        from application.base import NotFoundError, ValidationError
 
         workspace_id = require_uuid(params, "workspace_id")
         artifact_type = str(params.get("artifact_type") or "generic").strip()
@@ -476,6 +476,8 @@ class ArtifactLifecycleHandlers:
                     parent_id=parent_id,
                     custom_fields=custom_fields,
                 )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
             return validation_error(exc)
         write_mcp_audit(
@@ -492,7 +494,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.update — generic Artifact update (REST PATCH /artifacts/)."""
-        from application.base import ValidationError
+        from application.base import NotFoundError, ValidationError
 
         artifact_id = require_uuid(params, "artifact_id")
         artifact_type = params.get("artifact_type")
@@ -533,6 +535,8 @@ class ArtifactLifecycleHandlers:
                     artifact_type=artifact_type,
                     **extra,
                 )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
         except ValidationError as exc:
             return validation_error(exc)
         write_mcp_audit(
@@ -549,6 +553,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.delete — generic hard delete (REST DELETE /artifacts/)."""
+        from application.base import NotFoundError
         from workflow.services import WorkflowTransitionError
         from workflow.transition_validator import EC_AGENT_SELF_CONFIRM
 
@@ -556,6 +561,8 @@ class ArtifactLifecycleHandlers:
         try:
             with mcp_audit_handoff():
                 self._artifact_crud_service().delete_artifact(artifact_id, auth_context)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
         except WorkflowTransitionError as exc:
             if getattr(exc, "error_code", "") == EC_AGENT_SELF_CONFIRM:
                 return ToolResult.error("PERMISSION_DENIED", str(exc))

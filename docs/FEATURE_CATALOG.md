@@ -53,10 +53,10 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
 | REST-`path()`-Routen (§5.2) | 203 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
-| ViewSet-`@action`-Decorator-Stellen | 143 | `@action(...)` in `backend/rest_api/**` |
-| Materialisierte `@action`-Routen (§5.4) | 186 | Decorators × Router-Präfix |
+| ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
+| Materialisierte `@action`-Routen (§5.4) | 187 | Decorators × Router-Präfix |
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
-| ViewSets mit Action-Routen | 29 | Decorators × Router-Präfix |
+| ViewSets mit Action-Routen | 30 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
 | MCP-Tools | 380 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
@@ -65,7 +65,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 
 Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
 ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
-deshalb stehen beide Zahlen hier — 143 Stellen bedeuten nicht 143 Routen.
+deshalb stehen beide Zahlen hier — 144 Stellen bedeuten nicht 144 Routen.
 
 ### 2.1 Die drei Routen-Körbe der Shell
 
@@ -629,6 +629,7 @@ Allocation-View (`OP-05`).
 | `/api/v1/adrs/{pk}/transitions/` | `AdrViewSet` | `get,post` | `WorkflowTransitionsMixin` |
 | `/api/v1/adrs/{pk}/versions/` | `AdrViewSet` | `get` | `AdrViewSet` |
 | `/api/v1/adrs/{pk}/workflow-history/` | `AdrViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/api-keys/purge-revoked/` | `ApiKeyViewSet` | `post` | `ApiKeyViewSet` |
 | `/api/v1/architecture/{pk}/allocation-coverage/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
 | `/api/v1/architecture/{pk}/derive-risks/` | `ArchitectureElementViewSet` | `post` | `ArchitectureElementViewSet` |
 | `/api/v1/architecture/{pk}/diff/` | `ArchitectureElementViewSet` | `get` | `ArchitectureElementViewSet` |
@@ -903,7 +904,7 @@ Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
 gehalten wird.
 
 1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
-   materialisiert 186 Routen aus 143 Decorator-Stellen, davon 49 in einer Basisklasse
+   materialisiert 187 Routen aus 144 Decorator-Stellen, davon 49 in einer Basisklasse
    deklariert. Die Vererbung wird nur über die Klassen von
    `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
    fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält

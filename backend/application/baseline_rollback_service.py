@@ -554,7 +554,12 @@ class BaselineRollbackService(ServiceBase):
         # A glossary term is reported (never silently dropped) but cannot be
         # restored — see the module docstring's "Known, deliberate limits".
         for entry in term_entries:
-            if term_artifact.get(entry.item_id) not in readable:
+            artifact_id = term_artifact.get(entry.item_id)
+            if artifact_id is None:
+                member = self._analyse(entry, current_states.get(entry.item_id))
+                items.append(self._to_item(member))
+                continue
+            if artifact_id not in readable:
                 continue
             member = self._analyse(entry, current_states.get(entry.item_id))
             items.append(self._to_item(member))
@@ -722,7 +727,7 @@ class BaselineRollbackService(ServiceBase):
             f"{summary['created_since']}, trace links to recreate: "
             f"{summary['links_to_recreate']}."
         )
-        cr_title = title or f"Rollback to baseline '{plan.baseline_name}'"[:255]
+        cr_title = (title or f"Rollback to baseline '{plan.baseline_name}'")[:255]
 
         service = ChangeRequestService()
         cr = service.create_change_request(
@@ -732,6 +737,7 @@ class BaselineRollbackService(ServiceBase):
             description=description,
             impact_assessment=description,
             change_reason=change_reason,
+            impact_override_reason=change_reason,
         )
         service.set_affected_items(cr_id=cr.id, item_ids=item_ids, ctx=ctx)
         service.link_baseline(cr_id=cr.id, ctx=ctx, baseline_id=plan.baseline_id)
@@ -786,8 +792,8 @@ class BaselineRollbackService(ServiceBase):
         affected-item snapshot writes that touch the CR row) acquires the two
         in the opposite order, so a concurrent CCB decision and an apply can
         deadlock. PostgreSQL aborts exactly one of them with an
-        ``OperationalError``; that is caught around the closing transition and
-        mapped to ``RollbackConflictError`` (409, ``ROLLBACK_CONFLICT``) instead
+        ``OperationalError``; that is caught around the whole apply transaction
+        and mapped to ``RollbackConflictError`` (409, ``ROLLBACK_CONFLICT``) instead
         of surfacing a 500. The CR-first order is kept because it is the ADR
         wording and it is what serialises two concurrent applies (R5).
 
@@ -810,6 +816,16 @@ class BaselineRollbackService(ServiceBase):
         try:
             with transaction.atomic():
                 return self._apply_locked(baseline_id, change_request_id, ctx)
+        except OperationalError as exc:
+            if self._is_lock_conflict(exc):
+                conflict = RollbackConflictError(
+                    "A concurrent change modified the rollback's rows; retry the rollback.",
+                    details={"change_request_id": str(change_request_id)},
+                )
+                self._log_rejection("apply", change_request_id, ctx, type(conflict))
+                raise conflict from exc
+            self._log_rejection("apply", change_request_id, ctx, type(exc))
+            raise
         except Exception as exc:
             # R6: every refused attempt leaves a WARNING with CR id, user and
             # error code. Deliberately broad — an OptimisticLockError from a
@@ -1006,6 +1022,11 @@ class BaselineRollbackService(ServiceBase):
             was_reactivated = self._reactivate_if_outdated(member, ctx)
             if was_reactivated:
                 reactivated += 1
+                refreshed = self._resolve_entity_ids({member.item_id}, ctx).get(
+                    member.item_id
+                )
+                if refreshed is not None:
+                    member.entity_id, member.current_version = refreshed
 
             written, hull_skipped = self._restore_item(member, ctx, change_reason)
             if written:
@@ -1459,6 +1480,7 @@ class BaselineRollbackService(ServiceBase):
             _HULL_FIELDS_WITHOUT_OWNER if item_type == "Risk" else _HULL_FIELDS
         )
 
+        skipped: list[dict[str, Any]] = []
         kwargs: dict[str, Any] = {}
         hull: dict[str, Any] = {}
         criteria_items: list | None = None
@@ -1471,6 +1493,15 @@ class BaselineRollbackService(ServiceBase):
                 kwargs["custom_fields"] = change["baseline"]
             elif name in content_names:
                 kwargs[name] = self._coerce(item_type, name, change["baseline"])
+            else:
+                skipped.append(
+                    {
+                        "kind": "field",
+                        "item_id": member.item_id,
+                        "fields": [name],
+                        "reason": "unsupported_field",
+                    }
+                )
 
         written = self._call_update_service(
             item_type, member, kwargs, ctx, change_reason
@@ -1489,7 +1520,6 @@ class BaselineRollbackService(ServiceBase):
             )
             written = True
 
-        skipped: list[dict[str, Any]] = []
         if hull:
             hull_skipped = self._write_hull_fields(
                 item_type, member, hull, ctx, skipped

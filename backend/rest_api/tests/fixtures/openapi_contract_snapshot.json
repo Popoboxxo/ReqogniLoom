@@ -629,6 +629,22 @@
       ]
     },
     {
+      "method": "post",
+      "path": "/api/v1/api-keys/purge-revoked/",
+      "operationId": "api_keys_purge_revoked_create",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "delete",
       "path": "/api/v1/api-keys/{id}/",
       "operationId": "api_keys_destroy",
@@ -12312,6 +12328,7 @@
     "ApiKeyErrorResponse",
     "ApiKeyLegacyValidationErrorDetail",
     "ApiKeyMetadata",
+    "ApiKeyPurgeResponse",
     "ApiKeyValidationError",
     "ApiKeyValidationErrorDetail",
     "ApiKeyValidationErrorDetailItem",

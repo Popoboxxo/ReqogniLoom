@@ -21,8 +21,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   apiKeysApi,
+  parseApiKeyLimitError,
   type ApiKeyCreateInput,
   type ApiKeyCreateResult,
+  type ApiKeyLimit,
   type ApiKeyMetadata,
   type ApiKeyPrincipalType,
   type ApiKeyScope,
@@ -72,10 +74,22 @@ export function ApiKeysSection(): JSX.Element {
   const [captureEnabled, setCaptureEnabled] = useState(false);
   const [agentRequirementsError, setAgentRequirementsError] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  // Active-key cap hit on the last create (backend #2463 names the blocking
+  // keys) — shown next to the generic error so the caller knows WHICH keys to
+  // revoke instead of guessing from a list that puts revoked rows first.
+  const [limitInfo, setLimitInfo] = useState<ApiKeyLimit | null>(null);
+  // "Only active keys" filter: the cap counts active keys only, so this is the
+  // view that answers "why am I at the limit when I only see a few keys?".
+  const [showActiveOnly, setShowActiveOnly] = useState(false);
+  // Purge of the dead rows: revoking is soft/audited, so revoked keys pile up
+  // forever and could not be removed from the UI at all.
+  const [isPurging, setIsPurging] = useState(false);
+  const [pendingPurge, setPendingPurge] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setIsLoading(true);
     setError(null);
+    setLimitInfo(null);
     try {
       const list = await apiKeysApi.list();
       setKeys(list);
@@ -184,6 +198,7 @@ export function ApiKeysSection(): JSX.Element {
 
     setIsCreating(true);
     setError(null);
+    setLimitInfo(null);
     try {
       const input: ApiKeyCreateInput = {
         name: newKeyName.trim(),
@@ -212,6 +227,7 @@ export function ApiKeysSection(): JSX.Element {
       setCaptureEnabled(false);
       await load();
     } catch (err) {
+      setLimitInfo(parseApiKeyLimitError(err));
       setError(toUserErrorMessage(err, t));
     } finally {
       setIsCreating(false);
@@ -257,6 +273,26 @@ export function ApiKeysSection(): JSX.Element {
     void handleRevoke(id);
   }, [pendingRevokeId, handleRevoke]);
 
+  /** Delete the caller's revoked keys (backend purge; active keys survive). */
+  const handlePurgeRevoked = useCallback(async (): Promise<void> => {
+    setIsPurging(true);
+    setError(null);
+    setLimitInfo(null);
+    try {
+      await apiKeysApi.purgeRevoked();
+      await load();
+    } catch (err) {
+      setError(toUserErrorMessage(err, t));
+    } finally {
+      setIsPurging(false);
+    }
+  }, [load, t]);
+
+  const confirmPurge = useCallback((): void => {
+    setPendingPurge(false);
+    void handlePurgeRevoked();
+  }, [handlePurgeRevoked]);
+
   /** #2501: capture_enabled is the only post-issuance mutable property. */
   const handleToggleCapture = useCallback(
     async (key: ApiKeyMetadata): Promise<void> => {
@@ -285,6 +321,20 @@ export function ApiKeysSection(): JSX.Element {
   /** Workspace name for a fence id; falls back to the id when the list failed. */
   const workspaceName = (id: string): string =>
     workspaces.find((workspace) => workspace.id === id)?.name ?? id;
+
+  // The backend cap counts non-revoked, non-expired keys only, and the list
+  // arrives oldest-first — so the keys that actually hold the slots are at the
+  // bottom, behind every revoked row. Count them, put them first, and let the
+  // caller narrow to them (#limit: "I only see three keys but I am at 10").
+  const isActiveKey = (key: ApiKeyMetadata): boolean => !key.revoked && !key.expired;
+  const activeKeyCount = keys.filter(isActiveKey).length;
+  const revokedKeyCount = keys.filter((key) => key.revoked).length;
+  const sortedKeys = [...keys].sort((a, b) => {
+    const activeRank = Number(isActiveKey(b)) - Number(isActiveKey(a));
+    if (activeRank !== 0) return activeRank;
+    return (b.created_at ?? "").localeCompare(a.created_at ?? "");
+  });
+  const visibleKeys = showActiveOnly ? sortedKeys.filter(isActiveKey) : sortedKeys;
 
   return (
     <section className={styles.section} data-testid="api-keys-section">
@@ -543,6 +593,62 @@ export function ApiKeysSection(): JSX.Element {
         </p>
       )}
 
+      {limitInfo && (
+        <div role="alert" data-testid="api-key-limit-box" className={styles.limitBox}>
+          <p className={styles.limitText}>
+            {t(
+              "apiKeys.limitReached",
+              "Limit aktiver Schlüssel erreicht ({{limit}}). Widerrufe einen dieser Schlüssel und versuche es erneut:",
+              { limit: limitInfo.limit }
+            )}
+          </p>
+          <ul data-testid="api-key-limit-keys" className={styles.limitList}>
+            {limitInfo.activeKeys.map((occupant, index) => (
+              <li key={occupant.id ?? `${occupant.name ?? "key"}-${index}`}>
+                {occupant.name || occupant.id || "—"}
+                {occupant.created_at ? ` · ${formatDate(occupant.created_at)}` : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Active-key overview: the cap counts active keys only. */}
+      {!isLoading && keys.length > 0 && (
+        <div className={styles.summaryRow}>
+          <p data-testid="api-keys-summary" className={styles.summaryText}>
+            {t("apiKeys.summary", {
+              active: activeKeyCount,
+              revoked: revokedKeyCount,
+            })}
+          </p>
+          <label className={`${styles.checkboxRow} ${styles.summaryFilter}`}>
+            <input
+              type="checkbox"
+              data-testid="api-keys-active-only"
+              checked={showActiveOnly}
+              onChange={(event) => setShowActiveOnly(event.target.checked)}
+            />
+            {t("apiKeys.activeOnly")}
+          </label>
+          {revokedKeyCount > 0 && (
+            <button
+              type="button"
+              data-testid="api-keys-purge-btn"
+              className={`btn-secondary ${styles.purgeButton}`}
+              onClick={() => setPendingPurge(true)}
+              disabled={isPurging}
+            >
+              {isPurging
+                ? "…"
+                : t("apiKeys.purgeRevoked", {
+                    count: revokedKeyCount,
+                  })}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Key list */}
       {isLoading ? (
         <div className={styles.card}>
@@ -559,9 +665,15 @@ export function ApiKeysSection(): JSX.Element {
             )}
           </p>
         </div>
+      ) : visibleKeys.length === 0 ? (
+        <div className={styles.card}>
+          <p data-testid="api-keys-filter-empty" className={styles.emptyText}>
+            {t("apiKeys.noActive", "Keine aktiven Schlüssel.")}
+          </p>
+        </div>
       ) : (
         <div data-testid="api-keys-list" className={styles.keyList}>
-          {keys.map((key) => (
+          {visibleKeys.map((key) => (
             <div key={key.id} data-testid={`api-key-row-${key.id}`} className={styles.keyRow}>
               <div className={styles.keyHeader}>
                 <div>
@@ -652,6 +764,17 @@ export function ApiKeysSection(): JSX.Element {
           onConfirm={confirmRevoke}
           onCancel={() => setPendingRevokeId(null)}
           testId="api-key-revoke-confirm"
+        />
+      )}
+
+      {pendingPurge && (
+        <ConfirmDialog
+          title={t("apiKeys.purgeTitle")}
+          message={t("apiKeys.purgeConfirm")}
+          confirmLabel={t("apiKeys.purgeTitle")}
+          onConfirm={confirmPurge}
+          onCancel={() => setPendingPurge(false)}
+          testId="api-key-purge-confirm"
         />
       )}
     </section>

@@ -264,11 +264,19 @@ class ChangeRequestService(ServiceBase):
         Raises:
             ValidationError: Title/description invalid, or an affected item is
                 unknown / outside the target workspace.
+            NotFoundError: Workspace does not exist in the caller's tenant.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
 
         ChangeRequestValidator.validate_create(title=title, description=description)
+
+        from persistence.models import Workspace
+
+        if not Workspace.objects.filter(
+            id=workspace_id, tenant_id=ctx.tenant_id
+        ).exists():
+            raise NotFoundError(f"Workspace {workspace_id} not found")
 
         cr = ChangeRequest.objects.create(
             workspace_id=workspace_id,
@@ -652,12 +660,6 @@ class ChangeRequestService(ServiceBase):
             # Clearing the addendum: no reason required. Only a ``hybrid``
             # provenance has to be detached, because it was justified by the
             # very text that is now gone.
-            if supplied_reason == "" and stored_source == IMPACT_SOURCE_HYBRID:
-                raise ValidationError(
-                    "impact_override_reason cannot be cleared while "
-                    "impact_source is 'hybrid'; clear impact_assessment first "
-                    "to detach the addendum."
-                )
             cr.impact_assessment = impact_assessment
             if impact_override_reason is not None:
                 cr.impact_override_reason = impact_override_reason
@@ -1287,6 +1289,20 @@ class ChangeRequestService(ServiceBase):
             if value is not None:
                 setattr(row, name, value)
         row.save()
+        ChangeRequest.objects.filter(id=cr.id).update(version=F("version") + 1)
+        cr.refresh_from_db(fields=["version"])
+        self._emit_event(
+            self._make_event(
+                event_type=DomainEventOutbox.EventType.CHANGE_REQUEST_UPDATED,
+                entity_id=cr.id,
+                workspace_id=cr.workspace_id,
+                payload={
+                    "change_reason": "",
+                    "version": cr.version,
+                    "affected_item_fields": changed,
+                },
+            )
+        )
 
         self._audit(
             ctx=ctx,

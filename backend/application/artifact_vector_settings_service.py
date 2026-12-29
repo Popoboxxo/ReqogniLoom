@@ -47,7 +47,9 @@ class ArtifactVectorSettingsValidationError(Exception):
 
 
 def _row() -> SystemArtifactVectorSettings | None:
-    return SystemArtifactVectorSettings.objects.first()
+    return SystemArtifactVectorSettings.objects.filter(
+        pk=SYSTEM_ARTIFACT_VECTOR_SETTINGS_ID
+    ).first()
 
 
 def _read_maps(

@@ -59,6 +59,7 @@ req_id  : REQ-216, REQ-L2-PL-010
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -79,6 +80,8 @@ from application.change_impact_policy import (
     resolved_policy,
 )
 from application.change_request_service import ChangeRequestService
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Contract constants
@@ -333,10 +336,19 @@ class ChangeImpactAnalyzeService(ServiceBase):
         summary_text = ""
         summary_run_id: UUID | None = None
         if run.status == "completed":
-            from application.change_impact_summary import generate_summary
+            # The run is already completed and persisted: a summary failure
+            # (LLM adapter, persistence) must not turn it into a client error.
+            # Fall back to an empty summary and keep the run a success.
+            try:
+                from application.change_impact_summary import generate_summary
 
-            summary_text = generate_summary(cr.id, ctx=ctx, run_id=run.id)
-            summary_run_id = run.id
+                summary_text = generate_summary(cr.id, ctx=ctx, run_id=run.id)
+                summary_run_id = run.id
+            except Exception:  # pragma: no cover - defensive; never fail a finished run
+                logger.warning(
+                    "change_impact_analyze: impact summary generation failed",
+                    exc_info=True,
+                )
 
         warnings: list[dict[str, Any]] = []
         if clamped_parameters:

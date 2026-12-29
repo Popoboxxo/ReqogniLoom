@@ -436,6 +436,8 @@ def _root_tuple(node: NodeState) -> list[str]:
     return [node.artifact_id, node.content_hash, node.lifecycle_status]
 
 
+# Spec §4.3.5: graph fingerprints exclude suspect; gate fingerprints include it
+# via _gate_node_tuple.
 def _node_tuple(node: NodeState) -> list[str]:
     return [
         node.artifact_id,
@@ -775,6 +777,11 @@ class ChangeImpactEngine(ServiceBase):
                 f"{len(missing)} root artifact(s) are not part of this workspace"
             )
 
+        for value in requested:
+            self._assert_item_read_permission(
+                ctx, UUID(value), workspace_id=cr.workspace_id
+            )
+
         return _Roots(
             ids=requested,
             source=ChangeImpactRun.RootsSource.EXPLICIT,
@@ -884,18 +891,20 @@ class ChangeImpactEngine(ServiceBase):
                         known_depth = depth_of.get(hop.target_id)
                         if known_depth is not None and known_depth < depth:
                             continue
-                        if hop.target_id not in next_paths and (
-                            len(depth_of) + len(next_paths) >= max_nodes
+                        new_weight = path.weight * hop.weight
+                        if new_weight > _ONE:
+                            new_weight = _ONE
+                        if new_weight < min_weight:
+                            continue
+                        if (
+                            hop.target_id not in next_paths
+                            and hop.target_id not in depth_of
+                            and len(depth_of) + len(next_paths) >= max_nodes
                         ):
                             truncated = True
                             truncated_reason = (
                                 truncated_reason or TRUNCATION_NODES
                             )
-                            continue
-                        new_weight = path.weight * hop.weight
-                        if new_weight > _ONE:
-                            new_weight = _ONE
-                        if new_weight < min_weight:
                             continue
                         candidate = PathState(
                             hops=path.hops + (hop,),
@@ -1626,7 +1635,7 @@ class ChangeImpactEngine(ServiceBase):
             findings: list[ChangeImpactFinding] = []
             chains: list[ChangeImpactChain] = []
             for spec in finding_specs:
-                inherited = inherited_findings.get(spec["artifact_id"])
+                inherited = inherited_findings.get((spec["artifact_id"], spec["severity"]))
                 if inherited is not None and inherited.severity != spec["severity"]:
                     # A severity change re-opens the finding: a carried-over
                     # waiver must not open the gate after a weight/catalog change.
@@ -1842,14 +1851,14 @@ class ChangeImpactEngine(ServiceBase):
             # budget, the sync timeout and the audit log. No second provider
             # abstraction.
             service = AiDerivationService()
-            prompt = service._resolve_and_render(  # noqa: SLF001 - shared seam
+            prompt = service.resolve_and_render(
                 ctx,
                 ANNOTATION_PROMPT_SLOT,
                 run.workspace_id,
                 append_language_directive=True,
                 findings_json=json.dumps(payload, ensure_ascii=False),
             )
-            entries, is_mock_fallback = service._complete_json_list(  # noqa: SLF001
+            entries, is_mock_fallback = service.complete_json_list(
                 prompt,
                 purpose=ANNOTATION_PROMPT_SLOT,
                 artifact_id=cr.id,
@@ -1897,7 +1906,13 @@ class ChangeImpactEngine(ServiceBase):
                 run.id,
                 exc_info=True,
             )
-            self._clear_llm_provenance(run)
+            try:
+                self._clear_llm_provenance(run)
+            except Exception:  # noqa: BLE001 - advisory cleanup must not fail the run
+                logger.exception(
+                    "Failed to clear LLM provenance for change-impact run %s",
+                    run.id,
+                )
 
     def _annotation_findings(
         self, run: ChangeImpactRun
@@ -2081,8 +2096,11 @@ class ChangeImpactEngine(ServiceBase):
 
     def _inheritance_maps(
         self, predecessor: ChangeImpactRun | None
-    ) -> tuple[dict[str, ChangeImpactFinding], dict[tuple[str, str, str], Any]]:
-        """Return ``(findings_by_artifact, chains_by_(artifact, severity, hash))``.
+    ) -> tuple[
+        dict[tuple[str, str], ChangeImpactFinding],
+        dict[tuple[str, str, str], Any],
+    ]:
+        """Return ``(findings_by_artifact_and_severity, chains_by_(artifact, severity, hash))``.
 
         Dispositions of the last *completed* run are carried over only when
         ``(artifact_id, severity)`` (finding) resp. ``(artifact_id, severity,
@@ -2095,8 +2113,8 @@ class ChangeImpactEngine(ServiceBase):
                 "chains"
             )
         )
-        findings_by_artifact = {
-            finding.artifact_id: finding for finding in findings
+        findings_by_artifact_and_severity = {
+            (finding.artifact_id, finding.severity): finding for finding in findings
         }
         chains: dict[tuple[str, str, str], Any] = {}
         for finding in findings:
@@ -2104,7 +2122,7 @@ class ChangeImpactEngine(ServiceBase):
                 chains[
                     (finding.artifact_id, finding.severity, chain.path_hash)
                 ] = chain
-        return findings_by_artifact, chains
+        return findings_by_artifact_and_severity, chains
 
 
 # ---------------------------------------------------------------------------
@@ -2114,10 +2132,14 @@ class ChangeImpactEngine(ServiceBase):
 
 def _to_decimal(value: Any) -> Decimal:
     """Return *value* as a ``Decimal`` clamped to ``[0, 1]``."""
+    if value is None:
+        return _ZERO
     if isinstance(value, Decimal):
         number = value
     else:
         number = Decimal(str(value))
+    if not number.is_finite():
+        return _ZERO
     if number < _ZERO:
         return _ZERO
     if number > _ONE:
