@@ -69,6 +69,24 @@ def test_postgres_has_explicit_shm(path: Path) -> None:
     assert "POSTGRES_SHM_SIZE" in str(postgres["shm_size"])
 
 
+@pytest.mark.parametrize("path", [BASE, MINIMAL], ids=["base", "minimal"])
+def test_redis_maxmemory_is_tunable_and_leaves_container_headroom(path: Path) -> None:
+    """#2643: maxmemory must not consume the whole container (AOF-rewrite fork)."""
+    redis = _services(path)["redis"]
+    command = " ".join(str(redis["command"]).split())
+    env = redis.get("environment") or {}
+
+    # env-tunable with a safer default than the old hard 256mb.
+    assert "REDIS_MAXMEMORY:-192mb" in command
+    assert "maxmemory 256mb" not in command
+    assert env.get("REDIS_MAXMEMORY") == "${REDIS_MAXMEMORY:-192mb}"
+    # broker safety: writes must fail loudly rather than evicting queue keys.
+    assert "--maxmemory-policy noeviction" in command
+
+    limit = str(redis["deploy"]["resources"]["limits"]["memory"])
+    assert limit == "512M"
+
+
 def test_memory_limits_are_env_driven() -> None:
     base = _services(BASE)
     assert "BACKEND_MEM_LIMIT" in str(base["backend"]["deploy"]["resources"]["limits"])
