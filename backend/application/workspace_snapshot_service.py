@@ -39,6 +39,7 @@ from application.generic_export_service import (
     _workspace_filter,
 )
 from auth_tenancy.context import AuthContext
+from auth_tenancy.models import ROLE_ADMIN, UserRole
 
 SNAPSHOT_FORMAT_VERSION = "artifact-transfer/v1"
 
@@ -372,6 +373,16 @@ class WorkspaceSnapshotService(ServiceBase):
         )
         WorkspacePresetConfig.objects.create(
             tenant_id=ctx.tenant_id, workspace=target, active_tier="standard"
+        )
+        UserRole.objects.update_or_create(
+            workspace=target,
+            user_id=ctx.user_id,
+            role=ROLE_ADMIN,
+            defaults={
+                "tenant_id": ctx.tenant_id,
+                "assigned_by_id": ctx.user_id,
+                "suspended_at": None,
+            },
         )
         return target
 
