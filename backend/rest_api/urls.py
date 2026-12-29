@@ -308,6 +308,7 @@ from rest_api.views import (
     GenericEntityExportView,
     SnapshotExportView,
     SnapshotImportView,
+    SnapshotImportStatusView,
     ZipSnapshotExportDownloadView,
     ZipSnapshotExportStartView,
     ZipSnapshotExportStatusView,
@@ -512,6 +513,11 @@ urlpatterns = [
         "workspaces/<uuid:pk>/import/snapshot/",
         SnapshotImportView.as_view(),
         name="workspace-snapshot-import",
+    ),
+    path(
+        "workspaces/<uuid:pk>/import/snapshot/<str:task_id>/status/",
+        SnapshotImportStatusView.as_view(),
+        name="workspace-snapshot-import-status",
     ),
     # R1/P5: async ZIP full-snapshot export (start / poll / download).
     path(

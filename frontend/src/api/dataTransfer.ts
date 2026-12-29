@@ -38,6 +38,11 @@ export interface SnapshotImportResult {
   dry_run: boolean;
   warnings: string[];
   id_map: Record<string, string>;
+  /** Async import (issue #2678): present while/pending completion. */
+  status?: "pending" | "completed" | "failed" | string;
+  task_id?: string;
+  status_url?: string;
+  error?: string;
 }
 
 export interface RestorePlan {
@@ -117,11 +122,33 @@ export async function importSnapshot(
   body.dry_run = options.dryRun === true;
   if (options.conflictMode) body.conflict_mode = options.conflictMode;
 
-  return apiClient.post<SnapshotImportResult>(
+  const started = await apiClient.post<SnapshotImportResult>(
     `/workspaces/${workspaceId}/import/snapshot/`,
     body,
     TRANSFER_TIMEOUT_MS
   );
+
+  // Real imports run async (issue #2678). Poll status until the job finishes so
+  // the existing UI contract (a final SnapshotImportResult) still holds.
+  if (!started.dry_run && started.status === "pending" && started.status_url) {
+    return pollSnapshotImportStatus(started.status_url);
+  }
+  return started;
+}
+
+async function pollSnapshotImportStatus(statusUrl: string): Promise<SnapshotImportResult> {
+  const deadline = Date.now() + TRANSFER_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const current = await apiClient.get<SnapshotImportResult>(statusUrl, 30000);
+    if (current.status === "failed") {
+      throw new Error(current.error || "Snapshot import failed");
+    }
+    if (current.status === "completed" || current.success === true) {
+      return current;
+    }
+  }
+  throw new Error("Snapshot import timed out while waiting for completion");
 }
 
 // ---------------------------------------------------------------------------

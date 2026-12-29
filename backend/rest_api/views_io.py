@@ -1988,6 +1988,10 @@ class SnapshotImportView(APIView):
     Body: ``{snapshot, target_workspace_id?, new_workspace_name?, dry_run?,
     conflict_mode?}``. Omitting both target fields is a validation error; a
     missing ``target_workspace_id`` with a name creates a new workspace.
+
+    Real imports run asynchronously (issue #2678): the synchronous path killed
+    gunicorn workers on large workspaces and returned 0 rows. Dry-run previews
+    stay synchronous because they return the preview result directly.
     """
 
     serializer_class = _SnapshotImportSerializer
@@ -1995,7 +1999,7 @@ class SnapshotImportView(APIView):
     @extend_schema(
         tags=["import"],
         summary="Import a workspace snapshot into an existing or new workspace",
-        responses={200: _SnapshotImportSerializer},
+        responses={200: _SnapshotImportSerializer, 202: _SnapshotImportSerializer},
     )
     def post(self, request: Request, pk: str | None = None) -> Response:
         lang = detect_lang(request)
@@ -2020,33 +2024,118 @@ class SnapshotImportView(APIView):
                 ),
                 status=status.HTTP_403_FORBIDDEN,
             )
-        try:
-            result = WorkspaceSnapshotService().import_snapshot(
-                ctx=ctx,
-                snapshot=snapshot,
-                target_workspace_id=(
-                    request.data.get("target_workspace_id")
-                    or (None if request.data.get("new_workspace_name") else pk)
-                ),
-                new_workspace_name=request.data.get("new_workspace_name"),
-                dry_run=bool(request.data.get("dry_run", False)),
-                conflict_mode=conflict_mode,
+
+        dry_run = bool(request.data.get("dry_run", False))
+        target_workspace_id = request.data.get("target_workspace_id") or (
+            None if request.data.get("new_workspace_name") else pk
+        )
+        new_workspace_name = request.data.get("new_workspace_name")
+
+        # Dry-run is a preview (no writes) and stays synchronous for a direct
+        # result. Real imports run as a Celery job so large workspaces do not
+        # time out / kill the web worker (issue #2678).
+        if dry_run:
+            try:
+                result = WorkspaceSnapshotService().import_snapshot(
+                    ctx=ctx,
+                    snapshot=snapshot,
+                    target_workspace_id=target_workspace_id,
+                    new_workspace_name=new_workspace_name,
+                    dry_run=True,
+                    conflict_mode=conflict_mode,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return _service_error_response(exc, lang)
+            return Response(
+                {
+                    "success": result.success,
+                    "workspace_id": str(result.workspace_id),
+                    "created": result.created,
+                    "updated": result.updated,
+                    "skipped": result.skipped,
+                    "reconciled": result.reconciled,
+                    "dry_run": result.dry_run,
+                    "warnings": result.warnings,
+                    "id_map": result.id_map,
+                }
             )
+
+        from application.tasks import import_workspace_snapshot
+
+        task = import_workspace_snapshot.delay(
+            tenant_id=str(ctx.tenant_id),
+            user_id=str(ctx.user_id),
+            active_roles=list(getattr(ctx, "active_roles", ()) or ()),
+            source_workspace_id=str(pk) if pk else None,
+            target_workspace_id=str(target_workspace_id) if target_workspace_id else None,
+            snapshot=snapshot,
+            new_workspace_name=new_workspace_name,
+            dry_run=False,
+            conflict_mode=conflict_mode,
+        )
+        status_url = f"/workspaces/{pk}/import/snapshot/{task.id}/status/"
+        payload = {
+            "status": "pending",
+            "task_id": str(task.id),
+            "status_url": status_url,
+            "dry_run": False,
+        }
+        # Eager mode (tests/dev): task already ran inline; return its result.
+        try:
+            if task.ready() and task.successful():
+                result_payload = task.result
+                if isinstance(result_payload, dict):
+                    payload = {
+                        **result_payload,
+                        "status": "completed",
+                        "task_id": str(task.id),
+                        "status_url": status_url,
+                    }
+                    return Response(payload, status=status.HTTP_200_OK)
+        except Exception:  # noqa: BLE001 — fall back to pending status
+            pass
+        return Response(payload, status=status.HTTP_202_ACCEPTED)
+
+
+class SnapshotImportStatusView(APIView):
+    """GET /api/v1/workspaces/{id}/import/snapshot/{task_id}/status/."""
+
+    serializer_class = _SnapshotImportSerializer
+
+    @extend_schema(
+        tags=["import"],
+        summary="Poll the status of an async snapshot import",
+        responses={200: _SnapshotImportSerializer},
+    )
+    def get(self, request: Request, pk: str | None = None, task_id: str | None = None) -> Response:
+        lang = detect_lang(request)
+        try:
+            get_auth_context(request)
         except Exception as exc:  # noqa: BLE001
             return _service_error_response(exc, lang)
-        return Response(
-            {
-                "success": result.success,
-                "workspace_id": str(result.workspace_id),
-                "created": result.created,
-                "updated": result.updated,
-                "skipped": result.skipped,
-                "reconciled": result.reconciled,
-                "dry_run": result.dry_run,
-                "warnings": result.warnings,
-                "id_map": result.id_map,
-            }
-        )
+
+        from celery.result import AsyncResult
+
+        result = AsyncResult(str(task_id))
+        state = (result.state or "PENDING").lower()
+        if state == "success":
+            data = result.result if isinstance(result.result, dict) else {}
+            return Response({**data, "status": "completed", "task_id": str(task_id)})
+        if state == "failure":
+            message = str(result.result) if result.result else "Import failed"
+            return Response(
+                {
+                    "status": "failed",
+                    "task_id": str(task_id),
+                    "error": message[:1000],
+                    "success": False,
+                    "dry_run": False,
+                },
+                status=status.HTTP_200_OK,
+            )
+        # pending/started/retry/...
+        normalized = "pending" if state in {"pending", "received", "started", "retry"} else state
+        return Response({"status": normalized, "task_id": str(task_id), "dry_run": False})
 
 
 # ---------------------------------------------------------------------------
