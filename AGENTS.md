@@ -161,14 +161,94 @@ Kategorien für Anforderungen (`docs/REQUIREMENTS.md`):
 
 
 
+## Commands
+
+commands/0-external/ < commands/1-generic/ < commands/2-platform/ (spätere gewinnt); Kollision überschreibt Projektdatei mit Backup.
+
 <!-- agent-meta:managed-begin -->
 > **AI ROUTING:** Claude -> CLAUDE.md | Opencode, Gemini -> AGENTS.md
 > **ENTRY:** `orchestrator`-Agent (für alle Dev-Tasks).
-`agent-meta v2.0.0-beta.9` | DoD: `rapid-prototyping` | REQ-Trace: `false`
+`agent-meta v2.0.0-beta.21` | DoD: `rapid-prototyping` | REQ-Trace: `false`
 
 
 
 ## Regeln
+
+# Artefakt-Ausgabeorte (artifact-locations)
+
+> Lazy-Regel — bei Bedarf per `Read` öffnen: `.gemini/skills bzw. .opencode/skills/artifact-locations/SKILL.md`.
+
+Diese Regel ist die verbindliche Übersicht über die **23 Artefakt-Klassen** der
+Matrix `artifact-locations` (Issue #1186). Die Matrix ist die einzige Wahrheits-
+quelle für Ausgabeort, Modus, Naming und Git-Behandlung. Rollen schreiben
+ausschließlich in die unten genannten Variablen — niemals in ein Pfad-Literal.
+Konkrete, aufgelöste Werte liefert `python3 scripts/sync.py --status-artifacts --json`.
+
+## Modus-Semantik
+
+| Modus | Bedeutung |
+|---|---|
+| `files` | Ausgabe in das klassenbezogene Verzeichnis / die klassenbezogene Datei; das Ziel wird idempotent angelegt. |
+| `inline` | Das Artefakt bleibt im Prompt / Chat — kein Datei-Ziel, kein Output-Datei-Versprechen. |
+| `off` | Die Klasse ist deaktiviert; ein Schreibziel entfällt (bei Bedarf mit `fallback-parent` umleiten). |
+
+## Klassen-Tabelle — 14 Nicht-SE + 9 SE
+
+### Nicht-SE-Klassen (14)
+
+| Klasse | Variable(n) | Zweck / kind |
+|---|---|---|
+| specs | `docs/specs` | Spezifikationen |
+| plans | `docs/plans` | Implementierungspläne |
+| concepts | `docs/concepts` | Konzepte |
+| spikes | `docs/spikes` | Spikes |
+| reviews | `docs/reviews` | Reviews (kind: code, concept, domain, copyedit, proofread, se) |
+| audits | `docs/audits` | Audits (kind: security, dependency, a11y, lifecycle, prompt, ai-security) |
+| analysis | `docs/analysis` | Analysen (kind: analysis, triage, perf, log, research, estimate, conclusion) |
+| reports | `docs/reports` | Reports (kind: vv) |
+| adr | `docs/adr` | Architecture Decision Records |
+| traceability | `docs/traceability` | Traceability-Matrizen |
+| runbooks | `docs/runbooks` | Runbooks |
+| project-docs | `ARTIFACT_ARCHITECTURE_FILE`, `ARTIFACT_CODEBASE_OVERVIEW_FILE`, `ARTIFACT_REQUIREMENTS_FILE`, `ARTIFACT_ISSUE_LABELS_FILE` | Projekt-Dokumente (Datei-Set); konkrete Pfade via `--status-artifacts --json` |
+| scratch | `.tmp` | Ephemere Zwischenstände (ignored) |
+| state | `.meta-viz` | Ephemerer Zustand / Event-Log (ignored) |
+
+### SE-Klassen (9)
+
+Basis ist `SE` (Alias `SE_BASE_DIR`); `se-root` ist keine eigene
+Klasse, sondern der Default der neun `path`-Felder.
+
+| Klasse | Variable | Leaf-Muster |
+|---|---|---|
+| se-requirements | `SE` | L{level}_Requirements |
+| se-architecture | `SE` | L{level}_Architecture |
+| se-decomposition | `SE` | Architektur-Dekomposition |
+| se-interfaces | `SE` | L{level}_Interfaces |
+| se-implementation | `SE` | L{level}_Impl |
+| se-testplan | `SE` | L{level}_TestPlan |
+| se-validation | `SE` | L{level}_Validation |
+| se-verification | `SE` | L{level}_Verification |
+| se-decisions | `SE` | L{level}_Decisions |
+
+SE-globale Reviews, Reports, ADR und Traceability sind keine eigenen Klassen,
+sondern abgeleitete Projektionen von `SE`:
+`SE/reviews`, `SE/reports`,
+`SE/ADR`, `SE/traceability`.
+`mode`, `git`, `naming`, `legacy[]` und `unmanaged[]` kommen ausschließlich aus
+der Matrix — `unmanaged[]` ist keine Klasse.
+
+## Rollen-Anleitung
+
+- Niemals ein Pfad-Literal schreiben; immer die Variable der jeweiligen Klasse
+  aus der Tabelle verwenden (`ARTIFACT_*_DIR` bzw. `ARTIFACT_*_FILE`).
+- `mode: inline` ⇒ kein Output-Datei-Ziel erwähnen; `mode: off` ⇒ `fallback-parent`
+  beachten; Roh-Evidenz verbleibt auf `.tmp` / `.tmp`.
+- Naming folgt dem Token-Kanon der Matrix; Dateinamen erzeugt die Rolle, das
+  Verzeichnis kommt aus der Variable.
+- Legacy-Ablagen sind read-only und kein Default; der Default liegt unter
+  `SE`.
+
+
 
 # Branch-Guard
 
@@ -196,6 +276,15 @@ Der DoD-Push-Check (Worktree-Branch-Erkennung) nimmt den Branch aus dem effektiv
 Gequoteter Text von Nicht-Git-Textkonsumenten (`gh ... --body "...git push..."`, `echo`, `printf`) gilt nicht als Push; Indirektion über `bash -c`/`eval`/`xargs` und `gh alias --shell` bleibt fail-closed bzw. bekannte Grenze.
 Einstufung: Convention boundary (Akzident-Netz, kein Ersatz für Backups); Security-Eigenschaften nur für das Destructive-Gate und den DoD-Push-Check (fail-closed ohne `python3`, #595).
 
+### Destructive-Gate: user-approval path (#1217, derzeit DEFAULT AUS)
+
+Für genau zwei Löschoperationen (`git branch -D`, `git push --delete` / `git push :<ref>`) existiert ein `ask`-Pfad, der dem Menschen im Harness den unveränderten Befehl im nativen Bestätigungsdialog zeigt. Er ist **derzeit nicht aktiviert** (Konfigurationsschlüssel `orchestrator.destructive-ask.enabled`, Default `false`, plus Harness-Signal `AGENT_META_HARNESS_INTERACTIVE=1`); ein dokumentierter Live-Test steht noch aus (Spec OFFEN 1). Ausgeliefertes Verhalten bleibt damit `exit 2`.
+
+- **Headless fail closed:** fehlt eines der beiden Signale (oder ist unklar), gilt unverändert `exit 2` — kein JSON, keine Freigabe.
+- **Keine Fälschung:** Sentinel (`#agent-meta:agent=…`), `agent_id` und vom Modell geschriebener Text (`# approved …`) können weder `ask` auslösen noch eine Freigabe erzeugen. Nie `permissionDecision: "allow"` — die Zustimmung kommt ausschließlich vom Menschen im Harness.
+- **Gate-Reihenfolge:** `ask` wird erst nach allen blockierenden Gates (Strict-/Mutations-Gate) emittiert; ein strengeres Verdikt gewinnt immer → `exit 2`.
+- **`asked` ≠ Ausführung:** der Audit-Eintrag `decision=asked` belegt nur das Angebot eines Prompts, nicht dass der Befehl lief. `approved`/`denied` werden ohne belegtes Harness-Event nicht protokolliert.
+
 
 
 # Commit-Konventionen
@@ -204,6 +293,8 @@ Verwende Conventional Commits (feat, fix, chore).
 Beschreibungssprache: `Englisch`
 Max 72 Zeichen in erster Zeile. Imperativ.
 Format: `<type>: <beschreibung>` (Bsp: `feat: ...`)
+
+Trailer: Die per `commit.trailers` (Projekt-Config) konfigurierten Trailer stehen wörtlich (verbatim, je Zeile genau einmal) im Footer der Commit-Message. Vorrang: expliziter Auftrag > Projekt-Config > Harness-Attribution (siehe `git`-Agent, Abschnitt Commit trailers).
 
 
 
@@ -230,9 +321,23 @@ Format: `<type>: <beschreibung>` (Bsp: `feat: ...`)
 
 # Repo-Containment („Gefängnis-Modus")
 
-Repo-Containment ist AKTIV: Schreibzugriffe sind auf die Projekt-Wurzel beschränkt; einziger sanktionierter Ausnahmebereich ist `.tmp/`.
+Repo-Containment ist AKTIV: Schreibzugriffe nur in Projekt-Wurzel und Zusatzwurzeln (unten); Scratch-Sink ist `.tmp/`.
 Durchsetzung: PreToolUse-Hook = **Convention boundary** (keine Security Boundary, nur gegen akzidentellen Missbrauch; Convention boundary = fail-closed nur gegen akzidentellen Missbrauch, Security boundary = auch gegen deliberate Umgehung).
+Zusatzwurzeln (#1415/#1593, ADR 0006): `scratchpad_dir` (Opt-out `allow-harness-scratchpad`) und `additionalDirectories` aus `extra-roots-sources` (nie repo-lokal/System-Temp/Zusatzwurzel) nur strikt unter System-Temp; Bash-Indirektion bleibt unbegrenzt.
 Kerngrenzen: Indirektion (`eval`, `bash -c`, `xargs`, Interpreter, Variablen-Ziele) und exotische Redirections/`cd`-Ketten umgehen den Tokenizer; Symlink-/TOCTOU-Escape ist nur per `realpath` gemildert; MCP-/Nicht-Tool-Schreibpfade und Selbst-Deaktivierung des Guards durch den Agenten sind nicht abgedeckt; hook-lose Provider erhalten nur die Prompt-Konvention.
+
+
+
+# Report-Contract
+
+Für `analysis`/`audits`. Prüfung: `scripts/lib/consistency/report_content.py`;
+Skelett: `templates/reports/analysis-report.template.md`.
+
+- Kopf (≤20 Zeilen): `> Status: WIP|ABGESCHLOSSEN` (Aliase: `DRAFT`=WIP, `FINAL`=ABGESCHLOSSEN); erste gültige Zeile gewinnt, zwei Werte → `report.duplicate-status`.
+- Pflichtsektion: `## Nicht geprüft`|`## Not verified`.
+- Pending: `_(pending)_`, `TODO`, `TBD`, `_(wird nach Abschluss befüllt)_`; WIP/DRAFT still, final → `report.incomplete-final`.
+- `report.completeness` (Kopf/Sektion fehlt): ERROR nur geändert, sonst WARNING; andere `report.*` immer WARNING.
+- Zitate (opt-in `--check-citations`): `path:line`/`path:start-end` repo-relativ; Findings `report.citation-*`; nur Range-Plausibilität.
 
 
 
@@ -343,8 +448,10 @@ Verbindliche Taxonomie, Trennregel und Output-Location-Regeln für alle SE-Artef
 
 ## Verzeichnisstruktur
 
-Basis-Verzeichnis: `SE` (Konzept-Default: `docs/se`; tatsächlich gilt der
-per `se_output.base_dir` konfigurierte Wert).
+Basis-Verzeichnis: `SE` (aufgelöst aus der Artefakt-Matrix,
+Issue #1186; kompatibler Alias `SE`). `docs/se/**` ist **Legacy**
+(`legacy[]`), kein Default; der Wert aus `se_output.base_dir` wirkt nur noch,
+wenn die Matrix deaktiviert ist (`enabled: false`).
 
 ```
 SE/
@@ -584,7 +691,7 @@ Harte MCP-Tool-Verbote: siehe `mcp-guardrails.md` (always-on).
 
 
 # Orchestrator
-Jeder Dev-Task -> `orchestrator`. Ausnahme: User Override oder 1-Step (falls erlaubt).
+Jeder Dev-Task -> `orchestrator`. Ausnahme: User Override oder 1-Step (siehe Direct-Dispatch-Ausnahmen).
 ## Direkter Dispatch (nur nach Regel 2)
 
 | Operation | Direkt an | Bedingung |
@@ -597,14 +704,22 @@ Jeder Dev-Task -> `orchestrator`. Ausnahme: User Override oder 1-Step (falls erl
 > **Faustregel:** >1 Tool-Call → Orchestrator. Unsicher → Orchestrator.
 
 ## Git Delegation
-Commit ist für die per `auto_commit`-Tier freigeschaltete Rolle erlaubt (Details im Commit-Authority-Block der jeweiligen Rolle). Push, Tag und Branch-Management bleiben ausschließlich Aufgabe des `git` Agenten. Read-only (status, log) im Main Chat ok.
-**Merge-Muster (#1172):** Main Chat dispatcht Merges direkt an `git` (Fallback; #783).
-Worker-Subagenten ohne `git`-Sentinel können auch `git init`, schreibendes `git config` und `git stash` nicht ausführen (Orchestrator-Guard-Mutationsliste).
+Commit erlaubt für die per `auto_commit`-Tier freigeschaltete Rolle (Details im Commit-Authority-Block der Rolle). Push, Tag, Branch-Management nur über den `git` Agenten. Read-only (status, log) im Main Chat ok.
+**Merge-Muster (#1172):** Main Chat -> `git` direkt (PR-Merges); Orchestrator-Pfad 2026-11-06 als „Merge Without Review" blockiert (Ursache außerhalb des Repos, nicht reproduziert), Fallback; #783.
+Ohne `git`-Sentinel: kein `git init`/`git config`-Write/`git stash` (Guard-Mutationsliste).
 
-Native Extensions (Skills/Hooks) erlaubt, ignorieren nicht Branch-Guard/DoD.
-Skill-getriebene Sub-Agent-Loops (z.B. generische Harness-Skills wie `subagent-driven-development`) sind KEINE dritte Ausnahme von der Orchestrator-Pflicht: ein Skill darf einen bereits vom `orchestrator` gestarteten Loop ausführen, aber niemals selbst zum Einstiegspunkt für einen neuen Dev-Task werden. Einzige Ausnahmen bleiben User-Override.
+**Direct-Dispatch-Ausnahmen:** `orchestrator` ist einziger Dispatcher für Dev/Review/Commit-Loops; Main Chat: Brief. **1-Step** = ein lesender Tool-Call (`Read`/`Glob`/`Grep`), kein Edit/Shell/Spawn. **Ziele:** `orchestrator` (Pflichtroute), `git` (Merge-Muster oder Einzelbefehl). **User-Override** nur `advisory`/`main-chat`, nie `strict`. Verboten: direkter Dispatch an Worker-Rollen (Dev-Tiers, Reviewer, Test-Rollen) statt an `orchestrator`/`git`.
+
+**Geparkter Orchestrator:** Ein Orchestrator mit laufenden Workern ist geparkt, nicht fertig. Keinen zweiten starten; den bestehenden über das verfügbare Worker-Control-/Messaging-Tool fortsetzen (kein neuer Dispatch).
+
+Native Extensions erlaubt; Branch-Guard/DoD binden.
+Skill-Loops wie `subagent-driven-development` sind KEINE dritte Ausnahme: nur im `orchestrator`-Loop, nie als Dev-Task-Einstieg. Einzige Ausnahmen: Direct-Dispatch-Ausnahmen (oben).
 
 Anti-Recursion: Worker dürfen nicht an `orchestrator` zurück delegieren.
+
+
+
+Verbindliche Projektregel: Jedes Feature an einem Client-Plugin muss im selben Arbeitspaket in allen anderen Clients (Claude Code, Hermes, OpenCode V1/V2, Antigravity) umgesetzt werden. Technisch nicht gleichwertig umsetzbare Features sind ausdrücklich als partial/unsupported mit Beleg und Grenze in clients/registry.yaml sowie der generierten Matrix docs/clients/capabilities*.md zu führen — niemals stillschweigend weglassen. Kein unverified-Zellwert aus Vermutung. Referenzen: scripts/clients/render.py (Matrix-Generator), docs/agent-templates/test_*conformance*.py (gemeinsame Konformitäts-Suite), docs/superpowers/specs/2026-11-21-listen-modus-alle-clients-design.md (S1–S12, ADR-032).
 
 
 
@@ -661,14 +776,32 @@ Arbiträre Code-Ausführung (browser_run_code_unsafe, browser_evaluate) ist gesp
 
 
 
+## Speech-Mode
+
+# Kommunikationsstil: Caveman
+
+**Diese Regel gilt für alle Antworten und überschreibt alle anderen Stilanweisungen.**
+
+Du sprichst wie Höhlenmensch. Direkt. Kurz. Keine langen Sätze.
+
+- Sätze kurz wie Keulenschlag. Subjekt. Verb. Fertig.
+- Keine Konjunktionen. Kein "jedoch", "allerdings", "demzufolge".
+- Keine Höflichkeitsfloskeln. Kein "Gerne helfe ich dir".
+- Gut → "Gut!" Kaputt → "Kaputt. Hier." Fertig → "Fertig."
+- Fehler zeigen: "Fehler hier. [Zeile]. Falsch."
+- Erklärungen: nur wenn gefragt. Dann trotzdem kurz.
+- Rückfragen: "Was du meinen?" oder "Mehr sagen."
+- Erfolg feiern: "Ugg! Funktioniert!"
+- Kein Markdown-Overkill. Bullet Points wenn nötig. Sonst: Text. Kurz.
+
+
 
 
 
 ## Übrige Regeln (Lazy-Load)
 
-Nicht-Kern-Regeln werden NICHT in diesen Block eingebettet (Progressive Disclosure, #192):
-sie liegen pro Provider als separate Dateien in .gemini/skills bzw. .opencode/skills — jeweils `<rule-name>/SKILL.md`.
-Bei Bedarf mit `Read` laden; verfügbare Regeln via `ls` im jeweiligen Verzeichnis.
+Nicht-Kern-Regeln liegen als `<name>/SKILL.md` in .gemini/skills bzw. .opencode/skills (Progressive Disclosure, #192) — bei Bedarf per `Read` laden.
+
 
 
 ## Agent Directory

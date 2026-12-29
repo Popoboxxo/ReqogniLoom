@@ -5,6 +5,7 @@ import pytest
 
 from application.base import ValidationError
 from application.workspace_snapshot_service import WorkspaceSnapshotService
+from auth_tenancy.models import UserRole
 from persistence.models import Requirement, Workspace
 from persistence.tests.factories import active_tenant, editor_ctx, make_requirement, make_workspace
 
@@ -40,6 +41,27 @@ def test_snapshot_round_trip_into_new_workspace() -> None:
         assert copied.title == "Snapshot Requirement"
         assert copied.id != original.id
         assert copied.artifact_id != original.artifact_id
+
+
+@pytest.mark.django_db
+def test_snapshot_import_into_new_workspace_grants_active_admin_role() -> None:
+    with active_tenant() as tenant:
+        source = make_workspace(tenant)
+        ctx = editor_ctx(tenant, source)
+        service = WorkspaceSnapshotService()
+        snapshot = service.export_snapshot(ctx=ctx, workspace_id=source.id)
+        result = service.import_snapshot(
+            ctx=ctx, snapshot=snapshot, new_workspace_name="Snapshot Admin Role Copy"
+        )
+
+        admin_role = UserRole.objects.get(
+            tenant_id=tenant.id,
+            workspace_id=result.workspace_id,
+            user_id=ctx.user_id,
+            role="admin",
+            suspended_at__isnull=True,
+        )
+        assert admin_role.is_active
 
 
 @pytest.mark.django_db

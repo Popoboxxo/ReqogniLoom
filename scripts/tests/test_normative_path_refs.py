@@ -48,7 +48,7 @@ REMOVED_DEAD_REFS = (
 # tracked separately; documented here so the generic scan stays meaningful.
 KNOWN_OUT_OF_SCOPE = frozenset({"docs/UMSETZUNGSPLAN_2026-07.md"})
 
-_PATH_RE = re.compile(r"(?<![\w/])((?:docs|\.claude|schemas)/[A-Za-z0-9_./-]+)")
+_PATH_RE = re.compile(r"(?<![\w/])((?:docs|\.claude|schemas)/[A-Za-z0-9_./*-]+)")
 _ANCHOR_RE = re.compile(r"AGENTS\.md#([\w-]+)")
 _HEADING_RE = re.compile(r"^#+[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 
@@ -78,13 +78,34 @@ def _is_placeholder(token: str) -> bool:
     return bool(re.search(r"<[^>]+>|NNN|\*|\.\.\.|YYYY|\{|\}", token))
 
 
+_TABLE_PATH_RE = re.compile(r"`((?:docs|\.claude|schemas)/[^`*\s]+)`")
+
+
+def _declared_artifact_paths(agents_text: str) -> set[str]:
+    """Output roots declared lazy in AGENTS.md's artifact-locations table.
+
+    The artifact-locations matrix declares ``mode: files`` classes whose
+    directory is created idempotently on first write. The table in AGENTS.md
+    is the tracked declaration of those roots, so their reference is valid
+    even before the first artifact is written into a clean checkout.
+    """
+    start = agents_text.find("## Klassen-Tabelle")
+    if start == -1:
+        return set()
+    end = agents_text.find("\n## ", start + 1)
+    section = agents_text[start:end if end != -1 else len(agents_text)]
+    return {match.group(1).rstrip("/") for match in _TABLE_PATH_RE.finditer(section)}
+
+
 def test_all_referenced_paths_exist() -> None:
     """Every `docs/…`, `.claude/…` and `schemas/…` ref resolves on disk."""
-    for source, text in _source_texts().items():
+    texts = _source_texts()
+    skipped = set(KNOWN_OUT_OF_SCOPE) | _declared_artifact_paths(texts[AGENTS])
+    for source, text in texts.items():
         missing = []
         for match in _PATH_RE.finditer(text):
             path = _normalise_path(match.group(1))
-            if not path or _is_placeholder(path) or path in KNOWN_OUT_OF_SCOPE:
+            if not path or _is_placeholder(path) or path in skipped:
                 continue
             if not (REPO_ROOT / path).exists():
                 missing.append(path)
