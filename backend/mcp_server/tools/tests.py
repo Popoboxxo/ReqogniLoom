@@ -1355,6 +1355,11 @@ class McpTestToolGroup(BaseToolGroup):
         ``TestRunService.list_test_runs`` additionally arms the tenant context
         before its query — a foreign-tenant run is invisible either way.
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.run_list"),
+            tool_name="test.run_list",
+        )
         workspace_id = require_uuid(params, "workspace_id")
         status = params.get("status")
         if status is not None and str(status) not in _VALID_RUN_STATUSES:
@@ -1388,6 +1393,11 @@ class McpTestToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """test.run_get — fetch a TestRun by UUID."""
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.run_get"),
+            tool_name="test.run_get",
+        )
         run_id = require_uuid(params, "run_id")
         try:
             tr = self._run_service.get_test_run(run_id, auth_context)
@@ -1428,6 +1438,11 @@ class McpTestToolGroup(BaseToolGroup):
         REQ-L2-MC-013: accepts run_id + list of results.
         Each result entry: {test_case_id, status, message?, duration_ms?}
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.run_report_results"),
+            tool_name="test.run_report_results",
+        )
         run_id = require_uuid(params, "run_id")
         results_raw = params.get("results", [])
 
@@ -1517,6 +1532,11 @@ class McpTestToolGroup(BaseToolGroup):
         endpoints already use, so MCP and REST callers observe identical
         aggregate-status semantics.
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.run_complete"),
+            tool_name="test.run_complete",
+        )
         run_id = require_uuid(params, "run_id")
         try:
             with mcp_audit_handoff():
@@ -1553,6 +1573,11 @@ class McpTestToolGroup(BaseToolGroup):
         recorded results stay immutable (finish a run with
         ``test.run_complete``).
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.run_update"),
+            tool_name="test.run_update",
+        )
         run_id = require_uuid(params, "run_id")
         name = params.get("name")
         if name is not None:
@@ -1629,6 +1654,11 @@ class McpTestToolGroup(BaseToolGroup):
         TraceLink back to the source requirement via
         AiDerivationService._write_derived_entity.
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.derive_from_requirement"),
+            tool_name="test.derive_from_requirement",
+        )
         requirement_id = require_uuid(params, "requirement_id")
         mode, policy = _parse_mode_policy(params)
 
@@ -1736,6 +1766,11 @@ class McpTestToolGroup(BaseToolGroup):
         Idempotent: a call that does not change the stored value bumps no
         version and writes no second revision, but is still audited.
         """
+        reject_unknown_params(
+            params,
+            allowed=self.schema_param_names("test.mark_reviewed"),
+            tool_name="test.mark_reviewed",
+        )
         tc_id = require_uuid(params, "test_case_id")
         reviewed = params.get("reviewed", True)
         if not isinstance(reviewed, bool):
