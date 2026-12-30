@@ -241,7 +241,8 @@ def check_mcp_key_rate_limit(request: HttpRequest, credential: str) -> float | N
     keys on a digest of whatever it is given, so every distinct value —
     including every invalid API key an attacker presents — would mint its own
     ``throttle_mcp_key_<sha256[:32]>`` cache key. A spray of random keys then
-    grows Redis without bound against ``maxmemory 256mb`` / ``noeviction``, and
+    grows Redis without bound against the configured Redis ``maxmemory`` /
+    ``noeviction``, and
     a 401 fills buckets before any authentication happens.
 
     An empty credential returns ``None`` immediately and touches no cache:

@@ -6,7 +6,7 @@ authenticating, for whatever value the caller presented. Because
 including every invalid — credential minted its own
 ``throttle_mcp_key_<sha256[:32]>`` cache entry: a single HTTP 401 filled a
 bucket, and a spray of random keys grew Redis without bound against
-``maxmemory 256mb`` / ``noeviction``.
+the configured Redis ``maxmemory`` / ``noeviction``.
 
 The fix splits the counters (``mcp_server.throttling``) and reorders the views:
 
