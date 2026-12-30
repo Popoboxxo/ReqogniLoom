@@ -236,6 +236,19 @@ def test_set_requires_an_item_type(group, ctx) -> None:
     assert result.error_code == "VALIDATION_ERROR"
 
 
+def test_set_requires_fields(group, ctx) -> None:
+    result = _call(
+        group,
+        "tree_display_config.set",
+        {"scope": "user", "item_type": "Requirement"},
+        ctx,
+    )
+
+    assert result.success is False
+    assert result.error_code == "VALIDATION_ERROR"
+    assert "fields" in result.message
+
+
 def test_set_requires_a_workspace_id_for_the_workspace_scope(group, ctx) -> None:
     result = _call(
         group,

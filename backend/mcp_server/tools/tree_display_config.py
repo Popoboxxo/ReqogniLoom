@@ -227,6 +227,8 @@ class TreeDisplayConfigToolGroup(BaseToolGroup):
             raise ParameterError("Parameter 'item_type' is required.")
         item_type = str(item_type).strip()
 
+        if "fields" not in params:
+            raise ParameterError("Parameter 'fields' is required (use null to reset).")
         fields = _parse_fields(params.get("fields"))
         workspace_id: UUID | None = optional_uuid(params, "workspace_id")
         if scope == SCOPE_WORKSPACE and workspace_id is None:
