@@ -1856,6 +1856,10 @@ class McpTestToolGroup(BaseToolGroup):
                 workspace_id=tc.artifact.workspace_id,
                 ctx=auth_context,
             )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ValidationError as exc:
             return validation_error(exc)
         except ValueError as exc:
