@@ -76,6 +76,7 @@ from application.services import (
     TraceLinkService,
     ValidationError,
 )
+from application.test_run_service import _UNSET
 from application.test_steps import normalize_steps, validate_steps
 from application.test_service import (
     normalize_test_type,
@@ -398,7 +399,7 @@ class McpTestToolGroup(BaseToolGroup):
         "test.outdate": "_handle_outdate",
         # #2334: REST DELETE parity; same soft-delete service as test.outdate
         # (`TestService.delete_test_case`), so it is an alias.
-        "test.delete": "_handle_outdate",
+        "test.delete": "_handle_delete",
         "test.reactivate": "_handle_reactivate",
     }
 
@@ -1603,18 +1604,21 @@ class McpTestToolGroup(BaseToolGroup):
                     "VALIDATION_ERROR",
                     "'ci_job_id' must be at most 255 characters.",
                 )
-        tested_artifact_version = params.get("tested_artifact_version")
-        if tested_artifact_version is not None:
-            tested_artifact_version = str(tested_artifact_version)
-            if len(tested_artifact_version) > 255:
-                return ToolResult.error(
-                    "VALIDATION_ERROR",
-                    "'tested_artifact_version' must be at most 255 characters.",
-                )
+        if "tested_artifact_version" in params:
+            tested_artifact_version = params["tested_artifact_version"]
+            if tested_artifact_version is not None:
+                tested_artifact_version = str(tested_artifact_version)
+                if len(tested_artifact_version) > 255:
+                    return ToolResult.error(
+                        "VALIDATION_ERROR",
+                        "'tested_artifact_version' must be at most 255 characters.",
+                    )
+        else:
+            tested_artifact_version = _UNSET
         if (
             name is None
             and ci_job_id is None
-            and tested_artifact_version is None
+            and "tested_artifact_version" not in params
         ):
             return ToolResult.error(
                 "VALIDATION_ERROR",
@@ -1815,11 +1819,27 @@ class McpTestToolGroup(BaseToolGroup):
         )
 
     # ------------------------------------------------------------------
-    # test.outdate
+    # test.outdate / test.delete
     # ------------------------------------------------------------------
 
-    def _handle_outdate(
+    def _handle_delete(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """test.delete — REST DELETE parity alias for test.outdate (M-2118)."""
+        return self._handle_outdate(
+            params=params,
+            auth_context=auth_context,
+            api_key=api_key,
+            tool_name="test.delete",
+        )
+
+    def _handle_outdate(
+        self,
+        *,
+        params: dict[str, Any],
+        auth_context: AuthContext,
+        api_key: str,
+        tool_name: str = "test.outdate",
     ) -> ToolResult:
         """test.outdate — soft-delete through TestService (write, audited).
 
@@ -1862,7 +1882,7 @@ class McpTestToolGroup(BaseToolGroup):
             operation="delete",
             entity_type="TestCase",
             entity_id=tc_id,
-            tool_name="test.outdate",
+            tool_name=tool_name,
             api_key=api_key,
             # REQ-L2-MC-012 provenance the domain entry does not carry; the
             # resolved reason rides along for audit-trail comparability.

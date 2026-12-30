@@ -311,7 +311,7 @@ def test_adr_supersede_delegates_with_the_successor() -> None:
 
 
 def test_test_run_update_forwards_only_the_metadata_fields() -> None:
-    from application.test_run_service import TestRunService
+    from application.test_run_service import TestRunService, _UNSET
     from mcp_server.tools.tests import McpTestToolGroup
 
     run_id = uuid.uuid4()
@@ -327,6 +327,28 @@ def test_test_run_update_forwards_only_the_metadata_fields() -> None:
 
     assert result.success, result.message
     assert update.call_args.kwargs["name"] == "renamed"
+    assert update.call_args.kwargs["tested_artifact_version"] is _UNSET
+
+
+def test_test_run_update_clears_tested_artifact_version_with_null() -> None:
+    """M-2114: explicit null must clear the field, not be treated as omitted."""
+    from application.test_run_service import TestRunService
+    from mcp_server.tools.tests import McpTestToolGroup
+
+    run_id = uuid.uuid4()
+    group = McpTestToolGroup()
+    with patch.object(
+        TestRunService, "update_test_run", return_value=SimpleNamespace(id=run_id)
+    ) as update, patch(
+        "mcp_server.tools.tests._test_run_to_dict", return_value={"id": str(run_id)}
+    ):
+        result = _run(
+            group,
+            "test.run_update",
+            {"run_id": str(run_id), "tested_artifact_version": None},
+        )
+
+    assert result.success, result.message
     assert update.call_args.kwargs["tested_artifact_version"] is None
 
 

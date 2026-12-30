@@ -36,6 +36,8 @@ from persistence.transactions import atomic_transaction
 
 logger = logging.getLogger(__name__)
 
+_UNSET = object()
+
 # Valid individual result statuses (REQ-L2-AS-030)
 VALID_RESULT_STATUSES = frozenset({"passed", "failed", "blocked", "not_run"})
 
@@ -128,12 +130,12 @@ class TestRunService(ServiceBase):
         ctx: AuthContext,
         name: str | None = None,
         ci_job_id: str | None = None,
-        tested_artifact_version: str | None = None,
+        tested_artifact_version: object = _UNSET,
     ) -> TestRun:
         """Update TestRun metadata.
 
-        #1269: ``tested_artifact_version`` uses the same ``None = leave
-        unchanged`` sentinel as ``name``/``ci_job_id``.
+        #1269: ``tested_artifact_version`` supports explicit clearing via
+        ``None``; omit the argument (or pass ``_UNSET``) to leave it unchanged.
         """
         self._set_tenant_context(ctx)
         self._assert_write_permission(ctx)
@@ -146,7 +148,7 @@ class TestRunService(ServiceBase):
             test_run.name = name
         if ci_job_id is not None:
             test_run.ci_job_id = ci_job_id
-        if tested_artifact_version is not None:
+        if tested_artifact_version is not _UNSET:
             test_run.tested_artifact_version = tested_artifact_version
 
         test_run.save()

@@ -89,6 +89,25 @@ def _iso(value: Any) -> str | None:
     return value
 
 
+def _coerce_bool(value: Any, default: bool = False) -> bool:
+    """Coerce a JSON/MCP bool-ish value to a real bool.
+
+    MCP clients may send ``"false"``/``"0"`` as strings; plain ``bool("false")``
+    would incorrectly return ``True`` (M-1240).
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes"}:
+            return True
+        if normalized in {"false", "0", "no", ""}:
+            return False
+    if value is None:
+        return default
+    return bool(value)
+
+
 def _parse_due_date(value: Any) -> datetime | None:
     """Normalise the wire ``due_date`` (string/null/datetime) to a datetime.
 
@@ -760,7 +779,7 @@ class WorkItemToolGroup(BaseToolGroup):
                 workspace_id=workspace_id,
                 ctx=auth_context,
                 document_id=document_id,
-                include_deleted=bool(params.get("include_outdated", False)),
+                include_deleted=_coerce_bool(params.get("include_outdated", False)),
             )
         except ValidationError as exc:
             return _validation_error(exc)
