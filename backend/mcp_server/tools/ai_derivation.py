@@ -86,7 +86,7 @@ from application.ai_derivation_service import (
     LlmResponseError,
     draft_failure,
 )
-from application.base import NotFoundError, ValidationError
+from application.base import NotFoundError, PermissionDeniedError, ValidationError
 from application.requirement_service import RequirementService
 from application.risk_service import RiskService
 from auth_tenancy.context import AuthContext
@@ -690,12 +690,26 @@ class AiDerivationToolGroup(BaseToolGroup):
         # Codeberg #313: suppress allocate()'s single internal _audit() call
         # (via create_trace_link, same TraceLink) — write_mcp_audit below is
         # the sole entry.
-        with mcp_audit_handoff():
-            link = TraceLinkService().allocate(
-                requirement_id=requirement_id,
-                architecture_element_id=UUID(top_choice),
-                ctx=auth_context,
+        try:
+            top_choice_uuid = UUID(str(top_choice))
+        except (ValueError, AttributeError, TypeError):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Suggested architecture element id is invalid.",
             )
+        try:
+            with mcp_audit_handoff():
+                link = TraceLinkService().allocate(
+                    requirement_id=requirement_id,
+                    architecture_element_id=top_choice_uuid,
+                    ctx=auth_context,
+                )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         write_mcp_audit(
             ctx=auth_context,
             # #626: this tool creates exactly one new entity per audit call -- reuse "create", the REST pendant.
