@@ -760,6 +760,9 @@ class WorkItemToolGroup(BaseToolGroup):
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except Exception as exc:  # noqa: BLE001 — masked to the client, logged here
+            _log_unexpected("work_item.read", exc)
+            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
         return ToolResult.ok({"work_item": _work_item_to_dict(item)})
 
     def _handle_query(

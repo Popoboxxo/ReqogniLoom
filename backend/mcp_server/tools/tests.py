@@ -1297,10 +1297,17 @@ class McpTestToolGroup(BaseToolGroup):
         # #1269: optional artifact revision the run is pinned to.
         tested_artifact_version = params.get("tested_artifact_version")
         test_case_ids_raw = params.get("test_case_ids", [])
+        if test_case_ids_raw is None:
+            test_case_ids_raw = []
+        if not isinstance(test_case_ids_raw, list):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "test_case_ids must be a list of valid UUIDs.",
+            )
 
         try:
             test_case_ids = [UUID(str(tc)) for tc in test_case_ids_raw]
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, TypeError):
             return ToolResult.error(
                 "VALIDATION_ERROR",
                 "test_case_ids must be a list of valid UUIDs.",
