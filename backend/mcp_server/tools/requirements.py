@@ -423,7 +423,7 @@ class RequirementsToolGroup(BaseToolGroup):
         # #2334: REST DELETE parity. The backing service is the same
         # soft-delete as requirement.outdate (`RequirementService.
         # delete_requirement`), so this is an alias, not a second operation.
-        "requirement.delete": "_handle_outdate",
+        "requirement.delete": "_handle_delete",
         "requirement.reactivate": "_handle_reactivate",
         "requirement.release": "_handle_release",
         "requirement.acceptance_criteria.get": "_handle_acceptance_criteria_get",
@@ -1166,11 +1166,27 @@ class RequirementsToolGroup(BaseToolGroup):
         })
 
     # ------------------------------------------------------------------
-    # requirement.outdate
+    # requirement.outdate / requirement.delete
     # ------------------------------------------------------------------
 
-    def _handle_outdate(
+    def _handle_delete(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """requirement.delete — REST DELETE parity alias for requirement.outdate."""
+        return self._handle_outdate(
+            params=params,
+            auth_context=auth_context,
+            api_key=api_key,
+            tool_name="requirement.delete",
+        )
+
+    def _handle_outdate(
+        self,
+        *,
+        params: dict[str, Any],
+        auth_context: AuthContext,
+        api_key: str,
+        tool_name: str = "requirement.outdate",
     ) -> ToolResult:
         """requirement.outdate — soft-delete through RequirementService (write, audited).
 
@@ -1204,7 +1220,7 @@ class RequirementsToolGroup(BaseToolGroup):
             operation="delete",
             entity_type="Requirement",
             entity_id=req_id,
-            tool_name="requirement.delete",
+            tool_name=tool_name,
             api_key=api_key,
             # REQ-L2-MC-012 provenance the domain entry above does not carry
             # (tool name + api-key hash); the resolved reason rides along so
