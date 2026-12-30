@@ -37,6 +37,7 @@ from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
+    reject_unknown_params,
     require_uuid,
 )
 from se_metrics.registry import VALID_METRIC_TIMEFRAMES
@@ -158,12 +159,22 @@ class MetricsToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """metrics.catalog — the available statistics (read-only)."""
+        reject_unknown_params(
+            params,
+            self.schema_param_names("metrics.catalog"),
+            "metrics.catalog",
+        )
         return ToolResult.ok(get_metric_catalog())
 
     def _handle_get(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """metrics.get — the requested statistics' values (read-only)."""
+        reject_unknown_params(
+            params,
+            self.schema_param_names("metrics.get"),
+            "metrics.get",
+        )
         # Required in the schema; the dispatcher has already resolved and gated
         # the workspace before this handler runs.
         workspace_id = require_uuid(params, "workspace_id")
