@@ -1444,6 +1444,11 @@ class McpTestToolGroup(BaseToolGroup):
         # Validate each entry
         normalized: list[dict] = []
         for entry in results_raw:
+            if not isinstance(entry, dict):
+                return ToolResult.error(
+                    "VALIDATION_ERROR",
+                    "Each result entry must be an object.",
+                )
             tc_id = entry.get("test_case_id")
             if not tc_id:
                 return ToolResult.error(

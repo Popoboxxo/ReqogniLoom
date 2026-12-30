@@ -821,6 +821,21 @@ def test_run_report_results_rejects_invalid_result_status(caller):
     assert result.error_code == "VALIDATION_ERROR"
 
 
+def test_run_report_results_rejects_non_dict_entry(caller):
+    """Each result entry must be an object."""
+    _tenant, _workspace, ctx = caller
+    group = McpTestToolGroup()
+    result = _exec(
+        group,
+        "test.run_report_results",
+        {"run_id": str(uuid4()), "results": [1]},
+        ctx,
+    )
+
+    assert result.success is False
+    assert result.error_code == "VALIDATION_ERROR"
+
+
 def test_mark_reviewed_rejects_non_boolean(caller):
     """`reviewed` is a strict boolean; nothing else reaches the service."""
     group = McpTestToolGroup()
