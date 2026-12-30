@@ -42,6 +42,7 @@ from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
     optional_uuid,
+    reject_unknown_params,
     require_admin_tier,
 )
 from persistence.errors import PermissionDeniedError, ValidationError
@@ -177,6 +178,11 @@ class TreeDisplayConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """tree_display_config.get — the effective / per-level selection."""
+        reject_unknown_params(
+            params,
+            self.schema_param_names("tree_display_config.get"),
+            "tree_display_config.get",
+        )
         scope = str(params.get("scope") or "effective").strip().lower()
         if scope not in _READ_SCOPES:
             raise ParameterError(
@@ -217,6 +223,11 @@ class TreeDisplayConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """tree_display_config.set — store/reset one level's selection."""
+        reject_unknown_params(
+            params,
+            self.schema_param_names("tree_display_config.set"),
+            "tree_display_config.set",
+        )
         scope = str(params.get("scope") or "").strip().lower()
         if scope not in WRITABLE_SCOPES:
             raise ParameterError(
