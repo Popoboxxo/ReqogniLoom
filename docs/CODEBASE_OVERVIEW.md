@@ -2,8 +2,8 @@
 
 > **Zweck:** Code-genaues Inventar der `backend/`- und `frontend/`-Bereiche (exportierte API, Module, Flows) als Nachschlagewerk für Mitwirkende und Agenten. Kein Wunschzustand, kein Architektur-Entwurf — nur was im Repository steht.
 > **Stand:** `1.9.0-beta.18` (Beta-Ziel; Code-Stand des vermessenen Checkouts: `1.9.0-beta.18`)
-> **Letzte Aktualisierung:** 2026-12-12
-> **Datenquelle:** eigener Checkout von `main` (Basis `6952ab165`), Dateien und Manifeste direkt gelesen (u. a. `docs/agent-templates/tool-manifest.json`, `.github/workflows/ci.yml`, `backend/application/*`, `backend/workflow/item_types.py`, `frontend/src/components/*`); die generierte Funktions- und Artefakt-Inventur steht in [`FEATURE_CATALOG.md`](FEATURE_CATALOG.md); Testzahlen sind Dateizahlen, keine Testergebnisse
+> **Letzte Aktualisierung:** 2026-12-29
+> **Datenquelle:** eigener Checkout von `main` (Basis `6952ab165`), Dateien und Manifeste direkt gelesen (u. a. `docs/agent-templates/tool-manifest.json`, `.github/workflows/ci.yml`, `backend/application/*`, `backend/workflow/item_types.py`, `frontend/src/components/*`); die generierte Funktions- und Artefakt-Inventur steht in [`FEATURE_CATALOG.md`](FEATURE_CATALOG.md); Testzahlen sind Dateizahlen, keine Testergebnisse; Snapshot-Import-Rolle gegen `backend/application/workspace_snapshot_service.py` und `backend/application/tests/test_workspace_snapshot_service.py` geprüft
 > **Validierung:** keine vollständigen Testläufe in diesem Durchgang — der `manage.py check`-Stand und die pytest-/Playwright-Ergebnisse gehören in den Release-Report, nicht in dieses Inventar. Gelaufen sind nur die Host-Drift-Guards `scripts/tests/test_doc_number_drift.py` und `scripts/tests/test_feature_catalog_drift.py` (grün)
 
 ---
@@ -442,6 +442,7 @@ from application.change_request_service import ChangeRequestService
 - `artifact_diff_service.py` — `ArtifactDiffService` (COMP-AS-019, v1.1 Feld-Level-Diff)
 - `memory_admin_service.py` — `MemoryAdminService` (v1.2, Memory Admin UI Phasen 1+5: Workspace-Übersicht, Löschen, Visualisierung)
 - `memory_settings_service.py` — `MemorySettingsService` (v1.2, Memory Admin UI Phase 3: System-Settings-Override)
+- `workspace_snapshot_service.py` — `WorkspaceSnapshotService`: versionierter Snapshot-Export/-Import (`export_snapshot`/`import_snapshot`, Checksum-Prüfung, ID-Remap) für bestehende oder neu angelegte Workspaces (`new_workspace_name`); legt beim Import in einen neuen Workspace die `admin`-`UserRole` des importierenden Nutzers aktiv an (kein 403 nach dem Import; Test `test_snapshot_import_into_new_workspace_grants_active_admin_role`)
 
 **Signature (Beispiel):**
 ```python
