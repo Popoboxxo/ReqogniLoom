@@ -90,12 +90,16 @@ fi
 wait_ready() {
   local container="$1" i
   for i in $(seq 1 60); do
-    if docker exec "${container}" pg_isready -U smoke -d smoke >/dev/null 2>&1; then
+    # pg_isready alone is not enough: during initdb Postgres can accept a
+    # readiness probe briefly before the final restart. Require a real query to
+    # succeed so schema creation does not hit the initdb shutdown window.
+    if docker exec "${container}" pg_isready -U smoke -d smoke >/dev/null 2>&1 \
+      && docker exec "${container}" psql -U smoke -d smoke -tAc 'SELECT 1' >/dev/null 2>&1; then
       return 0
     fi
     sleep 2
   done
-  echo "ERROR: ${container} did not become ready within 120s" >&2
+  echo "ERROR: ${container} did not become query-ready within 120s" >&2
   return 1
 }
 
