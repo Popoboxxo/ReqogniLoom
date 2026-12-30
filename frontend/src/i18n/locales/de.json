@@ -2094,7 +2094,7 @@
     "title": "CSV-Export",
     "entityType": "Entitätstyp",
     "errorGeneric": "Export fehlgeschlagen.",
-    "reqifHint": "Exportiert die Artefakte dieses Workspace als ReqIF-1.2-Datei.",
+    "reqifHint": "Exportiert ein ReqIF-1.2-Austausch-Subset (Needs, Requirements, TraceLinks) für DOORS/Polarion. Kein vollständiges Backup und kein Round-Trip — für vollständige Backups Workspace-Snapshot oder DB-Restore nutzen.",
     "download": "Exportieren",
     "downloadReqif": "ReqIF exportieren",
     "downloading": "Exportiere..."

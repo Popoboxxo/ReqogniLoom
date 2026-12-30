@@ -60,7 +60,7 @@ _EXPECTED_SPLIT_MODULES = {
     "views_io",
     "views_catalog",
 }
-_EXPECTED_LAZY_COUNT = 121
+_EXPECTED_LAZY_COUNT = 122
 
 #: Sorted snapshot of every module-level binding the pre-lazy facade exposed
 #: (imports + ``logger`` + ``__all__``), extracted from the previous static
@@ -126,7 +126,7 @@ _LEGACY_SURFACE_NAMES: tuple[str, ...] = (
     "RollbackError", "RollbackForbiddenError", "RollbackNotApprovedError",
     "RollbackPlanStaleError", "RollbackTooLargeError", "SearchService",
     "SearchViewSet", "SimilarRequirementSerializer", "SimilarTraceLinkSerializer",
-    "SnapshotExportView", "SnapshotImportView", "StakeholderNeedSerializer",
+    "SnapshotExportView", "SnapshotImportStatusView", "SnapshotImportView", "StakeholderNeedSerializer",
     "StakeholderNeedViewSet", "StandardPagination", "SuppressionExpiredError",
     "TestCaseSerializer", "TestCaseViewSet", "TestPlanViewSet",
     "TestRunResultBulkSerializer", "TestRunResultSerializer", "TestRunSerializer",

@@ -441,6 +441,7 @@ _LAZY_EXPORT_GROUPS: dict[str, tuple[str, ...]] = {
         "GenericEntityExportView",
         "SnapshotExportView",
         "SnapshotImportView",
+        "SnapshotImportStatusView",
         "ZipSnapshotExportDownloadView",
         "ZipSnapshotExportStartView",
         "ZipSnapshotExportStatusView",

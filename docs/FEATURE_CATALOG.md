@@ -51,7 +51,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 203 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 204 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 187 | Decorators × Router-Präfix |
@@ -550,6 +550,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/workspaces/{pk}/import/csv/` | `CsvImportView` |
 | `/api/v1/workspaces/{pk}/import/reqif/` | `ReqifImportView` |
 | `/api/v1/workspaces/{pk}/import/snapshot/` | `SnapshotImportView` |
+| `/api/v1/workspaces/{pk}/import/snapshot/{task_id}/status/` | `SnapshotImportStatusView` |
 | `/api/v1/workspaces/{workspace_id}/architecture/decompose/` | `WorkspaceArchitectureDecomposeView` |
 | `/api/v1/workspaces/{workspace_id}/architecture/decompose/commit/` | `WorkspaceArchitectureDecomposeCommitView` |
 | `/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/` | `WorkspaceAttributeDefinitionView` |

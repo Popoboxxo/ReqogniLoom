@@ -11019,6 +11019,23 @@
       ],
       "responseCodes": [
         "200",
+        "202",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/workspaces/{id}/import/snapshot/{task_id}/status/",
+      "operationId": "workspaces_import_snapshot_status_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
         "400",
         "401",
         "403",
