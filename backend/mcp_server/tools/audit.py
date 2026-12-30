@@ -1580,6 +1580,7 @@ class AuditToolGroup(BaseToolGroup):
                 "entity_id": str(snapshot.entity_id),
                 "previous_retry_count": snapshot.retry_count,
             },
+            fail_closed=True,
         )
 
         return ToolResult.ok(

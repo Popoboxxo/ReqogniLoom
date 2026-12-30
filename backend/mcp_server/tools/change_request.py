@@ -420,8 +420,14 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
 
         cr_id = require_uuid(params, "id")
         require_uuid(params, "workspace_id")
-        page = int(params.get("findings_page") or 1)
-        page_size = int(params.get("findings_page_size") or 25)
+        try:
+            page = int(params.get("findings_page") or 1)
+            page_size = int(params.get("findings_page_size") or 25)
+        except (TypeError, ValueError):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "findings_page and findings_page_size must be integers.",
+            )
 
         from application.change_request_impact_context_service import (
             ChangeRequestImpactContextService,
@@ -445,8 +451,14 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
 
         cr_id = require_uuid(params, "id")
         require_uuid(params, "workspace_id")
-        page = int(params.get("page") or 1)
-        page_size = int(params.get("page_size") or 25)
+        try:
+            page = int(params.get("page") or 1)
+            page_size = int(params.get("page_size") or 25)
+        except (TypeError, ValueError):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "page and page_size must be integers.",
+            )
         disposition = params.get("disposition")
         if disposition is not None and not isinstance(disposition, str):
             raise ParameterError("'disposition' must be a string")
@@ -563,6 +575,8 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
                 ),
             )
 
+        run = (payload or {}).get("run") or {}
+        policy = (payload or {}).get("policy") or {}
         write_mcp_audit(
             ctx=auth_context,
             operation="impact.analyze",
@@ -572,13 +586,13 @@ class ChangeRequestToolGroup(GenericCrudToolGroup):
             api_key=api_key,
             details={
                 "workspace_id": str(workspace_id),
-                "run_id": payload["run"]["id"],
-                "roots_source": payload["run"]["roots_source"],
-                "root_item_ids": payload["run"]["root_item_ids"],
+                "run_id": run.get("id"),
+                "roots_source": run.get("roots_source"),
+                "root_item_ids": run.get("root_item_ids"),
                 "force": bool(force),
-                "policy": payload["policy"]["effective"],
-                "clamped": payload["policy"]["clamped"],
-                "truncated": payload["run"]["truncated"],
+                "policy": policy.get("effective"),
+                "clamped": policy.get("clamped"),
+                "truncated": run.get("truncated"),
             },
         )
         return ToolResult.ok(payload)

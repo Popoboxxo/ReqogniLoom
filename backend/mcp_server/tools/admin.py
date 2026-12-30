@@ -644,7 +644,12 @@ class AdminToolGroup(BaseToolGroup):
                 auth_context=auth_context,
                 api_key=api_key,
             )
-        # Fallthrough for shared namespace
+        # Fallthrough for shared namespace (workspace.* only; M-1751).
+        if not tool_name.startswith("workspace."):
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                f"Unknown tool: {tool_name!r}.",
+            )
         return self._cross_cutting.execute_tool(
             tool_name=tool_name,
             params=params,
@@ -832,6 +837,7 @@ class AdminToolGroup(BaseToolGroup):
         Data is preserved; the workspace can be reactivated later.
         Requires admin role — enforced inside ``WorkspaceService``.
         """
+        reject_unknown_params(params, ["workspace_id"], "workspace.close")
         workspace_id = require_uuid(params, "workspace_id")
 
         try:
@@ -869,6 +875,7 @@ class AdminToolGroup(BaseToolGroup):
         Sets ``is_active=True`` and clears ``closed_at``/``closed_by``.
         Requires admin role — enforced inside ``WorkspaceService``.
         """
+        reject_unknown_params(params, ["workspace_id"], "workspace.reactivate")
         workspace_id = require_uuid(params, "workspace_id")
 
         try:
@@ -908,6 +915,9 @@ class AdminToolGroup(BaseToolGroup):
         ``WorkspaceService.delete_workspace``. The MCP wrapper does NOT
         duplicate the validation; it only forwards the parameter.
         """
+        reject_unknown_params(
+            params, ["workspace_id", "confirmation_text"], "workspace.delete"
+        )
         workspace_id = require_uuid(params, "workspace_id")
         confirmation_text = require_param(params, "confirmation_text")
 
@@ -1017,12 +1027,20 @@ class AdminToolGroup(BaseToolGroup):
                     "VALIDATION_ERROR", "Parameter 'expected_version' must be an integer."
                 )
 
-        workspace = self._service.update_metadata(
-            auth_context,
-            workspace_id,
-            expected_version=expected_version,
-            **fields,
-        )
+        try:
+            with mcp_audit_handoff():
+                workspace = self._service.update_metadata(
+                    auth_context,
+                    workspace_id,
+                    expected_version=expected_version,
+                    **fields,
+                )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(
             ctx=auth_context,
@@ -1076,6 +1094,12 @@ class AdminToolGroup(BaseToolGroup):
                 "PERMISSION_DENIED",
                 "Workspace not found in the caller's tenant.",
             )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(
             ctx=auth_context,
@@ -1114,7 +1138,14 @@ class AdminToolGroup(BaseToolGroup):
                 "Parameter 'tiers' must be the complete ordered ladder (a list).",
             )
 
-        entries = TierLadderService().replace(workspace_id, tiers, auth_context)
+        try:
+            entries = TierLadderService().replace(workspace_id, tiers, auth_context)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(
             ctx=auth_context,
@@ -1175,12 +1206,19 @@ class AdminToolGroup(BaseToolGroup):
                 "Admin role required to change the review policy.",
             )
 
-        policy = SettingsService().update_review_policy(
-            auth_context,
-            workspace_id=str(workspace_id),
-            mode=mode,
-            min_confidence=min_confidence,
-        )
+        try:
+            policy = SettingsService().update_review_policy(
+                auth_context,
+                workspace_id=str(workspace_id),
+                mode=mode,
+                min_confidence=min_confidence,
+            )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
         write_mcp_audit(
             ctx=auth_context,
             operation="workspace.set_review_policy",
@@ -1231,14 +1269,21 @@ class AdminToolGroup(BaseToolGroup):
                 "Admin role required to change context graph settings.",
             )
 
-        dto = context_service.update_settings(
-            workspace_id,
-            auth_context,
-            enabled=enabled,
-            enabled_generators=(
-                [str(item) for item in generators] if generators is not None else None
-            ),
-        )
+        try:
+            dto = context_service.update_settings(
+                workspace_id,
+                auth_context,
+                enabled=enabled,
+                enabled_generators=(
+                    [str(item) for item in generators] if generators is not None else None
+                ),
+            )
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(
             ctx=auth_context,
@@ -1289,7 +1334,14 @@ class AdminToolGroup(BaseToolGroup):
                 "Admin role required to rebuild the context graph.",
             )
 
-        context_service.trigger_manual_rebuild(workspace_id, auth_context)
+        try:
+            context_service.trigger_manual_rebuild(workspace_id, auth_context)
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         write_mcp_audit(
             ctx=auth_context,
@@ -1315,12 +1367,17 @@ class AdminToolGroup(BaseToolGroup):
         decomposition_link_type, default_link_type, language.
         No audit is written (read-only tool).
         """
+        reject_unknown_params(params, ["workspace_id"], "workspace.get_preferences")
         workspace_id = require_uuid(params, "workspace_id")
 
         try:
             workspace = self._service.get_workspace(workspace_id, auth_context)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except ValidationError as exc:
+            return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         return ToolResult.ok({
             "result": {

@@ -114,6 +114,7 @@ from mcp_server.tools.ai_derivation import (
     _parse_mode_policy,
 )
 from mcp_server.tools.base import (
+    coerce_bool,
     BaseToolGroup,
     validation_error,
     ParameterError,
@@ -913,7 +914,7 @@ class McpTestToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "Parameter 'workspace_id' is required for test.query.",
             )
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
         try:
             test_cases = list(
                 self._service.list_test_cases(

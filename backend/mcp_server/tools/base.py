@@ -93,6 +93,24 @@ def require_uuid(params: dict[str, Any], name: str) -> UUID:
         raise ParameterError(f"Parameter '{name}' is not a valid UUID: '{val}'")
 
 
+
+def coerce_bool(value: Any, default: bool = False) -> bool:
+    """Coerce a JSON/MCP bool-ish value to bool.
+
+    MCP clients may send "false"/"0" as strings; plain bool("false") is True.
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes"}:
+            return True
+        if normalized in {"false", "0", "no", ""}:
+            return False
+    if value is None:
+        return default
+    return bool(value)
+
 def parse_pagination(
     params: dict[str, Any],
     *,

@@ -909,7 +909,12 @@ class RequirementsToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "Parameter 'workspace_id' is required for requirement.query.",
             )
-        include_outdated = bool(params.get("include_outdated", False))
+        raw_outdated = params.get("include_outdated", False)
+        include_outdated = (
+            raw_outdated
+            if isinstance(raw_outdated, bool)
+            else str(raw_outdated).strip().lower() == "true"
+        )
         status = params.get("status") or None
         search = params.get("search") or None
         allocated = params.get("allocated")
@@ -1199,7 +1204,7 @@ class RequirementsToolGroup(BaseToolGroup):
             operation="delete",
             entity_type="Requirement",
             entity_id=req_id,
-            tool_name="requirement.outdate",
+            tool_name="requirement.delete",
             api_key=api_key,
             # REQ-L2-MC-012 provenance the domain entry above does not carry
             # (tool name + api-key hash); the resolved reason rides along so

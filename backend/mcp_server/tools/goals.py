@@ -424,7 +424,12 @@ class GoalToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         workspace_id = require_uuid(params, "workspace_id")
-        include_archived = bool(params.get("include_archived", False))
+        raw_archived = params.get("include_archived", False)
+        include_archived = (
+            raw_archived
+            if isinstance(raw_archived, bool)
+            else str(raw_archived).strip().lower() == "true"
+        )
         goals = GoalService().list_current(
             workspace_id, auth_context, include_archived=include_archived
         )

@@ -46,6 +46,7 @@ from application.base import ReleaseStateError, ReleaseTooLargeError
 from application.release_service import ReleaseService
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    coerce_bool,
     BaseToolGroup,
     artifact_custom_fields,
     mcp_audit_handoff,
@@ -461,7 +462,7 @@ class ArchitectureToolGroup(BaseToolGroup):
                 "VALIDATION_ERROR",
                 "Parameter 'workspace_id' is required for architecture.query.",
             )
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
         try:
             elements = self._service.list_architecture_elements(
                 workspace_id, auth_context, include_deleted=include_outdated
