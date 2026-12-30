@@ -886,3 +886,28 @@ def test_masked_failure_is_logged_with_the_tool_name(
     assert records[0].exc_info is not None
     assert "work_item.query" in records[0].getMessage()
     assert "TOKEN-NOT-LOGGED" not in caplog.text
+
+
+def test_query_coerces_string_false_include_outdated(
+    e2e_workspace, e2e_api_key_member, document
+) -> None:
+    """M-1240: string "false" must not be treated as truthy."""
+    workspace_id = str(e2e_workspace.id)
+    created = _create(e2e_api_key_member, workspace_id, str(document.id))
+    assert created.success is True, created.message
+    item_id = created.data["work_item"]["id"]
+
+    out = _dispatch(
+        "work_item.outdate",
+        {"id": item_id, "change_reason": "cleanup"},
+        e2e_api_key_member,
+    )
+    assert out.success is True, out.message
+
+    listed = _dispatch(
+        "work_item.query",
+        {"workspace_id": workspace_id, "include_outdated": "false"},
+        e2e_api_key_member,
+    )
+    assert listed.success is True, listed.message
+    assert all(item["id"] != item_id for item in listed.data["work_items"])
