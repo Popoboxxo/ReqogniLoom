@@ -54,6 +54,7 @@ from application.base import (
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    reject_unknown_params,
     BaseToolGroup,
     McpAuditWriteError,
     ParameterError,
@@ -241,6 +242,7 @@ class BackupToolGroup(BaseToolGroup):
             reason       — free-form change-reason text (stored in metadata).
             backup_type  — ``"full"`` (default) or ``"partial"``.
         """
+        reject_unknown_params(params, self.schema_param_names("admin.backup_create"), "admin.backup_create")
         # Optional parameters
         reason_raw = params.get("reason")
         reason: str | None = None
@@ -334,6 +336,7 @@ class BackupToolGroup(BaseToolGroup):
             limit        — cap the number of returned rows (1..1000, default 100).
             offset       — skip the first N rows (default 0).
         """
+        reject_unknown_params(params, self.schema_param_names("admin.backup_list"), "admin.backup_list")
         # Optional filters — validate against model choices, applied
         # in-process (the service signature does not expose them).
         status_filter = params.get("status")
@@ -431,6 +434,7 @@ class BackupToolGroup(BaseToolGroup):
             target_tenant      — explicit RLS tenant UUID (default caller's).
             target_workspace   — destination workspace UUID in that tenant.
         """
+        reject_unknown_params(params, self.schema_param_names("admin.restore"), "admin.restore")
         backup_id = require_uuid(params, "backup_id")
 
         # require_param raises ParameterError if missing/empty; the
