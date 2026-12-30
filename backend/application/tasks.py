@@ -750,3 +750,78 @@ def sweep_reaction_jobs() -> int:
     except Exception:  # noqa: BLE001 — beat task must never crash the loop
         logger.exception("sweep_reaction_jobs failed")
         return 0
+
+
+@shared_task(bind=True, name="application.import_workspace_snapshot")
+def import_workspace_snapshot(
+    self,
+    *,
+    tenant_id: str,
+    user_id: str,
+    active_roles: list[str] | None = None,
+    source_workspace_id: str | None = None,
+    target_workspace_id: str | None = None,
+    snapshot: dict[str, Any],
+    new_workspace_name: str | None = None,
+    dry_run: bool = False,
+    conflict_mode: str = "version-guard",
+) -> dict[str, Any]:
+    """Run a workspace snapshot import off the web request thread (issue #2678).
+
+    The synchronous REST endpoint killed gunicorn workers on large workspaces.
+    Only primitive ids and the snapshot payload cross the queue boundary; the
+    worker re-arms tenant isolation before the first query.
+    """
+    from uuid import UUID
+
+    from application.workspace_snapshot_service import WorkspaceSnapshotService
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from persistence.middleware import clear_request_tenant, set_request_tenant
+    from persistence.tenancy import TenantContext
+
+    tenant_was_set = TenantContext.is_set()
+    try:
+        set_request_tenant(tenant_id)
+        ctx = AuthContext(
+            user_id=UUID(str(user_id)),
+            tenant_id=UUID(str(tenant_id)),
+            active_roles=tuple(active_roles or ()),
+            auth_method=AuthMethod.BEARER_TOKEN,
+            workspace_id=UUID(str(source_workspace_id)) if source_workspace_id else None,
+        )
+        result = WorkspaceSnapshotService().import_snapshot(
+            ctx=ctx,
+            snapshot=snapshot,
+            target_workspace_id=target_workspace_id,
+            new_workspace_name=new_workspace_name,
+            dry_run=dry_run,
+            conflict_mode=conflict_mode,
+        )
+        return {
+            "success": result.success,
+            "workspace_id": str(result.workspace_id),
+            "created": result.created,
+            "updated": result.updated,
+            "skipped": result.skipped,
+            "reconciled": result.reconciled,
+            "dry_run": result.dry_run,
+            "warnings": result.warnings,
+            "id_map": result.id_map,
+        }
+    except Exception:  # noqa: BLE001 — re-raised so Celery records FAILURE
+        logger.exception(
+            "import_workspace_snapshot failed (workspace=%s, tenant=%s)",
+            source_workspace_id,
+            tenant_id,
+        )
+        raise
+    finally:
+        # #522: under CELERY_TASK_ALWAYS_EAGER the body runs inline on the
+        # caller's thread — snapshot first, never clear the caller's tenant.
+        if not tenant_was_set and TenantContext.is_set():
+            try:
+                clear_request_tenant()
+            except Exception:  # noqa: BLE001 — teardown must not mask the cause
+                logger.exception(
+                    "import_workspace_snapshot could not reset the tenant context"
+                )

@@ -741,7 +741,7 @@ function CsvExportSection({
             disabled={isExportingReqif}
             title={t(
               "export.reqifHint",
-              "Exports the whole workspace (Needs, Requirements, TraceLinks) as ReqIF 1.2 for DOORS/Polarion"
+              "Exports a ReqIF 1.2 interchange subset (Needs, Requirements, TraceLinks) for DOORS/Polarion. Not a full backup or round-trip — use workspace snapshot or DB restore for complete backups."
             )}
             className={`btn-secondary ${styles.secondaryBtn}`}
           >
