@@ -2470,6 +2470,10 @@
       "post"
     ],
     [
+      "/api/v1/workspaces/{id}/import/snapshot/{task_id}/status/",
+      "get"
+    ],
+    [
       "/api/v1/workspaces/{id}/locks/",
       "get"
     ],
