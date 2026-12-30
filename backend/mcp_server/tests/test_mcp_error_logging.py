@@ -139,9 +139,7 @@ def test_secret_parameters_never_reach_the_log_or_the_client(caplog, ctx) -> Non
             "document.query",
             {
                 "workspace_id": str(uuid4()),
-                "uid": "DOC-001",
-                "secret": SECRET,
-                "body": SECRET,
+                "uid": SECRET,
             },
             ctx,
         )

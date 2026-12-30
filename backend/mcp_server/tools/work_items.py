@@ -49,6 +49,7 @@ from application.work_item_service import WorkItemService
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    coerce_bool,
     BaseToolGroup,
     validation_error,
     artifact_custom_fields,
@@ -87,25 +88,6 @@ def _iso(value: Any) -> str | None:
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return value
-
-
-def _coerce_bool(value: Any, default: bool = False) -> bool:
-    """Coerce a JSON/MCP bool-ish value to a real bool.
-
-    MCP clients may send ``"false"``/``"0"`` as strings; plain ``bool("false")``
-    would incorrectly return ``True`` (M-1240).
-    """
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"true", "1", "yes"}:
-            return True
-        if normalized in {"false", "0", "no", ""}:
-            return False
-    if value is None:
-        return default
-    return bool(value)
 
 
 def _parse_due_date(value: Any) -> datetime | None:
@@ -782,7 +764,7 @@ class WorkItemToolGroup(BaseToolGroup):
                 workspace_id=workspace_id,
                 ctx=auth_context,
                 document_id=document_id,
-                include_deleted=_coerce_bool(params.get("include_outdated", False)),
+                include_deleted=coerce_bool(params.get("include_outdated", False)),
             )
         except ValidationError as exc:
             return _validation_error(exc)

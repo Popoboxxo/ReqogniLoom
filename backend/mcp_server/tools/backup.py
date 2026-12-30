@@ -338,7 +338,7 @@ class BackupToolGroup(BaseToolGroup):
         # in-process (the service signature does not expose them).
         status_filter = params.get("status")
         if status_filter is not None and status_filter != "":
-            if status_filter not in _VALID_STATUSES:
+            if not isinstance(status_filter, str) or status_filter not in _VALID_STATUSES:
                 return ToolResult.error(
                     "VALIDATION_ERROR",
                     f"Optional parameter 'status' must be one of {sorted(_VALID_STATUSES)}.",
@@ -348,7 +348,7 @@ class BackupToolGroup(BaseToolGroup):
 
         type_filter = params.get("backup_type")
         if type_filter is not None and type_filter != "":
-            if type_filter not in _VALID_TYPES:
+            if not isinstance(type_filter, str) or type_filter not in _VALID_TYPES:
                 return ToolResult.error(
                     "VALIDATION_ERROR",
                     f"Optional parameter 'backup_type' must be one of {sorted(_VALID_TYPES)}.",
@@ -385,9 +385,12 @@ class BackupToolGroup(BaseToolGroup):
             )
 
         try:
-            fetch_limit = max(limit + offset, 100)
+            # M-1565: when filters are active, fetch a full window from offset 0
+            # so in-process filtering does not starve later pages.
+            has_filter = status_filter is not None or type_filter is not None
+            fetch_limit = 1000 if has_filter else max(limit + offset, 100)
             rows = self._backup_service.list_backups(
-                auth_context, limit=fetch_limit
+                auth_context, limit=fetch_limit, offset=0
             )
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
@@ -501,6 +504,8 @@ class BackupToolGroup(BaseToolGroup):
         except FileNotFoundError as exc:
             # Data file referenced by the row is missing on disk.
             return ToolResult.error("NOT_FOUND", str(exc))
+        except BackupStorageError as exc:
+            return ToolResult.error("BACKUP_STORAGE_ERROR", str(exc))
 
         if not dry_run:
             # #2518 H-192: a dry run only verifies and returns a plan — it

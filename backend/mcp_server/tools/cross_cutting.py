@@ -85,6 +85,7 @@ from mcp_server.tools.artifact_lifecycle import (
     ArtifactLifecycleHandlers,
 )
 from mcp_server.tools.base import (
+    coerce_bool,
     BaseToolGroup,
     ParameterError,
     mcp_audit_handoff,
@@ -1599,7 +1600,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                 "VALIDATION_ERROR",
                 f"Parameter 'depth' must be one of {sorted(_VALID_CONTEXT_DEPTHS)}.",
             )
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
         role = params.get("role") or ""
 
         context_data: dict[str, Any] = self._context_caller_data(auth_context, role)
@@ -1883,7 +1884,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         """
         workspace_id = require_uuid(params, "workspace_id")
         role = params.get("role", "")
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
 
         # ADR-01 (#124): WorkspaceService.get_workspace sets the tenant context
         # and resolves through the tenant-scoped manager, so it is equivalent to
@@ -1952,7 +1953,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         req_id_str = params.get("requirement_id")
         if not req_id_str:
             return ToolResult.error("VALIDATION_ERROR", "requirement_id is required")
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
 
         # ADR-01 (#124): resolved via RequirementService, which sets the tenant
         # context and select_related("artifact") just like the previous inline
@@ -2023,7 +2024,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         workspace_id = require_uuid(params, "workspace_id")
         artifact_type = params.get("artifact_type")
         link_type = params.get("link_type")
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
 
         from se_metrics.services import coverage_target_ratio
         from traceability.coverage_calculator import CoverageCalculator
@@ -2078,7 +2079,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
             return ToolResult.error(
                 "VALIDATION_ERROR", "Parameter 'format' must be 'json' or 'csv'."
             )
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
 
         from traceability.vcrm_report_generator import VCRMReportGenerator
 
@@ -2147,7 +2148,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         entity_id_str = params.get("entity_id")
         entity_type = params.get("entity_type")
         change_description = params.get("change_description", "") or ""
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
 
         if not entity_id_str or not entity_type:
             return ToolResult.error(

@@ -600,7 +600,7 @@ class DocumentToolGroup(BaseToolGroup):
             title = require_param(params, "title")
             kind = require_param(params, "kind")
             doc_date = _parse_doc_date(params.get("doc_date"))
-        except ValueError as exc:
+        except (ValueError, ValidationError) as exc:
             return ToolResult.error("VALIDATION_ERROR", str(exc))
 
         # #2469: the same attribute-definition gate every other artifact group
@@ -760,15 +760,27 @@ class DocumentToolGroup(BaseToolGroup):
     def _handle_query(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        allowed = list(self.schema_param_names("document.query") or [])
+        if "include_deleted" not in allowed:
+            allowed.append("include_deleted")
+        reject_unknown_params(params, allowed, "document.query")
         workspace_id = require_uuid(params, "workspace_id")
         uid_filter = params.get("uid")
         if uid_filter is not None:
             uid_filter = str(uid_filter).strip() or None
+        raw_outdated = params.get("include_outdated")
+        if raw_outdated is None:
+            raw_outdated = params.get("include_deleted", False)
+        include_outdated = (
+            raw_outdated
+            if isinstance(raw_outdated, bool)
+            else str(raw_outdated).strip().lower() == "true"
+        )
         try:
             documents = self._svc().list_documents(
                 workspace_id=workspace_id,
                 ctx=auth_context,
-                include_deleted=bool(params.get("include_outdated", False)),
+                include_deleted=include_outdated,
                 uid=uid_filter,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
@@ -804,7 +816,7 @@ class DocumentToolGroup(BaseToolGroup):
         if "doc_date" in params:
             try:
                 sentinels["doc_date"] = _parse_doc_date(params["doc_date"])
-            except ValueError as exc:
+            except (ValueError, ValidationError) as exc:
                 return ToolResult.error("VALIDATION_ERROR", str(exc))
         if "custom_fields" in params:
             sentinels["custom_fields"] = params["custom_fields"]

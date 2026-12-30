@@ -46,6 +46,7 @@ from application.create_form_config_service import (
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    reject_unknown_params,
     BaseToolGroup,
     ParameterError,
     optional_uuid,
@@ -248,6 +249,7 @@ class CreateFormConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """create_form_definition.get — the effective / per-level form."""
+        reject_unknown_params(params, self.schema_param_names("create_form_definition.get"), "create_form_definition.get")
         scope = str(params.get("scope") or "effective").strip().lower()
         if scope not in _READ_SCOPES:
             raise ParameterError(
@@ -288,6 +290,7 @@ class CreateFormConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """create_form_definition.set — store/reset one level's form."""
+        reject_unknown_params(params, self.schema_param_names("create_form_definition.set"), "create_form_definition.set")
         scope = str(params.get("scope") or "").strip().lower()
         if scope not in WRITABLE_SCOPES:
             raise ParameterError(
@@ -336,6 +339,7 @@ class CreateFormConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """create_form_definition.export — one level as a versioned document."""
+        reject_unknown_params(params, self.schema_param_names("create_form_definition.export"), "create_form_definition.export")
         scope, item_type, workspace_id = self._level_params(params)
         try:
             return ToolResult.ok(
@@ -355,10 +359,23 @@ class CreateFormConfigToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """create_form_definition.import — load a versioned document into a level."""
+        reject_unknown_params(params, self.schema_param_names("create_form_definition.import"), "create_form_definition.import")
         scope, item_type, workspace_id = self._level_params(params)
         document = params.get("document")
         if not isinstance(document, dict):
             raise ParameterError("Parameter 'document' must be an object.")
+        doc_scope = document.get("scope")
+        if doc_scope is not None and str(doc_scope).strip().lower() != scope:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Document 'scope' does not match parameter 'scope'.",
+            )
+        doc_item_type = document.get("item_type")
+        if doc_item_type is not None and str(doc_item_type).strip() != item_type:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Document 'item_type' does not match parameter 'item_type'.",
+            )
         try:
             # ``import`` is a second write path into the same levels and is
             # gated identically (R6).

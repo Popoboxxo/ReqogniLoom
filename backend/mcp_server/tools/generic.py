@@ -15,6 +15,7 @@ from application.reaction_rules.writes import rule_write, sent_names
 from auth_tenancy.context import AuthContext
 from django.db.models import QuerySet
 from mcp_server.tools.base import (
+    coerce_bool,
     BaseToolGroup,
     ToolResult,
     parse_pagination,
@@ -926,7 +927,7 @@ class GenericCrudToolGroup(BaseToolGroup):
         if allowed:
             reject_unknown_params(params, allowed, f"{self.prefix}.query")
         workspace_id = require_uuid(params, "workspace_id")
-        include_outdated = bool(params.get("include_outdated", False))
+        include_outdated = coerce_bool(params.get("include_outdated", False))
         status = params.get("status") or None
         search = params.get("search") or None
         limit, offset = parse_pagination(params)

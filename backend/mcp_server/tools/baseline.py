@@ -51,6 +51,7 @@ from mcp_server.tools.base import (
     BaseToolGroup,
     mcp_audit_handoff,
     optional_uuid,
+    reject_unknown_params,
     require_param,
     require_uuid,
     write_mcp_audit,
@@ -340,6 +341,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.create — create an immutable baseline snapshot (write, audited)."""
+        reject_unknown_params(params, self.schema_param_names("baseline.create"), "baseline.create")
         workspace_id = require_uuid(params, "workspace_id")
         scope = require_param(params, "scope")
         name = require_param(params, "name")
@@ -397,6 +399,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.list — list baseline summaries for a workspace."""
+        reject_unknown_params(params, self.schema_param_names("baseline.list"), "baseline.list")
         workspace_id = require_uuid(params, "workspace_id")
         scope = params.get("scope")
         tag = params.get("tag") or None
@@ -429,6 +432,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.get — fetch full baseline detail including delta entries."""
+        reject_unknown_params(params, self.schema_param_names("baseline.get"), "baseline.get")
         baseline_id = require_uuid(params, "id")
 
         try:
@@ -448,6 +452,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.compare — structural diff between two baselines."""
+        reject_unknown_params(params, self.schema_param_names("baseline.compare"), "baseline.compare")
         baseline_a_id = require_uuid(params, "baseline_a_id")
         baseline_b_id = require_uuid(params, "baseline_b_id")
 
@@ -472,6 +477,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.set_tags — replace the tag set of one baseline (F4.2)."""
+        reject_unknown_params(params, self.schema_param_names("baseline.set_tags"), "baseline.set_tags")
         baseline_id = require_uuid(params, "id")
         tags = params.get("tags")
         if tags is None:
@@ -510,6 +516,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.rollback_preview — the rollback plan, read-only (R4/R7)."""
+        reject_unknown_params(params, self.schema_param_names("baseline.rollback_preview"), "baseline.rollback_preview")
         baseline_id = require_uuid(params, "id")
 
         try:
@@ -523,6 +530,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.rollback_request — open the CCB change request (R2/R9)."""
+        reject_unknown_params(params, self.schema_param_names("baseline.rollback_request"), "baseline.rollback_request")
         baseline_id = require_uuid(params, "id")
         change_reason = require_param(params, "change_reason")
         title = params.get("title") or None
@@ -577,6 +585,7 @@ class BaselineToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """baseline.rollback_apply — execute an approved rollback (R1-R9)."""
+        reject_unknown_params(params, self.schema_param_names("baseline.rollback_apply"), "baseline.rollback_apply")
         baseline_id = require_uuid(params, "id")
         change_request_id = require_uuid(params, "change_request_id")
 
