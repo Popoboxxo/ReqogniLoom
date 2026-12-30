@@ -43,6 +43,7 @@ export interface SnapshotImportResult {
   task_id?: string;
   status_url?: string;
   error?: string;
+  error_message?: string;
 }
 
 export interface RestorePlan {
@@ -142,7 +143,7 @@ async function pollSnapshotImportStatus(statusUrl: string): Promise<SnapshotImpo
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const current = await apiClient.get<SnapshotImportResult>(statusUrl, 30000);
     if (current.status === "failed") {
-      throw new Error(current.error || "Snapshot import failed");
+      throw new Error(current.error || current.error_message || "Snapshot import failed");
     }
     if (current.status === "completed" || current.success === true) {
       return current;

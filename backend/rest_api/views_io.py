@@ -2127,7 +2127,7 @@ class SnapshotImportStatusView(APIView):
                 {
                     "status": "failed",
                     "task_id": str(task_id),
-                    "error": message[:1000],
+                    "error_message": message[:1000],
                     "success": False,
                     "dry_run": False,
                 },
