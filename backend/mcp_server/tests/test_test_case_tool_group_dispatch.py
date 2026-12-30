@@ -1096,6 +1096,30 @@ def test_service_not_found_maps_to_not_found(caller, tool_name):
     assert result.error_code == "NOT_FOUND", tool_name
 
 
+def test_reactivate_workflow_permission_denied_maps_to_permission_denied(caller, monkeypatch):
+    """#2525: the reactivate handler maps workflow permission denials itself."""
+    group, service = _group_with_service()
+    tc = MagicMock()
+    tc.artifact.workspace_id = caller[1].id
+    service.get_test_case.return_value = tc
+    monkeypatch.setattr(
+        "workflow.services.reactivate",
+        MagicMock(side_effect=PermissionDeniedError("denied")),
+    )
+
+    # Call the handler directly so this pins the local mapping, not the
+    # dispatcher's central exception mapping.
+    result = group._handle_reactivate(
+        params={"id": str(uuid4())},
+        auth_context=caller[2],
+        api_key=_API_KEY,
+    )
+
+    assert result.success is False
+    assert result.error_code == "PERMISSION_DENIED"
+    assert result.message == "denied"
+
+
 @pytest.mark.parametrize(
     "tool_name",
     [
