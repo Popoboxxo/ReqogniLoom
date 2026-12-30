@@ -32,11 +32,11 @@ from application.attribute_migration_service import (
     AttributeMigrationNotFound,
     AttributeMigrationService,
 )
-from application.base import PermissionDeniedError
+from application.base import PermissionDeniedError, ValidationError
 from attribute_definitions.migration_plan import MigrationPlanError
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
-from mcp_server.tools.base import BaseToolGroup, require_param, require_uuid
+from mcp_server.tools.base import BaseToolGroup, require_param, require_uuid, validation_error
 
 logger = logging.getLogger(__name__)
 
@@ -237,17 +237,21 @@ class AttributeMigrationToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         try:
+            limit = int(params.get("limit", 50))
+        except (TypeError, ValueError):
+            return ToolResult.error("VALIDATION_ERROR", "'limit' must be an integer.")
+        try:
             runs = self._get_service().list_runs(
                 auth_context,
                 plan_id=params.get("plan_id") or None,
                 mode=params.get("mode") or None,
                 status=params.get("status") or None,
-                limit=int(params.get("limit", 50)),
+                limit=limit,
             )
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
-        except (TypeError, ValueError):
-            return ToolResult.error("VALIDATION_ERROR", "'limit' must be an integer.")
+        except ValidationError as exc:
+            return validation_error(exc)
         return ToolResult.ok({"runs": runs, "count": len(runs)})
 
     def _handle_get_run(
@@ -260,6 +264,8 @@ class AttributeMigrationToolGroup(BaseToolGroup):
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except AttributeMigrationNotFound as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         return ToolResult.ok({"run": run})
 
 

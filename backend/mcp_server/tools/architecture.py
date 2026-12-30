@@ -560,8 +560,11 @@ class ArchitectureToolGroup(BaseToolGroup):
         arch_id = require_uuid(params, "id")
         data: dict[str, Any] = params.get("data") or {}
         # expected_version is required for optimistic locking
-        expected_version = data.get("expected_version") or params.get("expected_version")
-        if expected_version is None:
+        if "expected_version" in data:
+            expected_version = data.get("expected_version")
+        elif "expected_version" in params:
+            expected_version = params.get("expected_version")
+        else:
             expected_version = 1  # fallback for agents not tracking versions
 
         try:
@@ -713,7 +716,9 @@ class ArchitectureToolGroup(BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
 
-        trace_link_id = str(trace_link.id) if hasattr(trace_link, "id") else str(arch_id)
+        if not hasattr(trace_link, "id") or trace_link.id is None:
+            return ToolResult.error("INTERNAL_ERROR", "Trace link creation returned no id.")
+        trace_link_id = str(trace_link.id)
 
         # Issue #2007: ``arch_id``/``target_id`` are business-entity ids; the
         # persisted TraceLink stores the backing Artifact ids. Mirroring the

@@ -457,6 +457,8 @@ class AttributeDefinitionToolGroup(BaseToolGroup):
             )
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except CrossTenantWorkspaceError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
         except AttributeDefinitionNotFound as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
         except AttributeSchemaError as exc:
@@ -473,6 +475,8 @@ class AttributeDefinitionToolGroup(BaseToolGroup):
                 auth_context, item_type, workspace_id
             )
         except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except CrossTenantWorkspaceError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         # #1082: a reset that would change nothing is a CONFLICT, not an
         # unhandled ValueError (which the dispatcher's blanket

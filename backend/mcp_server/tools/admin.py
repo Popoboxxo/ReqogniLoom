@@ -645,11 +645,16 @@ class AdminToolGroup(BaseToolGroup):
                 api_key=api_key,
             )
         # Fallthrough for shared namespace
-        return self._cross_cutting.execute_tool(
-            tool_name=tool_name,
-            params=params,
-            auth_context=auth_context,
-            api_key=api_key,
+        if tool_name.startswith("workspace."):
+            return self._cross_cutting.execute_tool(
+                tool_name=tool_name,
+                params=params,
+                auth_context=auth_context,
+                api_key=api_key,
+            )
+        return ToolResult.error(
+            "UNKNOWN_TOOL",
+            f"Tool '{tool_name}' not found in {type(self).__name__}.",
         )
 
     # ------------------------------------------------------------------
