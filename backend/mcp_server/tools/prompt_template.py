@@ -97,6 +97,7 @@ from application.prompt_validation_service import PromptValidationService
 from application.settings_service import SettingsService
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.base import (
+    reject_unknown_params,
     BaseToolGroup,
     ToolResult,
     optional_uuid,
@@ -430,6 +431,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """prompt_template.validate — stage-1 static rules (offline, no LLM)."""
+        reject_unknown_params(params, self.schema_param_names("prompt_template.validate"), "prompt_template.validate")
         slot = str(require_param(params, "slot"))
         content = params.get("content")
         workspace_id = optional_uuid(params, "workspace_id")
@@ -445,6 +447,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """prompt_template.render_preview — stage-2 fixture render (no LLM)."""
+        reject_unknown_params(params, self.schema_param_names("prompt_template.render_preview"), "prompt_template.render_preview")
         slot = str(require_param(params, "slot"))
         workspace_id = optional_uuid(params, "workspace_id")
         variables = params.get("variables")
@@ -468,6 +471,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """prompt_template.review — optional stage-3 advisory review."""
+        reject_unknown_params(params, self.schema_param_names("prompt_template.review"), "prompt_template.review")
         slot = str(require_param(params, "slot"))
         content = params.get("content")
         workspace_id = optional_uuid(params, "workspace_id")
@@ -502,6 +506,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
     def _handle_get(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("prompt_template.get"), "prompt_template.get")
         slot = require_param(params, "slot")
         workspace_id = optional_uuid(params, "workspace_id")
 
@@ -560,6 +565,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         active role in. An explicit ``workspace_id`` is untouched; the
         dispatcher already gated membership for that case.
         """
+        reject_unknown_params(params, self.schema_param_names("prompt_template.list"), "prompt_template.list")
         workspace_id = optional_uuid(params, "workspace_id")
         rows = list_active_templates(
             tenant_id=auth_context.tenant_id, workspace_id=workspace_id
@@ -692,6 +698,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """prompt_template.reset — restore factory defaults (REST /reset/)."""
+        reject_unknown_params(params, self.schema_param_names("prompt_template.reset"), "prompt_template.reset")
         denied = self._check_admin(auth_context)
         if denied is not None:
             return denied
@@ -730,6 +737,7 @@ class PromptTemplateToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """prompt_template.slot_delete / .delete — clear one scope's override."""
+        reject_unknown_params(params, self.schema_param_names("prompt_template.slot_delete"), "prompt_template.slot_delete")
         denied = self._check_admin(auth_context)
         if denied is not None:
             return denied
