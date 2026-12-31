@@ -471,6 +471,19 @@ jobs:
           scripts/tests/test_workflow_naming.py
           scripts/tests/test_release_naming.py
           scripts/tests/test_client_release_integrity.py
+          scripts/clients/test_install_antigravity.py
+          scripts/clients/test_install_claude_code.py
+          scripts/clients/test_install_hermes.py
+          scripts/clients/test_install_mcp_merge.py
+          scripts/clients/test_install_opencode.py
+          scripts/clients/test_mcp_probe.py
+          scripts/clients/test_project_documents.py
+          scripts/clients/test_render.py
+          scripts/clients/test_render_capabilities.py
+          scripts/clients/test_verify_hermes.py
+          scripts/clients/test_verify_opencode.py
+          scripts/tests/test_root_manifest_hygiene.py
+          scripts/tests/test_torch_index_pin.py
 
       - name: Traceability matrix is fresh
         # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
