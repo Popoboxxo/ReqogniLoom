@@ -497,6 +497,7 @@ jobs:
           scripts/tests/test_npm_lock_metadata.py
           scripts/tests/test_all_script_tests_wired.py
           scripts/tests/test_route_matrix_matches_navigation.py
+          scripts/tests/test_ratchet_baseline_guard.py
 
       - name: Compose image tags must name VERSION (#2208)
         # The release tag is derived from VERSION; a checked-in first-party
