@@ -1120,19 +1120,24 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.check:
         if not OUTPUT.exists():
-            print(f"{rel(OUTPUT)} missing — run: python3 {SCRIPT_REL}", file=sys.stderr)
+            print(
+                f"DOCS-DRIFT: {rel(OUTPUT)} is missing; regenerate: python3 {SCRIPT_REL}",
+                file=sys.stderr,
+            )
             return 1
         current = OUTPUT.read_text(encoding="utf-8")
         _, current_body = split_frontmatter(current)
         if not current.startswith("---\n"):
             print(
-                f"{rel(OUTPUT)} is missing its SE frontmatter — run: python3 {SCRIPT_REL}",
+                f"DOCS-DRIFT: {rel(OUTPUT)} is missing its SE frontmatter; "
+                f"regenerate: python3 {SCRIPT_REL}",
                 file=sys.stderr,
             )
             return 1
         if strip_stamp(current_body) != strip_stamp(rendered):
             print(
-                f"{rel(OUTPUT)} is stale — run: python3 {SCRIPT_REL}", file=sys.stderr
+                f"DOCS-DRIFT: {rel(OUTPUT)} is stale; regenerate: python3 {SCRIPT_REL}",
+                file=sys.stderr,
             )
             return 1
         print(f"{rel(OUTPUT)} is up to date.")
