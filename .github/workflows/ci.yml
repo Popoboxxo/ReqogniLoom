@@ -494,6 +494,7 @@ jobs:
           scripts/tests/test_torch_index_pin.py
           scripts/tests/test_dependency_audit_scope.py
           scripts/tests/test_license_notices.py
+          scripts/tests/test_e2e_flake_quarantine_config.py
 
       - name: Compose image tags must name VERSION (#2208)
         # The release tag is derived from VERSION; a checked-in first-party

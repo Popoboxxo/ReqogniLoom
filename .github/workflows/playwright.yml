@@ -483,6 +483,15 @@ jobs:
           E2E_MFA_PASSWORD: e2e-mfa-password
         run: npm run test:e2e -- --project=chromium --grep='theme=(nordic|sepia)' --global-timeout=900000
 
+      - name: Summarize E2E flake rate
+        if: always()
+        working-directory: .
+        run: |
+          if [ -f e2e/playwright-report/results.json ]; then
+            python3 scripts/e2e_flake_report.py e2e/playwright-report/results.json \
+              --json-out e2e/playwright-report/flake-summary.json
+          fi
+
       - name: Upload Playwright report
         # Failure only: uploading a report for a green run burned time and once
         # failed transiently, turning a green test run into a red job.
