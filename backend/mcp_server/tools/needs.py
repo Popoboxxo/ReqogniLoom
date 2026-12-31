@@ -21,7 +21,9 @@ from mcp_server.tools.base import (
     validation_error,
     ToolResult,
     artifact_custom_fields,
+    coerce_bool,
     optional_uuid,
+    reject_unknown_params,
     require_param,
     require_uuid,
     soft_delete_reason,
@@ -343,9 +345,11 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         # when the canonical key is absent (an explicit False wins).
         include_outdated = params.get("include_outdated")
         if include_outdated is None:
-            include_outdated = params.get("include_deleted", False)
+            include_outdated = coerce_bool(params.get("include_deleted"), default=False)
+        else:
+            include_outdated = coerce_bool(include_outdated, default=False)
         needs = self._service.list_by_workspace(
-            auth_context, workspace_id, include_deleted=bool(include_outdated)
+            auth_context, workspace_id, include_deleted=include_outdated
         )
         return ToolResult.ok({
             "needs": [_need_to_dict(n) for n in needs],
@@ -558,8 +562,21 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         )
         return ToolResult.ok(result)
 
-    def _handle_outdate(
+    def _handle_delete(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """needs.delete — alias for needs.outdate (soft-delete)."""
+        return self._handle_outdate(
+            params=params, auth_context=auth_context, api_key=api_key, _tool_name="needs.delete"
+        )
+
+    def _handle_outdate(
+        self,
+        *,
+        params: dict[str, Any],
+        auth_context: AuthContext,
+        api_key: str,
+        _tool_name: str = "needs.outdate",
     ) -> ToolResult:
         """needs.outdate — soft-delete through StakeholderNeedService (write, audited).
 
@@ -605,7 +622,7 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
             operation="delete",
             entity_type="StakeholderNeed",
             entity_id=need_id,
-            tool_name="needs.outdate",
+            tool_name=_tool_name,
             api_key=api_key,
             # REQ-L2-MC-012 provenance the domain entry does not carry; the
             # resolved reason rides along for audit-trail comparability.
