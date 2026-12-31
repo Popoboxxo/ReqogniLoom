@@ -494,6 +494,7 @@ jobs:
           scripts/tests/test_torch_index_pin.py
           scripts/tests/test_dependency_audit_scope.py
           scripts/tests/test_license_notices.py
+          scripts/tests/test_route_matrix_matches_navigation.py
 
       - name: Traceability matrix is fresh
         # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
