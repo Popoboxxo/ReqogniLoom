@@ -68,7 +68,7 @@ integration as development dependencies.
 
 ### 1.4 Dual-licensed — not a finding
 
-`dompurify@3.4.17` is `MPL-2.0 OR Apache-2.0` (`frontend/package-lock.json:5680`).
+`dompurify@3.4.17` is `MPL-2.0 OR Apache-2.0` (`frontend/package-lock.json:5826`).
 The Apache-2.0 alternative applies, so this entry is **not** an MPL finding and
 is listed here only for completeness.
 
