@@ -107,6 +107,13 @@ export const CURATED_ROUTES: Array<[string, string]> = [
   ['test-runs', '/test-runs'],
   ['baselines', '/baselines'],
   ['reviews', '/reviews'],
+  // #2670 F9: the sidebars expose these approval surfaces, so the route
+  // matrix has to exercise them too (no unverified navigation route).
+  ['test-plans', '/test-plans'],
+  ['change-requests', '/change-requests'],
+  // #2670 F9: routable suggestion/inbox aliases of the review surface.
+  ['suggestions', '/suggestions'],
+  ['inbox', '/inbox'],
   // Plan S6.13: the CR detail route is dynamic, so the sweep exercises it
   // without a fixture — the view renders its `not-found` state (still the real
   // shell, header and EmptyState). A populated CR scan belongs to the E2E
