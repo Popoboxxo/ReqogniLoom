@@ -95,21 +95,19 @@ jobs:
           - id: set-1-core
             name: "Core Domain Logic (application, persistence)"
             paths: "application/tests persistence/tests"
-            # BEWUSST SERIELL: -n 2 lief auf dem Messhost gruen (771 s -> 563 s),
-            # aber in echtem CI rot. Auf Worker gw1 rollt
-            # persistence/tests/test_uid_unique_constraints_1402.py::
-            # test_migration_reverse_roundtrip das Schema zurueck (er ist der
-            # letzte PASSED vor dem ersten FAILED); ab 45 % fehlt dort
-            # "column embedding_model of relation pl_requirement", und alle
-            # folgenden Tests dieses Workers scheitern. Erst wenn dieser
-            # Roundtrip auf dem echten Leaf landet, ist xdist hier wieder eine
-            # Option — dann xdist auf "-n 2 --dist loadfile" stellen.
-            xdist: "-n 0"
+            # #2670 F7: parallel wie set-2-api, aber der Schema-Rollback-Test
+            # (0117 -> 0118 -> 0117 -> 0118) laeuft nicht parallel im selben
+            # DB-Cluster. Er wird aus dem xdist-Lauf deselektiert und danach
+            # seriell in einer eigenen pytest-Invocation ausgefuehrt; Abdeckung
+            # bleibt identisch.
+            xdist: "-n 2 --dist loadfile"
+            serial_after: "persistence/tests/test_uid_unique_constraints_1402.py::test_migration_reverse_roundtrip"
           - id: set-2-api
             name: "REST API Layer (rest_api, auth_tenancy, presets, reqogniloom, test_runs)"
             paths: "attribute_definitions/tests rest_api/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
-            # Groesster Einzelset (552 s pytest): parallelisieren wie set-1-core.
-            xdist: "-n 2 --dist loadfile"
+            # Groesster Einzelset (552 s pytest): #2670 F7 raises the worker
+            # count to 3 to keep the wall clock under the 15-minute budget.
+            xdist: "-n 3 --dist loadfile"
           - id: set-3-mcp
             name: "MCP Server (mcp_server)"
             paths: "mcp_server/tests"
@@ -280,7 +278,15 @@ jobs:
           # are written and read back within the same run). An optional
           # repository secret still wins if one is configured.
           FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
-        run: pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }}
+        run: |
+          set -euo pipefail
+          serial="${{ matrix.test-set.serial_after }}"
+          if [ -n "$serial" ]; then
+            pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }} --deselect "$serial"
+            pytest "$serial"
+          else
+            pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }}
+          fi
 
       # The pip-audit gate moved to the dedicated `dependency-audit` job
       # (DEP-AUDIT-01, fixes #153). Two things were wrong with the step that
