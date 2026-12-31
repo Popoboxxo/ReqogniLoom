@@ -105,8 +105,9 @@ jobs:
           - id: set-2-api
             name: "REST API Layer (rest_api, auth_tenancy, presets, reqogniloom, test_runs)"
             paths: "attribute_definitions/tests rest_api/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
-            # Groesster Einzelset (552 s pytest): parallelisieren wie set-1-core.
-            xdist: "-n 2 --dist loadfile"
+            # Groesster Einzelset (552 s pytest): #2670 F7 raises the worker
+            # count to 3 to keep the wall clock under the 15-minute budget.
+            xdist: "-n 3 --dist loadfile"
           - id: set-3-mcp
             name: "MCP Server (mcp_server)"
             paths: "mcp_server/tests"
