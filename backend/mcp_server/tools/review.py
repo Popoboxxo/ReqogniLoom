@@ -60,8 +60,10 @@ from application.workflow_facade import WorkflowFacade
 from auth_tenancy.context import AuthContext
 from mcp_server.tools.base import (
     BaseToolGroup,
+    ParameterError,
     ToolResult,
     mcp_audit_handoff,
+    reject_unknown_params,
     require_param,
     require_uuid,
     validation_error,
@@ -217,6 +219,7 @@ class ReviewToolGroup(BaseToolGroup):
     ) -> ToolResult:
         from application.review_queue_service import ReviewQueueService
 
+        reject_unknown_params(params, ["workspace_id", "item_type"], "review.list_pending")
         workspace_id = require_uuid(params, "workspace_id")
         item_type = params.get("item_type")
 
@@ -297,6 +300,11 @@ class ReviewToolGroup(BaseToolGroup):
         VALIDATION_ERROR; <type>.outdate stays the unconditional escape hatch
         for callers that genuinely want a direct soft-delete.
         """
+        reject_unknown_params(
+            params,
+            ["item_id", "item_type", "workspace_id", "reason", "change_reason"],
+            "review.reject",
+        )
         item_id = require_uuid(params, "item_id")
         item_type = require_param(params, "item_type")
         workspace_id = require_uuid(params, "workspace_id")
@@ -398,6 +406,11 @@ class ReviewToolGroup(BaseToolGroup):
     def _handle_request_changes(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(
+            params,
+            ["item_id", "item_type", "workspace_id", "reason", "expected_version"],
+            "review.request_changes",
+        )
         item_id = require_uuid(params, "item_id")
         item_type = require_param(params, "item_type")
         workspace_id = require_uuid(params, "workspace_id")
@@ -405,6 +418,11 @@ class ReviewToolGroup(BaseToolGroup):
         # CR-08: a caller that tracked the workflow revision may pin it; the
         # compare itself runs inside the engine's row-locked transaction.
         expected_version = params.get("expected_version")
+        if expected_version is not None:
+            try:
+                expected_version = int(expected_version)
+            except (TypeError, ValueError):
+                raise ParameterError("Parameter 'expected_version' must be an integer.")
 
         item_type, type_error = self._resolve_item_type(
             item_type, auth_context, workspace_id
@@ -529,12 +547,22 @@ class ReviewToolGroup(BaseToolGroup):
         from application.review_queue_service import resolve_approval_target
         from workflow.services import get_workflow_json
 
+        reject_unknown_params(
+            params,
+            ["item_id", "item_type", "workspace_id", "reason", "change_reason", "expected_version"],
+            f"review.{operation}",
+        )
         item_id = require_uuid(params, "item_id")
         item_type = require_param(params, "item_type")
         workspace_id = require_uuid(params, "workspace_id")
         reason = params.get(reason_param, "")
         # CR-08: see review.request_changes.
         expected_version = params.get("expected_version")
+        if expected_version is not None:
+            try:
+                expected_version = int(expected_version)
+            except (TypeError, ValueError):
+                raise ParameterError("Parameter 'expected_version' must be an integer.")
 
         item_type, type_error = self._resolve_item_type(
             item_type, auth_context, workspace_id
