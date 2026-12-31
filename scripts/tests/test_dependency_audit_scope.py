@@ -20,6 +20,7 @@ repo as data. Wired into the repository-tests step of ci.yml by the caller.
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -63,11 +64,20 @@ def _norm_dir(value: object) -> str:
 
 
 def _lock_dirs() -> set[str]:
-    """All tracked-ish directories with a package-lock.json, excluding noise."""
+    """All tracked directories with a package-lock.json, excluding noise.
+
+    Use Git's index rather than ``rglob``: local worktrees under ``.tmp/`` and
+    other untracked scratch copies must not make a clean-checkout CI guard fail.
+    """
     dirs: set[str] = set()
     noise = {".git", "node_modules", ".venv", "venv", ".tox", ".agent-meta"}
-    for lock in REPO_ROOT.rglob("package-lock.json"):
-        rel = lock.relative_to(REPO_ROOT)
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "*package-lock.json"], cwd=REPO_ROOT, text=True
+    ).splitlines()
+    for rel_text in tracked:
+        rel = Path(rel_text)
+        if rel.name != "package-lock.json":
+            continue
         if any(part in noise for part in rel.parts[:-1]):
             continue
         dirs.add(_norm_dir(rel.parent))
