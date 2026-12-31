@@ -28,6 +28,8 @@ No ORM access in this module (ADR-01).
 """
 from __future__ import annotations
 
+import logging
+
 from datetime import date, datetime
 from typing import Any
 
@@ -404,6 +406,9 @@ class MilestoneToolGroup(BaseToolGroup):
             return ToolResult.error("NOT_FOUND", str(exc))
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except Exception:
+            logging.getLogger(__name__).exception("milestone.get failed")
+            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
         return ToolResult.ok({"milestone": _milestone_to_dict(milestone)})
 
     def _handle_list(
