@@ -547,6 +547,8 @@ class InterviewToolGroup(BaseToolGroup):
             state = self._started_session_state(auth_context, session)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         return ToolResult.ok(state)
 
     def _handle_answer(
@@ -599,6 +601,8 @@ class InterviewToolGroup(BaseToolGroup):
             session = self._service.get(auth_context, session_id)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         return ToolResult.ok(_session_to_dict(session))
 
     def _handle_grounding_context(
@@ -609,6 +613,8 @@ class InterviewToolGroup(BaseToolGroup):
             result = self._service.grounding_context(auth_context, session_id)
         except NotFoundError as exc:
             return ToolResult.error("NOT_FOUND", str(exc))
+        except ValidationError as exc:
+            return validation_error(exc)
         return ToolResult.ok(result)
 
     def _handle_formalize(

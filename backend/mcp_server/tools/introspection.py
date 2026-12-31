@@ -23,7 +23,7 @@ from typing import Any
 
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
-from mcp_server.tools.base import BaseToolGroup
+from mcp_server.tools.base import BaseToolGroup, reject_unknown_params
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,11 @@ class IntrospectionToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """tool.list_groups — every group name with its tool count."""
+        reject_unknown_params(
+            params,
+            self.schema_param_names("tool.list_groups"),
+            "tool.list_groups",
+        )
         from mcp_server.tool_registry import ToolRegistry
 
         registry = ToolRegistry()
