@@ -23,19 +23,19 @@ plugin lockfiles carry the axe-core/lightningcss toolchain entries below.
 
 | Component | Version | License | Lockfile:line | Scope |
 |---|---|---|---|---|
-| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4542` | dev (test/a11y) |
-| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8135` | dev (build/CSS transform) |
-| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8168` | dev (optional platform binary) |
-| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8189` | dev (optional platform binary) |
-| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8210` | dev (optional platform binary) |
-| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8231` | dev (optional platform binary) |
-| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8252` | dev (optional platform binary) |
-| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8273` | dev (optional platform binary) |
-| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8294` | dev (optional platform binary) |
-| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8315` | dev (optional platform binary) |
-| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8336` | dev (optional platform binary) |
-| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8357` | dev (optional platform binary) |
-| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8378` | dev (optional platform binary) |
+| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4565` | dev (test/a11y) |
+| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8169` | dev (build/CSS transform) |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8202` | dev (optional platform binary) |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8223` | dev (optional platform binary) |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8244` | dev (optional platform binary) |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8265` | dev (optional platform binary) |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8286` | dev (optional platform binary) |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8307` | dev (optional platform binary) |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8328` | dev (optional platform binary) |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8349` | dev (optional platform binary) |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8370` | dev (optional platform binary) |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8391` | dev (optional platform binary) |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8412` | dev (optional platform binary) |
 
 ### 1.2 `integrations/hermes-plugin/reqogniloom/package-lock.json` — 12 MPL-2.0 entries (all `dev: true`)
 
@@ -68,7 +68,7 @@ integration as development dependencies.
 
 ### 1.4 Dual-licensed — not a finding
 
-`dompurify@3.4.17` is `MPL-2.0 OR Apache-2.0` (`frontend/package-lock.json:5680`).
+`dompurify@3.5.0` is `(MPL-2.0 OR Apache-2.0)` (`frontend/package-lock.json:5830`).
 The Apache-2.0 alternative applies, so this entry is **not** an MPL finding and
 is listed here only for completeness.
 
@@ -142,9 +142,15 @@ and fails if one is undocumented or ceases to be `dev: true`.
 
 ## 6. DEP-010 frontend lock metadata (WP-1)
 
-`frontend/package-lock.json` previously had 883 `resolved` entries but only
-880 `license` fields. The three gaps (khroma 2.1.0, undici 8.12.3, zod 4.6.7)
-were filled with their verified upstream `MIT` identifier; coverage is now
-883/883. khroma's npm metadata omits the field, but its published 2.1.0 tarball
-contains an MIT `license` file, so `MIT` is the correct value rather than a
-NOASSERTION. No dependency version was changed.
+`frontend/package-lock.json` has 887 `resolved` entries; 59 of them lacked
+`license` metadata after a dependency refresh. The three originally patched gaps
+(khroma 2.1.0, undici 8.12.3, zod 4.6.7) were filled with their verified
+upstream `MIT` identifier; khroma's npm metadata omits the field, but its
+published 2.1.0 tarball contains an MIT `license` file, so `MIT` is the correct
+value rather than a NOASSERTION.
+
+The remaining 59 gaps were filled with the exact SPDX `license` string published
+on `https://registry.npmjs.org/<pkg>/<version>` for each pinned version (53 MIT,
+3 BSD-2-Clause, 1 BSD-3-Clause, 1 Apache-2.0, 1 BlueOak-1.0.0). Coverage is now
+887/887 with no NOASSERTION allowlist entries. No dependency version was changed;
+khroma 2.1.0, undici 8.12.3 and zod 4.6.7 remain pinned.
