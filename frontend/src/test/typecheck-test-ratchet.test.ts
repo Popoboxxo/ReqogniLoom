@@ -80,7 +80,7 @@ const REBASELINE_ENV_VAR = "TYPECHECK_TEST_REBASELINE";
  * `INITIAL_CEILING`): the recorded total may fall below it, never rise above it.
  * Lower this constant when the backlog shrinks; never raise it.
  */
-const GATE_TIME_TOTAL = 124;
+const GATE_TIME_TOTAL = 93;
 
 /** Generous: a cold `tsc` over the whole test tree takes well under a minute. */
 const MEASURE_TIMEOUT_MS = 300_000;
