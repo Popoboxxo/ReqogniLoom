@@ -447,3 +447,27 @@ class TestSettingsAuthorization:
                 trigger_manual_rebuild(workspace_b.id, admin_a)
         finally:
             _clear()
+
+    def test_trigger_manual_rebuild_creates_missing_settings_row(self):
+        """Issue #2725: rebuild creates safe defaults instead of dead-ending."""
+        from application.context_service import trigger_manual_rebuild
+        from auth_tenancy.context import AuthContext
+        from context_graph.models import WorkspaceContextSettings
+
+        tenant, workspace, ctx = seed_workspace("cg-rebuild-defaults")
+        admin = AuthContext(
+            user_id=ctx.user_id,
+            tenant_id=ctx.tenant_id,
+            active_roles=("admin",),
+            auth_method=ctx.auth_method,
+        )
+
+        try:
+            with patch("context_graph.tasks.rebuild_workspace_graph_task.delay") as delay:
+                trigger_manual_rebuild(workspace.id, admin)
+            delay.assert_called_once_with(str(workspace.id))
+            row = WorkspaceContextSettings.objects.get(workspace_id=workspace.id)
+            assert row.enabled is True
+            assert row.enabled_generators == ["glossary"]
+        finally:
+            _clear()
