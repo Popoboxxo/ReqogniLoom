@@ -323,7 +323,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
     def _handle_read(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        reject_unknown_params(params, ["id", "workspace_id"], "needs.read")
         need_id = require_uuid(params, "id")
         try:
             need = self._service.get(auth_context, need_id)
@@ -335,11 +334,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """needs.query — list StakeholderNeeds, optionally filtered by workspace."""
-        reject_unknown_params(
-            params,
-            ["workspace_id", "include_outdated", "include_deleted"],
-            "needs.query",
-        )
         workspace_id = optional_uuid(params, "workspace_id")
         if not workspace_id:
             return ToolResult.error(
@@ -365,22 +359,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
     def _handle_create(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        reject_unknown_params(
-            params,
-            [
-                "workspace_id",
-                "title",
-                "description",
-                "category",
-                "moscow_priority",
-                "custom_fields",
-                "owner",
-                "reporter",
-                "priority",
-                "stakeholder",
-            ],
-            "needs.create",
-        )
         title = require_param(params, "title")
         workspace_id = require_uuid(params, "workspace_id")
         description = params.get("description", "")
@@ -423,25 +401,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
     def _handle_update(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        reject_unknown_params(
-            params,
-            [
-                "id",
-                "workspace_id",
-                "title",
-                "description",
-                "category",
-                "moscow_priority",
-                "status",
-                "change_reason",
-                "custom_fields",
-                "owner",
-                "reporter",
-                "priority",
-                "stakeholder",
-            ],
-            "needs.update",
-        )
         need_id = require_uuid(params, "id")
         change_reason = params.get("change_reason", "Update via MCP")
         
@@ -504,7 +463,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
     def _handle_get_traces(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
-        reject_unknown_params(params, ["id", "workspace_id"], "needs.get_traces")
         need_id = require_uuid(params, "id")
         from application.trace_link_service import TraceLinkService
 
@@ -559,7 +517,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         public parameter stays ``id`` (unchanged, backward compatible); it is
         forwarded internally as ``need_id`` for the shared implementation.
         """
-        reject_unknown_params(params, ["id", "n", "mode", "policy"], "needs.derive_requirements")
         need_id = require_uuid(params, "id")
         shared_params = dict(params)
         shared_params["need_id"] = str(need_id)
@@ -590,7 +547,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         ``ai_derivation.derive_requirements_from_need(mode='write')``; the tool
         exposes the reviewed-drafts path rather than a second capability.
         """
-        reject_unknown_params(params, ["id", "drafts"], "needs.accept_derived_requirements")
         need_id = require_uuid(params, "id")
         drafts = accepted_drafts(params)
 
@@ -610,7 +566,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """needs.delete — alias for needs.outdate (soft-delete)."""
-        reject_unknown_params(params, ["id", "workspace_id", "change_reason", "reason"], "needs.delete")
         return self._handle_outdate(
             params=params, auth_context=auth_context, api_key=api_key, _tool_name="needs.delete"
         )
@@ -632,7 +587,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         the resolved reason. Domain errors are mapped centrally by
         ``BaseToolGroup.execute_tool``.
         """
-        reject_unknown_params(params, ["id", "workspace_id", "change_reason", "reason"], _tool_name)
         need_id = require_uuid(params, "id")
         reason: str = soft_delete_reason(params)
 
@@ -680,7 +634,6 @@ class StakeholderNeedsToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """needs.reactivate — restore a previously outdated StakeholderNeed (write, audited)."""
-        reject_unknown_params(params, ["id", "workspace_id"], "needs.reactivate")
         need_id = require_uuid(params, "id")
 
         try:
