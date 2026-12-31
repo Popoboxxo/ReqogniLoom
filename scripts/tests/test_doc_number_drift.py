@@ -194,8 +194,10 @@ def test_every_count_claim_matches_ssot() -> None:
         if metric not in VOLATILE_COUNT_METRICS and value != COUNTS[metric]
     ]
     assert not mismatches, (
-        f"{len(mismatches)} count claim(s) disagree with "
-        "scripts/generate_doc_counts.py:\n" + "\n".join(mismatches)
+        f"DOCS-DRIFT: {len(mismatches)} count claim(s) disagree with "
+        "scripts/generate_doc_counts.py; update the docs from the SSOT "
+        "(python3 scripts/generate_doc_counts.py --commands):\n"
+        + "\n".join(mismatches)
     )
 
 
@@ -274,4 +276,8 @@ def test_project_yaml_stand_version_matches_version_file() -> None:
     ]
     assert claims, "project.yaml no longer declares a 'Stand VERSION'"
     stale = [claim for claim in claims if claim != version]
-    assert not stale, f"project.yaml says Stand VERSION {stale}, VERSION is {version}"
+    assert not stale, (
+        f"DOCS-DRIFT: project.yaml says Stand VERSION {stale}, VERSION is "
+        f"{version}; update .meta-config/project.yaml (then "
+        "python3 .agent-meta/scripts/sync.py)"
+    )
