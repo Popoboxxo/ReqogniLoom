@@ -17,7 +17,7 @@ from typing import Any
 from application.link_type_facade import LinkTypeFacade
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
-from mcp_server.tools.base import BaseToolGroup, optional_uuid
+from mcp_server.tools.base import BaseToolGroup, optional_uuid, reject_unknown_params
 from persistence.errors import NotFoundError, PermissionDeniedError, ValidationError
 
 logger = logging.getLogger(__name__)
@@ -162,6 +162,7 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_list(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.list"), "link_type.list")
         workspace_id = optional_uuid(params, "workspace_id")
         if not workspace_id:
             return ToolResult.error(
@@ -177,6 +178,7 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_get(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.get"), "link_type.get")
         workspace_id = optional_uuid(params, "workspace_id")
         key = (params or {}).get("key")
         if not workspace_id or not key:
@@ -201,11 +203,16 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_create(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.create"), "link_type.create")
         key = (params or {}).get("key")
         definition = (params or {}).get("definition")
         if not key:
             return ToolResult.error(
                 "VALIDATION_ERROR", "Parameter 'key' is required for link_type.create."
+            )
+        if definition is None:
+            return ToolResult.error(
+                "VALIDATION_ERROR", "Parameter 'definition' is required for link_type.create."
             )
         return self._guard(
             lambda: {
@@ -216,12 +223,17 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_update(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.update"), "link_type.update")
         key = (params or {}).get("key")
         definition = (params or {}).get("definition")
         workspace_id = optional_uuid(params, "workspace_id")
         if not key:
             return ToolResult.error(
                 "VALIDATION_ERROR", "Parameter 'key' is required for link_type.update."
+            )
+        if definition is None:
+            return ToolResult.error(
+                "VALIDATION_ERROR", "Parameter 'definition' is required for link_type.update."
             )
         if workspace_id:
             return self._guard(
@@ -240,6 +252,7 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_delete(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.delete"), "link_type.delete")
         key = (params or {}).get("key")
         if not key:
             return ToolResult.error(
@@ -255,6 +268,7 @@ class LinkTypeToolGroup(BaseToolGroup):
     def _handle_reset(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("link_type.reset"), "link_type.reset")
         workspace_id = optional_uuid(params, "workspace_id")
         key = (params or {}).get("key")
         if not workspace_id or not key:
