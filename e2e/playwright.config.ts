@@ -64,9 +64,15 @@ export default defineConfig({
   globalSetup: './helpers/global-setup.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // #2670 F5: one retry is enough to absorb a transient flake without hiding
+  // a persistently broken test behind three attempts.
+  retries: process.env.CI ? 1 : 0,
   workers: 1,
-  reporter: [['html', { outputFolder: 'playwright-report' }], ['list']],
+  reporter: [
+    ['html', { outputFolder: 'playwright-report' }],
+    ['json', { outputFile: 'playwright-report/results.json' }],
+    ['list'],
+  ],
   use: {
     baseURL: process.env.FRONTEND_URL || 'http://localhost:5173',
     // GH-682: Playwright defaults `actionTimeout`/`navigationTimeout` to 0,
