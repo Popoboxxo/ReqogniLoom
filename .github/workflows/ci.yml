@@ -416,6 +416,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -426,6 +428,11 @@ jobs:
         # cryptography is for scripts/test_setup_script.py, which validates the
         # generated FIELD_ENCRYPTION_KEY by constructing a real Fernet instance.
         run: pip install "pytest==9.2.0" "PyYAML==6.0.3" "cryptography==50.0.2"
+
+      - name: Generate OpenCode prompts via agent-meta
+        # .opencode/ is gitignored; generate it from the submodule template so
+        # the dispatch guard (#2053) cannot silently skip in CI.
+        run: python3 .agent-meta/scripts/sync.py
 
       - name: Run pytest for docs/agent-templates, dist and repository scripts
         # RB-D18: a bare scripts/test_*.py runs in no job by default, so every
@@ -454,6 +461,7 @@ jobs:
           scripts/tests/test_se_test_status_truth.py
           scripts/tests/test_se_review_lifecycle.py
           scripts/tests/test_normative_path_refs.py
+          scripts/tests/test_opencode_orchestrator_dispatch_2053.py
           scripts/tests/test_adr_naming.py
           scripts/tests/test_requirements_lock_floor.py
           scripts/tests/test_deploy_rls_enforced.py
