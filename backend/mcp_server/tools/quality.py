@@ -27,6 +27,7 @@ from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
     ToolResult,
+    coerce_bool,
     mcp_audit_handoff,
     reject_unknown_params,
     require_param,
@@ -165,7 +166,7 @@ class QualityToolGroup(BaseToolGroup):
         workspace_id = require_uuid(params, "workspace_id")
         entity_id = require_uuid(params, "entity_id")
         entity_type = str(require_param(params, "entity_type"))
-        force = bool(params.get("force", False))
+        force = coerce_bool(params.get("force", False), default=False)
 
         if _assess_rate_limited(auth_context, api_key):
             return ToolResult.error(
@@ -226,6 +227,8 @@ class QualityToolGroup(BaseToolGroup):
             limit = int(raw_limit)
         except (TypeError, ValueError):
             raise ParameterError(f"Parameter 'limit' is not an integer: {raw_limit!r}")
+        if limit < 1 or limit > 100:
+            raise ParameterError("Parameter 'limit' must be between 1 and 100.")
 
         try:
             rows = QualityService().history(
