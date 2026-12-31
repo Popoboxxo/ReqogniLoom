@@ -495,18 +495,6 @@ jobs:
           scripts/tests/test_dependency_audit_scope.py
           scripts/tests/test_license_notices.py
 
-      - name: Traceability matrix is fresh
-        # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
-        # --check and the frontmatter guard can both be green. Wiring the check
-        # into CI turns the only automated drift proof back on.
-        run: python3 scripts/generate_traceability_matrix.py --check
-
-      - name: Verify SE test status is generated (DOCS-SE-02)
-        # The L1 requirement document and docs/se/test_coverage_report.md are
-        # mirrored from backend test references; a hand edit that drifts from
-        # the tests fails here, in addition to the in-pytest guard.
-        run: python3 scripts/generate_se_test_status.py --check
-
       - name: Compose image tags must name VERSION (#2208)
         # The release tag is derived from VERSION; a checked-in first-party
         # default that names an older release is exactly the beta.10-shipped-
@@ -552,6 +540,38 @@ jobs:
         # manifest must agree. This is the gate that would have caught the
         # beta.25 tag shipping frontend/package.json at beta.22.
         run: python scripts/check_plugin_packages.py
+
+  # #2670 F16: generated-doc drift gets its own status check and its messages
+  # start with "DOCS-DRIFT:" plus the exact regenerate command, so a red gate
+  # is recognisable as documentation drift rather than a product test failure.
+  docs-drift:
+    name: "Docs Drift Gate (generated docs)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+
+      - name: "Docs drift: traceability matrix"
+        run: python3 scripts/generate_traceability_matrix.py --check
+
+      - name: "Docs drift: SE test status"
+        run: python3 scripts/generate_se_test_status.py --check
+
+      - name: "Docs drift: feature catalog"
+        run: python3 scripts/generate_feature_catalog.py --check
+
+      - name: "Docs drift: MCP surface table"
+        run: python3 scripts/generate_mcp_surface_table.py --check
 
   # AUD-2026-09 (integrations stability, #1156): the Hermes agent plugin's
   # capture-queue suite (integrations/hermes-agent-plugin/tests) was fully
