@@ -74,8 +74,8 @@ def test_typecheck_ratchet_baseline_does_not_grow() -> None:
             encoding="utf-8"
         )
     )
-    assert data["total"] <= 124, (
-        f"typecheck ratchet baseline grew to {data['total']} (ceiling 124)"
+    assert data["total"] <= 93, (
+        f"typecheck ratchet baseline grew to {data['total']} (ceiling 93)"
     )
     assert sum(data["files"].values()) == data["total"]
 

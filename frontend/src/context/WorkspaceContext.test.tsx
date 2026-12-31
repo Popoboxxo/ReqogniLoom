@@ -14,7 +14,6 @@
  * `PRESET_VISIBILITY[preset][feature]` throw. The fix adds a real guard and
  * falls back to `"standard"`.
  */
-import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
