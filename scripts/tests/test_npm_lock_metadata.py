@@ -1,12 +1,15 @@
 """Guard for DEP-010 frontend lock metadata and reproducible dev installs.
 
 npm recorded only 880 ``license`` fields for 883 ``resolved`` packages in the
-frontend lock - khroma, undici and zod were missing metadata. This guard keeps
-resolution/license coverage at 100% (an explicit NOASSERTION allowlist is the
-only sanctioned escape hatch) and keeps both Docker build stages on ``npm ci``
-so the lock is actually enforced. The dev hot-reload path installs into the
-mounted volume via docker-compose.override.yml, so pinning the image stage to
-``npm ci`` does not change local development.
+frontend lock - khroma, undici and zod were missing metadata. On 2026-12-31
+the remaining 59 published entries were backfilled from the registry metadata
+(``https://registry.npmjs.org/<name>/<version>``), bringing every resolved
+package to an explicit SPDX identifier. This guard keeps resolution/license
+coverage at 100% (an explicit NOASSERTION allowlist is the only sanctioned
+escape hatch) and keeps both Docker build stages on ``npm ci`` so the lock is
+actually enforced. The dev hot-reload path installs into the mounted volume via
+docker-compose.override.yml, so pinning the image stage to ``npm ci`` does not
+change local development.
 """
 from __future__ import annotations
 

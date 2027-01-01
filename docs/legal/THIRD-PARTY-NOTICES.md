@@ -14,29 +14,28 @@ source is licensed under the MIT License (see repository root `LICENSE:1`).
 ## 1. Component inventory (MPL-2.0, pure SPDX identifier)
 
 All entries below carry the exact SPDX identifier `MPL-2.0`. References use
-`lockfile:line` (1-based, line of the `license` field) as committed. An audit
-claim that "axe-core 4.14.0 is in the e2e lock" is **false**: `e2e/package-lock.json`
-contains no axe-core entry (and no license metadata at all — that is a separate
-DEP-010 metadata gap handled in WP-3). The real MPL evidence is in the two
-lockfiles below.
+`lockfile:line` (1-based, line of the `license` field) as committed. The e2e
+lockfile now contains the Playwright axe integration used by accessibility
+E2E checks; its MPL evidence is listed in section 1.3. The frontend and Hermes
+plugin lockfiles carry the axe-core/lightningcss toolchain entries below.
 
 ### 1.1 `frontend/package-lock.json` — 13 MPL-2.0 entries (all `dev: true`)
 
 | Component | Version | License | Lockfile:line | Scope |
 |---|---|---|---|---|
-| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4398` | dev (test/a11y) |
-| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8285` | dev (build/CSS transform) |
-| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8318` | dev (optional platform binary) |
-| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8339` | dev (optional platform binary) |
-| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8360` | dev (optional platform binary) |
-| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8381` | dev (optional platform binary) |
-| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8402` | dev (optional platform binary) |
-| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8423` | dev (optional platform binary) |
-| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8444` | dev (optional platform binary) |
-| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8465` | dev (optional platform binary) |
-| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8486` | dev (optional platform binary) |
-| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8507` | dev (optional platform binary) |
-| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8528` | dev (optional platform binary) |
+| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4565` | dev (test/a11y) |
+| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8169` | dev (build/CSS transform) |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8202` | dev (optional platform binary) |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8223` | dev (optional platform binary) |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8244` | dev (optional platform binary) |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8265` | dev (optional platform binary) |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8286` | dev (optional platform binary) |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8307` | dev (optional platform binary) |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8328` | dev (optional platform binary) |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8349` | dev (optional platform binary) |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8370` | dev (optional platform binary) |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8391` | dev (optional platform binary) |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8412` | dev (optional platform binary) |
 
 ### 1.2 `integrations/hermes-plugin/reqogniloom/package-lock.json` — 12 MPL-2.0 entries (all `dev: true`)
 
@@ -44,22 +43,32 @@ The same `lightningcss@1.33.0` toolchain appears in the plugin's build lockfile.
 
 | Component | Version | License | Lockfile:line | Scope |
 |---|---|---|---|---|
-| lightningcss | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1111` | dev (build/CSS transform) |
-| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1144` | dev (optional platform binary) |
-| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1165` | dev (optional platform binary) |
-| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1186` | dev (optional platform binary) |
-| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1207` | dev (optional platform binary) |
-| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1228` | dev (optional platform binary) |
-| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1252` | dev (optional platform binary) |
-| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1276` | dev (optional platform binary) |
-| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1295` | dev (optional platform binary) |
-| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1319` | dev (optional platform binary) |
-| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1340` | dev (optional platform binary) |
-| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1361` | dev (optional platform binary) |
+| lightningcss | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1317` | dev (build/CSS transform) |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1350` | dev (optional platform binary) |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1371` | dev (optional platform binary) |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1392` | dev (optional platform binary) |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1413` | dev (optional platform binary) |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1434` | dev (optional platform binary) |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1455` | dev (optional platform binary) |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1476` | dev (optional platform binary) |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1495` | dev (optional platform binary) |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1516` | dev (optional platform binary) |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1537` | dev (optional platform binary) |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `integrations/hermes-plugin/reqogniloom/package-lock.json:1558` | dev (optional platform binary) |
 
-### 1.3 Dual-licensed — not a finding
+### 1.3 `e2e/package-lock.json` — 2 MPL-2.0 entries (all `dev: true`)
 
-`dompurify@3.4.17` is `MPL-2.0 OR Apache-2.0` (`frontend/package-lock.json:5680`).
+The E2E accessibility checks use axe-core and its official Playwright
+integration as development dependencies.
+
+| Component | Version | License | Lockfile:line | Scope |
+|---|---|---|---|---|
+| @axe-core/playwright | 4.14.1 | MPL-2.0 | `e2e/package-lock.json:22` | dev (E2E a11y checks) |
+| axe-core | 4.14.1 | MPL-2.0 | `e2e/package-lock.json:110` | dev (E2E a11y engine) |
+
+### 1.4 Dual-licensed — not a finding
+
+`dompurify@3.4.17` is `MPL-2.0 OR Apache-2.0` (`frontend/package-lock.json:5826`).
 The Apache-2.0 alternative applies, so this entry is **not** an MPL finding and
 is listed here only for completeness.
 
