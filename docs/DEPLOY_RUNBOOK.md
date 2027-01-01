@@ -425,6 +425,15 @@ the repository cannot verify that the configured path is genuinely off-host.
 Media/user uploads are not in the dump and the **minimal stack has no sidecar at
 all** (`docker-compose.minimal.yml`) — those two require a manual route.
 
+### 6.2a Restore-Grenze Rollen/Grants (#2701)
+
+Der Standard-Dump ist portabel (`--no-owner --no-privileges`) und enthält keine
+Cluster-Rollen/Grants/SECURITY-DEFINER-OWNER. Für Disaster-Recovery deshalb:
+
+1. Rollen separat sichern: `pg_dumpall --globals-only ... > globals.sql` (getrennt, geheim halten).
+2. App-Schema-Rechte nach Restore über Migrationen/bootstrap neu herstellen.
+3. Vor Traffic-Freigabe prüfen: erwartete Rollen existieren, RLS/Definer-Funktionen laufen unter erwartetem Owner, Grants entsprechen `deploy/postgres/init.sql`.
+
 ### 6.3 Atomic restore into an isolated target
 
 Never restore into the live database and never run `--clean --if-exists` against
