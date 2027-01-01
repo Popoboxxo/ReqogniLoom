@@ -95,7 +95,9 @@ describe("MemoryAskPanel", () => {
   });
 
   it("renders an empty answer distinct from degraded", async () => {
-    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(answer({ answer: "", degraded: false, detail: "" }));
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(
+      answer({ answer: "", degraded: false, detail: "" })
+    );
     render(<MemoryAskPanel workspaceId={WS} />);
 
     await ask();
@@ -150,7 +152,10 @@ describe("MemoryAskPanel", () => {
     await ask();
 
     await waitFor(() => {
-      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(WS, expect.objectContaining({ artifactId: ART }));
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(
+        WS,
+        expect.objectContaining({ artifactId: ART })
+      );
     });
   });
 });
