@@ -660,16 +660,16 @@ services:
     # (an empty string, not omitted) is not reliably "no password" across
     # Redis versions, so the empty case skips the flag entirely instead of
     # passing it empty.
-    # maxmemory stays env-tunable and defaults to 192mb (not 256mb) so the
+    # maxmemory stays env-tunable and defaults to 512mb so Celery broker/result
     # 512M container keeps headroom for AOF-rewrite fork overhead; the
     # noeviction policy is intentional (broker safety over silent cache loss).
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         if [ -z "${REDIS_PASSWORD}" ]; then
-          exec redis-server --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction --appendonly yes
+          exec redis-server --maxmemory "${REDIS_MAXMEMORY:-512mb}" --maxmemory-policy noeviction --appendonly yes
         else
-          exec redis-server --requirepass "${REDIS_PASSWORD}" --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction --appendonly yes
+          exec redis-server --requirepass "${REDIS_PASSWORD}" --maxmemory "${REDIS_MAXMEMORY:-512mb}" --maxmemory-policy noeviction --appendonly yes
         fi
     logging:
       driver: "json-file"

@@ -704,6 +704,21 @@ class TraceLinkService(ServiceBase):
                 tenant_id=edge_tenant_id if isinstance(edge_tenant_id, UUID) else None,
             )
             recompute_requirement_levels([resolved_source])
+        try:
+            from memory.capture import capture_decision
+            capture_decision(
+                ctx,
+                workspace_id=workspace_id,
+                artifact_id=source_id,
+                artifact_type="TraceLink",
+                action="link_created",
+                title=link_type,
+                rationale="",
+                status="active",
+                extra=f"target={target_id};link_id={result.id}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return result
 
     def _resolve_trace_link_endpoints(

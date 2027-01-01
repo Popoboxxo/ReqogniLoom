@@ -516,6 +516,8 @@ class MemoryEntryService(ServiceBase):
             "query": query,
             "scopes": scope_list,
             "min_score": score_floor,
+            "min_score_applied": score_floor,
+            "no_reliable_match": (len(items) == 0 and score_floor > 0),
             **envelope(),
         }
         if backend_error is not None:
