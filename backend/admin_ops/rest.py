@@ -636,6 +636,21 @@ class AdminRestoreView(AuthContextMixin, APIView):
         except FileNotFoundError as exc:
             # The data file referenced by the row is missing on disk.
             return _err(request, "NOT_FOUND", str(exc), status.HTTP_404_NOT_FOUND)
+        except PermissionError:
+            return _err(
+                request,
+                "RESTORE_FAILED",
+                "Backup file exists but cannot be read (permission denied).",
+                status.HTTP_409_CONFLICT,
+            )
+        except OSError as exc:
+            logger.warning("Restore failed due to filesystem error: %s", exc)
+            return _err(
+                request,
+                "RESTORE_FAILED",
+                "Backup file could not be read.",
+                status.HTTP_409_CONFLICT,
+            )
 
         return Response(
             {"restore": _restore_result_to_dict(result)},
