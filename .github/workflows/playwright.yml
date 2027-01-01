@@ -27,6 +27,11 @@ permissions:
 
 jobs:
   e2e:
+    # #2670 F5: the PR gate is a fast smoke pass (one runner); the full
+    # 7-shard matrix (desktop 1-4, mobile 5, a11y 6-7) runs on main and on
+    # manual dispatch so coverage on main stays unchanged. The matrix context
+    # is not available in a job-level `if`, so the PR shard list is selected
+    # here instead.
     runs-on: ubuntu-latest
     # GH-682: this is a *safety net*, not the test budget. The test budget is
     # `globalTimeout` in e2e/playwright.config.ts (10 min for shards 1-5); the
@@ -62,7 +67,7 @@ jobs:
         # shards stay at 1/4..4/4 so adding coverage does not reshuffle their
         # partition; they exclude @a11y via --grep-invert, and shards 6-7 select
         # it via --grep.
-        shard: [1, 2, 3, 4, 5, 6, 7]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1]' || '[1,2,3,4,5,6,7]') }}
 
     services:
       postgres:
@@ -413,7 +418,7 @@ jobs:
         # fix #149: tag with the commit SHA instead of mutable :latest for traceability/rollback
         # Only shard 1: the artifact is identical and --no-cache made this a
         # 4x repetition of the most expensive non-test step.
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && github.event_name != 'pull_request'
         run: docker build -f frontend/Dockerfile --target production frontend --no-cache -t reqflow-frontend:${{ github.sha }}
 
       - name: Run Playwright E2E tests (desktop, shards 1-4)
@@ -422,7 +427,7 @@ jobs:
         # CLI --grep-invert composes with the chromium project's own
         # grepInvert: /@mobile/ (verified via `playwright test --list`: 0
         # @a11y and 0 @mobile tests remain in the desktop set).
-        if: matrix.shard <= 4
+        if: matrix.shard <= 4 && github.event_name != 'pull_request'
         working-directory: e2e
         env:
           FRONTEND_URL: http://localhost:5173
@@ -431,6 +436,19 @@ jobs:
           # absent; keep it aligned with the seed_demo step above.
           E2E_MFA_PASSWORD: e2e-mfa-password
         run: npm run test:e2e -- --project=chromium --shard=${{ matrix.shard }}/4 --grep-invert=@a11y
+
+      - name: Run PR E2E smoke (fast gate, < 5 min)
+        # #2670 F5: @smoke flows plus the 7-test a11y smoke suite. Full desktop,
+        # mobile and theme matrices remain on main (see job-level if above).
+        if: github.event_name == 'pull_request' && matrix.shard == 1
+        working-directory: e2e
+        env:
+          FRONTEND_URL: http://localhost:5173
+          BACKEND_URL: http://localhost:8000
+        run: |
+          set -e
+          npm run test:e2e -- --project=chromium --grep=@smoke --grep-invert=@mobile --global-timeout=240000
+          npm run test:e2e -- --project=chromium tests/a11y-smoke.spec.ts --global-timeout=240000
 
       - name: Run mobile smoke (Pixel 7 + iPhone 13, shard 5)
         if: matrix.shard == 5
@@ -482,6 +500,15 @@ jobs:
           BACKEND_URL: http://localhost:8000
           E2E_MFA_PASSWORD: e2e-mfa-password
         run: npm run test:e2e -- --project=chromium --grep='theme=(nordic|sepia)' --global-timeout=900000
+
+      - name: Summarize E2E flake rate
+        if: always()
+        working-directory: .
+        run: |
+          if [ -f e2e/playwright-report/results.json ]; then
+            python3 scripts/e2e_flake_report.py e2e/playwright-report/results.json \
+              --json-out e2e/playwright-report/flake-summary.json
+          fi
 
       - name: Upload Playwright report
         # Failure only: uploading a report for a green run burned time and once
