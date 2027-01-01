@@ -842,6 +842,17 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
     ),
     _OperationExclusion(
         method="POST",
+        path="/api/v1/search/similar/",
+        reason=(
+            "Duplicate/related candidate lookup is a read-only similarity query "
+            "whose title/description travel in a JSON body; nothing is persisted "
+            "(SearchViewSet.similar). Agents use artifact.search for the same "
+            "retrieval surface."
+        ),
+        issue="#2746",
+    ),
+    _OperationExclusion(
+        method="POST",
         path="/api/v1/documents/projection-status/",
         reason=(
             "Batch read: compares client-computed repository hashes with the "

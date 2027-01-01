@@ -136,7 +136,7 @@ describe("MemoryPage", () => {
       backend: "honcho",
       degraded: false,
     });
-    vi.mocked(memoryApi.ask).mockResolvedValue({
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue({
       answer: "42",
       generated_at: "2026-09-01T12:00:00Z",
       backend: "honcho",

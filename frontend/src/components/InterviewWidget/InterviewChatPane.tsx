@@ -22,7 +22,6 @@ import {
   type ProposalItem,
 } from "../../api/interviews";
 import { memoryApi } from "../../api/memory";
-import { useWorkspace } from "../../context/WorkspaceContext";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";
@@ -38,6 +37,7 @@ export function InterviewChatPane({
   interview,
   onStateChange,
   onFormalized,
+  workspaceId,
 }: {
   // `session_kind` now lives on the shared `InterviewState` itself: the
   // backend emits it from get_state()/chat()/start() in both modes, so the
@@ -50,6 +50,7 @@ export function InterviewChatPane({
    * no handler until Task 13 -- defaulting to a no-op avoids breaking it.
    */
   onFormalized?: (created: CreatedArtifactRef[]) => void;
+  workspaceId?: string | null;
 }): JSX.Element {
   const { t } = useTranslation();
   const [draft, setDraft] = useState("");
@@ -62,7 +63,6 @@ export function InterviewChatPane({
   const [sessionSummary, setSessionSummary] = useState<string>("");
   const [pendingProposal, setPendingProposal] = useState<ProposalItem[] | null>(null);
   const [createdArtifacts, setCreatedArtifacts] = useState<CreatedArtifactRef[] | null>(null);
-  const { activeWorkspace } = useWorkspace();
 
   // H-41: every piece of result state above belongs to ONE session, but the
   // pane survives a session switch (the widget re-renders it with the newly
@@ -84,7 +84,7 @@ export function InterviewChatPane({
   }
 
   useEffect(() => {
-    const ws = activeWorkspace?.id;
+    const ws = workspaceId;
     if (!ws || !sessionId) {
       setSessionSummary("");
       return;
@@ -106,7 +106,7 @@ export function InterviewChatPane({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspace?.id, sessionId]);
+  }, [workspaceId, sessionId]);
 
   // Issue #1967: a fresh single-kind session knows its open fields but shows
   // an empty chat view -- the user had to invent a first sentence before the

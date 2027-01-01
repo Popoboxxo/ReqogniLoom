@@ -16,10 +16,11 @@
  * it is the domain action for the same `abandoned` edge, so it stays as the
  * discoverable shortcut, not as a second state machine.
  */
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InterviewField, InterviewState } from "../../api/interviews";
 import { interviewsApi, interviewSessionId } from "../../api/interviews";
+import { WorkspaceContext } from "../../context/WorkspaceContext";
 import { StatusBadge } from "../shared/StatusBadge";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
@@ -42,6 +43,7 @@ export function InterviewDetail({
   onChanged,
 }: InterviewDetailProps): JSX.Element {
   const { t } = useTranslation();
+  const workspaceId = useContext(WorkspaceContext)?.activeWorkspace?.id;
   const [session, setSession] = useState<InterviewState | null>(interview);
   const [isAbandoning, setIsAbandoning] = useState(false);
   const [abandonError, setAbandonError] = useState<string | null>(null);
@@ -194,6 +196,7 @@ export function InterviewDetail({
           interview={current}
           onStateChange={setSession}
           onFormalized={() => onChanged()}
+          workspaceId={workspaceId}
         />
       </div>
 

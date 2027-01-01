@@ -749,6 +749,11 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "read-only 200 body of GET /workspaces/{id}/memory/sessions/{session_id}/summaries/; "
         "the route accepts no request body at all, so there is nothing to guard (T-A4-5)"
     ),
+    "MemoryEvidenceAnswerResponseSerializer": (
+        "read-only 200 body of POST /workspaces/{id}/memory/evidence-ask/ (#2745); "
+        "the request is validated by MemoryAskRequestSerializer, this class only "
+        "describes the composed response"
+    ),
     # views_entity_core.DocumentViewSet.adopt (Phase G / #1374): the serializer
     # only describes the 200 body, declared via @extend_schema(responses=...).
     # The action reads its request body (file_sha256/source_path/freeze)

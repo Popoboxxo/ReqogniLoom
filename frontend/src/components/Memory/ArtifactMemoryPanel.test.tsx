@@ -11,6 +11,7 @@ vi.mock("../../api/memory", () => ({
     getArtifactDigest: vi.fn(),
     forgetEntry: vi.fn(),
     ask: vi.fn(),
+    evidenceAsk: vi.fn(),
   },
   // MemoryAskPanel imports this at module scope and maps over it on render.
   MEMORY_REASONING_LEVELS: ["minimal", "low", "medium", "high", "max"],
@@ -89,7 +90,7 @@ describe("ArtifactMemoryPanel", () => {
     vi.clearAllMocks();
     mockActiveWorkspace = { id: "ws-1" };
     vi.mocked(memoryApi.listArtifactMemory).mockResolvedValue(page({ items: [entry()], total: 1 }));
-    vi.mocked(memoryApi.ask).mockResolvedValue({
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue({
       answer: "The API is idempotent.",
       generated_at: "2026-09-01T12:00:00Z",
       backend: "honcho",
@@ -264,7 +265,7 @@ describe("ArtifactMemoryPanel", () => {
     await user.click(screen.getByTestId("artifact-memory-ask-submit"));
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith(
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(
         "ws-1",
         expect.objectContaining({ query: "why?", artifactId: ARTIFACT_ID })
       );

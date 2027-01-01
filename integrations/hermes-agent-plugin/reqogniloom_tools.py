@@ -106,6 +106,7 @@ MUTATE_EXACT = frozenset(
         "milestone.bind_baseline",  # binds a baseline reference
         "milestone.record_audit",  # freezes the audit counts on the milestone
         "memory.forget",  # deletes a memory entry
+        "memory.evidence_ask",  # server classifies it as write (LLM-spending)
         "traceability.suggest_links",  # persists the top candidate + an inbox receipt
         "ai_derivation.decompose_requirement_next_level",  # mode='write' persists drafts
         "ai_derivation.suggest_architecture_for_requirement",  # mode='write' persists
