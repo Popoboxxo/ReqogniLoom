@@ -102,12 +102,16 @@ jobs:
             # bleibt identisch.
             xdist: "-n 2 --dist loadfile"
             serial_after: "persistence/tests/test_uid_unique_constraints_1402.py::test_migration_reverse_roundtrip"
-          - id: set-2-api
-            name: "REST API Layer (rest_api, auth_tenancy, presets, reqogniloom, test_runs)"
-            paths: "attribute_definitions/tests rest_api/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
-            # Groesster Einzelset (552 s pytest): #2670 F7 raises the worker
-            # count to 3 to keep the wall clock under the 15-minute budget.
-            xdist: "-n 3 --dist loadfile"
+          - id: set-2-api-rest
+            name: "REST API Layer (rest_api)"
+            paths: "rest_api/tests"
+            # #2670 F7: split the former set-2-api so no single job exceeds
+            # the 15-minute wall-clock budget (was 15.03 min with n3).
+            xdist: "-n 2 --dist loadfile"
+          - id: set-2-api-platform
+            name: "API Platform (attribute_definitions, auth_tenancy, presets, reqogniloom, test_runs)"
+            paths: "attribute_definitions/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
+            xdist: "-n 2 --dist loadfile"
           - id: set-3-mcp
             name: "MCP Server (mcp_server)"
             paths: "mcp_server/tests"
