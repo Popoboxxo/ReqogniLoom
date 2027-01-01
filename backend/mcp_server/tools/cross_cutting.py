@@ -1115,7 +1115,30 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
             "vector_backend": result.vector_backend,
             "degraded": result.degraded,
             "degraded_reason": result.degraded_reason,
+            # #2727: additive reliability signal (empty above the floor vs no
+            # candidate at all stays distinguishable).
+            "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
+            "min_score_applied": getattr(result, "min_score_applied", None),
         }
+        # #2724: Qdrant artifact index coverage is an honest search diagnostic;
+        # a partial window is not an outage, so it is a flag, not an error.
+        try:
+            if result.vector_backend == "qdrant":
+                from reqogniloom.health import _qdrant_artifact_index_stats
+
+                index_stats = _qdrant_artifact_index_stats()
+                complete = index_stats.get("complete", "true") == "true"
+                payload["partial_index"] = not complete
+                payload["index_complete"] = complete
+                payload["sparse_ready"] = index_stats.get("sparse_ready", "unknown")
+                if not complete:
+                    payload["degraded_reason"] = payload.get("degraded_reason") or "partial_index"
+            else:
+                payload["partial_index"] = False
+                payload["index_complete"] = True
+        except Exception:  # noqa: BLE001 - a search must not fail on a probe
+            payload["partial_index"] = None
+            payload["index_complete"] = None
         if include_summary:
             # Issue #18: additive, opt-in only. A provider failure degrades to
             # ``ai_summary=None`` with ``summary_degraded=True`` -- the search
