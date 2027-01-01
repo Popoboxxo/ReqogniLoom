@@ -4,22 +4,21 @@
 gitignored, so this guard reads whatever is present locally instead of pinning
 a copy of the prompt. It asserts that the generated dispatch sections:
 
-* never use the Claude/Gemini-only ``task(subagent_type=...)`` tool,
-* never call ``route_intent`` (the JSON definition is data only),
+* never use Claude/Gemini-only call syntax (``task(...)``, ``subagent_type=``)
+  or an invented ``route_intent(...)`` call; prose mentions of ``subagent_type``
+  and ``route_intent`` (prohibitions, data/routing references) are allowed,
 * dispatch via ``subagent(agent=<name>, ...)`` with roles resolved from
-  ``routing.rules`` / ``name_index``,
+  ``routing.rules`` / ``name_index`` in the generated tool definition,
 * never target the harness ``general`` built-in or the ``orchestrator`` itself,
-* fail closed to ``main_chat`` when a named role is unavailable.
+* fail closed to ``main_chat`` when a named role is unavailable (centralized in
+  the orchestrator prompt since agent-meta 8.22.0).
 
-When the generated prompt is absent (CI jobs without agent-meta sync) the guard
-skips with an explicit reason. CI wiring: add this file to the explicit pytest
-file list in ``.github/workflows/ci.yml`` next to
-``scripts/tests/test_normative_path_refs.py`` (separate change; ``.github/`` is
-outside this fix's write set).
+CI generates ``.opencode/`` via ``python3 .agent-meta/scripts/sync.py`` before
+running this file in the ``agent-templates-test`` job, so the guard cannot
+silently skip there.
 """
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -30,12 +29,16 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 ORCHESTRATOR = REPO_ROOT / ".opencode" / "agents" / "orchestrator.md"
 PIPELINE_DIR = REPO_ROOT / ".opencode" / "pipeline-details"
 
-# A call to the Claude/Gemini dispatch tool, its parameter name, or an invented
-# route_intent() call. Plain mentions (the JSON data block, the "no native
-# route_intent tool" negation) are intentionally allowed.
-FORBIDDEN_DISPATCH = re.compile(r"task\(|subagent_type|route_intent\s*\(")
+# Forbid actual dispatch call syntax only; plain prose mentions of
+# subagent_type/route_intent (prohibitions, data references) are allowed.
+# The negative lookahead excludes markdown parentheticals such as
+# "task (`plan_ref` ...)" in descriptive prose.
+FORBIDDEN_DISPATCH = re.compile(
+    r"\btask\s*\((?!\s*`)|"
+    r"\broute_intent\s*\(|"
+    r"\bsubagent_type\s*="
+)
 CALL = re.compile(r'subagent\(\s*agent="([^"]+)"')
-DATA_LINE_PREFIX = '{"tool":'
 FORBIDDEN_ROLES = frozenset({"general", "orchestrator", "orchestrator-iteration", "se-orchestrator"})
 
 
@@ -46,16 +49,22 @@ def _prompts() -> dict[Path, str]:
     return {path: path.read_text(encoding="utf-8") for path in paths}
 
 
-def _roster(orchestrator_text: str) -> set[str]:
-    """The only authoritative role list: routing.rules + name_index (data)."""
-    data_line = next(
-        line for line in orchestrator_text.splitlines() if line.startswith(DATA_LINE_PREFIX)
-    )
-    routing = json.loads(data_line)["routing"]
-    rules = {entry["agent"] for entry in routing["rules"]}
-    index = {entry["agent"] for entry in routing["name_index"]}
-    assert rules and index, "#2053: generated routing data is empty"
-    return rules | index
+def _roster() -> set[str]:
+    """Authoritative local role roster for generated agent-meta 8.22.0 prompts.
+
+    ``routing.rules``/``name_index`` moved from an inline ``{"tool": ...}`` line
+    in the orchestrator prompt into the generated tool definition. The stems of
+    ``.opencode/agents/*.md`` (excluding ``.sync-backup-*`` files and the
+    ``.agent-meta-managed`` marker) are therefore the local role roster.
+    """
+    roster = {
+        path.stem
+        for path in (REPO_ROOT / ".opencode" / "agents").glob("*.md")
+        if ".sync-backup-" not in path.name and path.name != ".agent-meta-managed"
+    }
+    assert roster, "#2053: generated agent roster is empty; run agent-meta sync"
+    assert "orchestrator" in roster, "#2053: generated agent roster lacks orchestrator"
+    return roster
 
 
 def test_no_claude_or_route_intent_dispatch_syntax() -> None:
@@ -72,16 +81,18 @@ def test_route_intent_only_as_data_or_negation() -> None:
     bad = [
         line[:160]
         for line in text.splitlines()
-        if not line.startswith(DATA_LINE_PREFIX)
-        and "route_intent" in line
-        and not ("kein" in line.lower() and "natives" in line.lower())
+        if "route_intent" in line
+        and not ("`route_intent`" in line and not re.search(r"\broute_intent\s*\(", line))
     ]
-    assert not bad, f"#2053: route_intent used outside the data/negation line: {bad}"
+    assert not bad, f"#2053: route_intent used outside prose/data references: {bad}"
+    assert "kein" in text.lower() and "natives" in text.lower(), (
+        "#2053: orchestrator lost the no-native-route_intent negation"
+    )
 
 
 def test_dispatches_use_subagent_with_known_roles() -> None:
     prompts = _prompts()
-    roster = _roster(prompts[ORCHESTRATOR])
+    roster = _roster()
     called: set[str] = set()
     for path, text in prompts.items():
         names = CALL.findall(text)
@@ -89,11 +100,11 @@ def test_dispatches_use_subagent_with_known_roles() -> None:
         called.update(names)
 
     # Placeholders such as <name> are fine in examples; concrete roles must
-    # resolve against the generated routing data.
+    # resolve against the generated local agent roster.
     concrete = {name for name in called if not name.startswith("<")}
     assert concrete, "#2053: no concrete subagent(agent=<role>) dispatch found"
     unknown = sorted(concrete - roster)
-    assert not unknown, f"#2053: dispatch roles absent from routing.rules/name_index: {unknown}"
+    assert not unknown, f"#2053: dispatch roles absent from .opencode/agents/*.md: {unknown}"
     assert not (called & FORBIDDEN_ROLES), (
         f"#2053: forbidden dispatch target: {sorted(called & FORBIDDEN_ROLES)}"
     )
@@ -101,17 +112,23 @@ def test_dispatches_use_subagent_with_known_roles() -> None:
 
 def test_fail_closed_unavailable_role_escalates_to_main_chat() -> None:
     prompts = _prompts()
+    orch = prompts[ORCHESTRATOR]
+    # agent-meta 8.22.0 centralizes the fail-closed rule in the orchestrator
+    # prompt; pipeline-details intentionally do not repeat it (no policy loss).
+    fail_closed = next(
+        (line for line in orch.splitlines() if "Fail-closed named-role dispatch" in line),
+        None,
+    )
+    assert fail_closed, "#2053: orchestrator missing fail-closed named-role dispatch rule"
+    assert "`general`" in fail_closed, "#2053: fail-closed rule must forbid the general built-in"
+    assert "main_chat" in fail_closed, "#2053: fail-closed rule must escalate to main_chat"
+    assert "verfügbar" in fail_closed.lower() or "not available" in fail_closed.lower(), (
+        "#2053: fail-closed rule missing unavailable-role trigger"
+    )
+    assert "subagent(agent=" in orch, "#2053: orchestrator missing subagent dispatch syntax"
     for path, text in prompts.items():
         rel = str(path.relative_to(REPO_ROOT))
-        assert "subagent" in text, f"{rel}: missing OpenCode dispatch tool"
-        lowered = text.lower()
-        assert "`general`" in text and ("verboten" in lowered or "kein harness" in lowered), (
-            f"{rel}: harness general built-in not explicitly forbidden"
+        assert "subagent(agent=" in text, f"{rel}: missing OpenCode dispatch syntax"
+        assert not FORBIDDEN_DISPATCH.search(text), (
+            f"{rel}: forbidden dispatch call syntax reintroduced"
         )
-        assert "main_chat" in text and "Eskalation" in text, (
-            f"{rel}: missing main_chat escalation"
-        )
-        assert "verfügbar" in text.lower(), f"{rel}: missing unavailable-role trigger"
-    orch = prompts[ORCHESTRATOR]
-    assert "subagent(agent=" in orch, "#2053: orchestrator missing subagent dispatch syntax"
-    assert "Fail-closed role resolution" in orch, "#2053: orchestrator missing fail-closed rule"

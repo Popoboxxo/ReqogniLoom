@@ -546,12 +546,25 @@ def trigger_manual_rebuild(workspace_id: UUID, ctx: AuthContext) -> None:
     if not ctx.has_role(ROLE_ADMIN):
         raise PermissionDeniedError("Admin role required to rebuild the context graph")
     TenantContext.set_tenant(ctx.tenant_id)
-    if not WorkspaceContextSettings.objects.filter(
-        workspace_id=workspace_id, tenant_id=ctx.tenant_id
-    ).exists():
-        raise NotFoundError(
-            f"No context graph settings for workspace {workspace_id} — enable it first."
-        )
+    from persistence.models import Workspace
+
+    workspace = Workspace.objects.filter(
+        id=workspace_id, tenant_id=ctx.tenant_id
+    ).first()
+    if workspace is None:
+        raise NotFoundError(f"Workspace {workspace_id} not found")
+    # #2725: a fresh workspace has no settings row yet. Rebuild now creates the
+    # row on demand with safe defaults instead of dead-ending on "enable it
+    # first", while still refusing foreign/unknown workspaces above.
+    WorkspaceContextSettings.objects.get_or_create(
+        workspace_id=workspace_id,
+        defaults={
+            "tenant_id": ctx.tenant_id,
+            "workspace": workspace,
+            "enabled": True,
+            "enabled_generators": ["glossary"],
+        },
+    )
     transaction.on_commit(lambda: rebuild_workspace_graph_task.delay(str(workspace_id)))
 
 

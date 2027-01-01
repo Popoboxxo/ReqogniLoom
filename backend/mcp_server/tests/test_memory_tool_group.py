@@ -544,6 +544,22 @@ class TestMemoryToolGroupHandlers:
             assert not without_workspace.success
             assert without_workspace.error_code == "VALIDATION_ERROR"
 
+    def test_ask_accepts_question_alias_for_query(self, monkeypatch):
+        """Issue #2726: natural-language callers may send ``question``."""
+        calls = _fake_dialectic(monkeypatch)
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            ctx = editor_ctx(tenant, ws)
+            result = MemoryToolGroup().execute_tool(
+                "memory.ask",
+                {"question": "why do we prefer REST?", "workspace_id": str(ws.id)},
+                ctx,
+                None,
+            )
+            assert result.success
+            assert calls[0]["query"] == "why do we prefer REST?"
+
     def test_ask_unknown_reasoning_level_is_validation_error(self, monkeypatch):
         monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
         with active_tenant() as tenant:

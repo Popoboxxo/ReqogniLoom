@@ -270,12 +270,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     problems = find_table_drift(manifest, text)
     if not args.write:
-        for problem in problems:
-            print(problem, file=sys.stderr)
         if problems:
+            detail = "; ".join(problems)
             print(
-                f"\n{len(problems)} deviation(s). Regenerate with:\n"
-                "  python3 scripts/generate_mcp_surface_table.py --write",
+                f"DOCS-DRIFT: {SURFACE_REL.as_posix()} §2 deviates from the manifest "
+                f"({len(problems)}): {detail}; regenerate: "
+                "python3 scripts/generate_mcp_surface_table.py --write",
                 file=sys.stderr,
             )
             return 1
