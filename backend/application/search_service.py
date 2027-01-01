@@ -602,6 +602,11 @@ class SearchResult:
     #: requested mode and is reported through ``degraded``/``degraded_reason``
     #: instead, because the semantic leg did contribute.
     mode_used: str = "hybrid"
+    #: #2727: explicit signal when the relevance floor (explicit or configured)
+    #: left no reliable hit; clients can distinguish "nothing matched" from
+    #: "below reliability threshold".
+    no_reliable_match: bool = False
+    min_score_applied: float | None = None
 
 
 # ---------- Query parser ----------
@@ -2602,6 +2607,8 @@ class SearchService(ServiceBase):
             vector_backend=port.vector_backend,
             degraded_reason=port.degraded_reason,
             mode_used=mode_used,
+            no_reliable_match=(total_count == 0),
+            min_score_applied=resolved_min_score,
         )
 
     # ---------- Per-type search ----------
