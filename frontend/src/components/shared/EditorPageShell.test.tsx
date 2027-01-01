@@ -11,7 +11,6 @@
  *     `Ctrl`/`Cmd`+`S` chord both funnel through (FR-U5-01).
  */
 
-import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
