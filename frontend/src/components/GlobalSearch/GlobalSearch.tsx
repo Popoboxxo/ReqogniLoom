@@ -523,28 +523,44 @@ export function GlobalSearch({
               ? t("nav.searchNoReliableMatch", {
                   query: trimmedQuery,
                   minScore: effectiveMinScore,
-                  defaultValue: "Keine zuverlässigen Treffer für \"{{query}}\" (Schwelle {{minScore}}).",
+                  defaultValue:
+                    'Keine zuverlässigen Treffer für "{{query}}" (Schwelle {{minScore}}).',
                 })
               : t("nav.searchNoResults", { query: trimmedQuery })}
           </div>
         )}
         {isOpen && !isSearching && !failed && !hasHits && noReliableMatch && !showAll && (
           <div className={styles.statusRow}>
-            <button type="button" className="btn-ghost" data-testid="global-search-show-all" onClick={toggleShowAll}>
+            <button
+              type="button"
+              className="btn-ghost"
+              data-testid="global-search-show-all"
+              onClick={toggleShowAll}
+            >
               {t("nav.searchShowAll", { defaultValue: "Alle Ergebnisse anzeigen (Schwelle aus)" })}
             </button>
           </div>
         )}
         {isOpen && showAll && !isSearching && (
           <div className={styles.statusRow}>
-            <button type="button" className="btn-ghost" data-testid="global-search-apply-threshold" onClick={toggleShowAll}>
-              {t("nav.searchApplyThreshold", { minScore: defaultMinScore, defaultValue: "Schwelle anwenden ({{minScore}})" })}
+            <button
+              type="button"
+              className="btn-ghost"
+              data-testid="global-search-apply-threshold"
+              onClick={toggleShowAll}
+            >
+              {t("nav.searchApplyThreshold", {
+                minScore: defaultMinScore,
+                defaultValue: "Schwelle anwenden ({{minScore}})",
+              })}
             </button>
           </div>
         )}
         {isOpen && partialIndex && (
           <div role="status" data-testid="global-search-partial-index" className={styles.statusRow}>
-            {t("nav.searchPartialIndex", { defaultValue: "Index unvollständig: Suchergebnisse können lückenhaft sein." })}
+            {t("nav.searchPartialIndex", {
+              defaultValue: "Index unvollständig: Suchergebnisse können lückenhaft sein.",
+            })}
           </div>
         )}
         {/* #2477: what the sentence was interpreted as. Every chip is a

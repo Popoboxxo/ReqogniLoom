@@ -85,14 +85,27 @@ export function InterviewChatPane({
 
   useEffect(() => {
     const ws = activeWorkspace?.id;
-    if (!ws || !sessionId) { setSessionSummary(""); return; }
+    if (!ws || !sessionId) {
+      setSessionSummary("");
+      return;
+    }
     let cancelled = false;
-    memoryApi.sessionSummaries(ws, sessionId).then((r) => {
-      if (cancelled) return;
-      const text = (r.summaries || []).map((s) => s.text).filter(Boolean).join("\n");
-      setSessionSummary(text);
-    }).catch(() => { if (!cancelled) setSessionSummary(""); });
-    return () => { cancelled = true; };
+    memoryApi
+      .sessionSummaries(ws, sessionId)
+      .then((r) => {
+        if (cancelled) return;
+        const text = (r.summaries || [])
+          .map((s) => s.text)
+          .filter(Boolean)
+          .join("\n");
+        setSessionSummary(text);
+      })
+      .catch(() => {
+        if (!cancelled) setSessionSummary("");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [activeWorkspace?.id, sessionId]);
 
   // Issue #1967: a fresh single-kind session knows its open fields but shows
@@ -227,7 +240,9 @@ export function InterviewChatPane({
         )}
         {!interview.transcript_summary && sessionSummary && (
           <details className={styles.earlierSummary} data-testid="interview-session-summary">
-            <summary>{t("interview.sessionSummary", { defaultValue: "Sitzungszusammenfassung" })}</summary>
+            <summary>
+              {t("interview.sessionSummary", { defaultValue: "Sitzungszusammenfassung" })}
+            </summary>
             <p>{sessionSummary}</p>
           </details>
         )}

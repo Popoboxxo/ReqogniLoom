@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { searchApi, type SearchHit } from "../../api/search";
-import { useWorkspace } from "../../context/WorkspaceContext";
 import styles from "./SimilarRequirementsPanel.module.css";
 
 interface Props {
+  workspaceId?: string | null;
   title: string;
   description?: string;
   artifactType?: string;
 }
 
-export function DuplicateCandidatesPanel({ title, description = "", artifactType = "Requirement" }: Props): JSX.Element | null {
-  const { activeWorkspace } = useWorkspace();
-  const workspaceId = activeWorkspace?.id;
+export function DuplicateCandidatesPanel({
+  workspaceId,
+  title,
+  description = "",
+  artifactType = "Requirement",
+}: Props): JSX.Element | null {
   const { t } = useTranslation();
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -29,17 +32,30 @@ export function DuplicateCandidatesPanel({ title, description = "", artifactType
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await searchApi.similar({ workspace_id: workspaceId, title, description, artifact_type: artifactType, limit: 5, min_score: 0.6 });
+        const res = await searchApi.similar({
+          workspace_id: workspaceId,
+          title,
+          description,
+          artifact_type: artifactType,
+          limit: 5,
+          min_score: 0.6,
+        });
         if (cancelled) return;
         setHits(res.results ?? []);
         setNoReliable(Boolean(res.no_reliable_match));
       } catch {
-        if (!cancelled) { setHits([]); setNoReliable(false); }
+        if (!cancelled) {
+          setHits([]);
+          setNoReliable(false);
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }, 350);
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [workspaceId, title, description, artifactType]);
 
   if (!workspaceId || `${title} ${description}`.trim().length < 4) return null;
@@ -47,7 +63,9 @@ export function DuplicateCandidatesPanel({ title, description = "", artifactType
   return (
     <section data-testid="duplicate-candidates-panel" className={styles.panel}>
       <div className={styles.header}>
-        <h4 className={styles.heading}>{t("requirements.duplicates.heading", "Mögliche Duplikate / Verwandte")}</h4>
+        <h4 className={styles.heading}>
+          {t("requirements.duplicates.heading", "Mögliche Duplikate / Verwandte")}
+        </h4>
         {loading && <span className={styles.mutedText}>{t("loading", "Loading…")}</span>}
       </div>
       {!loading && hits.length === 0 && (

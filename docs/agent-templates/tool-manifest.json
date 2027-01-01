@@ -1,6 +1,6 @@
 {
-  "generated_from": "reqogniloom==1.9.0-beta.18",
-  "tool_count": 380,
+  "generated_from": "reqogniloom==unknown",
+  "tool_count": 381,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -6302,13 +6302,7 @@
         "properties": {
           "query": {
             "type": "string",
-            "maxLength": 10000,
-            "description": "The question to ask (preferred name)."
-          },
-          "question": {
-            "type": "string",
-            "maxLength": 10000,
-            "description": "Alias for 'query' (issue #2726)."
+            "maxLength": 10000
           },
           "workspace_id": {
             "type": "string",
@@ -6330,19 +6324,8 @@
           }
         },
         "required": [
+          "query",
           "workspace_id"
-        ],
-        "anyOf": [
-          {
-            "required": [
-              "query"
-            ]
-          },
-          {
-            "required": [
-              "question"
-            ]
-          }
         ]
       }
     },
@@ -6413,6 +6396,43 @@
         "required": [
           "entry_id",
           "content"
+        ]
+      }
+    },
+    {
+      "name": "memory.evidence_ask",
+      "prefix": "memory",
+      "is_write": true,
+      "description": "Composed evidence answer: memory.ask + semantic artifact search + trace links. Returns answer, memory_entries, artifact_hits, link_paths and explicit no_evidence. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 10000
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifact_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reasoning_level": {
+            "type": "string",
+            "enum": [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "max"
+            ]
+          }
+        },
+        "required": [
+          "query",
+          "workspace_id"
         ]
       }
     },

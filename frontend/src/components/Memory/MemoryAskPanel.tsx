@@ -196,29 +196,43 @@ export function MemoryAskPanel({
           )}
 
           {answer.no_evidence && (
-            <InlineAlert tone="empty" testId={`${testIdPrefix}-no-evidence`} className={styles.empty}>
-              {t("memory.ask.noEvidence", { defaultValue: "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace)." })}
+            <InlineAlert
+              tone="empty"
+              testId={`${testIdPrefix}-no-evidence`}
+              className={styles.empty}
+            >
+              {t("memory.ask.noEvidence", {
+                defaultValue: "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace).",
+              })}
             </InlineAlert>
           )}
 
           {(answer.artifact_hits?.length ?? 0) > 0 && (
             <div data-testid={`${testIdPrefix}-evidence-artifacts`} className={styles.detail}>
               <strong>{t("memory.ask.evidenceArtifacts", { defaultValue: "Artefakte" })}:</strong>{" "}
-              {answer.artifact_hits!.map((h) => `${h.artifact_type}:${h.title || h.id}`).join(" · ")}
+              {answer
+                .artifact_hits!.map((h) => `${h.artifact_type}:${h.title || h.id}`)
+                .join(" · ")}
             </div>
           )}
 
           {(answer.memory_entries?.length ?? 0) > 0 && (
             <div data-testid={`${testIdPrefix}-evidence-memory`} className={styles.detail}>
               <strong>{t("memory.ask.evidenceMemory", { defaultValue: "Memory" })}:</strong>{" "}
-              {answer.memory_entries!.slice(0, 3).map((e) => e.content).join(" | ")}
+              {answer
+                .memory_entries!.slice(0, 3)
+                .map((e) => e.content)
+                .join(" | ")}
             </div>
           )}
 
           {(answer.link_paths?.length ?? 0) > 0 && (
             <div data-testid={`${testIdPrefix}-evidence-links`} className={styles.detail}>
               <strong>{t("memory.ask.evidenceLinks", { defaultValue: "Trace-Pfade" })}:</strong>{" "}
-              {answer.link_paths!.slice(0, 5).map((l) => `${l.source_id} -[${l.link_type}]-> ${l.target_id}`).join(" ; ")}
+              {answer
+                .link_paths!.slice(0, 5)
+                .map((l) => `${l.source_id} -[${l.link_type}]-> ${l.target_id}`)
+                .join(" ; ")}
             </div>
           )}
 

@@ -51,12 +51,12 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 204 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 205 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
-| ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
-| Materialisierte `@action`-Routen (§5.4) | 187 | Decorators × Router-Präfix |
+| ViewSet-`@action`-Decorator-Stellen | 145 | `@action(...)` in `backend/rest_api/**` |
+| Materialisierte `@action`-Routen (§5.4) | 188 | Decorators × Router-Präfix |
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
-| ViewSets mit Action-Routen | 30 | Decorators × Router-Präfix |
+| ViewSets mit Action-Routen | 31 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
 | MCP-Tools | 380 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
@@ -65,7 +65,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 
 Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
 ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
-deshalb stehen beide Zahlen hier — 144 Stellen bedeuten nicht 144 Routen.
+deshalb stehen beide Zahlen hier — 145 Stellen bedeuten nicht 145 Routen.
 
 ### 2.1 Die drei Routen-Körbe der Shell
 
@@ -577,6 +577,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/workspaces/{workspace_id}/memory/ask/` | `WorkspaceMemoryAskView` |
 | `/api/v1/workspaces/{workspace_id}/memory/digest/` | `WorkspaceMemoryDigestView` |
 | `/api/v1/workspaces/{workspace_id}/memory/entries/` | `WorkspaceMemoryEntriesView` |
+| `/api/v1/workspaces/{workspace_id}/memory/evidence-ask/` | `WorkspaceMemoryEvidenceAskView` |
 | `/api/v1/workspaces/{workspace_id}/memory/search/` | `WorkspaceMemorySearchView` |
 | `/api/v1/workspaces/{workspace_id}/memory/sessions/{session_id}/summaries/` | `WorkspaceMemorySessionSummariesView` |
 | `/api/v1/workspaces/{workspace_id}/permission-definition/` | `WorkspacePermissionDefinitionView` |
@@ -761,6 +762,7 @@ Allocation-View (`OP-05`).
 | `/api/v1/risks/{pk}/transitions/` | `RiskViewSet` | `get,post` | `WorkflowTransitionsMixin` |
 | `/api/v1/risks/{pk}/versions/` | `RiskViewSet` | `get` | `RiskViewSet` |
 | `/api/v1/risks/{pk}/workflow-history/` | `RiskViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/search/similar/` | `SearchViewSet` | `post` | `SearchViewSet` |
 | `/api/v1/test-cases/{pk}/diff/` | `TestCaseViewSet` | `get` | `TestCaseViewSet` |
 | `/api/v1/test-cases/{pk}/reactivate/` | `TestCaseViewSet` | `post` | `WorkflowTransitionsMixin` |
 | `/api/v1/test-cases/{pk}/review/` | `TestCaseViewSet` | `post` | `TestCaseViewSet` |
@@ -905,7 +907,7 @@ Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
 gehalten wird.
 
 1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
-   materialisiert 187 Routen aus 144 Decorator-Stellen, davon 49 in einer Basisklasse
+   materialisiert 188 Routen aus 145 Decorator-Stellen, davon 49 in einer Basisklasse
    deklariert. Die Vererbung wird nur über die Klassen von
    `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
    fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält
