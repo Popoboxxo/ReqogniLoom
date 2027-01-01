@@ -30,6 +30,7 @@ from uuid import UUID
 from auth_tenancy.context import AuthContext
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    reject_unknown_params,
     mcp_audit_handoff,
     require_param,
     require_uuid,
@@ -343,6 +344,7 @@ class ArtifactLifecycleHandlers:
     def _handle_artifact_transitions(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("artifact.transitions"), "artifact.transitions")
         artifact_id: UUID = require_uuid(params, "artifact_id")
         item_type = params.get("item_type")
         payload = self._lifecycle().available_transitions(
@@ -353,6 +355,7 @@ class ArtifactLifecycleHandlers:
     def _handle_artifact_transition(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("artifact.transition"), "artifact.transition")
         artifact_id = require_uuid(params, "artifact_id")
         target_state = str(require_param(params, "target_state"))
         change_reason = params.get("change_reason") or ""
@@ -389,6 +392,7 @@ class ArtifactLifecycleHandlers:
     def _handle_artifact_history(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("artifact.history"), "artifact.history")
         artifact_id = require_uuid(params, "artifact_id")
         source = str(params.get("source") or "workflow")
         item_type = params.get("item_type")
@@ -407,6 +411,7 @@ class ArtifactLifecycleHandlers:
     def _handle_artifact_versions(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("artifact.versions"), "artifact.versions")
         artifact_id = require_uuid(params, "artifact_id")
         item_type = params.get("item_type")
         payload = self._lifecycle().versions(
@@ -417,6 +422,7 @@ class ArtifactLifecycleHandlers:
     def _handle_artifact_diff(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
+        reject_unknown_params(params, self.schema_param_names("artifact.diff"), "artifact.diff")
         artifact_id = require_uuid(params, "artifact_id")
         from_version = _optional_int(params, "from_version") or 0
         to_version = _optional_int(params, "to_version")
@@ -447,6 +453,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.create — generic Artifact create (REST POST /artifacts/)."""
+        reject_unknown_params(params, self.schema_param_names("artifact.create"), "artifact.create")
         from application.base import NotFoundError, ValidationError
 
         workspace_id = require_uuid(params, "workspace_id")
@@ -494,6 +501,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.update — generic Artifact update (REST PATCH /artifacts/)."""
+        reject_unknown_params(params, self.schema_param_names("artifact.update"), "artifact.update")
         from application.base import NotFoundError, ValidationError
 
         artifact_id = require_uuid(params, "artifact_id")
@@ -553,6 +561,7 @@ class ArtifactLifecycleHandlers:
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """artifact.delete — generic hard delete (REST DELETE /artifacts/)."""
+        reject_unknown_params(params, self.schema_param_names("artifact.delete"), "artifact.delete")
         from application.base import NotFoundError
         from workflow.services import WorkflowTransitionError
         from workflow.transition_validator import EC_AGENT_SELF_CONFIRM

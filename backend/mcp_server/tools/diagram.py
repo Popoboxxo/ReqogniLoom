@@ -44,6 +44,7 @@ from diagram.services import (
 from application.base import ValidationError
 from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
+    reject_unknown_params,
     BaseToolGroup,
     validation_error,
     mcp_audit_handoff,
@@ -331,6 +332,7 @@ class DiagramToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """diagram.create — create a new diagram + initial version (write, audited)."""
+        reject_unknown_params(params, self.schema_param_names("diagram.create"), "diagram.create")
         try:
             _assert_write_permission(auth_context)
         except PermissionError as exc:
@@ -395,6 +397,7 @@ class DiagramToolGroup(BaseToolGroup):
         ``diagram.renderer.DiagramRenderer.export_svg``); any other
         ``payload_format`` returns ``VALIDATION_ERROR``, not a 500.
         """
+        reject_unknown_params(params, self.schema_param_names("diagram.get"), "diagram.get")
         diagram_id = require_uuid(params, "id")
         version_number = params.get("version_number")
         export_format = params.get("export_format")
@@ -460,6 +463,7 @@ class DiagramToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """diagram.update — append a new immutable version (write, audited)."""
+        reject_unknown_params(params, self.schema_param_names("diagram.update"), "diagram.update")
         try:
             _assert_write_permission(auth_context)
         except PermissionError as exc:
@@ -519,6 +523,7 @@ class DiagramToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """diagram.canvas_strokes — persist a canvas stroke list (auto-save)."""
+        reject_unknown_params(params, self.schema_param_names("diagram.canvas_strokes"), "diagram.canvas_strokes")
         try:
             _assert_write_permission(auth_context)
         except PermissionError as exc:
@@ -589,6 +594,7 @@ class DiagramToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """diagram.query — list diagrams for a workspace."""
+        reject_unknown_params(params, self.schema_param_names("diagram.query"), "diagram.query")
         workspace_id = optional_uuid(params, "workspace_id")
         if not workspace_id:
             return ToolResult.error(
@@ -629,6 +635,7 @@ class DiagramToolGroup(BaseToolGroup):
         argument since Phase 4. The service writes the ``AuditEntry`` carrying
         the resolved reason.
         """
+        reject_unknown_params(params, self.schema_param_names("diagram.outdate"), "diagram.outdate")
         try:
             _assert_write_permission(auth_context)
         except PermissionError as exc:
@@ -691,6 +698,7 @@ class DiagramToolGroup(BaseToolGroup):
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
         """diagram.reactivate — restore a previously outdated diagram (write, audited)."""
+        reject_unknown_params(params, self.schema_param_names("diagram.reactivate"), "diagram.reactivate")
         try:
             _assert_write_permission(auth_context)
         except PermissionError as exc:

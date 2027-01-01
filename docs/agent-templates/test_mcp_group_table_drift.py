@@ -70,10 +70,11 @@ def test_no_deviation_between_the_documented_table_and_the_manifest() -> None:
     """Group set, per-group counts and per-group names all agree."""
     problems = _generator.find_table_drift(_manifest(), _surface())
     assert not problems, (
-        f"{len(problems)} deviation(s) between {_generator.SURFACE_REL.as_posix()} "
-        "§2 and the manifest:\n- " + "\n- ".join(problems) + "\n"
-        "Regenerate (never hand-edit):\n"
-        "  python3 scripts/generate_mcp_surface_table.py --write"
+        f"DOCS-DRIFT: {len(problems)} deviation(s) between "
+        f"{_generator.SURFACE_REL.as_posix()} §2 and the manifest: "
+        + "; ".join(problems)
+        + "; regenerate (never hand-edit): "
+        "python3 scripts/generate_mcp_surface_table.py --write"
     )
 
 
@@ -82,8 +83,9 @@ def test_section_is_byte_identical_to_the_generator_output() -> None:
     manifest = _manifest()
     text = _surface()
     assert _generator.replace_table(text, manifest) == text, (
-        f"{_generator.SURFACE_REL.as_posix()} §2 is not the generator's output. "
-        "Regenerate with:\n  python3 scripts/generate_mcp_surface_table.py --write"
+        f"DOCS-DRIFT: {_generator.SURFACE_REL.as_posix()} §2 is not the "
+        "generator's output; regenerate: "
+        "python3 scripts/generate_mcp_surface_table.py --write"
     )
 
 

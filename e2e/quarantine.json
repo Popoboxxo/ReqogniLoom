@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "description": "Quarantined E2E tests (@quarantine). Every entry needs a ticket and an owner; never silently skip a test.",
+  "tests": []
+}
