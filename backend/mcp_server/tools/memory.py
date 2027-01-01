@@ -234,7 +234,16 @@ class MemoryToolGroup(BaseToolGroup):
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "query": {"type": "string", "maxLength": 10000},
+                    "query": {
+                        "type": "string",
+                        "maxLength": 10000,
+                        "description": "The question to ask (preferred name).",
+                    },
+                    "question": {
+                        "type": "string",
+                        "maxLength": 10000,
+                        "description": "Alias for 'query' (issue #2726).",
+                    },
                     "workspace_id": {"type": "string", "format": "uuid"},
                     "artifact_id": {"type": "string", "format": "uuid"},
                     "reasoning_level": {
@@ -244,7 +253,11 @@ class MemoryToolGroup(BaseToolGroup):
                         "enum": list(VALID_REASONING_LEVELS),
                     },
                 },
-                "required": ["query", "workspace_id"],
+                "required": ["workspace_id"],
+                "anyOf": [
+                    {"required": ["query"]},
+                    {"required": ["question"]},
+                ],
             },
         },
         {
@@ -591,7 +604,10 @@ class MemoryToolGroup(BaseToolGroup):
         Registered as a WRITE tool (``_WRITE_TOOL_PREFIXES``): the call drives a
         generative LLM, so a read_only/Viewer key must not reach it.
         """
-        query = require_param(params, "query")
+        raw_query = params.get("query")
+        if raw_query is None or (isinstance(raw_query, str) and not raw_query.strip()):
+            raw_query = params.get("question")
+        query = require_param({"query": raw_query}, "query")
         workspace_id = require_param(params, "workspace_id")
         artifact_id = optional_uuid(params, "artifact_id")
         reasoning_level = params.get("reasoning_level")
