@@ -73,9 +73,9 @@ def test_catalog_page_is_current() -> None:
     written = PAGE.read_text(encoding="utf-8")
     expected = _catalog_module.render(CATALOG)
     assert written == expected, (
-        f"{_catalog_module.CATALOG_REL.as_posix()} does not match the registries. "
-        "Regenerate with:\n"
-        "  python3 scripts/generate_feature_catalog.py --write"
+        f"DOCS-DRIFT: {_catalog_module.CATALOG_REL.as_posix()} does not match "
+        "the registries; regenerate: "
+        "python3 scripts/generate_feature_catalog.py --write"
     )
 
 

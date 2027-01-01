@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,11 +38,18 @@ class MplComponent:
 
 
 def _lockfiles() -> list[Path]:
-    """Return all committed npm lockfiles, excluding generated directories."""
+    """Return all Git-tracked npm lockfiles, excluding generated directories.
+
+    Reading Git's index keeps local scratch worktrees (for example under
+    ``.tmp/worktrees/``) out of the legal-inventory guard.
+    """
+    tracked = subprocess.check_output(
+        ["git", "ls-files", "*package-lock.json"], cwd=REPO_ROOT, text=True
+    ).splitlines()
     return sorted(
-        path
-        for path in REPO_ROOT.rglob("package-lock.json")
-        if not (SKIP_PARTS & set(path.parts))
+        REPO_ROOT / rel
+        for rel in tracked
+        if not (SKIP_PARTS & set(Path(rel).parts))
     )
 
 

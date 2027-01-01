@@ -78,9 +78,9 @@ def test_implemented_missing_requirement_with_backend_evidence() -> None:
             sample = ", ".join(f"{ref} (via {via})" if via else ref for ref, via in refs[:2])
             offenders.append(f"{block.req_id}: Test Status is Missing but {sample}")
     assert not offenders, (
-        "DOCS-SE-02: implemented requirements claim they are untested although "
-        "backend tests reference them — run: python3 scripts/generate_se_test_status.py\n"
-        + "\n".join(offenders)
+        "DOCS-DRIFT: DOCS-SE-02 implemented requirements claim they are untested "
+        "although backend tests reference them — regenerate: "
+        "python3 scripts/generate_se_test_status.py\n" + "\n".join(offenders)
     )
 
 
@@ -98,7 +98,7 @@ def test_docs_se_02_evidence_is_still_present() -> None:
 def test_generated_artifacts_are_up_to_date() -> None:
     """``generate_se_test_status.py --check`` reports both artifacts as clean."""
     assert MODULE.main(["--check"]) == 0, (
-        "SE test-status artifacts are stale — run: "
+        "DOCS-DRIFT: SE test-status artifacts are stale — regenerate: "
         "python3 scripts/generate_se_test_status.py"
     )
 
