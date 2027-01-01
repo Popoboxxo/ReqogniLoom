@@ -256,14 +256,16 @@ def test_non_admin_cannot_read_or_update(cg_settings_tenant):
 
 
 @override_settings(**_JWT_OVERRIDES)
-def test_manual_rebuild_endpoint_requires_existing_settings_row(cg_settings_tenant):
+def test_manual_rebuild_endpoint_creates_missing_settings_row(cg_settings_tenant):
     _tenant, workspace = cg_settings_tenant
     client = APIClient()
     _auth(client, _login(client, "cgadmin"))
 
-    # No settings row yet -> 404, not a silent 202.
-    resp = client.post(f"/api/v1/workspaces/{workspace.id}/context-graph-settings/rebuild/")
-    assert resp.status_code == 404
+    # #2725: a fresh workspace gets safe defaults on rebuild instead of 404.
+    with patch("context_graph.tasks.rebuild_workspace_graph_task.delay") as mock_delay:
+        resp = client.post(f"/api/v1/workspaces/{workspace.id}/context-graph-settings/rebuild/")
+    assert resp.status_code == 202
+    mock_delay.assert_called_once_with(str(workspace.id))
 
     with patch("context_graph.tasks.rebuild_workspace_graph_task.delay"):
         client.put(
