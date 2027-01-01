@@ -5,7 +5,7 @@
 # ─────────────────────────────────────────────────────────
 # Stage 1: builder — install dependencies (with build tools)
 # ─────────────────────────────────────────────────────────
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS builder
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS builder
 
 WORKDIR /app
 
@@ -50,7 +50,7 @@ RUN pip install --no-cache-dir --prefix=/install \
 # ─────────────────────────────────────────────────────────
 # Stage 2: runtime — minimal image with only runtime deps
 # ─────────────────────────────────────────────────────────
-FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
+FROM python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS runtime
 
 # Build metadata stamping — exposed via GET /api/v1/version/ (reqogniloom/version.py).
 # A runtime image built from this Dockerfile ships no repo root / .git directory,
