@@ -108,7 +108,21 @@ def _check_redis() -> dict[str, str]:
             socket_timeout=_CHECK_TIMEOUT_S,
         )
         client.ping()
-        return {"name": "redis", "status": STATUS_OK, "detail": "PING ok"}
+        detail = "PING ok"
+        status = STATUS_OK
+        try:
+            info = client.info("memory")
+            used = int(info.get("used_memory", 0) or 0)
+            maxmemory = int(info.get("maxmemory", 0) or 0)
+            if maxmemory > 0:
+                ratio = used / maxmemory
+                detail = f"PING ok (memory {used}/{maxmemory}, {ratio:.0%})"
+                if ratio >= 0.9:
+                    status = STATUS_DEGRADED
+                    detail += " — near maxmemory (OOM risk, see #2702)"
+        except Exception:  # noqa: BLE001 - memory advisory must not fail health
+            pass
+        return {"name": "redis", "status": status, "detail": detail}
     except Exception as exc:  # noqa: BLE001 - unreachable/misconfigured redis
         logger.warning("System health: redis check failed - %s", exc)
         return {"name": "redis", "status": STATUS_DOWN, "detail": str(exc)}
