@@ -148,6 +148,14 @@ def _orphan_predicate() -> str:
     )
 
 
+def _assert_atomic(connection: Any) -> None:
+    if not connection.in_atomic_block:
+        raise RuntimeError(
+            "workspace orphan cleanup must run inside transaction.atomic(); "
+            "SET LOCAL row_security = off is scoped to a transaction"
+        )
+
+
 def count_workspace_orphans(
     connection: Any, tables: tuple[str, ...] = TABLES_IN_DELETE_ORDER
 ) -> dict[str, int]:
@@ -157,6 +165,7 @@ def count_workspace_orphans(
     who want the number before deciding. Same transaction/RLS scoping rules as
     :func:`delete_workspace_orphans`.
     """
+    _assert_atomic(connection)
     counts: dict[str, int] = {table: 0 for table in tables}
 
     with connection.cursor() as cursor:
@@ -189,6 +198,7 @@ def delete_workspace_orphans(
     Returns a mapping ``{table_name: deleted_row_count}``; missing tables yield
     ``0`` rather than an error.
     """
+    _assert_atomic(connection)
     deleted: dict[str, int] = {table: 0 for table in tables}
 
     with connection.cursor() as cursor:
@@ -226,6 +236,7 @@ def archive_and_delete_workspace_orphans(
     for tables that do not exist at all (fresh database). Runs in the caller's
     transaction (``SET LOCAL row_security = off``).
     """
+    _assert_atomic(connection)
     archived: dict[str, int] = {table: 0 for table in tables}
 
     with connection.cursor() as cursor:
@@ -257,6 +268,7 @@ def restore_archived_orphans(
     again (Django reverses operations in order), so the workspace-less rows can
     be re-inserted.
     """
+    _assert_atomic(connection)
     restored: dict[str, int] = {table: 0 for table in tables}
 
     with connection.cursor() as cursor:
