@@ -653,7 +653,7 @@ services:
     environment:
       <<: *tz-env
       REDISCLI_AUTH: ${REDIS_PASSWORD:-}
-      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-192mb}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-512mb}
     # Compose `command:` is a fixed list — it can't branch on whether
     # REDIS_PASSWORD is set. This shell wrapper is what makes the password
     # OPTIONAL (dev: none, prod: set it) from ONE file: `--requirepass ""`
