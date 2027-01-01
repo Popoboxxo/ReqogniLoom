@@ -33,6 +33,12 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+def _csv_cell(value):
+    """Neutralize spreadsheet formula injection in CSV cells (#2526/M-1581)."""
+    if isinstance(value, str) and value and value[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
 from typing import Any
 
 from reportlab.lib import colors
