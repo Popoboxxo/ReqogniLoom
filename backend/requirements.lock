@@ -32,6 +32,8 @@
 amqp==5.4.2
 annotated-doc==0.0.7
 annotated-types==0.8.0
+annotated-doc==0.0.7
+annotated-types==0.8.0
 anthropic==2.20.0
 anyio==4.16.0
 asgiref==3.13.0
@@ -110,7 +112,7 @@ nvidia-nccl-cu13==2.30.7
 nvidia-nvjitlink==13.5.79
 nvidia-nvshmem-cu13==3.7.2
 nvidia-nvtx==13.2.86
-openai==3.72.0
+openai==3.77.0
 openpyxl==3.1.5
 opentelemetry-api==1.46.1
 packaging==26.4
