@@ -22,7 +22,7 @@ import { extractApiErrorMessage } from "../../api/client";
 import {
   memoryApi,
   MEMORY_REASONING_LEVELS,
-  type MemoryAnswer,
+  type MemoryEvidenceAnswer,
   type MemoryReasoningLevel,
 } from "../../api/memory";
 import type { UUID } from "../../types";
@@ -63,7 +63,7 @@ export function MemoryAskPanel({
   // "" is the explicit "let the backend decide" choice, i.e. the field is
   // omitted from the request rather than sent as an empty level.
   const [reasoningLevel, setReasoningLevel] = useState<MemoryReasoningLevel | "">("");
-  const [answer, setAnswer] = useState<MemoryAnswer | null>(null);
+  const [answer, setAnswer] = useState<MemoryEvidenceAnswer | null>(null);
   const [isAsking, setIsAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -84,7 +84,7 @@ export function MemoryAskPanel({
     setAnswer(null);
     setIsAsking(true);
     try {
-      const result = await memoryApi.ask(workspaceId, {
+      const result = await memoryApi.evidenceAsk(workspaceId, {
         query: trimmed,
         artifactId,
         reasoningLevel: reasoningLevel || undefined,
@@ -193,6 +193,33 @@ export function MemoryAskPanel({
             <p data-testid={`${testIdPrefix}-detail`} className={styles.detail}>
               {t("memory.ask.detail", { detail: answer.detail })}
             </p>
+          )}
+
+          {answer.no_evidence && (
+            <InlineAlert tone="empty" testId={`${testIdPrefix}-no-evidence`} className={styles.empty}>
+              {t("memory.ask.noEvidence", { defaultValue: "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace)." })}
+            </InlineAlert>
+          )}
+
+          {(answer.artifact_hits?.length ?? 0) > 0 && (
+            <div data-testid={`${testIdPrefix}-evidence-artifacts`} className={styles.detail}>
+              <strong>{t("memory.ask.evidenceArtifacts", { defaultValue: "Artefakte" })}:</strong>{" "}
+              {answer.artifact_hits!.map((h) => `${h.artifact_type}:${h.title || h.id}`).join(" · ")}
+            </div>
+          )}
+
+          {(answer.memory_entries?.length ?? 0) > 0 && (
+            <div data-testid={`${testIdPrefix}-evidence-memory`} className={styles.detail}>
+              <strong>{t("memory.ask.evidenceMemory", { defaultValue: "Memory" })}:</strong>{" "}
+              {answer.memory_entries!.slice(0, 3).map((e) => e.content).join(" | ")}
+            </div>
+          )}
+
+          {(answer.link_paths?.length ?? 0) > 0 && (
+            <div data-testid={`${testIdPrefix}-evidence-links`} className={styles.detail}>
+              <strong>{t("memory.ask.evidenceLinks", { defaultValue: "Trace-Pfade" })}:</strong>{" "}
+              {answer.link_paths!.slice(0, 5).map((l) => `${l.source_id} -[${l.link_type}]-> ${l.target_id}`).join(" ; ")}
+            </div>
           )}
 
           <p className={styles.meta}>

@@ -131,6 +131,7 @@ class MemoryToolGroup(BaseToolGroup):
         "memory.digest": "_handle_digest",
         "memory.session_summaries": "_handle_session_summaries",
         "memory.ask": "_handle_ask",
+        "memory.evidence_ask": "_handle_evidence_ask",
         # Wave-7 memory-MCP stream (#1301/#1302/#1300).
         "memory.promote": "_handle_promote",
         "memory.remember_interaction": "_handle_remember_interaction",
@@ -234,16 +235,7 @@ class MemoryToolGroup(BaseToolGroup):
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "query": {
-                        "type": "string",
-                        "maxLength": 10000,
-                        "description": "The question to ask (preferred name).",
-                    },
-                    "question": {
-                        "type": "string",
-                        "maxLength": 10000,
-                        "description": "Alias for 'query' (issue #2726).",
-                    },
+                    "query": {"type": "string", "maxLength": 10000},
                     "workspace_id": {"type": "string", "format": "uuid"},
                     "artifact_id": {"type": "string", "format": "uuid"},
                     "reasoning_level": {
@@ -253,11 +245,28 @@ class MemoryToolGroup(BaseToolGroup):
                         "enum": list(VALID_REASONING_LEVELS),
                     },
                 },
-                "required": ["workspace_id"],
-                "anyOf": [
-                    {"required": ["query"]},
-                    {"required": ["question"]},
-                ],
+                "required": ["query", "workspace_id"],
+            },
+        },
+        {
+            "name": "memory.evidence_ask",
+            "description": (
+                "Composed evidence answer: memory.ask + semantic artifact search "
+                "+ trace links. Returns answer, memory_entries, artifact_hits, "
+                "link_paths and explicit no_evidence."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "maxLength": 10000},
+                    "workspace_id": {"type": "string", "format": "uuid"},
+                    "artifact_id": {"type": "string", "format": "uuid"},
+                    "reasoning_level": {
+                        "type": "string",
+                        "enum": list(VALID_REASONING_LEVELS),
+                    },
+                },
+                "required": ["query", "workspace_id"],
             },
         },
         {
@@ -580,6 +589,77 @@ class MemoryToolGroup(BaseToolGroup):
             )
         )
 
+    def _handle_evidence_ask(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Composed evidence answer (memory + search + trace links) (#2745)."""
+        query = require_param(params, "query")
+        workspace_id = require_param(params, "workspace_id")
+        artifact_id = optional_uuid(params, "artifact_id")
+        reasoning_level = params.get("reasoning_level")
+
+        def _call() -> dict[str, Any]:
+            from application.search_service import SearchService
+            from application.trace_link_service import TraceLinkService
+            service = MemoryEntryService()
+            answer = service.ask(
+                auth_context,
+                query=query,
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+                reasoning_level=reasoning_level,
+            )
+            memory_hits = service.search(
+                auth_context,
+                query=str(query or ""),
+                scopes=["workspace", "artifact"] if artifact_id else ["workspace"],
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+                top_k=5,
+                source="facts",
+            )
+            artifact_hits: list[dict[str, Any]] = []
+            link_paths: list[dict[str, Any]] = []
+            degraded_reasons: list[str] = []
+            try:
+                sr = SearchService().search(
+                    query=str(query or ""), ctx=auth_context, workspace_id=workspace_id,
+                    page=1, limit=5, mode="hybrid", include_outdated=False,
+                )
+                artifact_hits = [{
+                    "id": h.id, "artifact_type": h.artifact_type, "title": h.title,
+                    "relevance_score": h.relevance_score, "status": h.status,
+                } for h in sr.results]
+                if sr.degraded and sr.degraded_reason:
+                    degraded_reasons.append(f"search:{sr.degraded_reason}")
+            except Exception as exc:  # noqa: BLE001
+                degraded_reasons.append(f"search:{exc.__class__.__name__}")
+            try:
+                tls = TraceLinkService()
+                for hit in artifact_hits[:3]:
+                    for link in tls.list_links_for_entity(str(hit["id"]), ctx=auth_context)[:10]:
+                        src = str(getattr(link, "source_id", ""))
+                        tgt = str(getattr(link, "target_id", ""))
+                        ltype = str(getattr(link, "link_type", ""))
+                        link_paths.append({"link_id": str(getattr(link, "id", "")), "source_id": src, "target_id": tgt, "link_type": ltype, "path": [src, tgt]})
+            except Exception as exc:  # noqa: BLE001
+                degraded_reasons.append(f"trace:{exc.__class__.__name__}")
+            memory_items = memory_hits.get("items", []) if isinstance(memory_hits, dict) else []
+            return {
+                "answer": answer.text,
+                "generated_at": answer.generated_at.isoformat(),
+                "backend": answer.backend,
+                "degraded": answer.degraded or bool(degraded_reasons),
+                "detail": answer.detail or (";".join(degraded_reasons) if degraded_reasons else ""),
+                "memory_entries": memory_items,
+                "artifact_ids": [h["id"] for h in artifact_hits],
+                "artifact_hits": artifact_hits,
+                "link_paths": link_paths,
+                "no_evidence": (not memory_items and not artifact_hits and not link_paths),
+            }
+
+        return self._service_call(_call)
+
     def _handle_ask(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
     ) -> ToolResult:
@@ -604,10 +684,7 @@ class MemoryToolGroup(BaseToolGroup):
         Registered as a WRITE tool (``_WRITE_TOOL_PREFIXES``): the call drives a
         generative LLM, so a read_only/Viewer key must not reach it.
         """
-        raw_query = params.get("query")
-        if raw_query is None or (isinstance(raw_query, str) and not raw_query.strip()):
-            raw_query = params.get("question")
-        query = require_param({"query": raw_query}, "query")
+        query = require_param(params, "query")
         workspace_id = require_param(params, "workspace_id")
         artifact_id = optional_uuid(params, "artifact_id")
         reasoning_level = params.get("reasoning_level")

@@ -703,6 +703,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         prefix="memory", group_key="memory",
         write_tools=(
             "memory.ask",
+            "memory.evidence_ask",
             "memory.delete_workspace",
             # #2233: PATCH /api/v1/memory/entries/{entry_id}/ — history-
             # preserving content replacement (MemoryPolicy gates it, not the

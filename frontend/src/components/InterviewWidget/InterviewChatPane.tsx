@@ -21,6 +21,8 @@ import {
   type InterviewState,
   type ProposalItem,
 } from "../../api/interviews";
+import { memoryApi } from "../../api/memory";
+import { useWorkspace } from "../../context/WorkspaceContext";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";
@@ -57,8 +59,10 @@ export function InterviewChatPane({
   // a second POST.
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionSummary, setSessionSummary] = useState<string>("");
   const [pendingProposal, setPendingProposal] = useState<ProposalItem[] | null>(null);
   const [createdArtifacts, setCreatedArtifacts] = useState<CreatedArtifactRef[] | null>(null);
+  const { activeWorkspace } = useWorkspace();
 
   // H-41: every piece of result state above belongs to ONE session, but the
   // pane survives a session switch (the widget re-renders it with the newly
@@ -78,6 +82,18 @@ export function InterviewChatPane({
     setCreatedArtifacts(null);
     setError(null);
   }
+
+  useEffect(() => {
+    const ws = activeWorkspace?.id;
+    if (!ws || !sessionId) { setSessionSummary(""); return; }
+    let cancelled = false;
+    memoryApi.sessionSummaries(ws, sessionId).then((r) => {
+      if (cancelled) return;
+      const text = (r.summaries || []).map((s) => s.text).filter(Boolean).join("\n");
+      setSessionSummary(text);
+    }).catch(() => { if (!cancelled) setSessionSummary(""); });
+    return () => { cancelled = true; };
+  }, [activeWorkspace?.id, sessionId]);
 
   // Issue #1967: a fresh single-kind session knows its open fields but shows
   // an empty chat view -- the user had to invent a first sentence before the
@@ -207,6 +223,12 @@ export function InterviewChatPane({
           <details className={styles.earlierSummary} data-testid="interview-earlier-summary">
             <summary>{t("interview.multi.earlierConversation")}</summary>
             <p>{interview.transcript_summary}</p>
+          </details>
+        )}
+        {!interview.transcript_summary && sessionSummary && (
+          <details className={styles.earlierSummary} data-testid="interview-session-summary">
+            <summary>{t("interview.sessionSummary", { defaultValue: "Sitzungszusammenfassung" })}</summary>
+            <p>{sessionSummary}</p>
           </details>
         )}
         {interview.transcript.map((msg) => (

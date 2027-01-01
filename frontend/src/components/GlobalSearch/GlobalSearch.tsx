@@ -149,6 +149,12 @@ export function GlobalSearch({
   const [fallback, setFallback] = React.useState<SearchFallback | null>(null);
   /** Rows matching the intent before the display cap (filtered searches). */
   const [total, setTotal] = React.useState<number>(0);
+  /** #2750: server indicated threshold filtered out all reliable hits. */
+  const [noReliableMatch, setNoReliableMatch] = React.useState<boolean>(false);
+  /** #2750: effective server relevance floor (when known). */
+  const [minScoreApplied, setMinScoreApplied] = React.useState<number | null>(null);
+  /** #2750: Qdrant index coverage incomplete. */
+  const [partialIndex, setPartialIndex] = React.useState<boolean>(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -180,6 +186,9 @@ export function GlobalSearch({
     setFailed(false);
     setFallback(null);
     setTotal(0);
+    setNoReliableMatch(false);
+    setMinScoreApplied(null);
+    setPartialIndex(false);
     setActiveIndex(null);
     setIsOpen(false);
   }, []);
@@ -205,6 +214,9 @@ export function GlobalSearch({
           setHits(result.hits);
           setTotal(result.total);
           setFallback(result.fallback);
+          setNoReliableMatch(result.noReliableMatch);
+          setMinScoreApplied(result.minScoreApplied);
+          setPartialIndex(result.partialIndex);
           // No auto-selection: Enter must keep meaning "search now" until the
           // user explicitly moves into the list with ArrowDown.
           setActiveIndex(null);
@@ -215,6 +227,9 @@ export function GlobalSearch({
           setHits([]);
           setTotal(0);
           setFallback(null);
+          setNoReliableMatch(false);
+          setMinScoreApplied(null);
+          setPartialIndex(false);
           setActiveIndex(null);
           setFailed(true);
           setIsOpen(true);
@@ -430,6 +445,7 @@ export function GlobalSearch({
   const showLimitHint = truncated || query.length >= MAX_SEARCH_QUERY_LENGTH;
   const trimmedQuery = query.trim();
   const hasHits = hits.length > 0;
+  const effectiveMinScore = minScoreApplied ?? (showAll ? 0 : defaultMinScore);
 
   const fallbackNote = ((): string | null => {
     switch (fallback?.kind) {
@@ -503,7 +519,32 @@ export function GlobalSearch({
             "no query yet" (nothing is rendered then) and from an error. */}
         {isOpen && !isSearching && !failed && !hasHits && suggestions.length === 0 && (
           <div role="status" data-testid="global-search-empty" className={styles.statusRow}>
-            {t("nav.searchNoResults", { query: trimmedQuery })}
+            {noReliableMatch && !showAll
+              ? t("nav.searchNoReliableMatch", {
+                  query: trimmedQuery,
+                  minScore: effectiveMinScore,
+                  defaultValue: "Keine zuverlässigen Treffer für \"{{query}}\" (Schwelle {{minScore}}).",
+                })
+              : t("nav.searchNoResults", { query: trimmedQuery })}
+          </div>
+        )}
+        {isOpen && !isSearching && !failed && !hasHits && noReliableMatch && !showAll && (
+          <div className={styles.statusRow}>
+            <button type="button" className="btn-ghost" data-testid="global-search-show-all" onClick={toggleShowAll}>
+              {t("nav.searchShowAll", { defaultValue: "Alle Ergebnisse anzeigen (Schwelle aus)" })}
+            </button>
+          </div>
+        )}
+        {isOpen && showAll && !isSearching && (
+          <div className={styles.statusRow}>
+            <button type="button" className="btn-ghost" data-testid="global-search-apply-threshold" onClick={toggleShowAll}>
+              {t("nav.searchApplyThreshold", { minScore: defaultMinScore, defaultValue: "Schwelle anwenden ({{minScore}})" })}
+            </button>
+          </div>
+        )}
+        {isOpen && partialIndex && (
+          <div role="status" data-testid="global-search-partial-index" className={styles.statusRow}>
+            {t("nav.searchPartialIndex", { defaultValue: "Index unvollständig: Suchergebnisse können lückenhaft sein." })}
           </div>
         )}
         {/* #2477: what the sentence was interpreted as. Every chip is a

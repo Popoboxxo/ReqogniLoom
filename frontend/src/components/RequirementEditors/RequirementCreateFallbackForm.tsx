@@ -26,6 +26,7 @@ import { FormField } from "../shared/FormField";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import fieldHints from "../shared/FieldHints.module.css";
 import styles from "./RequirementEditors.module.css";
+import { DuplicateCandidatesPanel } from "./DuplicateCandidatesPanel";
 
 /**
  * #1393: the title contract for the fallback path.
@@ -178,6 +179,8 @@ export function RequirementCreateFallbackForm({
           </option>
         ))}
       </select>
+
+      <DuplicateCandidatesPanel title={title} description={description} artifactType="Requirement" />
 
       {/* #340: the server's own reason (e.g. "contains disallowed content:
           HTML markup is not permitted in free-text fields") belongs directly

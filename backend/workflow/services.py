@@ -474,6 +474,24 @@ def transition(
                 actor_user_id=ctx.user_id,
             )
 
+            try:
+                from application.memory_capture import capture_decision
+                art_id = _artifact_id_for(item_id_uuid, item_type)
+                if art_id:
+                    capture_decision(
+                        ctx,
+                        workspace_id=workspace_uuid,
+                        artifact_id=art_id,
+                        artifact_type=item_type,
+                        action="transition",
+                        title="",
+                        rationale=change_reason or "",
+                        status=str(outcome.new_state),
+                        extra=f"from={outcome.previous_state}",
+                    )
+            except Exception:  # noqa: BLE001
+                pass
+
     return TransitionResult(
         item_id=item_id_uuid,
         previous_state=outcome.previous_state,

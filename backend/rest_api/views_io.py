@@ -781,6 +781,97 @@ class SearchViewSet(viewsets.ViewSet):
             payload["summary_degraded"] = summary.degraded
         return Response(payload)
 
+    @extend_schema(
+        summary="Find similar/duplicate artifacts for a draft",
+        request={
+            "application/json": {
+                "type": "object",
+                "properties": {
+                    "workspace_id": {"type": "string", "format": "uuid"},
+                    "title": {"type": "string"},
+                    "description": {"type": "string"},
+                    "artifact_type": {"type": "string"},
+                    "limit": {"type": "integer", "default": 5},
+                    "min_score": {"type": "number", "default": 0.6},
+                },
+                "required": ["workspace_id", "title"],
+            }
+        },
+        responses={200: _SearchResponseSerializer},
+    )
+    @action(detail=False, methods=["post"], url_path="similar")
+    def similar(self, request: Request, **kwargs: Any) -> Response:
+        """POST /api/v1/search/similar/ — duplicate/related candidate lookup (#2746)."""
+        lang = detect_lang(request)
+        workspace_id, error = parse_workspace_id(request.data.get("workspace_id"), lang)
+        if error is not None:
+            return error
+        title, error = require_non_empty_param(request.data.get("title"), lang, name="title")
+        if error is not None:
+            return error
+        description = str(request.data.get("description") or "").strip()
+        artifact_type = request.data.get("artifact_type")
+        type_filter = [artifact_type] if artifact_type else None
+        try:
+            limit = int(request.data.get("limit", 5))
+        except (TypeError, ValueError):
+            limit = 5
+        limit = max(1, min(limit, 20))
+        raw_min_score = request.data.get("min_score", 0.6)
+        try:
+            min_score = float(raw_min_score)
+        except (TypeError, ValueError):
+            min_score = 0.6
+        q = f"{title} {description}".strip()
+        try:
+            ctx = get_auth_context(request)
+            result = SearchService().search(
+                query=q,
+                ctx=ctx,
+                workspace_id=workspace_id,
+                type_filter=type_filter,
+                page=1,
+                limit=limit,
+                mode="hybrid",
+                min_score=min_score,
+                include_outdated=False,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001
+            return _service_error_response(exc, lang)
+
+        serialized_hits = [
+            {
+                "id": hit.id,
+                "artifact_type": hit.artifact_type,
+                "title": hit.title,
+                "description": hit.description,
+                "relevance_score": hit.relevance_score,
+                "similarity_raw": hit.similarity_raw,
+                "workspace_id": hit.workspace_id,
+                "status": hit.status,
+                "outdated": hit.outdated,
+            }
+            for hit in result.results
+        ]
+        return Response(
+            {
+                "results": serialized_hits,
+                "total_count": result.total_count,
+                "page": result.page,
+                "limit": result.limit,
+                "query": result.query,
+                "mode": "hybrid",
+                "mode_used": getattr(result, "mode_used", "hybrid"),
+                "vector_backend": result.vector_backend,
+                "degraded": result.degraded,
+                "degraded_reason": result.degraded_reason,
+                "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
+                "min_score_applied": getattr(result, "min_score_applied", min_score),
+            }
+        )
+
 
 
 # ---------------------------------------------------------------------------
