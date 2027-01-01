@@ -23,19 +23,19 @@ plugin lockfiles carry the axe-core/lightningcss toolchain entries below.
 
 | Component | Version | License | Lockfile:line | Scope |
 |---|---|---|---|---|
-| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4565` | dev (test/a11y) |
-| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8169` | dev (build/CSS transform) |
-| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8202` | dev (optional platform binary) |
-| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8223` | dev (optional platform binary) |
-| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8244` | dev (optional platform binary) |
-| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8265` | dev (optional platform binary) |
-| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8286` | dev (optional platform binary) |
-| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8307` | dev (optional platform binary) |
-| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8328` | dev (optional platform binary) |
-| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8349` | dev (optional platform binary) |
-| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8370` | dev (optional platform binary) |
-| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8391` | dev (optional platform binary) |
-| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8412` | dev (optional platform binary) |
+| axe-core | 4.12.1 | MPL-2.0 | `frontend/package-lock.json:4441` | dev (test/a11y) |
+| lightningcss | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8045` | dev (build/CSS transform) |
+| lightningcss-android-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8078` | dev (optional platform binary) |
+| lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8099` | dev (optional platform binary) |
+| lightningcss-darwin-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8120` | dev (optional platform binary) |
+| lightningcss-freebsd-x64 | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8141` | dev (optional platform binary) |
+| lightningcss-linux-arm-gnueabihf | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8162` | dev (optional platform binary) |
+| lightningcss-linux-arm64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8183` | dev (optional platform binary) |
+| lightningcss-linux-arm64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8204` | dev (optional platform binary) |
+| lightningcss-linux-x64-gnu | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8225` | dev (optional platform binary) |
+| lightningcss-linux-x64-musl | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8246` | dev (optional platform binary) |
+| lightningcss-win32-arm64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8267` | dev (optional platform binary) |
+| lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | `frontend/package-lock.json:8288` | dev (optional platform binary) |
 
 ### 1.2 `integrations/hermes-plugin/reqogniloom/package-lock.json` — 12 MPL-2.0 entries (all `dev: true`)
 
