@@ -95,20 +95,22 @@ jobs:
           - id: set-1-core
             name: "Core Domain Logic (application, persistence)"
             paths: "application/tests persistence/tests"
-            # BEWUSST SERIELL: -n 2 lief auf dem Messhost gruen (771 s -> 563 s),
-            # aber in echtem CI rot. Auf Worker gw1 rollt
-            # persistence/tests/test_uid_unique_constraints_1402.py::
-            # test_migration_reverse_roundtrip das Schema zurueck (er ist der
-            # letzte PASSED vor dem ersten FAILED); ab 45 % fehlt dort
-            # "column embedding_model of relation pl_requirement", und alle
-            # folgenden Tests dieses Workers scheitern. Erst wenn dieser
-            # Roundtrip auf dem echten Leaf landet, ist xdist hier wieder eine
-            # Option — dann xdist auf "-n 2 --dist loadfile" stellen.
-            xdist: "-n 0"
-          - id: set-2-api
-            name: "REST API Layer (rest_api, auth_tenancy, presets, reqogniloom, test_runs)"
-            paths: "attribute_definitions/tests rest_api/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
-            # Groesster Einzelset (552 s pytest): parallelisieren wie set-1-core.
+            # #2670 F7: parallel wie set-2-api, aber der Schema-Rollback-Test
+            # (0117 -> 0118 -> 0117 -> 0118) laeuft nicht parallel im selben
+            # DB-Cluster. Er wird aus dem xdist-Lauf deselektiert und danach
+            # seriell in einer eigenen pytest-Invocation ausgefuehrt; Abdeckung
+            # bleibt identisch.
+            xdist: "-n 2 --dist loadfile"
+            serial_after: "persistence/tests/test_uid_unique_constraints_1402.py::test_migration_reverse_roundtrip"
+          - id: set-2-api-rest
+            name: "REST API Layer (rest_api)"
+            paths: "rest_api/tests"
+            # #2670 F7: split the former set-2-api so no single job exceeds
+            # the 15-minute wall-clock budget (was 15.03 min with n3).
+            xdist: "-n 2 --dist loadfile"
+          - id: set-2-api-platform
+            name: "API Platform (attribute_definitions, auth_tenancy, presets, reqogniloom, test_runs)"
+            paths: "attribute_definitions/tests auth_tenancy/tests presets/tests reqogniloom/tests test_runs/tests"
             xdist: "-n 2 --dist loadfile"
           - id: set-3-mcp
             name: "MCP Server (mcp_server)"
@@ -280,7 +282,15 @@ jobs:
           # are written and read back within the same run). An optional
           # repository secret still wins if one is configured.
           FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
-        run: pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }}
+        run: |
+          set -euo pipefail
+          serial="${{ matrix.test-set.serial_after }}"
+          if [ -n "$serial" ]; then
+            pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }} --deselect "$serial"
+            pytest "$serial"
+          else
+            pytest ${{ matrix.test-set.paths }} ${{ matrix.test-set.xdist }}
+          fi
 
       # The pip-audit gate moved to the dedicated `dependency-audit` job
       # (DEP-AUDIT-01, fixes #153). Two things were wrong with the step that
@@ -416,6 +426,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: recursive
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -426,6 +438,11 @@ jobs:
         # cryptography is for scripts/test_setup_script.py, which validates the
         # generated FIELD_ENCRYPTION_KEY by constructing a real Fernet instance.
         run: pip install "pytest==9.2.0" "PyYAML==6.0.3" "cryptography==50.0.2"
+
+      - name: Generate OpenCode prompts via agent-meta
+        # .opencode/ is gitignored; generate it from the submodule template so
+        # the dispatch guard (#2053) cannot silently skip in CI.
+        run: python3 .agent-meta/scripts/sync.py
 
       - name: Run pytest for docs/agent-templates, dist and repository scripts
         # RB-D18: a bare scripts/test_*.py runs in no job by default, so every
@@ -454,6 +471,7 @@ jobs:
           scripts/tests/test_se_test_status_truth.py
           scripts/tests/test_se_review_lifecycle.py
           scripts/tests/test_normative_path_refs.py
+          scripts/tests/test_opencode_orchestrator_dispatch_2053.py
           scripts/tests/test_adr_naming.py
           scripts/tests/test_requirements_lock_floor.py
           scripts/tests/test_deploy_rls_enforced.py
@@ -471,18 +489,26 @@ jobs:
           scripts/tests/test_workflow_naming.py
           scripts/tests/test_release_naming.py
           scripts/tests/test_client_release_integrity.py
-
-      - name: Traceability matrix is fresh
-        # DOCS-SE-01: the generator now emits/preserves the SE frontmatter, so
-        # --check and the frontmatter guard can both be green. Wiring the check
-        # into CI turns the only automated drift proof back on.
-        run: python3 scripts/generate_traceability_matrix.py --check
-
-      - name: Verify SE test status is generated (DOCS-SE-02)
-        # The L1 requirement document and docs/se/test_coverage_report.md are
-        # mirrored from backend test references; a hand edit that drifts from
-        # the tests fails here, in addition to the in-pytest guard.
-        run: python3 scripts/generate_se_test_status.py --check
+          scripts/clients/test_install_antigravity.py
+          scripts/clients/test_install_claude_code.py
+          scripts/clients/test_install_hermes.py
+          scripts/clients/test_install_mcp_merge.py
+          scripts/clients/test_install_opencode.py
+          scripts/clients/test_mcp_probe.py
+          scripts/clients/test_project_documents.py
+          scripts/clients/test_render.py
+          scripts/clients/test_render_capabilities.py
+          scripts/clients/test_verify_hermes.py
+          scripts/clients/test_verify_opencode.py
+          scripts/tests/test_root_manifest_hygiene.py
+          scripts/tests/test_torch_index_pin.py
+          scripts/tests/test_dependency_audit_scope.py
+          scripts/tests/test_license_notices.py
+          scripts/tests/test_npm_lock_metadata.py
+          scripts/tests/test_all_script_tests_wired.py
+          scripts/tests/test_route_matrix_matches_navigation.py
+          scripts/tests/test_e2e_flake_quarantine_config.py
+          scripts/tests/test_ratchet_baseline_guard.py
 
       - name: Compose image tags must name VERSION (#2208)
         # The release tag is derived from VERSION; a checked-in first-party
@@ -529,6 +555,38 @@ jobs:
         # manifest must agree. This is the gate that would have caught the
         # beta.25 tag shipping frontend/package.json at beta.22.
         run: python scripts/check_plugin_packages.py
+
+  # #2670 F16: generated-doc drift gets its own status check and its messages
+  # start with "DOCS-DRIFT:" plus the exact regenerate command, so a red gate
+  # is recognisable as documentation drift rather than a product test failure.
+  docs-drift:
+    name: "Docs Drift Gate (generated docs)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+
+      - name: "Docs drift: traceability matrix"
+        run: python3 scripts/generate_traceability_matrix.py --check
+
+      - name: "Docs drift: SE test status"
+        run: python3 scripts/generate_se_test_status.py --check
+
+      - name: "Docs drift: feature catalog"
+        run: python3 scripts/generate_feature_catalog.py --check
+
+      - name: "Docs drift: MCP surface table"
+        run: python3 scripts/generate_mcp_surface_table.py --check
 
   # AUD-2026-09 (integrations stability, #1156): the Hermes agent plugin's
   # capture-queue suite (integrations/hermes-agent-plugin/tests) was fully

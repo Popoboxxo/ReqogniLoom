@@ -750,7 +750,25 @@ class SearchViewSet(viewsets.ViewSet):
             "vector_backend": result.vector_backend,
             "degraded": result.degraded,
             "degraded_reason": result.degraded_reason,
+            # #2727: additive reliability signal.
+            "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
+            "min_score_applied": getattr(result, "min_score_applied", None),
+            # #2724: Qdrant index coverage diagnostic.
+            "partial_index": False,
+            "index_complete": True,
         }
+        if result.vector_backend == "qdrant":
+            try:
+                from reqogniloom.health import _qdrant_artifact_index_stats
+
+                stats = _qdrant_artifact_index_stats()
+                complete = stats.get("complete", "true") == "true"
+                payload["partial_index"] = not complete
+                payload["index_complete"] = complete
+                payload["sparse_ready"] = stats.get("sparse_ready", "unknown")
+            except Exception:  # noqa: BLE001 - search must not fail on probe
+                payload["partial_index"] = None
+                payload["index_complete"] = None
         if include_summary:
             # Issue #18: opt-in only; a provider failure degrades instead of
             # failing the search (ai_summary=None, summary_degraded=True).

@@ -567,7 +567,10 @@ def main(argv: list[str] | None = None) -> int:
             stale.append(_rel(COVERAGE_REPORT))
         if stale:
             for path in stale:
-                print(f"{path} is stale — run: python3 {SCRIPT_REL}", file=sys.stderr)
+                print(
+                    f"DOCS-DRIFT: {path} is stale; regenerate: python3 {SCRIPT_REL}",
+                    file=sys.stderr,
+                )
             return 1
         print(f"{_rel(L1_DOC)} and {_rel(COVERAGE_REPORT)} are up to date.")
         return 0
