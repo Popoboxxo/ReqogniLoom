@@ -198,6 +198,15 @@ export interface MemoryEvidenceAnswer extends MemoryAnswer {
     path: string[];
   }>;
   no_evidence?: boolean;
+  context?: Array<{
+    artifact_id: string;
+    upstream?: Array<{ artifact_id: string; title?: string; link_type?: string }>;
+    downstream?: Array<{ artifact_id: string; title?: string; link_type?: string }>;
+    semantic?: Array<{ artifact_id: string; title?: string }>;
+    open_risks?: unknown[];
+    open_issues?: unknown[];
+    stale?: boolean;
+  }>;
 }
 
 /** `GET /memory/me/` overview; `entries` only present with `include_entries`. */
@@ -414,6 +423,15 @@ export const memoryApi = {
     return apiClient.get(
       `/workspaces/${workspaceId}/memory/sessions/${encodeURIComponent(sessionId)}/summaries/`
     );
+  },
+
+  workspaceSessionSummaries(workspaceId: UUID): Promise<{
+    summaries: Array<{ kind: string; text: string; created_at: string | null }>;
+    backend: string;
+    degraded: boolean;
+    detail: string;
+  }> {
+    return apiClient.get(`/workspaces/${workspaceId}/memory/workspace-summaries/`);
   },
 
   ask(workspaceId: UUID, query: MemoryAskQuery): Promise<MemoryAnswer> {

@@ -598,3 +598,18 @@ class MemoryProjectionResponseSerializer(MemoryEnvelopeSerializer):
     sample_size = serializers.IntegerField()
     total_size = serializers.IntegerField()
     excluded_no_embedding = serializers.IntegerField()
+
+class MemoryEvidenceAnswerResponseSerializer(serializers.Serializer):
+    """``POST /workspaces/{id}/memory/evidence-ask/`` — composed answer (#2745)."""
+
+    answer = serializers.CharField(allow_blank=True)
+    generated_at = serializers.DateTimeField()
+    backend = serializers.CharField()
+    degraded = serializers.BooleanField()
+    detail = serializers.CharField(allow_blank=True)
+    memory_entries = serializers.ListField(child=serializers.DictField(), default=list)
+    artifact_ids = serializers.ListField(child=serializers.CharField(), default=list)
+    artifact_hits = serializers.ListField(child=serializers.DictField(), default=list)
+    link_paths = serializers.ListField(child=serializers.DictField(), default=list)
+    context = serializers.ListField(child=serializers.DictField(), default=list)
+    no_evidence = serializers.BooleanField()

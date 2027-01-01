@@ -268,6 +268,7 @@
     "memory.ask",
     "memory.delete_workspace",
     "memory.entry_update",
+    "memory.evidence_ask",
     "memory.export",
     "memory.forget",
     "memory.overview",

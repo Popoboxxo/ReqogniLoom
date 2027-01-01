@@ -168,7 +168,10 @@
     "workspaceSearchPlaceholder": "Workspace suchen…",
     "recentWorkspaces": "Zuletzt verwendet",
     "noWorkspaceMatches": "Keine Treffer",
-    "noOtherWorkspaces": "Keine weiteren Workspaces vorhanden"
+    "noOtherWorkspaces": "Keine weiteren Workspaces vorhanden",
+    "searchNoReliableMatch": "Keine zuverlässigen Treffer für \"{{query}}\" (Schwelle {{minScore}}).",
+    "searchApplyThreshold": "Schwelle anwenden ({{minScore}})",
+    "searchPartialIndex": "Index unvollständig: Suchergebnisse können lückenhaft sein."
   },
   "systemHealth": {
     "title": "Systemstatus",
@@ -874,7 +877,9 @@
       "submitting": "Wird bestätigt...",
       "cancel": "Abbrechen",
       "credentialRequired": "Ein Passwort oder TOTP-Code ist erforderlich."
-    }
+    },
+    "memorySummary": "Sitzungszusammenfassung (Memory)",
+    "memorySummaryEmpty": "Keine Zusammenfassung vorhanden."
   },
   "suggestions": {
     "mode": "Vorschläge",
@@ -2621,7 +2626,12 @@
       "error": "Frage konnte nicht gestellt werden.",
       "backend": "Backend: {{backend}}",
       "generatedAt": "Erzeugt: {{date}}",
-      "derivation": "Herleitung: {{status}}"
+      "derivation": "Herleitung: {{status}}",
+      "noEvidence": "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace).",
+      "evidenceArtifacts": "Artefakte",
+      "evidenceMemory": "Memory",
+      "evidenceLinks": "Trace-Pfade",
+      "evidenceContext": "Kontext"
     }
   },
   "comments": {
@@ -2820,6 +2830,17 @@
       "noEmbedding": "Kein Embedding vorhanden — Ähnlichkeitssuche nicht möglich.",
       "unavailable": "Ähnlichkeitssuche ist vorübergehend nicht verfügbar.",
       "empty": "Keine ähnlichen Anforderungen gefunden."
+    },
+    "duplicates": {
+      "heading": "Mögliche Duplikate / Verwandte",
+      "empty": "Keine ähnlichen Artefakte gefunden.",
+      "noneReliable": "Keine zuverlässigen ähnlichen Treffer.",
+      "actionLink": "Verbinden / Öffnen",
+      "actionLinkShort": "Verbinden",
+      "actionMerge": "Zusammenführen: bestehendes Artefakt öffnen",
+      "actionMergeShort": "Zusammenführen",
+      "actionIgnore": "Ignorieren",
+      "actionIgnoreShort": "Ignorieren"
     }
   },
   "audit": {
@@ -3777,7 +3798,8 @@
     },
     "artifact": {
       "formalizeError": "Interview konnte nicht abgeschlossen werden."
-    }
+    },
+    "sessionSummary": "Sitzungszusammenfassung"
   },
   "workspaceSettings": {
     "defaultStatus": {

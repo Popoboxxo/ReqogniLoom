@@ -51,14 +51,14 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 205 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 206 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 145 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 188 | Decorators × Router-Präfix |
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 31 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
-| MCP-Tools | 380 | `tool-manifest.json` |
+| MCP-Tools | 381 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
@@ -160,7 +160,7 @@ Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 | **WorkflowDefinition** | — | nein | n/a | `/api/v1/workflows/` | — | State-Machine pro Workspace; die MCP-Gruppe `workflow_default` bearbeitet die mandantenweiten Defaults, nicht diese Zeile (§4 WF-02) |
 | **ApiKey** | — | nein | n/a | `/api/v1/api-keys/` | — | Credential für REST und MCP |
 | **User** | — | nein | n/a | `/api/v1/users/` | `user` (9) | Mandanten-Mitglied; Rollen pro Workspace |
-| **MemoryEntry** | — | nein | n/a | `/api/v1/memory/me/` | `memory` (16) | Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt |
+| **MemoryEntry** | — | nein | n/a | `/api/v1/memory/me/` | `memory` (17) | Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt |
 | **QualityAssessment** | — | nein | n/a | `/api/v1/workspaces/{workspace_id}/quality/assess/` | `quality` (2) | beratendes LLM-Urteil; wird von der Assess-Action geschrieben |
 | **PromptTemplate** | — | nein | n/a | `/api/v1/prompt-templates/` | `prompt_template` (10) | versionierter Slot pro Mandant und Workspace |
 | **PromptVariable** | — | nein | n/a | `/api/v1/prompt-variables/` | `prompt_variable` (4) | Config-/Daten-Variable der Prompt-Schicht |
@@ -258,7 +258,7 @@ Dateien mit "(kein Test)".
 |----|----------|-------------|------|------------|----------|-------------------|
 | `AI-01` | **KI-Ableitung** | LLM-Entwürfe als REST-Endpunkte: Needs→Requirements (mit Accept), Requirement-Zerlegung (mit Accept), Architektur-Vorschlag, Testfall-Ableitung, Risiken aus einem Architektur-Element, ADRs aus Freitext und Glossarbegriffe aus dem Workspace. | `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/suggest-architecture/`, `/api/v1/requirements/{pk}/derive-testcase/`, `/api/v1/architecture/{pk}/derive-risks/`, `/api/v1/adrs/derive-from-decision/`, `/api/v1/glossary/derive/` | `ai_derivation` (6) | `/requirements`, `/needs`, `/architecture` | `backend/rest_api/tests/test_ai_derivation_rest_parity_1358.py`, `backend/application/tests/test_ai_derivation_service.py`, `backend/mcp_server/tests/test_ai_derivation_tool_group.py` |
 | `AI-02` | **KI-Zusammenfassungen** | Zusammenfassung eines Artefakts auf Abruf, Roster pro Typ und Workspace, manueller Refresh und Degradations-Report. | `/api/v1/artifacts/{artifact_id}/summary/`, `/api/v1/workspaces/{workspace_id}/summaries/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/refresh/` | `summary` (2) | — | `backend/rest_api/tests/test_artifact_summary_1792.py`, `backend/application/tests/test_artifact_summary_service.py`, `backend/mcp_server/tests/test_summary_tools.py` |
-| `AI-03` | **Langzeit-Memory** | Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (16) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
+| `AI-03` | **Langzeit-Memory** | Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (17) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
 | `AI-04` | **Prompt-Templates & Variablen** | Versionierte Prompt-Slots mit Workspace-Overrides, ein Variablen-Katalog und die drei Offline-Validierungsstufen. | `/api/v1/prompt-templates/`, `/api/v1/prompt-templates/slots/`, `/api/v1/prompt-templates/slots/{name}/validate/`, `/api/v1/prompt-templates/slots/{name}/render-preview/`, `/api/v1/prompt-templates/slots/{name}/review/`, `/api/v1/prompt-variables/`, `/api/v1/prompt-variables/{name}/` | `prompt_template` (10), `prompt_variable` (4) | `/settings` | `backend/rest_api/tests/test_prompt_template_slots.py`, `backend/rest_api/tests/test_prompt_validation_2264.py`, `backend/mcp_server/tests/test_prompt_template_tool_group.py` |
 | `AI-05` | **LLM-, Review-Policy- & Context-Graph-Einstellungen** | Mandantenweite LLM-Einstellungen, KI-Review-Policy pro Workspace, der abgeleitete Context Graph und die Admin-Embedding-Pflege. | `/api/v1/llm-settings/`, `/api/v1/workspaces/{workspace_id}/review-policy/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/`, `/api/v1/system/artifact-vector-settings/` | — | `/settings` | `backend/rest_api/tests/test_review_policy_views.py`, `backend/rest_api/tests/test_context_graph_settings_views.py`, `backend/llm_adapter/tests/test_provider_contracts.py` |
 
@@ -580,6 +580,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/workspaces/{workspace_id}/memory/evidence-ask/` | `WorkspaceMemoryEvidenceAskView` |
 | `/api/v1/workspaces/{workspace_id}/memory/search/` | `WorkspaceMemorySearchView` |
 | `/api/v1/workspaces/{workspace_id}/memory/sessions/{session_id}/summaries/` | `WorkspaceMemorySessionSummariesView` |
+| `/api/v1/workspaces/{workspace_id}/memory/workspace-summaries/` | `WorkspaceMemoryWorkspaceSummariesView` |
 | `/api/v1/workspaces/{workspace_id}/permission-definition/` | `WorkspacePermissionDefinitionView` |
 | `/api/v1/workspaces/{workspace_id}/permission-definition/reset/` | `WorkspacePermissionResetView` |
 | `/api/v1/workspaces/{workspace_id}/permissions/` | `ItemPermissionViewSet` |
@@ -846,7 +847,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `issue` | 6 | `issue.create`, `issue.outdate`, `issue.query`, `issue.reactivate`, `issue.read`, `issue.update` |
 | `link_type` | 6 | `link_type.create`, `link_type.delete`, `link_type.get`, `link_type.list`, `link_type.reset`, `link_type.update` |
 | `main_goal` | 6 | `main_goal.approve`, `main_goal.create_manual`, `main_goal.generate`, `main_goal.list_versions`, `main_goal.query`, `main_goal.read` |
-| `memory` | 16 | `memory.ask`, `memory.delete_workspace`, `memory.digest`, `memory.entry_update`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.remember_interaction`, `memory.session_summaries`, `memory.settings`, `memory.write` |
+| `memory` | 17 | `memory.ask`, `memory.delete_workspace`, `memory.digest`, `memory.entry_update`, `memory.evidence_ask`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.remember_interaction`, `memory.session_summaries`, `memory.settings`, `memory.write` |
 | `metrics` | 2 | `metrics.catalog`, `metrics.get` |
 | `milestone` | 7 | `milestone.bind_baseline`, `milestone.create`, `milestone.delete`, `milestone.get`, `milestone.list`, `milestone.record_audit`, `milestone.update` |
 | `needs` | 10 | `needs.accept_derived_requirements`, `needs.create`, `needs.delete`, `needs.derive_requirements`, `needs.get_traces`, `needs.outdate`, `needs.query`, `needs.reactivate`, `needs.read`, `needs.update` |

@@ -740,7 +740,7 @@ class RequirementService(ServiceBase):
         if duplicate_title_warning:
             requirement.duplicate_title_warning = duplicate_title_warning
         try:
-            from application.memory_capture import capture_decision
+            from memory.capture import capture_decision
             capture_decision(
                 ctx,
                 workspace_id=workspace_id,
@@ -1443,7 +1443,7 @@ class RequirementService(ServiceBase):
                 logger.error(f"Error propagating suspect status: {e}", exc_info=True)
 
         try:
-            from application.memory_capture import capture_decision
+            from memory.capture import capture_decision
             capture_decision(
                 ctx,
                 workspace_id=workspace_id,

@@ -42,6 +42,7 @@ import { type ReviewListItem, type WorkflowArtifactType } from "../../api/workfl
 import { ArtifactDiff, type DiffEntityType } from "../ArtifactDiff/ArtifactDiff";
 import { getWorkflowStatusLabel } from "../../utils/workflowStatus";
 import { ReviewHistoryPanel } from "./ReviewHistoryPanel";
+import { ReviewMemorySummary } from "./ReviewMemorySummary";
 import { SignatureDialog } from "./SignatureDialog";
 import type { ReviewsData } from "./useReviewsData";
 import styles from "./ReviewsView.module.css";
@@ -317,6 +318,8 @@ export function ReviewDetailPane({
               {t("reviews.gateHint")}
             </p>
           ) : null}
+
+          <ReviewMemorySummary />
 
           <div className={styles.detailActions}>
             <button

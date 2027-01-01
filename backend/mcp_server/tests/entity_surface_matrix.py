@@ -1410,6 +1410,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "main_goal.read": (("GET", "/api/v1/main-goals/current/"),),
     "memory.ask": (("POST", "/api/v1/workspaces/{workspace_id}/memory/ask/"),),
+    "memory.evidence_ask": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/memory/evidence-ask/"),
+    ),
     "memory.delete_workspace": (
         ("DELETE", "/api/v1/system/memory/workspaces/{workspace_id}/"),
         ("DELETE", "/api/v1/workspaces/{workspace_id}/memory/entries/"),

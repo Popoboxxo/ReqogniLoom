@@ -226,6 +226,18 @@ export function MemoryAskPanel({
             </div>
           )}
 
+          {(answer.context?.length ?? 0) > 0 && (
+            <div data-testid={`${testIdPrefix}-evidence-context`} className={styles.detail}>
+              <strong>{t("memory.ask.evidenceContext", { defaultValue: "Kontext" })}:</strong>{" "}
+              {answer
+                .context!.map(
+                  (c) =>
+                    `${c.artifact_id}: upstream=${c.upstream?.length ?? 0}, downstream=${c.downstream?.length ?? 0}, semantic=${c.semantic?.length ?? 0}, risks=${c.open_risks?.length ?? 0}, issues=${c.open_issues?.length ?? 0}${c.stale ? " (stale)" : ""}`
+                )
+                .join(" ; ")}
+            </div>
+          )}
+
           {(answer.link_paths?.length ?? 0) > 0 && (
             <div data-testid={`${testIdPrefix}-evidence-links`} className={styles.detail}>
               <strong>{t("memory.ask.evidenceLinks", { defaultValue: "Trace-Pfade" })}:</strong>{" "}

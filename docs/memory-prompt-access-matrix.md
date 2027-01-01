@@ -43,6 +43,7 @@ Quelle: `backend/application/prompt_slots.py`
 | Memory Ask (Dialektik) | `POST /api/v1/workspaces/{id}/memory/ask/` | `memory.ask` | MemoryAskPanel | nein (Runtime-Call) |
 | Evidence Ask (Memory+Suche+Trace) | `POST /api/v1/workspaces/{id}/memory/evidence-ask/` | `memory.evidence_ask` | MemoryAskPanel (Evidence) | nein (Runtime-Call) |
 | Memory Search | `GET /api/v1/workspaces/{id}/memory/search/` | `memory.search` | Memory-Ansichten | nein (Runtime-Call) |
+| Workspace Session Summaries | `GET /api/v1/workspaces/{id}/memory/workspace-summaries/` | – (UI-Helfer) | Review-Detailpane lädt Kontext | nein (Runtime-Call) |
 | Memory Digest | `GET /api/v1/workspaces/{id}/memory/digest/` | `memory.digest` | Memory/Settings | nein (Runtime-Call) |
 | Session Summaries | `GET /api/v1/workspaces/{id}/memory/sessions/{sid}/summaries/` | `memory.session_summaries` | InterviewChatPane lädt Summary | nein (Runtime-Call) |
 | Memory Write/Forget/Promote | vorhanden | vorhanden | vorhanden | nein |

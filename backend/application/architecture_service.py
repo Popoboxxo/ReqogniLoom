@@ -238,7 +238,7 @@ class ArchitectureService(ServiceBase):
         )
         note_write(ctx, arch_el, "ArchitectureElement", {}, chosen_names({"title": title, "description": description, "element_type": element_type, "parent_id": parent_id, "asil_level": asil_level, "make_or_buy": make_or_buy, "uid": uid, "custom_fields": custom_fields}, element_type=ElementType.COMPONENT))
         try:
-            from application.memory_capture import capture_decision
+            from memory.capture import capture_decision
             capture_decision(
                 ctx,
                 workspace_id=workspace_id,
@@ -429,7 +429,7 @@ class ArchitectureService(ServiceBase):
             custom_fields=custom_fields,
         ))
         try:
-            from application.memory_capture import capture_decision
+            from memory.capture import capture_decision
             capture_decision(
                 ctx,
                 workspace_id=arch_el.artifact.workspace_id,

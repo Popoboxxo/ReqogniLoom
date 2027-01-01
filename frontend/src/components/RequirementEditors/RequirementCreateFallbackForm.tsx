@@ -183,6 +183,7 @@ export function RequirementCreateFallbackForm({
       </select>
 
       <DuplicateCandidatesPanel
+        workspaceId={workspaceId}
         title={title}
         description={description}
         artifactType="Requirement"

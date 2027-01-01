@@ -175,6 +175,7 @@ from memory.schema_serializers import (
     MemorySelfServiceSettingsResponseSerializer,
     MemorySelfServiceSettingsWriteSerializer,
     MemorySessionSummariesResponseSerializer,
+    MemoryEvidenceAnswerResponseSerializer,
     MemoryWorkspaceDeleteResponseSerializer,
     MemoryWorkspaceOverviewResponseSerializer,
     SystemMemorySettingsResponseSerializer,
@@ -1856,10 +1857,35 @@ class WorkspaceMemoryAskView(APIView):
         )
 
 
+class WorkspaceMemoryWorkspaceSummariesView(APIView):
+    """GET /api/v1/workspaces/<uuid:workspace_id>/memory/workspace-summaries/.
+
+    Workspace-level session summaries for review/context UI (#2749).
+    """
+
+    @extend_schema(
+        tags=["memory"],
+        summary="Read the workspace scope's engine summaries",
+        responses={200: MemorySessionSummariesResponseSerializer},
+    )
+    def get(self, request: Request, workspace_id: UUID, *args: Any, **kwargs: Any) -> Response:
+        lang = detect_lang(request)
+        ctx = _auth_or_401(request, lang)
+        if isinstance(ctx, Response):
+            return ctx
+        try:
+            payload = MemoryEntryService().workspace_scope_summaries(
+                ctx, workspace_id=workspace_id
+            )
+        except (PermissionDeniedError, NotFoundError, ValidationError) as exc:
+            return _memory_error_response(exc, lang)
+        return Response(payload)
+
+
 class WorkspaceMemoryEvidenceAskView(APIView):
     """POST /api/v1/workspaces/<uuid:workspace_id>/memory/evidence-ask/ (#2745).
 
-    Composed answer: memory.ask + memory.search + artifact.search + trace links.
+    Composed answer: memory.ask + memory.search + artifact.search + context graph.
     Returns explicit evidence lists so "no evidence" is distinguishable.
     """
 
@@ -1867,7 +1893,7 @@ class WorkspaceMemoryEvidenceAskView(APIView):
         tags=["memory"],
         summary="Ask workspace memory with evidence citations",
         request=MemoryAskRequestSerializer,
-        responses={200: OpenApiResponse(description="Composed answer with evidence.")},
+        responses={200: MemoryEvidenceAnswerResponseSerializer},
     )
     def post(self, request: Request, workspace_id: UUID, *args: Any, **kwargs: Any) -> Response:
         lang = detect_lang(request)
@@ -1876,94 +1902,18 @@ class WorkspaceMemoryEvidenceAskView(APIView):
             return ctx
         try:
             artifact_id = _parse_uuid_param(request.data.get("artifact_id"), "artifact_id")
-            query = request.data.get("query")
-            reasoning_level = request.data.get("reasoning_level")
-            service = MemoryEntryService()
-            answer = service.ask(
+            from application.evidence_ask_service import compose_evidence_answer
+
+            payload = compose_evidence_answer(
                 ctx,
-                query=query,
+                query=request.data.get("query"),
                 workspace_id=workspace_id,
                 artifact_id=artifact_id,
-                reasoning_level=reasoning_level,
-            )
-            memory_hits = service.search(
-                ctx,
-                query=str(query or ""),
-                scopes=["workspace", "artifact"] if artifact_id else ["workspace"],
-                workspace_id=workspace_id,
-                artifact_id=artifact_id,
-                top_k=5,
-                source="facts",
+                reasoning_level=request.data.get("reasoning_level"),
             )
         except (PermissionDeniedError, NotFoundError, ValidationError) as exc:
             return _memory_error_response(exc, lang)
-
-        artifact_hits: list[dict[str, Any]] = []
-        link_paths: list[dict[str, Any]] = []
-        degraded_reasons: list[str] = []
-        try:
-            from application.search_service import SearchService
-            sr = SearchService().search(
-                query=str(query or ""),
-                ctx=ctx,
-                workspace_id=workspace_id,
-                page=1,
-                limit=5,
-                mode="hybrid",
-                include_outdated=False,
-            )
-            artifact_hits = [
-                {
-                    "id": h.id,
-                    "artifact_type": h.artifact_type,
-                    "title": h.title,
-                    "relevance_score": h.relevance_score,
-                    "status": h.status,
-                }
-                for h in sr.results
-            ]
-            if sr.degraded and sr.degraded_reason:
-                degraded_reasons.append(f"search:{sr.degraded_reason}")
-        except Exception as exc:  # noqa: BLE001 - composition degrades, not fails
-            degraded_reasons.append(f"search:{exc.__class__.__name__}")
-
-        try:
-            from application.trace_link_service import TraceLinkService
-            tls = TraceLinkService()
-            for hit in artifact_hits[:3]:
-                links = tls.list_links_for_entity(str(hit["id"]), ctx=ctx)
-                for link in links[:10]:
-                    src = str(getattr(link, "source_id", ""))
-                    tgt = str(getattr(link, "target_id", ""))
-                    ltype = str(getattr(link, "link_type", ""))
-                    link_paths.append(
-                        {
-                            "link_id": str(getattr(link, "id", "")),
-                            "source_id": src,
-                            "target_id": tgt,
-                            "link_type": ltype,
-                            "path": [src, tgt],
-                        }
-                    )
-        except Exception as exc:  # noqa: BLE001
-            degraded_reasons.append(f"trace:{exc.__class__.__name__}")
-
-        memory_items = memory_hits.get("items", []) if isinstance(memory_hits, dict) else []
-        no_evidence = not memory_items and not artifact_hits and not link_paths
-        return Response(
-            {
-                "answer": answer.text,
-                "generated_at": answer.generated_at.isoformat(),
-                "backend": answer.backend,
-                "degraded": answer.degraded or bool(degraded_reasons),
-                "detail": answer.detail or (";".join(degraded_reasons) if degraded_reasons else ""),
-                "memory_entries": memory_items,
-                "artifact_ids": [h["id"] for h in artifact_hits],
-                "artifact_hits": artifact_hits,
-                "link_paths": link_paths,
-                "no_evidence": no_evidence,
-            }
-        )
+        return Response(payload)
 
 
 class MemoryEntryDetailView(APIView):
