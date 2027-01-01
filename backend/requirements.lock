@@ -3,7 +3,7 @@
 #
 # Source      : requirements.txt
 # Generator   : pip-compile (pip-tools)
-# Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e — must match backend/Dockerfile FROM, lines 8 and 53)
+# Platform    : linux/amd64, CPython 3.15.2  (python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a — must match backend/Dockerfile FROM, lines 8 and 53)
 # Regenerated : 2026-12-24
 #
 # This file is NOT installed by anything: backend/Dockerfile and every CI job
@@ -13,7 +13,7 @@
 #
 # Reproduce exactly (see backend/REGENERATING_LOCK_FILE.md):
 #
-#   docker run --rm -v "$PWD:/w" -w /w python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e sh -c \
+#   docker run --rm -v "$PWD:/w" -w /w python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a sh -c \
 #     'apt-get update -qq && apt-get install -y -qq --no-install-recommends git && \
 #      pip install -q --upgrade pip pip-tools && \
 #      pip-compile requirements.txt --output-file requirements.lock \
