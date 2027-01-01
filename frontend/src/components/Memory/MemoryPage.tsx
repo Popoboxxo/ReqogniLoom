@@ -85,6 +85,8 @@ export function MemoryPage(): JSX.Element {
   // --- semantic search --------------------------------------------------
   const {
     searchInput,
+    includeDerived,
+    setIncludeDerived,
     searchResults,
     isSearching,
     searchError,
@@ -364,6 +366,15 @@ export function MemoryPage(): JSX.Element {
               }
             }}
           />
+          <label data-testid="memory-search-derived-label">
+            <input
+              type="checkbox"
+              data-testid="memory-search-include-derived"
+              checked={includeDerived}
+              onChange={(e) => setIncludeDerived(e.target.checked)}
+            />
+            {t("memory.searchIncludeDerived", "Ableitungen einbeziehen")}
+          </label>
           <button
             type="button"
             className="btn-secondary"

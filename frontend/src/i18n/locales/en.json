@@ -2622,7 +2622,8 @@
       "backend": "Backend: {{backend}}",
       "generatedAt": "Generated: {{date}}",
       "derivation": "Derivation: {{status}}"
-    }
+    },
+    "searchIncludeDerived": "Include derived"
   },
   "comments": {
     "ariaLabel": "Comments",

@@ -213,6 +213,7 @@ export interface MemorySearchQuery {
   scope?: MemoryScope;
   artifact_id?: UUID;
   top_k?: number;
+  source?: "facts" | "derived" | "all";
 }
 
 /** Create payload for the workspace/artifact write endpoints. */
@@ -365,6 +366,7 @@ export const memoryApi = {
       scope: query.scope,
       artifact_id: query.artifact_id,
       top_k: query.top_k,
+      source: query.source,
     });
     return apiClient.get<MemorySearchResult>(`/workspaces/${workspaceId}/memory/search/${qs}`);
   },

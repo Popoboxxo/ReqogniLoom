@@ -36,6 +36,8 @@ export interface UseMemorySearchOptions {
 
 export interface UseMemorySearchResult {
   searchInput: string;
+  includeDerived: boolean;
+  setIncludeDerived: (value: boolean) => void;
   searchResults: MemoryEntry[] | null;
   isSearching: boolean;
   searchError: string | null;
@@ -53,6 +55,7 @@ export function useMemorySearch({
   resetKey,
 }: UseMemorySearchOptions): UseMemorySearchResult {
   const [searchInput, setSearchInput] = useState("");
+  const [includeDerived, setIncludeDerived] = useState(false);
   const [searchResults, setSearchResults] = useState<MemoryEntry[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -77,6 +80,7 @@ export function useMemorySearch({
         scope,
         artifact_id: scope === "artifact" ? artifactId : undefined,
         top_k: 20,
+        source: includeDerived ? "all" : "facts",
       })
       .then((result) => {
         setSearchResults(result.items);
@@ -89,7 +93,7 @@ export function useMemorySearch({
         );
       })
       .finally(() => setIsSearching(false));
-  }, [searchInput, workspaceId, scope, artifactId, t, onDegraded]);
+  }, [searchInput, workspaceId, scope, artifactId, t, onDegraded, includeDerived]);
 
   const clearSearch = useCallback((): void => {
     setSearchInput("");
@@ -99,6 +103,8 @@ export function useMemorySearch({
 
   return {
     searchInput,
+    includeDerived,
+    setIncludeDerived,
     searchResults,
     isSearching,
     searchError,
