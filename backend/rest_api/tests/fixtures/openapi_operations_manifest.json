@@ -1758,6 +1758,10 @@
       "get"
     ],
     [
+      "/api/v1/system/memory/health/",
+      "get"
+    ],
+    [
       "/api/v1/system/memory/projection/",
       "get"
     ],

@@ -745,6 +745,16 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "referenced as part of the 200 body shape, so it never receives a write "
         "payload with unknown fields (T-A4-5)"
     ),
+    "MemoryDerivationHealthResponseSerializer": (
+        "read-only 200 body of GET /system/memory/health/ (#2735); the route "
+        "accepts no request body"
+    ),
+    "MemoryConsolidationHealthSerializer": (
+        "nested read-only row of MemoryDerivationHealthResponseSerializer (#2735)"
+    ),
+    "MemoryQueueHealthSerializer": (
+        "nested read-only row of MemoryDerivationHealthResponseSerializer (#2735)"
+    ),
     "MemorySessionSummariesResponseSerializer": (
         "read-only 200 body of GET /workspaces/{id}/memory/sessions/{session_id}/summaries/; "
         "the route accepts no request body at all, so there is nothing to guard (T-A4-5)"

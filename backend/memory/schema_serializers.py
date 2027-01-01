@@ -32,6 +32,8 @@ __all__ = [
     "MemoryAdminEntryRowSerializer",
     "MemoryAnswerResponseSerializer",
     "MemoryAskRequestSerializer",
+    "MemoryConsolidationHealthSerializer",
+    "MemoryDerivationHealthResponseSerializer",
     "MemoryDigestResponseSerializer",
     "MemoryEntryExportResponseSerializer",
     "MemoryEntryForgetResponseSerializer",
@@ -41,6 +43,7 @@ __all__ = [
     "MemoryEnvelopeSerializer",
     "MemoryProjectionPointSerializer",
     "MemoryProjectionResponseSerializer",
+    "MemoryQueueHealthSerializer",
     "MemoryScopePurgeResponseSerializer",
     "MemorySearchItemSerializer",
     "MemorySearchResponseSerializer",
@@ -531,6 +534,35 @@ class MemoryWorkspaceOverviewResponseSerializer(MemoryEnvelopeSerializer):
         child=serializers.IntegerField()
     )
     consolidation_total = serializers.IntegerField()
+
+
+class MemoryConsolidationHealthSerializer(serializers.Serializer):
+    """Consolidation counters and last-observed timestamp."""
+
+    by_source = serializers.DictField(child=serializers.IntegerField())
+    total = serializers.IntegerField()
+    last_consolidation_at = serializers.CharField(required=False, allow_null=True)
+
+
+class MemoryQueueHealthSerializer(serializers.Serializer):
+    """Queue/SLO fields. Unsupported values are explicit null/unknown."""
+
+    supported = serializers.BooleanField()
+    status = serializers.CharField()
+    last_error = serializers.CharField(required=False, allow_null=True)
+    last_error_at = serializers.CharField(required=False, allow_null=True)
+    last_success_at = serializers.CharField(required=False, allow_null=True)
+    pending = serializers.IntegerField(required=False, allow_null=True)
+    in_progress = serializers.IntegerField(required=False, allow_null=True)
+    total = serializers.IntegerField(required=False, allow_null=True)
+    completed = serializers.IntegerField(required=False, allow_null=True)
+
+
+class MemoryDerivationHealthResponseSerializer(MemoryEnvelopeSerializer):
+    """``GET /system/memory/health/`` — derivation/index health snapshot."""
+
+    consolidation = MemoryConsolidationHealthSerializer()
+    queue = MemoryQueueHealthSerializer()
 
 
 class MemoryWorkspaceDeleteResponseSerializer(MemoryEnvelopeSerializer):
