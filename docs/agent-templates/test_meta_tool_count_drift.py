@@ -390,10 +390,10 @@ def test_repo_documents_the_manifest_tool_count() -> None:
     """The real repository must be consistent (the positive gate)."""
     drift = find_drift()
     assert not drift, (
-        "The documented MCP tool count drifted from "
-        f"{MANIFEST_REL}: {drift} — correct the number at the source "
+        "DOCS-DRIFT: the documented MCP tool count drifted from "
+        f"{MANIFEST_REL}: {drift}; correct the number at the source "
         f"({PROJECT_YAML_REL}) and regenerate AGENTS.md/CLAUDE.md with "
-        "`python .agent-meta/scripts/sync.py`."
+        "`python3 .agent-meta/scripts/sync.py`."
     )
 
 
@@ -528,10 +528,10 @@ def test_repo_documents_the_manifest_prefix_count() -> None:
     }
     drift = check_documented_prefixes(manifest_prefixes, files)
     assert not drift, (
-        "The documented MCP tool-group prefix count drifted from "
-        f"{MANIFEST_REL}: {drift} — correct the number at the source "
+        "DOCS-DRIFT: the documented MCP tool-group prefix count drifted from "
+        f"{MANIFEST_REL}: {drift}; correct the number at the source "
         f"({PROJECT_YAML_REL}) and regenerate AGENTS.md/CLAUDE.md with "
-        "`python .agent-meta/scripts/sync.py`."
+        "`python3 .agent-meta/scripts/sync.py`."
     )
 
 

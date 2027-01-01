@@ -2059,6 +2059,54 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
             return "\n".join(str(line) for line in card).strip(), False
         return "", False
 
+    def queue_diagnostics(
+        self, tenant_id: UUID, peer_id: str | None = None
+    ) -> dict[str, object]:
+        """Return queue counters and error state for operator diagnostics (#2723).
+
+        Best-effort, never raises. Counters absent on an older SDK report as
+        ``None``; ``error_ratio`` is derived only when processed/errored (or
+        total/failed) are readable, so a missing signal is never a fake zero.
+        """
+        try:
+            queue = self._ensure_client(tenant_id).queue_status(observer=peer_id)
+        except Exception as exc:  # noqa: BLE001
+            return {
+                "available": False,
+                "error": type(exc).__name__,
+            }
+        def _get(*names: str):
+            for name in names:
+                value = getattr(queue, name, None)
+                if value is not None:
+                    return value
+            return None
+
+        total = _unit_count(_get("total_work_units"))
+        completed = _unit_count(_get("completed_work_units"))
+        in_progress = _unit_count(_get("in_progress_work_units"))
+        pending = _unit_count(_get("pending_work_units"))
+        processed = _unit_count(_get("processed_work_units"))
+        errored = _unit_count(_get("errored_work_units", "failed_work_units"))
+        if processed is None:
+            processed = total
+        ratio = None
+        if processed is not None and processed > 0 and errored is not None:
+            ratio = round(errored / processed, 4)
+        return {
+            "available": True,
+            "total": total,
+            "completed": completed,
+            "in_progress": in_progress,
+            "pending": pending,
+            "processed": processed,
+            "errored": errored,
+            "error_ratio": ratio,
+            "last_error": _get("last_error", "last_error_message"),
+            "last_error_class": _get("last_error_class", "error_type"),
+            "retry_count": _unit_count(_get("retry_count", "retries")),
+        }
+
     def _queue_gap(self, tenant_id: UUID, peer_id: str) -> bool:
         """Whether *peer_id*'s work-unit accounting shows a demonstrable gap.
 

@@ -144,3 +144,18 @@ def test_contract_test_is_wired_into_agent_templates_test():
     )
 
     assert CONTRACT_TEST in run_lines
+
+
+def test_scope_decision_document_is_committed():
+    """F6 alternative: the job's scope decision is documented in the repo."""
+    decision = (
+        REPO_ROOT
+        / "docs"
+        / "concepts"
+        / "2026-12-31-prompt-regression-job-abgrenzung.md"
+    )
+    assert decision.is_file(), f"missing documented decision {decision}"
+    text = decision.read_text(encoding="utf-8")
+    assert "Template-Konsistenz" in text
+    assert "Golden-Runs" in text
+    assert "Required Status Check" in text

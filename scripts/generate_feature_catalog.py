@@ -2706,8 +2706,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         if current != rendered:
             print(
-                f"{CATALOG_REL.as_posix()} is stale. Regenerate with:\n"
-                "  python3 scripts/generate_feature_catalog.py --write",
+                f"DOCS-DRIFT: {CATALOG_REL.as_posix()} is stale; regenerate: "
+                "python3 scripts/generate_feature_catalog.py --write",
                 file=sys.stderr,
             )
             return 1
