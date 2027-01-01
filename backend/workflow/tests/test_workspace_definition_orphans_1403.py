@@ -16,7 +16,7 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import connection
+from django.db import connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 
 from attribute_definitions.models import WorkspaceAttributeDefinition
@@ -318,7 +318,8 @@ def test_cleanup_aborts_when_orphan_set_moves_after_count(
             counts = real_count(conn, tables)
             return {table: max(value - 1, 0) for table, value in counts.items()}
 
-        stale_total = sum(stale_count(connection).values())
+        with transaction.atomic():
+            stale_total = sum(stale_count(connection).values())
         monkeypatch.setattr(
             cleanup_command, "count_workspace_orphans", stale_count
         )
