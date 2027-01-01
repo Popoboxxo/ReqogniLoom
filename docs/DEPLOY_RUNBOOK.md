@@ -356,6 +356,35 @@ flush is needed for a test.
 
 ## 6. Restore — a backup is only proven by restoring it (ADR-012, DATA-02)
 
+> #2703 / ADR-012: the detached restore flow must survive SSH drops and the
+> migration checklist must cover Qdrant reindex and config-drift checks.
+
+### 6.0 Migrations- und Restore-Checkliste (detached)
+
+Für Host-Migrationen/Restore nicht interaktiv über eine fragile SSH-Sitzung
+laufen lassen. Stattdessen in `tmux`/`screen` oder als `systemd-run` starten
+und den Status in eine Datei schreiben:
+
+```bash
+# Beispiel: Restore/Restore-Drill detached starten
+systemd-run --unit=reqogniloom-restore --working-directory=/opt/reqogniloom   bash -lc './deploy/verify-restore.sh --keep-on-failure > /var/log/reqogniloom-restore.log 2>&1; echo $? > /var/log/reqogniloom-restore.status'
+systemctl status reqogniloom-restore --no-pager
+cat /var/log/reqogniloom-restore.status
+```
+
+Vor dem Restore/Migration:
+- `./scripts/check_env_example_keys.py` / Compose-Config prüfen (Config-Drift).
+- Embedding-Dimension vorab prüfen: `docker compose ... exec backend python manage.py verify_embedding_dimensions`.
+- Sicherstellen, dass das DB-Dump/Backup-Artefakt und benötigte Rollen/Secrets vorhanden sind.
+
+Nach dem Restore:
+- `./deploy/verify-restore.sh` bzw. produktiver Smoke-Check.
+- Qdrant-Vektorindex neu aufbauen, falls der Vektorstore separat läuft:
+  `docker compose -f deploy/docker-compose.yml --project-directory . exec backend python manage.py index_artifact_vectors --reconcile`
+  (RC=2 bedeutet offene Fehlerpunkte; Log prüfen, nicht still ignorieren).
+- `/health/` und `/health/ready` prüfen.
+
+
 Backup and restore have exactly **one** source of truth (ADR-012): the
 `postgres-backup` sidecar. The former `scripts/backup.sh` / `scripts/restore.sh`
 were removed — they could never succeed, and their in-place `--clean --if-exists`
