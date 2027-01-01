@@ -206,6 +206,7 @@ class MemoryAdminService(ServiceBase):
         ``WorkspaceMemorySettingsView.put``'s comment on ``update_or_create``).
         """
         self._assert_system_admin(ctx)
+        backend = get_memory_backend()
 
         settings_by_ws = {
             s.workspace_id: s.enabled for s in WorkspaceMemorySettings.objects.all()
@@ -214,37 +215,61 @@ class MemoryAdminService(ServiceBase):
 
         overview: list[dict[str, Any]] = []
         for ws in Workspace.objects.all().order_by("name"):
+            # #2722: counts follow the ACTIVE backend (same source as
+            # memory.list), not the relational mirror alone, and exclude
+            # superseded history rows exactly like the list/count contract.
+            ws_count = backend.count(ctx.tenant_id, MemoryEntry.SCOPE_WORKSPACE, ws.id)
             ws_agg = MemoryEntry.objects.filter(
-                scope=MemoryEntry.SCOPE_WORKSPACE, workspace_id=ws.id
-            ).aggregate(count=Count("id"), last=Max("created_at"))
-            ws_count = ws_agg["count"]
+                scope=MemoryEntry.SCOPE_WORKSPACE,
+                workspace_id=ws.id,
+                superseded_by__isnull=True,
+            ).aggregate(last=Max("created_at"))
             last_ws = ws_agg["last"]
 
             member_ids = self._member_ids(ws.id)
+            user_count = 0
+            last_user = None
             if member_ids:
+                user_count = sum(
+                    backend.count(ctx.tenant_id, MemoryEntry.SCOPE_USER, member_id)
+                    for member_id in member_ids
+                )
                 user_agg = MemoryEntry.objects.filter(
-                    scope=MemoryEntry.SCOPE_USER, user_id__in=member_ids
-                ).aggregate(count=Count("id"), last=Max("created_at"))
-                user_count = user_agg["count"]
+                    scope=MemoryEntry.SCOPE_USER,
+                    user_id__in=member_ids,
+                    superseded_by__isnull=True,
+                ).aggregate(last=Max("created_at"))
                 last_user = user_agg["last"]
-            else:
-                user_count = 0
-                last_user = None
 
             # RFC #1002 PR B: the artifact tier this workspace owns, plus the
             # distinct contributors across the two team-owned tiers.
-            artifact_count = MemoryEntry.objects.filter(
-                scope=MemoryEntry.SCOPE_ARTIFACT, artifact__workspace_id=ws.id
-            ).count()
+            artifact_ids = list(
+                MemoryEntry.objects.filter(
+                    scope=MemoryEntry.SCOPE_ARTIFACT,
+                    artifact__workspace_id=ws.id,
+                    superseded_by__isnull=True,
+                )
+                .values_list("artifact_id", flat=True)
+                .distinct()
+            )
+            artifact_count = sum(
+                backend.count(ctx.tenant_id, MemoryEntry.SCOPE_ARTIFACT, artifact_id)
+                for artifact_id in artifact_ids
+                if artifact_id is not None
+            )
             contributors = set(
                 MemoryEntry.objects.filter(
-                    scope=MemoryEntry.SCOPE_WORKSPACE, workspace_id=ws.id
+                    scope=MemoryEntry.SCOPE_WORKSPACE,
+                    workspace_id=ws.id,
+                    superseded_by__isnull=True,
                 ).values_list("contributor_user_id", flat=True)
             )
             if member_ids:
                 contributors |= set(
                     MemoryEntry.objects.filter(
-                        scope=MemoryEntry.SCOPE_USER, user_id__in=member_ids
+                        scope=MemoryEntry.SCOPE_USER,
+                        user_id__in=member_ids,
+                        superseded_by__isnull=True,
                     ).values_list("contributor_user_id", flat=True)
                 )
             contributors.discard(None)
