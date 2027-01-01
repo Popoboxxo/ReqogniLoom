@@ -1033,6 +1033,22 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+
+        if row is not None:
+            try:
+                from memory.capture import capture_decision
+                capture_decision(
+                    ctx,
+                    workspace_id=getattr(ctx, "workspace_id", None) or getattr(row, "workspace_id", None),
+                    artifact_id=row["source_id"],
+                    artifact_type="TraceLink",
+                    action="link_deleted",
+                    title=row["link_type"],
+                    status="deleted",
+                    extra=f"target={row['target_id']};link_id={link_id}",
+                )
+            except Exception:  # noqa: BLE001
+                pass
         from traceability.services import _notify_link_hook
 
         _notify_link_hook(
@@ -1437,6 +1453,22 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+
+        if row is not None:
+            try:
+                from memory.capture import capture_decision
+                capture_decision(
+                    ctx,
+                    workspace_id=getattr(ctx, "workspace_id", None) or getattr(row, "workspace_id", None),
+                    artifact_id=row["source_id"],
+                    artifact_type="TraceLink",
+                    action="link_deleted",
+                    title=row["link_type"],
+                    status="deleted",
+                    extra=f"target={row['target_id']};link_id={link_id}",
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
         if row is not None:
             from traceability.services import _notify_link_hook
