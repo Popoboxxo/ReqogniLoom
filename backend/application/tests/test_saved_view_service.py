@@ -454,6 +454,39 @@ def test_state_does_not_validate_field_names(env):
     assert state["columns"] == [{"field": "removed_attribute", "order": 0}]
 
 
+def test_state_save_recovers_from_concurrent_insert_race(env, monkeypatch):
+    """#2523/M-2058: concurrent first insert must not surface as 500."""
+    service = TableViewStateService()
+    # First save creates the row normally.
+    service.save(
+        env["ctx"], env["workspace"].id, "Requirement", columns=[{"field": "title", "order": 0}]
+    )
+
+    real_filter = UserTableViewState.objects.filter
+    hidden = {"done": False}
+
+    def flaky_filter(*args, **kwargs):
+        qs = real_filter(*args, **kwargs)
+        if (
+            not hidden["done"]
+            and kwargs.get("user_id") == env["ctx"].user_id
+            and kwargs.get("item_type") == "Requirement"
+        ):
+            hidden["done"] = True
+            original_first = qs.first
+            qs.first = lambda: None
+        return qs
+
+    monkeypatch.setattr(UserTableViewState.objects, "filter", flaky_filter)
+
+    state = service.save(
+        env["ctx"], env["workspace"].id, "Requirement", columns=[{"field": "uid", "order": 0}]
+    )
+    assert state["columns"] == [{"field": "uid", "order": 0}]
+    with active_tenant(env["tenant"]):
+        assert UserTableViewState.objects.count() == 1
+
+
 def test_state_requires_write_permission(env):
     viewer_ctx = _ctx(env["tenant"], env["user"], roles=("viewer",))
 

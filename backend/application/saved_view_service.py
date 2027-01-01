@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import F, Q
 
 from application.base import (
@@ -769,15 +769,32 @@ class TableViewStateService(_TableViewBase):
             item_type=cleaned_type,
         ).first()
         if row is None:
-            row = UserTableViewState.objects.create(
-                tenant=tenant,
-                workspace=workspace,
-                user_id=ctx.user_id,
-                item_type=cleaned_type,
-                columns=cleaned_columns,
-                filters=cleaned_filters,
-                sort=cleaned_sort,
-            )
+            try:
+                with transaction.atomic():
+                    row = UserTableViewState.objects.create(
+                        tenant=tenant,
+                        workspace=workspace,
+                        user_id=ctx.user_id,
+                        item_type=cleaned_type,
+                        columns=cleaned_columns,
+                        filters=cleaned_filters,
+                        sort=cleaned_sort,
+                    )
+            except IntegrityError:
+                row = UserTableViewState.objects.filter(
+                    user_id=ctx.user_id,
+                    workspace_id=workspace.id,
+                    item_type=cleaned_type,
+                ).first()
+                if row is None:
+                    raise
+                UserTableViewState.objects.filter(id=row.id).update(
+                    version=F("version") + 1,
+                    columns=cleaned_columns,
+                    filters=cleaned_filters,
+                    sort=cleaned_sort,
+                )
+                row.refresh_from_db()
         else:
             UserTableViewState.objects.filter(id=row.id).update(
                 version=F("version") + 1,
