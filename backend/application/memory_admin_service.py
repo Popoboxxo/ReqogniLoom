@@ -476,6 +476,43 @@ class MemoryAdminService(ServiceBase):
             return targets
         raise ValidationError(f"Unknown scope: {scope!r}")
 
+    def get_derivation_health(self, ctx: AuthContext) -> dict[str, Any]:
+        """Read-only memory derivation/index health snapshot (issue #2735).
+
+        Returns only data the system can observe directly: consolidation
+        counters (cache-backed, best-effort), the latest live memory-entry
+        timestamp as a last-consolidation signal, and queue/SLO fields.
+        Queue internals are not exposed by the supported backend SDK surface,
+        so queue fields are explicit unsupported/unknown values rather than
+        invented.
+        """
+        self._assert_system_admin(ctx)
+        from memory.metrics import consolidation_counts
+
+        counts = consolidation_counts()
+        last = MemoryEntry.objects.filter(superseded_by__isnull=True).aggregate(
+            last=Max("created_at")
+        )["last"]
+        queue = {
+            "supported": False,
+            "status": "unsupported",
+            "last_error": None,
+            "last_error_at": None,
+            "last_success_at": None,
+            "pending": None,
+            "in_progress": None,
+            "total": None,
+            "completed": None,
+        }
+        return {
+            "consolidation": {
+                "by_source": counts,
+                "total": sum(counts.values()),
+                "last_consolidation_at": last.isoformat() if last else None,
+            },
+            "queue": queue,
+        }
+
     def list_entries(
         self,
         ctx: AuthContext,

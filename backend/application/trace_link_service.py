@@ -704,6 +704,26 @@ class TraceLinkService(ServiceBase):
                 tenant_id=edge_tenant_id if isinstance(edge_tenant_id, UUID) else None,
             )
             recompute_requirement_levels([resolved_source])
+        try:
+            from memory.capture import capture_decision
+            from persistence.identifiers import parse_uuid_or_none
+
+            ws_id = parse_uuid_or_none(
+                getattr(ctx, "workspace_id", None)
+            ) or getattr(source_artifact, "workspace_id", None)
+            capture_decision(
+                ctx,
+                workspace_id=ws_id,
+                artifact_id=resolved_source,
+                artifact_type="TraceLink",
+                action="link_created",
+                title=link_type,
+                rationale="",
+                status="active",
+                extra=f"target={resolved_target};link_id={result.id}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return result
 
     def _resolve_trace_link_endpoints(
@@ -1018,6 +1038,32 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+
+        try:
+            from memory.capture import capture_decision
+            from persistence.models import Artifact
+
+            from persistence.identifiers import parse_uuid_or_none
+
+            ws_id = parse_uuid_or_none(getattr(ctx, "workspace_id", None))
+            if not ws_id:
+                ws_id = (
+                    Artifact.objects.filter(id=link.source_id)
+                    .values_list("workspace_id", flat=True)
+                    .first()
+                )
+            capture_decision(
+                ctx,
+                workspace_id=ws_id,
+                artifact_id=link.source_id,
+                artifact_type="TraceLink",
+                action="link_deleted",
+                title=link.link_type,
+                status="deleted",
+                extra=f"target={link.target_id};link_id={link_id}",
+            )
+        except Exception:  # noqa: BLE001
+            pass
         from traceability.services import _notify_link_hook
 
         _notify_link_hook(
@@ -1373,6 +1419,7 @@ class TraceLinkService(ServiceBase):
                     "link_type",
                     "proposed_by_id",
                     "proposed_at",
+                    "source__workspace_id",
                 )
                 .first()
             )
@@ -1422,6 +1469,28 @@ class TraceLinkService(ServiceBase):
             TraceLinkManager().delete(link_id)
         except TraceLink.DoesNotExist as exc:
             raise NotFoundError(f"TraceLink {link_id} not found") from exc
+
+        if row is not None:
+            try:
+                from memory.capture import capture_decision
+
+                from persistence.identifiers import parse_uuid_or_none
+
+                ws_id = parse_uuid_or_none(
+                    getattr(ctx, "workspace_id", None)
+                ) or row.get("source__workspace_id")
+                capture_decision(
+                    ctx,
+                    workspace_id=ws_id,
+                    artifact_id=row["source_id"],
+                    artifact_type="TraceLink",
+                    action="link_deleted",
+                    title=row["link_type"],
+                    status="deleted",
+                    extra=f"target={row['target_id']};link_id={link_id}",
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
         if row is not None:
             from traceability.services import _notify_link_hook

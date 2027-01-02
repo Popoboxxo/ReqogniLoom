@@ -165,6 +165,11 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
             {t("settings.contextGraph.lastError", "Last error")}: {settings.last_error}
           </div>
         )}
+        {(!settings.enabled || settings.last_error) && (
+          <div className={styles.lastError} data-testid="context-graph-stale-status">
+            {t("settings.contextGraph.stale")}
+          </div>
+        )}
       </div>
 
       {error && (

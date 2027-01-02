@@ -551,18 +551,24 @@ class AdminToolGroup(BaseToolGroup):
                 "PUT /api/v1/workspaces/{id}/context-graph-settings/. Enabling it "
                 "for the first time (or flipping False -> True) queues an async "
                 "rebuild; disabling it keeps the derived edges until the next "
-                "refresh. The response is the resulting settings row."
+                "refresh. 'enabled' must be a JSON boolean (true/false, not the "
+                "string \"true\"). The response is the resulting settings row."
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "workspace_id": {
                         "type": "string",
+                        "format": "uuid",
                         "description": "UUID of the workspace.",
                     },
                     "enabled": {
                         "type": "boolean",
-                        "description": "Whether the derived soft-edge layer is on.",
+                        "description": (
+                            "Whether the derived soft-edge layer is on. Must be "
+                            "a JSON boolean (true/false) — a string or number is "
+                            "rejected with VALIDATION_ERROR."
+                        ),
                     },
                     "enabled_generators": {
                         "type": "array",
@@ -574,6 +580,13 @@ class AdminToolGroup(BaseToolGroup):
                     },
                 },
                 "required": ["workspace_id", "enabled"],
+                "examples": [
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "enabled": True,
+                        "enabled_generators": ["glossary"],
+                    }
+                ],
             },
         },
         {
@@ -1252,9 +1265,17 @@ class AdminToolGroup(BaseToolGroup):
         )
         workspace_id = require_uuid(params, "workspace_id")
         enabled = params.get("enabled")
+        if "enabled" not in params or enabled is None:
+            return ToolResult.error(
+                "VALIDATION_ERROR",
+                "Required parameter 'enabled' is missing; it must be a JSON "
+                "boolean (true/false).",
+            )
         if not isinstance(enabled, bool):
             return ToolResult.error(
-                "VALIDATION_ERROR", "Parameter 'enabled' must be a boolean."
+                "VALIDATION_ERROR",
+                "Parameter 'enabled' must be a JSON boolean (true/false), not "
+                f"{type(enabled).__name__}.",
             )
         generators = params.get("enabled_generators")
         if generators is not None and not isinstance(generators, list):

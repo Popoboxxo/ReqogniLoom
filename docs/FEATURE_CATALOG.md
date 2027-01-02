@@ -51,7 +51,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 204 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 205 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 144 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 187 | Decorators × Router-Präfix |
@@ -507,6 +507,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/system/memory-settings/reset/` | `SystemMemorySettingsResetView` |
 | `/api/v1/system/memory/entries/` | `SystemMemoryEntriesListView` |
 | `/api/v1/system/memory/entries/export/` | `SystemMemoryEntriesExportView` |
+| `/api/v1/system/memory/health/` | `SystemMemoryDerivationHealthView` |
 | `/api/v1/system/memory/projection/` | `SystemMemoryProjectionView` |
 | `/api/v1/system/memory/workspaces/` | `SystemMemoryWorkspaceOverviewView` |
 | `/api/v1/system/memory/workspaces/{workspace_id}/` | `SystemMemoryWorkspaceDeleteView` |

@@ -94,6 +94,42 @@ def require_uuid(params: dict[str, Any], name: str) -> UUID:
 
 
 
+def alias_param(params: Mapping[str, Any], canonical: str, *aliases: str) -> Any:
+    """Return the first non-blank value among *canonical* and *aliases*.
+
+    Issue #2731: MCP tool parameters used to require one exact spelling per
+    tool (``query`` vs. ``question``, ``artifact_id`` vs. ``entity_id``, ...),
+    so a natural-language caller failed with ``-32602`` for a synonym the
+    handler could resolve without ambiguity. The canonical spelling always
+    wins when both are supplied (never merged, never an error); a blank
+    string counts as "not supplied" and falls through, mirroring
+    :func:`soft_delete_reason`.
+    """
+    for name in (canonical, *aliases):
+        value = params.get(name)
+        if value is None:
+            continue
+        if isinstance(value, str) and not value.strip():
+            continue
+        return value
+    return None
+
+
+def require_alias_param(
+    params: Mapping[str, Any], canonical: str, *aliases: str
+) -> Any:
+    """Return :func:`alias_param` or raise naming every accepted key.
+
+    The error message names all accepted spellings, so a caller that used yet
+    another synonym learns the contract from the ``-32602`` answer itself.
+    """
+    value = alias_param(params, canonical, *aliases)
+    if value is None:
+        names = " or ".join(f"'{name}'" for name in (canonical, *aliases))
+        raise ParameterError(f"Required parameter {names} is missing or empty.")
+    return value
+
+
 def coerce_bool(value: Any, default: bool = False) -> bool:
     """Coerce a JSON/MCP bool-ish value to bool.
 
@@ -979,6 +1015,7 @@ class BaseToolGroup(ABC):
 
 __all__ = [
     "BaseToolGroup",
+    "alias_param",
     "CANONICAL_FETCH_VERB",
     "CANONICAL_LIST_VERB",
     "CANONICAL_SOFT_DELETE_REASON_KEY",
@@ -995,6 +1032,7 @@ __all__ = [
     "parse_pagination",
     "reject_unknown_params",
     "require_admin_tier",
+    "require_alias_param",
     "require_param",
     "require_uuid",
     "resolve_engine_status",

@@ -85,63 +85,20 @@ from __future__ import annotations
 
 from django.db import DatabaseError, migrations, transaction
 
+from persistence.db_role_grants import (
+    DEFINER_SIGNATURES,
+    DEFINER_TABLE_PRIVILEGES,
+)
+from persistence.db_role_grants import (
+    LATE_EMBEDDING_TABLES as _LATE_EMBEDDING_TABLES,
+)
 from persistence.db_roles import DEFINER_DB_ROLE
 
-#: Every ``SECURITY DEFINER`` function shipped by the staged-RLS work, keyed by
-#: its fully qualified signature (accepted verbatim by ``regprocedure``). The
-#: focused test ``persistence/tests/test_definer_owner_role_1180.py`` asserts
-#: this list is exhaustive against ``pg_proc.prosecdef``.
-DEFINER_SIGNATURES: tuple[str, ...] = (
-    "public.auth_api_key_lookup(text[])",
-    "public.auth_resolve_roles(uuid)",
-    "public.auth_refresh_token_claim(uuid)",
-    "public.auth_refresh_token_spend(uuid)",
-    "public.auth_revoke_refresh_family(uuid, text)",
-    "public.auth_revoke_refresh_families_for_user(uuid, text, uuid)",
-    "public.auth_refresh_token_insert(uuid, uuid, uuid, uuid, timestamptz)",
-    "public.auth_purge_expired_refresh_tokens(timestamptz, boolean)",
-    "public.as_outbox_candidates(integer, timestamptz)",
-    "public.as_worker_backlog()",
-    "public.rls_hard_enforced(text)",
-    # Issue #1959: corpus-wide embedding-model drift counts for /health. The
-    # function is created by persistence/0156 (later than this migration), so
-    # the ownership transfer below is existence-guarded — the later migration
-    # transfers its own function on creation. Listing it here keeps the guard
-    # exhaustive and re-asserts ownership when this migration is replayed.
-    "public.embedding_model_drift_counts(text)",
-)
-
-#: Minimal per-table DML grant the definer bodies actually need. Derived from
-#: the ten bodies: the pre-auth lookups/role read/worker reads/RLS-control read
-#: are SELECT-only; ``at_refresh_token`` additionally needs INSERT (issue),
-#: UPDATE (spend / family revoke / ``SELECT FOR UPDATE`` row lock) and DELETE
-#: (maintenance purge). No ``ALL``, no other table.
-DEFINER_TABLE_PRIVILEGES: dict[str, tuple[str, ...]] = {
-    "at_api_key": ("SELECT",),
-    "at_user_role": ("SELECT",),
-    "at_refresh_token": ("SELECT", "INSERT", "UPDATE", "DELETE"),
-    "as_domain_event_outbox": ("SELECT",),
-    "as_domain_event_dlq": ("SELECT",),
-    "pl_rls_enforcement": ("SELECT",),
-    # ``pl_user`` is joined by auth_api_key_lookup for tenant_id / is_active.
-    "pl_user": ("SELECT",),
-    # Issue #1959: the drift-count function only reads these four embedding
-    # tables. BYPASSRLS (role attribute) plus these explicit SELECT grants are
-    # the whole surface it needs — no DML, no table ownership.
-    "pl_requirement": ("SELECT",),
-    "pl_tracelink": ("SELECT",),
-    "icd_icd": ("SELECT",),
-    "mem_memory_entry": ("SELECT",),
-}
-
-#: Tables above that are created by *other* apps' migrations which this
-#: already-applied migration cannot safely depend on (adding a dependency to an
-#: applied migration would flip its position in the graph). Their grants are
-#: guarded with ``to_regclass`` so a fresh install that has not reached those
-#: apps yet still migrates cleanly; the 0156 migration grants them itself too.
-_LATE_EMBEDDING_TABLES: frozenset[str] = frozenset(
-    {"pl_requirement", "pl_tracelink", "icd_icd", "mem_memory_entry"}
-)
+#: The declarative inventory lives in ``persistence.db_role_grants`` so the
+#: post-restore ``ensure_db_roles`` command and the DR SQL artifact re-assert
+#: exactly the same state this migration installs. The focused test
+#: ``persistence/tests/test_definer_owner_role_1180.py`` asserts the list is
+#: exhaustive against ``pg_proc.prosecdef``.
 
 
 def _quote_ident(name: str) -> str:

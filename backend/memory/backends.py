@@ -410,6 +410,7 @@ def _ref_from_entry(
     *,
     distance: float | None = None,
     score: float | None = None,
+    level: str | None = None,
 ) -> MemoryEntryRef:
     """Build a :class:`MemoryEntryRef` from a canonical ``MemoryEntry`` row.
 
@@ -427,6 +428,7 @@ def _ref_from_entry(
         contributor_user_id=entry.contributor_user_id,
         created_at=entry.created_at,
         superseded_by=str(entry.superseded_by_id) if entry.superseded_by_id else None,
+        level=level,
     )
 
 

@@ -673,6 +673,7 @@ _TENANT_SCOPED = {
     "SystemMemoryEntriesListView": "system-admin memory entries",
     "SystemMemoryProjectionView": "system-admin memory projection",
     "SystemMemoryEntriesExportView": "system-admin memory export",
+    "SystemMemoryDerivationHealthView": "system-admin memory derivation health",
     # ADR-034: git prompt libraries are tenant-owned configuration rows (no
     # workspace-owned object behind them) — the same class as the LLM/memory
     # configuration surfaces above. The views additionally require the Admin

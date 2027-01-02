@@ -68,11 +68,38 @@ def legacy_get_anchor(
     model = _ANCHOR_MODELS.get(entity_type)
     if model is None:
         return None
+    return _anchor_lookup(model, tenant_id, id=entity_id)
 
+
+def legacy_get_anchor_by_artifact(
+    entity_type: str, artifact_id: UUID, *, tenant_id: UUID
+) -> Any | None:
+    """Load the entity whose backing artifact is *artifact_id*, or ``None``.
+
+    Issue #2731: ``context.change_impact`` accepts ``artifact_id`` as an alias
+    for ``entity_id``. The two ids live in different spaces (the entity row id
+    vs. the backing ``Artifact.id``), so the alias is resolved through the
+    entity's ``artifact`` relation here instead of misreading the artifact id
+    as an entity id. Tenant fencing mirrors :func:`legacy_get_anchor` exactly.
+    """
+    model = _ANCHOR_MODELS.get(entity_type)
+    if model is None:
+        return None
+    return _anchor_lookup(model, tenant_id, artifact_id=artifact_id)
+
+
+def _anchor_lookup(model: Any, tenant_id: UUID, **lookup: Any) -> Any | None:
+    """Run one tenant-fenced anchor query, returning ``None`` when absent.
+
+    The ``TenantContext`` arming and the explicit ``tenant_id`` filter are the
+    relocated originals from ``_handle_change_impact``; only the lookup field
+    differs between :func:`legacy_get_anchor` (``id``) and
+    :func:`legacy_get_anchor_by_artifact` (``artifact_id``).
+    """
     previous_tenant = TenantContext.get_tenant() if TenantContext.is_set() else None
     TenantContext.set_tenant(tenant_id)
     try:
-        return model.objects.get(id=entity_id, tenant_id=tenant_id)
+        return model.objects.get(tenant_id=tenant_id, **lookup)
     except model.DoesNotExist:
         return None
     finally:
@@ -204,6 +231,14 @@ class ChangeImpactService:
     ) -> Any | None:
         """Return the anchor entity, or ``None`` when it does not exist."""
         return legacy_get_anchor(entity_type, entity_id, tenant_id=tenant_id)
+
+    def get_anchor_by_artifact(
+        self, entity_type: str, artifact_id: UUID, *, tenant_id: UUID
+    ) -> Any | None:
+        """Return the entity backed by *artifact_id*, or ``None`` (issue #2731)."""
+        return legacy_get_anchor_by_artifact(
+            entity_type, artifact_id, tenant_id=tenant_id
+        )
 
     def decomposition_children(
         self, entity_id: UUID, *, tenant_id: UUID

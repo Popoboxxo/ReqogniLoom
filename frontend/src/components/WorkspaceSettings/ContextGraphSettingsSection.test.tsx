@@ -89,6 +89,11 @@ describe("ContextGraphSettingsSection (Issue #377, Task 9)", () => {
     expect(await screen.findByTestId("context-graph-last-error")).toHaveTextContent("boom");
   });
 
+  it("shows stale/disabled status for an inactive graph", async () => {
+    render(<ContextGraphSettingsSection workspaceId={WORKSPACE_ID} />);
+    expect(await screen.findByTestId("context-graph-stale-status")).toBeInTheDocument();
+  });
+
   it("Rebuild now calls the rebuild endpoint and shows a queued confirmation", async () => {
     render(<ContextGraphSettingsSection workspaceId={WORKSPACE_ID} />);
     const button = await screen.findByTestId("context-graph-rebuild-button");

@@ -32,6 +32,8 @@ __all__ = [
     "MemoryAdminEntryRowSerializer",
     "MemoryAnswerResponseSerializer",
     "MemoryAskRequestSerializer",
+    "MemoryConsolidationHealthSerializer",
+    "MemoryDerivationHealthResponseSerializer",
     "MemoryDigestResponseSerializer",
     "MemoryEntryExportResponseSerializer",
     "MemoryEntryForgetResponseSerializer",
@@ -41,6 +43,7 @@ __all__ = [
     "MemoryEnvelopeSerializer",
     "MemoryProjectionPointSerializer",
     "MemoryProjectionResponseSerializer",
+    "MemoryQueueHealthSerializer",
     "MemoryScopePurgeResponseSerializer",
     "MemorySearchItemSerializer",
     "MemorySearchResponseSerializer",
@@ -89,6 +92,9 @@ class MemorySearchItemSerializer(serializers.Serializer):
     #: null on non-search reads (list/get), which have no query.
     score = serializers.FloatField(required=False, allow_null=True)
     distance = serializers.FloatField(required=False, allow_null=True)
+    #: #2736: Honcho conclusion level (explicit/deductive/inductive/contradiction)
+    #: or ``derived_message``; null for backends without derivation levels.
+    memory_level = serializers.CharField(required=False, allow_null=True)
     # Health envelope copied onto every item.
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
@@ -112,6 +118,11 @@ class MemorySearchResponseSerializer(serializers.Serializer):
     scopes = serializers.ListField(child=serializers.CharField())
     #: #2261: the effective relevance floor this answer applied (0 = disabled).
     min_score = serializers.FloatField(required=False)
+    #: #2730: shared retrieval relevance contract.
+    min_score_applied = serializers.FloatField(required=False)
+    no_reliable_match = serializers.BooleanField(required=False)
+    partial_index = serializers.BooleanField(required=False)
+    score_scale = serializers.CharField(required=False)
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
     detail = serializers.CharField(required=False, allow_null=True)
@@ -531,6 +542,35 @@ class MemoryWorkspaceOverviewResponseSerializer(MemoryEnvelopeSerializer):
         child=serializers.IntegerField()
     )
     consolidation_total = serializers.IntegerField()
+
+
+class MemoryConsolidationHealthSerializer(serializers.Serializer):
+    """Consolidation counters and last-observed timestamp."""
+
+    by_source = serializers.DictField(child=serializers.IntegerField())
+    total = serializers.IntegerField()
+    last_consolidation_at = serializers.CharField(required=False, allow_null=True)
+
+
+class MemoryQueueHealthSerializer(serializers.Serializer):
+    """Queue/SLO fields. Unsupported values are explicit null/unknown."""
+
+    supported = serializers.BooleanField()
+    status = serializers.CharField()
+    last_error = serializers.CharField(required=False, allow_null=True)
+    last_error_at = serializers.CharField(required=False, allow_null=True)
+    last_success_at = serializers.CharField(required=False, allow_null=True)
+    pending = serializers.IntegerField(required=False, allow_null=True)
+    in_progress = serializers.IntegerField(required=False, allow_null=True)
+    total = serializers.IntegerField(required=False, allow_null=True)
+    completed = serializers.IntegerField(required=False, allow_null=True)
+
+
+class MemoryDerivationHealthResponseSerializer(MemoryEnvelopeSerializer):
+    """``GET /system/memory/health/`` — derivation/index health snapshot."""
+
+    consolidation = MemoryConsolidationHealthSerializer()
+    queue = MemoryQueueHealthSerializer()
 
 
 class MemoryWorkspaceDeleteResponseSerializer(MemoryEnvelopeSerializer):

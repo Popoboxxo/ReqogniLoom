@@ -103,6 +103,8 @@ treated as absent, because an artifact-scoped write needs a real owner FK.
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
+from typing import Any
 from uuid import UUID
 
 from application.event_bus import (
@@ -118,7 +120,9 @@ from memory.tasks import consolidate_interaction_task
 
 logger = logging.getLogger(__name__)
 
-_RELEVANT_EVENT_TYPES = {
+#: Event types whose conversational text feeds the async consolidation task
+#: (LLM fact extraction) -- existing interview/interaction path, unchanged.
+_CONSOLIDATION_EVENT_TYPES = {
     DomainEventOutbox.EventType.INTERVIEW_CHAT_TURN,
     DomainEventOutbox.EventType.INTERVIEW_FORMALIZED,
     # Issue #1300: the generic "a generating step was completed and confirmed"
@@ -128,6 +132,63 @@ _RELEVANT_EVENT_TYPES = {
     DomainEventOutbox.EventType.INTERACTION_COMPLETED,
 }
 
+#: Issue #2734: important domain events captured synchronously as compact
+#: scoped ``MemoryEntry`` facts (no LLM/Celery required). Deliberately an
+#: explicit allow-list of existing ``EventType`` values -- create/update,
+#: status transitions, trace-link links, baselines and review/decision-ish
+#: artifacts. Deletes are excluded except ``TraceLinkDeleted``.
+_CAPTURE_EVENT_TYPES = {
+    DomainEventOutbox.EventType.REQUIREMENT_CREATED,
+    DomainEventOutbox.EventType.REQUIREMENT_UPDATED,
+    DomainEventOutbox.EventType.ARCHITECTURE_ELEMENT_CREATED,
+    DomainEventOutbox.EventType.ARCHITECTURE_ELEMENT_UPDATED,
+    DomainEventOutbox.EventType.TEST_CASE_CREATED,
+    DomainEventOutbox.EventType.TEST_CASE_UPDATED,
+    DomainEventOutbox.EventType.TEST_PLAN_CREATED,
+    DomainEventOutbox.EventType.TEST_PLAN_UPDATED,
+    DomainEventOutbox.EventType.BASELINE_CREATED,
+    DomainEventOutbox.EventType.WORKFLOW_TRANSITIONED,
+    DomainEventOutbox.EventType.ADR_CREATED,
+    DomainEventOutbox.EventType.ADR_UPDATED,
+    DomainEventOutbox.EventType.RISK_CREATED,
+    DomainEventOutbox.EventType.RISK_UPDATED,
+    DomainEventOutbox.EventType.ISSUE_CREATED,
+    DomainEventOutbox.EventType.ISSUE_UPDATED,
+    DomainEventOutbox.EventType.CHANGE_REQUEST_CREATED,
+    DomainEventOutbox.EventType.CHANGE_REQUEST_UPDATED,
+    DomainEventOutbox.EventType.TRACE_LINK_CREATED,
+    DomainEventOutbox.EventType.TRACE_LINK_UPDATED,
+    DomainEventOutbox.EventType.TRACE_LINK_DELETED,
+    DomainEventOutbox.EventType.STAKEHOLDER_NEED_CREATED,
+    DomainEventOutbox.EventType.STAKEHOLDER_NEED_UPDATED,
+}
+
+#: Every event type this projector subscribes to (registration loops this).
+_RELEVANT_EVENT_TYPES = _CONSOLIDATION_EVENT_TYPES | _CAPTURE_EVENT_TYPES
+
+
+def _parse_uuid(value: Any) -> UUID | None:
+    """Best-effort UUID parse; returns ``None`` for anything malformed."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, UUID):
+        return value
+    try:
+        return UUID(str(value))
+    except Exception:  # noqa: BLE001 - malformed payload must never raise
+        return None
+
+
+def _first_str(payload: dict, *keys: str) -> str:
+    """Return the first scalar value for *keys* as a stripped string."""
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+            text = str(value).strip()
+            if text:
+                return text
+    return ""
+
 #: Namespace for this subscriber's ``event_id`` dedup window (ADR-014 §4,
 #: DATA-09 / finding N3). The outbox is at-least-once, so a reclaimed delivery
 #: can invoke :meth:`MemoryProjector.handle_event` twice for the same event;
@@ -136,7 +197,7 @@ _SUBSCRIBER_DEDUP_NAMESPACE = "memory-projector"
 
 
 class MemoryProjector:
-    """Filters domain events down to interview activity worth consolidating."""
+    """Consolidates interview activity and captures important domain events."""
 
     def handle_event(self, event: DomainEvent) -> None:
         if event.event_type not in _RELEVANT_EVENT_TYPES:
@@ -157,7 +218,22 @@ class MemoryProjector:
             )
             return
 
-        payload = event.payload or {}
+        raw_payload = event.payload
+        if not isinstance(raw_payload, dict):
+            logger.warning(
+                "MemoryProjector: ignoring malformed payload (type=%s) on event %s",
+                type(raw_payload).__name__,
+                event.event_id,
+            )
+            raw_payload = {}
+        payload = raw_payload or {}
+
+        # Issue #2734: synchronous, cheap auto-capture of important domain
+        # events into scoped MemoryEntry rows. No LLM/Celery involved.
+        if event.event_type in _CAPTURE_EVENT_TYPES:
+            if self._capture_domain_event(event, payload):
+                mark_subscriber_processed(_SUBSCRIBER_DEDUP_NAMESPACE, event.event_id)
+            return
 
         # Cheapest check first, pure payload parsing, no DB: an
         # INTERVIEW_FORMALIZED event (or any other malformed chat-turn
@@ -229,6 +305,233 @@ class MemoryProjector:
         # exactly one effect per event_id, while a crash before this line
         # still allows the redelivery to run).
         mark_subscriber_processed(_SUBSCRIBER_DEDUP_NAMESPACE, event.event_id)
+
+    # ------------------------------------------------------------------
+    # Issue #2734: event-driven domain capture into MemoryEntry.
+    #
+    # Runs synchronously in subscriber dispatch, no LLM/Celery. Idempotency
+    # is keyed on the outbox ``event.event_id`` (passed as
+    # ``source_event_id`` to ``capture_decision``), so a redelivery of the
+    # same event never duplicates a fact while two distinct events with
+    # identical content still each get their entry.
+    #
+    # Tenant resolution: the outbox row anchor (``event.tenant_id``, stamped
+    # by ``DomainEventBus.publish``) is authoritative; ``payload["tenant_id"]``
+    # is accepted as a fallback for producers that stamp it themselves. With
+    # no resolvable tenant the event is skipped (debug log) -- never guessed,
+    # never raised. The workspace memory on/off toggle is checked inside the
+    # armed tenant context (RLS-correct, mirrors the consolidation path).
+    #
+    # Actor/artifact resolution is best-effort inside that armed context:
+    # payload ``user_id``/``artifact_id`` win; otherwise the first active
+    # editor+ workspace role supplies the contributor (needed by the memory
+    # write policy) and the domain entity id is mapped to its backing
+    # ``Artifact`` via ``persistence.artifact_backing``. If no actor resolves
+    # the event is skipped; if no artifact id resolves the capture still
+    # writes a workspace-scoped entry. Any failure is logged and swallowed.
+    #
+    # Limits: emails/interview payloads still go through the async path;
+    # created/updated events only (deletes except TraceLinkDeleted are not
+    # captured), and actor attribution for real emitters without a payload
+    # ``user_id`` falls back to the first active editor+ member.
+    # ------------------------------------------------------------------
+
+    def _capture_domain_event(self, event: DomainEvent, payload: dict) -> bool:
+        """Capture one domain event as compact memory entries; never raises."""
+        try:
+            tenant_id = _parse_uuid(
+                getattr(event, "tenant_id", None) or payload.get("tenant_id")
+            )
+            workspace_id = _parse_uuid(
+                getattr(event, "workspace_id", None) or payload.get("workspace_id")
+            )
+            if tenant_id is None or workspace_id is None:
+                logger.debug(
+                    "MemoryProjector: skipping capture for event %s (type=%s) -- "
+                    "no resolvable tenant_id/workspace_id",
+                    event.event_id,
+                    event.event_type,
+                )
+                return False
+
+            with _tenant_context(tenant_id):
+                if not self._is_workspace_memory_enabled(workspace_id):
+                    return False  # disabled workspace is "handled" (no-op)
+
+                user_id = _parse_uuid(payload.get("user_id")) or self._resolve_capture_actor(
+                    workspace_id
+                )
+                if user_id is None:
+                    logger.debug(
+                        "MemoryProjector: skipping capture for event %s (type=%s) -- "
+                        "no resolvable actor user_id",
+                        event.event_id,
+                        event.event_type,
+                    )
+                    return False
+
+                artifact_id = self._resolve_capture_artifact_id(event, payload)
+                artifact_type, action, title, rationale, status = self._describe_capture_event(
+                    event, payload
+                )
+                extra = self._build_capture_extra(event, payload)
+                ctx = SimpleNamespace(
+                    tenant_id=tenant_id,
+                    workspace_id=workspace_id,
+                    user_id=user_id,
+                    actor_type="user",
+                    agent_label=None,
+                )
+                from memory.capture import capture_decision
+
+                capture_decision(
+                    ctx,
+                    workspace_id=workspace_id,
+                    artifact_id=artifact_id,
+                    artifact_type=artifact_type,
+                    action=action,
+                    title=title,
+                    rationale=rationale,
+                    status=status,
+                    extra=extra,
+                    source_event_id=event.event_id,
+                )
+            return True
+        except Exception:  # noqa: BLE001 - memory capture is best-effort
+            logger.warning(
+                "MemoryProjector: capture failed for event %s (type=%s)",
+                getattr(event, "event_id", None),
+                getattr(event, "event_type", None),
+                exc_info=True,
+            )
+            return False
+
+    @staticmethod
+    def _resolve_capture_actor(workspace_id: UUID) -> UUID | None:
+        """Best-effort contributor: first active editor+ member of *workspace*.
+
+        Must run inside an armed tenant context. Returns ``None`` on any
+        failure (the caller skips the capture).
+        """
+        try:
+            from auth_tenancy.models import UserRole
+            from memory.policy import WRITE_ROLES
+
+            return (
+                UserRole.objects.filter(
+                    workspace_id=workspace_id,
+                    role__in=WRITE_ROLES,
+                    suspended_at__isnull=True,
+                )
+                .order_by("id")
+                .values_list("user_id", flat=True)
+                .first()
+            )
+        except Exception:  # noqa: BLE001 - best-effort resolution
+            return None
+
+    @staticmethod
+    def _artifact_exists(artifact_id: UUID) -> bool:
+        """Whether *artifact_id* is a real ``pl_artifact`` row right now.
+
+        Best-effort (no DB in unit tests -> False). Capture only attaches an
+        artifact-scoped memory entry to an id that actually exists; a producer
+        payload may carry a business-entity id under ``artifact_id`` or a
+        since-deleted row, and an invalid FK would otherwise surface later at
+        commit/teardown as a deferred constraint violation.
+        """
+        try:
+            from persistence.models import Artifact
+
+            return Artifact.objects.filter(id=artifact_id).exists()
+        except Exception:  # noqa: BLE001 - best-effort resolution
+            return False
+
+    @staticmethod
+    def _resolve_capture_artifact_id(event: DomainEvent, payload: dict) -> UUID | None:
+        """Resolve the backing Artifact UUID for *event*, best-effort.
+
+        Payload ids win (``artifact_id`` then trace-link endpoints); otherwise
+        the domain entity id is mapped to its backing ``Artifact`` row inside
+        the armed tenant context. Every candidate is validated against
+        ``pl_artifact`` (or resolved through the entity-backing registry first),
+        so capture never writes a dangling ``memory_entry.artifact_id``.
+        Returns ``None`` when unknown -- the capture then writes a
+        workspace-scoped entry only.
+        """
+        candidates: list[UUID] = []
+        for key in ("artifact_id", "source_artifact_id", "target_artifact_id"):
+            resolved = _parse_uuid(payload.get(key))
+            if resolved is not None:
+                candidates.append(resolved)
+        entity_id = _parse_uuid(getattr(event, "entity_id", None))
+        if entity_id is not None:
+            candidates.append(entity_id)
+        for candidate in candidates:
+            if MemoryProjector._artifact_exists(candidate):
+                return candidate
+        for candidate in candidates:
+            try:
+                from persistence.artifact_backing import resolve_backing_artifact_id
+
+                backing = resolve_backing_artifact_id(candidate)
+            except Exception:  # noqa: BLE001 - best-effort resolution
+                continue
+            if backing is not None and MemoryProjector._artifact_exists(backing):
+                return backing
+        return None
+
+    @staticmethod
+    def _describe_capture_event(
+        event: DomainEvent, payload: dict
+    ) -> tuple[str, str, str, str, str]:
+        """Return ``(artifact_type, action, title, rationale, status)``.
+
+        Derived from the ``<EntityType><Created|Updated|Deleted>`` event name
+        (``RequirementCreated`` -> ``Requirement``/``created``);
+        ``WorkflowTransitioned`` uses ``payload["item_type"]`` as artifact
+        type and ``transitioned`` as action.
+        """
+        event_type = str(event.event_type)
+        artifact_type = str(
+            payload.get("item_type") or payload.get("artifact_type") or ""
+        ).strip()
+        action = ""
+        if event_type == str(DomainEventOutbox.EventType.WORKFLOW_TRANSITIONED):
+            action = "transitioned"
+        else:
+            for suffix in ("Created", "Updated", "Deleted"):
+                if event_type.endswith(suffix):
+                    artifact_type = artifact_type or event_type[: -len(suffix)]
+                    action = suffix.lower()
+                    break
+            if not action:
+                action = "changed"
+        artifact_type = artifact_type or event_type or "DomainEvent"
+        title = _first_str(payload, "title", "term", "name")
+        rationale = _first_str(payload, "change_reason", "rationale", "description")
+        status = _first_str(payload, "new_state", "status", "state")
+        return artifact_type, action, title, rationale, status
+
+    @staticmethod
+    def _build_capture_extra(event: DomainEvent, payload: dict) -> str:
+        """Compact structured evidence string stored alongside the fact."""
+        parts = [f"event_type={event.event_type}", f"entity_id={event.entity_id}"]
+        for key in (
+            "previous_state",
+            "version",
+            "severity",
+            "change_reason",
+            "source_artifact_id",
+            "target_artifact_id",
+            "lineage_id",
+        ):
+            value = payload.get(key)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                text = str(value).strip()
+                if text:
+                    parts.append(f"{key}={text[:120]}")
+        return "; ".join(parts)[:400]
 
     # ------------------------------------------------------------------
     # Artifact context (RFC #1002 PR C): the emitting chat turn stamps the

@@ -261,10 +261,18 @@ class TestMemoryToolGroupHandlers:
             assert result.error_code == "VALIDATION_ERROR"
 
     def test_session_summaries_is_declared_in_the_input_schema(self):
-        """T-A4-5: +1 tool, +0 prefixes -- the tool and its two required ids."""
+        """T-A4-5: +1 tool, +0 prefixes -- workspace plus a session id.
+
+        Issue #2731: ``session_id`` stays canonical and ``session`` is its
+        published alias, so the schema requires ``workspace_id`` plus either
+        spelling via ``anyOf``.
+        """
         tools = {tool["name"]: tool for tool in MemoryToolGroup().get_tool_schemas()}
         schema = tools["memory.session_summaries"]["inputSchema"]
-        assert set(schema["required"]) == {"workspace_id", "session_id"}
+        assert set(schema["required"]) == {"workspace_id"}
+        assert {"session_id", "session"} <= set(schema["properties"])
+        assert {"required": ["session_id"]} in schema["anyOf"]
+        assert {"required": ["session"]} in schema["anyOf"]
 
     def test_session_summaries_unknown_session_is_not_found_on_pgvector(
         self, monkeypatch

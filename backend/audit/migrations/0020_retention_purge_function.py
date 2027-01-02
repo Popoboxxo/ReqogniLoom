@@ -60,13 +60,13 @@ left untouched.
 """
 from __future__ import annotations
 
-from decouple import config
 from django.db import DatabaseError, migrations, transaction
 
-from persistence.db_roles import APP_DB_ROLE
+from persistence.db_roles import APP_DB_ROLE, ARCHIVER_DB_ROLE
 
-#: Dedicated maintenance role. Only this role may execute the purge function.
-ARCHIVER_DB_ROLE = config("DB_ARCHIVER_USER", default="reqogniloom_archiver")
+# The archiver role constant is shared with ``persistence.db_roles`` and the
+# post-restore ``ensure_db_roles`` command so a restored cluster re-asserts the
+# same role definition this migration created.
 
 #: Isolated schema — keeps this privileged definer out of the #1180 public inventory.
 _MAINTENANCE_SCHEMA = "audit_ops"

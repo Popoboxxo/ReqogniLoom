@@ -19,6 +19,7 @@ vi.mock("../../api/memory", () => ({
     getSelfOverview: vi.fn(),
     deleteSelfMemory: vi.fn(),
     ask: vi.fn(),
+    getWorkspaceSessionSummaries: vi.fn(),
   },
   // MemoryAskPanel imports this at module scope and maps over it on render.
   MEMORY_REASONING_LEVELS: ["minimal", "low", "medium", "high", "max"],

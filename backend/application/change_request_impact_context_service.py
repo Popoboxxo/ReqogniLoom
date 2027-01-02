@@ -42,6 +42,7 @@ Design notes (ADR-01, single entry point):
 from __future__ import annotations
 
 import logging
+import re
 from collections import defaultdict
 from typing import Any
 from uuid import UUID
@@ -91,6 +92,9 @@ WARNING_FINDING_OUTDATED = "finding_outdated"
 WARNING_CHANGE_SET_ITEM_WITHOUT_TRACE = "change_set_item_without_trace"
 WARNING_NO_BASELINE = "no_baseline"
 WARNING_TRUNCATED_SCOPE = "truncated_scope"
+WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE = "semantic_neighbors_unavailable"
+WARNING_RELATED_MEMORY_UNAVAILABLE = "related_memory_unavailable"
+WARNING_RELATED_DECISIONS_UNAVAILABLE = "related_decisions_unavailable"
 
 WARNING_CODES: frozenset[str] = frozenset(
     {
@@ -105,8 +109,20 @@ WARNING_CODES: frozenset[str] = frozenset(
         WARNING_CHANGE_SET_ITEM_WITHOUT_TRACE,
         WARNING_NO_BASELINE,
         WARNING_TRUNCATED_SCOPE,
+        WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE,
+        WARNING_RELATED_MEMORY_UNAVAILABLE,
+        WARNING_RELATED_DECISIONS_UNAVAILABLE,
     }
 )
+
+#: Caps on the memory/context enrichment sections (#2747).
+MAX_SEMANTIC_NEIGHBORS: int = 20
+MAX_RELATED_MEMORY: int = 10
+MAX_RELATED_DECISIONS: int = 10
+#: Upper bound on rows scanned from ``MemoryEntry`` before keyword filtering.
+MEMORY_SCAN_LIMIT: int = 200
+#: Maximum characters of a memory entry surfaced in ``related_memory``.
+MEMORY_EXCERPT_CHARS: int = 500
 
 #: Roles allowed to see the gated ``audit_findings`` section (spec §4.7).
 _AUDIT_ROLES: frozenset[str] = frozenset({"approver", "admin"})
@@ -184,8 +200,8 @@ class ChangeRequestImpactContextService(ServiceBase):
             ``affected_items``, ``policy``, ``latest_analysis``, ``findings``,
             ``findings_count``, ``findings_page``, ``findings_page_size``,
             ``findings_truncated``, ``graph_truncated``, ``impact_stats``,
-            ``coverage``, ``test_evidence``, ``audit_findings``, ``baseline``
-            and ``warnings``.
+            ``coverage``, ``test_evidence``, ``audit_findings``, ``baseline``,
+            ``enrichment`` and ``warnings``.
 
         Raises:
             NotFoundError: Unknown CR, or a CR outside the caller's tenant or
@@ -297,6 +313,13 @@ class ChangeRequestImpactContextService(ServiceBase):
 
         baseline = self._baseline_section(cr, ctx, visible_ids, warnings)
 
+        enrichment_roots = {
+            str(item["artifact_id"]) for item in affected_items
+        } | {str(finding.artifact_id) for finding in visible_findings}
+        enrichment = self._enrichment_section(
+            cr, ctx, enrichment_roots, roles, warnings
+        )
+
         if hidden_count:
             warnings.append(
                 _warning(
@@ -332,6 +355,7 @@ class ChangeRequestImpactContextService(ServiceBase):
             "test_evidence": test_evidence,
             "audit_findings": audit_findings,
             "baseline": baseline,
+            "enrichment": enrichment,
             "warnings": warnings,
         }
 
@@ -1173,6 +1197,546 @@ class ChangeRequestImpactContextService(ServiceBase):
         except Exception:  # noqa: BLE001 — a drift label must not fail the read
             return None
         return False
+
+    # ------------------------------------------------------------------
+    # Enrichment (#2747): semantic neighbours, related memory, decisions
+    # ------------------------------------------------------------------
+
+    def _enrichment_section(
+        self,
+        cr: Any,
+        ctx: Any,
+        root_ids: set[str],
+        roles: tuple[str, ...],
+        warnings: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Build the additive ``enrichment`` section (#2747).
+
+        Every sub-section is read-only, bounded, permission-filtered to the
+        visible change-set/finding artifacts and fails open to an explicit
+        status/note + warning instead of failing the whole read.
+        """
+        semantic = self._semantic_neighbors_section(
+            cr, ctx, root_ids, roles, warnings
+        )
+        memory = self._related_memory_section(cr, ctx, root_ids, warnings)
+        decisions = self._related_decisions_section(
+            cr, ctx, root_ids, roles, semantic["items"], warnings
+        )
+
+        degraded = bool(
+            semantic["degraded"] or memory["degraded"] or decisions["degraded"]
+        )
+        notes = [
+            note
+            for note in (
+                semantic["note"],
+                memory["note"],
+                decisions["note"],
+            )
+            if note
+        ]
+        return {
+            "status": "degraded" if degraded else "ok",
+            "degraded": degraded,
+            "note": " ".join(notes) if notes else None,
+            "semantic_neighbors_status": semantic["status"],
+            "semantic_neighbors_degraded": semantic["degraded"],
+            "semantic_neighbors_note": semantic["note"],
+            "semantic_neighbors": semantic["items"],
+            "related_memory_status": memory["status"],
+            "related_memory_degraded": memory["degraded"],
+            "related_memory_note": memory["note"],
+            "related_memory": memory["items"],
+            "related_decisions_status": decisions["status"],
+            "related_decisions_degraded": decisions["degraded"],
+            "related_decisions_note": decisions["note"],
+            "related_decisions": decisions["items"],
+        }
+
+    def _semantic_neighbors_section(
+        self,
+        cr: Any,
+        ctx: Any,
+        root_ids: set[str],
+        roles: tuple[str, ...],
+        warnings: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Return the ``semantic_neighbors`` sub-section from ContextEdge."""
+        from context_graph.models import WorkspaceContextSettings
+
+        try:
+            state = (
+                WorkspaceContextSettings.objects.filter(
+                    workspace_id=cr.workspace_id
+                )
+                .values("enabled", "last_error")
+                .first()
+            )
+        except Exception:  # noqa: BLE001 — enrichment must not fail the read
+            logger.warning(
+                "change_request_impact_context: context graph state lookup failed",
+                exc_info=True,
+            )
+            note = (
+                "Context graph state could not be read; semantic neighbors "
+                "are unavailable."
+            )
+            warnings.append(_warning(WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE, note))
+            return {
+                "status": "degraded",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+        if state is None or not state["enabled"]:
+            note = (
+                "Context graph is disabled for this workspace; "
+                "semantic neighbors are unavailable."
+            )
+            warnings.append(_warning(WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE, note))
+            return {
+                "status": "disabled",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+
+        degraded = bool(state["last_error"])
+        note: str | None = None
+        if degraded:
+            note = (
+                "Context graph projection reported an error; semantic "
+                "neighbors may be incomplete."
+            )
+
+        try:
+            rows = self._semantic_neighbor_rows(root_ids, ctx)
+            root_set = set(root_ids)
+            neighbor_ids: set[str] = set()
+            edge_rows: list[tuple[dict[str, Any], str, str]] = []
+            for row in rows:
+                source = str(row["source_id"])
+                target = str(row["target_id"])
+                if source in root_set:
+                    other, related_to = target, source
+                elif target in root_set:
+                    other, related_to = source, target
+                else:
+                    continue
+                if other in root_set:
+                    continue
+                neighbor_ids.add(other)
+                edge_rows.append((row, other, related_to))
+
+            visible_neighbors: set[str] = set()
+            neighbor_metadata: dict[str, dict[str, Any]] = {}
+            if neighbor_ids:
+                from persistence.models import Artifact
+
+                workspace_ids = {
+                    str(artifact_id)
+                    for artifact_id in Artifact.objects.filter(
+                        id__in=list(neighbor_ids),
+                        tenant_id=ctx.tenant_id,
+                        workspace_id=cr.workspace_id,
+                    ).values_list("id", flat=True)
+                }
+                visible_neighbors = self._visible_artifact_ids(
+                    list(workspace_ids),
+                    ctx,
+                    workspace_id=cr.workspace_id,
+                    roles=roles,
+                )
+                neighbor_metadata = self._artifact_metadata(
+                    list(visible_neighbors)
+                )
+
+            entries: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+            for row, other, related_to in edge_rows:
+                if other not in visible_neighbors:
+                    continue
+                meta = neighbor_metadata.get(other, {})
+                key = (other, row["edge_kind"], row["origin"], related_to)
+                entries[key] = {
+                    "artifact_id": other,
+                    "title": meta.get("title") or "",
+                    "artifact_type": meta.get("entity_type") or "",
+                    "uid": meta.get("uid"),
+                    "score": _as_float(row["confidence"]),
+                    "edge_kind": row["edge_kind"],
+                    "source": row["origin"],
+                    "related_to_artifact_id": related_to,
+                }
+            ordered = sorted(
+                entries.values(),
+                key=lambda item: (
+                    -item["score"],
+                    item["artifact_id"],
+                    item["edge_kind"],
+                    item["source"],
+                    item["related_to_artifact_id"],
+                ),
+            )[:MAX_SEMANTIC_NEIGHBORS]
+        except Exception:  # noqa: BLE001 — enrichment must not fail the read
+            logger.warning(
+                "change_request_impact_context: semantic neighbor lookup failed",
+                exc_info=True,
+            )
+            note = (
+                "Semantic neighbor lookup failed; semantic neighbors are "
+                "unavailable."
+            )
+            warnings.append(_warning(WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE, note))
+            return {
+                "status": "degraded",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+
+        if degraded:
+            warnings.append(_warning(WARNING_SEMANTIC_NEIGHBORS_UNAVAILABLE, note))
+        return {
+            "status": "degraded" if degraded else "ok",
+            "degraded": degraded,
+            "note": note,
+            "items": ordered,
+        }
+
+    def _related_memory_section(
+        self,
+        cr: Any,
+        ctx: Any,
+        root_ids: set[str],
+        warnings: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Return the ``related_memory`` sub-section from ``MemoryEntry``."""
+        from memory.models import WorkspaceMemorySettings
+
+        try:
+            settings = (
+                WorkspaceMemorySettings.objects.filter(
+                    workspace_id=cr.workspace_id
+                )
+                .values("enabled")
+                .first()
+            )
+        except Exception:  # noqa: BLE001 — enrichment must not fail the read
+            logger.warning(
+                "change_request_impact_context: workspace memory state "
+                "lookup failed",
+                exc_info=True,
+            )
+            note = (
+                "Workspace memory state could not be read; related memory "
+                "is unavailable."
+            )
+            warnings.append(_warning(WARNING_RELATED_MEMORY_UNAVAILABLE, note))
+            return {
+                "status": "degraded",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+        if settings is not None and not settings["enabled"]:
+            note = (
+                "Workspace memory is disabled for this workspace; "
+                "related memory is unavailable."
+            )
+            warnings.append(_warning(WARNING_RELATED_MEMORY_UNAVAILABLE, note))
+            return {
+                "status": "disabled",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+
+        try:
+            items = self._related_memory_rows(cr, ctx, root_ids)
+        except Exception:  # noqa: BLE001 — enrichment must not fail the read
+            logger.warning(
+                "change_request_impact_context: related memory lookup failed",
+                exc_info=True,
+            )
+            note = "Related memory lookup failed; related memory is unavailable."
+            warnings.append(_warning(WARNING_RELATED_MEMORY_UNAVAILABLE, note))
+            return {
+                "status": "degraded",
+                "degraded": True,
+                "note": note,
+                "items": [],
+            }
+
+        return {
+            "status": "ok",
+            "degraded": False,
+            "note": None,
+            "items": items,
+        }
+
+    def _related_decisions_section(
+        self,
+        cr: Any,
+        ctx: Any,
+        root_ids: set[str],
+        roles: tuple[str, ...],
+        semantic_items: list[dict[str, Any]],
+        warnings: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Return the ``related_decisions`` sub-section (ADR artifacts)."""
+        degraded = False
+        notes: list[str] = []
+        entries: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+
+        for item in semantic_items:
+            if item.get("artifact_type") != "Adr":
+                continue
+            key = (
+                item["artifact_id"],
+                "semantic_neighbor",
+                item["edge_kind"],
+                item["related_to_artifact_id"],
+            )
+            entries[key] = {
+                "artifact_id": item["artifact_id"],
+                "title": item["title"],
+                "uid": item["uid"],
+                "artifact_type": "Adr",
+                "source": "semantic_neighbor",
+                "link_type": item["edge_kind"],
+                "related_to_artifact_id": item["related_to_artifact_id"],
+            }
+
+        try:
+            rows = self._trace_linked_decision_rows(root_ids, ctx)
+            candidate_ids = {row["other"] for row in rows}
+            visible_adrs: set[str] = set()
+            adr_metadata: dict[str, dict[str, Any]] = {}
+            if candidate_ids:
+                from persistence.models import Artifact
+
+                adr_ids = {
+                    str(artifact_id)
+                    for artifact_id in Artifact.objects.filter(
+                        id__in=list(candidate_ids),
+                        tenant_id=ctx.tenant_id,
+                        workspace_id=cr.workspace_id,
+                        artifact_type="Adr",
+                    ).values_list("id", flat=True)
+                }
+                visible_adrs = self._visible_artifact_ids(
+                    list(adr_ids),
+                    ctx,
+                    workspace_id=cr.workspace_id,
+                    roles=roles,
+                )
+                adr_metadata = self._artifact_metadata(list(visible_adrs))
+            for row in rows:
+                other = row["other"]
+                if other not in visible_adrs:
+                    continue
+                meta = adr_metadata.get(other, {})
+                key = (other, "trace_link", row["link_type"], row["related_to"])
+                entries[key] = {
+                    "artifact_id": other,
+                    "title": meta.get("title") or "",
+                    "uid": meta.get("uid"),
+                    "artifact_type": "Adr",
+                    "source": "trace_link",
+                    "link_type": row["link_type"],
+                    "related_to_artifact_id": row["related_to"],
+                }
+        except Exception:  # noqa: BLE001 — enrichment must not fail the read
+            logger.warning(
+                "change_request_impact_context: related decisions lookup failed",
+                exc_info=True,
+            )
+            degraded = True
+            notes.append(
+                "Related decisions lookup failed; trace-linked decisions may "
+                "be incomplete."
+            )
+            warnings.append(
+                _warning(
+                    WARNING_RELATED_DECISIONS_UNAVAILABLE,
+                    "Related decisions lookup failed.",
+                )
+            )
+
+        ordered = sorted(
+            entries.values(),
+            key=lambda item: (
+                item["artifact_id"],
+                item["source"],
+                item["link_type"],
+                item["related_to_artifact_id"],
+            ),
+        )[:MAX_RELATED_DECISIONS]
+        return {
+            "status": "degraded" if degraded else "ok",
+            "degraded": degraded,
+            "note": " ".join(notes) if notes else None,
+            "items": ordered,
+        }
+
+    @staticmethod
+    def _semantic_neighbor_rows(
+        root_ids: set[str], ctx: Any
+    ) -> list[dict[str, Any]]:
+        """Return raw ``ContextEdge`` rows touching *root_ids* (tenant-scoped)."""
+        from django.db.models import Q
+
+        from context_graph.models import ContextEdge
+
+        uuids = [u for u in (_as_uuid(aid) for aid in sorted(root_ids)) if u]
+        if not uuids:
+            return []
+        rows = (
+            ContextEdge.objects.filter(tenant_id=ctx.tenant_id)
+            .filter(Q(source_id__in=uuids) | Q(target_id__in=uuids))
+            .values("source_id", "target_id", "edge_kind", "origin", "confidence")
+        )
+        return [dict(row) for row in rows]
+
+    @staticmethod
+    def _trace_linked_decision_rows(
+        root_ids: set[str], ctx: Any
+    ) -> list[dict[str, str]]:
+        """Return TraceLink neighbours of *root_ids* (candidate ADR ids)."""
+        from django.db.models import Q
+
+        from persistence.models import TraceLink
+
+        root_uuids = [u for u in (_as_uuid(aid) for aid in sorted(root_ids)) if u]
+        if not root_uuids:
+            return []
+        rows = (
+            TraceLink.objects.filter(tenant_id=ctx.tenant_id)
+            .filter(Q(source_id__in=root_uuids) | Q(target_id__in=root_uuids))
+            .values("source_id", "target_id", "link_type")
+        )
+        root_set = set(root_ids)
+        result: list[dict[str, str]] = []
+        for row in rows:
+            source = str(row["source_id"])
+            target = str(row["target_id"])
+            if source in root_set:
+                other, related_to = target, source
+            elif target in root_set:
+                other, related_to = source, target
+            else:
+                continue
+            if other in root_set:
+                continue
+            result.append(
+                {
+                    "other": other,
+                    "related_to": related_to,
+                    "link_type": row["link_type"],
+                }
+            )
+        return result
+
+    @staticmethod
+    def _related_memory_rows(
+        cr: Any, ctx: Any, root_ids: set[str]
+    ) -> list[dict[str, Any]]:
+        """Return bounded, permission-safe ``MemoryEntry`` matches.
+
+        Workspace-scoped facts are filtered by change-title keyword match;
+        artifact-scoped entries are only considered for visible root ids.
+        Superseded entries are history and are excluded. No embedding call is
+        made: the selection is deterministic and read-only.
+        """
+        from django.db.models import Q
+
+        from memory.models import MemoryEntry
+
+        artifact_uuids = [
+            parsed
+            for parsed in (_as_uuid(aid) for aid in sorted(root_ids))
+            if parsed is not None
+        ]
+        scope_filter = Q(
+            scope=MemoryEntry.SCOPE_WORKSPACE,
+            workspace_id=cr.workspace_id,
+        )
+        if artifact_uuids:
+            scope_filter |= Q(
+                scope=MemoryEntry.SCOPE_ARTIFACT,
+                artifact_id__in=artifact_uuids,
+            )
+
+        rows = list(
+            MemoryEntry.objects.filter(
+                tenant_id=ctx.tenant_id, superseded_by__isnull=True
+            )
+            .filter(scope_filter)
+            .values(
+                "id",
+                "content",
+                "scope",
+                "artifact_id",
+                "confidence",
+                "source_event_id",
+                "created_at",
+            )
+            .order_by("-created_at", "id")[:MEMORY_SCAN_LIMIT]
+        )
+
+        title = (getattr(cr, "title", "") or "").casefold()
+        keywords = [
+            token
+            for token in re.findall(r"[\w\u00c0-\u024f-]+", title)
+            if len(token) >= 3
+        ]
+
+        matched: list[tuple[bool, float, float, str, dict[str, Any]]] = []
+        for row in rows:
+            content = row["content"] or ""
+            is_artifact = row["scope"] == MemoryEntry.SCOPE_ARTIFACT
+            haystack = content.casefold()
+            mentions_title = bool(
+                title
+                and (
+                    title in haystack
+                    or any(keyword in haystack for keyword in keywords)
+                )
+            )
+            if not (is_artifact or mentions_title or not title):
+                continue
+            created_at = row["created_at"]
+            created_ts = (
+                created_at.timestamp() if created_at is not None else 0.0
+            )
+            matched.append(
+                (
+                    not is_artifact,
+                    -_as_float(row["confidence"]),
+                    -created_ts,
+                    str(row["id"]),
+                    {
+                        "entry_id": str(row["id"]),
+                        "content": content[:MEMORY_EXCERPT_CHARS],
+                        "scope": row["scope"],
+                        "artifact_id": (
+                            str(row["artifact_id"])
+                            if row["artifact_id"] is not None
+                            else None
+                        ),
+                        "confidence": _as_float(row["confidence"]),
+                        "source_event_id": (
+                            str(row["source_event_id"])
+                            if row["source_event_id"] is not None
+                            else None
+                        ),
+                        "created_at": _iso(created_at),
+                    },
+                )
+            )
+        matched.sort(key=lambda entry: entry[:4])
+        return [entry[4] for entry in matched[:MAX_RELATED_MEMORY]]
 
     def _policy_section(self, cr: Any, ctx: Any) -> dict[str, Any]:
         """Return ``policy`` = effective typed values + per-key source (§4.2.6)."""

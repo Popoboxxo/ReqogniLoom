@@ -287,6 +287,7 @@ class TestImpactContext:
             "test_evidence",
             "audit_findings",
             "baseline",
+            "enrichment",
             "warnings",
         }
         item = body["affected_items"][0]

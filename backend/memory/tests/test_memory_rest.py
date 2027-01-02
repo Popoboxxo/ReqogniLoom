@@ -2516,6 +2516,70 @@ class TestMemoryConsolidationCountersRest:
 
 
 @pytest.mark.django_db
+class TestSystemMemoryDerivationHealthRest:
+    """Issue #2735: read-only derivation/index health for system admins."""
+
+    _URL = "/api/v1/system/memory/health/"
+
+    def test_admin_gets_health_snapshot(self, monkeypatch, _clear_memory_cache):
+        from memory.metrics import increment_consolidation
+
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        increment_consolidation("InterviewChatTurn")
+        increment_consolidation("memory_remember_interaction")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            MemoryEntry.objects.create(
+                id=uuid.uuid4(),
+                tenant=tenant,
+                workspace_id=ws.id,
+                scope=MemoryEntry.SCOPE_WORKSPACE,
+                content="fact for timestamp",
+            )
+            response = _admin_client(tenant).get(self._URL)
+            assert response.status_code == 200
+            # envelope / backend status
+            assert response.data["backend"] in {"pgvector", "honcho", "qdrant"}
+            assert "degraded" in response.data
+            assert "derivation_status" in response.data
+            # consolidation counters
+            assert response.data["consolidation"]["by_source"]["InterviewChatTurn"] == 1
+            assert response.data["consolidation"]["by_source"]["memory_remember_interaction"] == 1
+            assert response.data["consolidation"]["total"] == 2
+            assert response.data["consolidation"]["last_consolidation_at"] is not None
+            # queue/SLO: explicit unsupported/unknown, never invented
+            queue = response.data["queue"]
+            assert queue["supported"] is False
+            assert queue["status"] == "unsupported"
+            assert queue["last_error"] is None
+            assert queue["last_error_at"] is None
+            assert queue["last_success_at"] is None
+            assert queue["pending"] is None
+            assert queue["in_progress"] is None
+            assert queue["total"] is None
+            assert queue["completed"] is None
+
+    def test_empty_state_returns_null_last_consolidation(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            response = _admin_client(tenant).get(self._URL)
+            assert response.status_code == 200
+            assert response.data["consolidation"]["by_source"] == {}
+            assert response.data["consolidation"]["total"] == 0
+            assert response.data["consolidation"]["last_consolidation_at"] is None
+            assert response.data["queue"]["supported"] is False
+            assert response.data["queue"]["status"] == "unsupported"
+
+    def test_denies_non_admin(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            _user, editor_cred = editor_user_and_token(tenant, ws)
+            assert _client_for(editor_cred).get(self._URL).status_code == 403
+
+    def test_unauthenticated_returns_401(self):
+        assert APIClient().get(self._URL).status_code == 401
+
+
+@pytest.mark.django_db
 class TestBackendNeutralSettings:
     """Plan A T-A0b-3: the ``backends`` object, validation and secret handling."""
 

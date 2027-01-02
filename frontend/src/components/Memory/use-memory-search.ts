@@ -36,7 +36,11 @@ export interface UseMemorySearchOptions {
 
 export interface UseMemorySearchResult {
   searchInput: string;
+  includeDerived: boolean;
+  setIncludeDerived: (value: boolean) => void;
   searchResults: MemoryEntry[] | null;
+  noReliableMatch: boolean;
+  partialIndex: boolean;
   isSearching: boolean;
   searchError: string | null;
   setSearchInput: (value: string) => void;
@@ -53,13 +57,18 @@ export function useMemorySearch({
   resetKey,
 }: UseMemorySearchOptions): UseMemorySearchResult {
   const [searchInput, setSearchInput] = useState("");
+  const [includeDerived, setIncludeDerived] = useState(false);
   const [searchResults, setSearchResults] = useState<MemoryEntry[] | null>(null);
+  const [noReliableMatch, setNoReliableMatch] = useState(false);
+  const [partialIndex, setPartialIndex] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     setSearchResults(null);
     setSearchError(null);
+    setNoReliableMatch(false);
+    setPartialIndex(false);
   }, [resetKey]);
 
   const handleSearch = useCallback((): void => {
@@ -77,9 +86,12 @@ export function useMemorySearch({
         scope,
         artifact_id: scope === "artifact" ? artifactId : undefined,
         top_k: 20,
+        source: includeDerived ? "all" : "facts",
       })
       .then((result) => {
         setSearchResults(result.items);
+        setNoReliableMatch(Boolean(result.no_reliable_match));
+        setPartialIndex(Boolean(result.partial_index));
         onDegraded(result.degraded);
       })
       .catch((err: unknown) => {
@@ -89,17 +101,23 @@ export function useMemorySearch({
         );
       })
       .finally(() => setIsSearching(false));
-  }, [searchInput, workspaceId, scope, artifactId, t, onDegraded]);
+  }, [searchInput, workspaceId, scope, artifactId, t, onDegraded, includeDerived]);
 
   const clearSearch = useCallback((): void => {
     setSearchInput("");
     setSearchResults(null);
     setSearchError(null);
+    setNoReliableMatch(false);
+    setPartialIndex(false);
   }, []);
 
   return {
     searchInput,
+    includeDerived,
+    setIncludeDerived,
     searchResults,
+    noReliableMatch,
+    partialIndex,
     isSearching,
     searchError,
     setSearchInput,
