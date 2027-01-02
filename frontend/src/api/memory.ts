@@ -337,6 +337,55 @@ export interface MemoryProjection extends MemoryEnvelope {
   excluded_no_embedding: number;
 }
 
+export interface MemoryDerivationQueueHealth {
+  supported: boolean;
+  status: string;
+  last_error: string | null;
+  last_error_at: string | null;
+  last_success_at: string | null;
+  pending: number | null;
+  in_progress: number | null;
+  total: number | null;
+  completed: number | null;
+  processed?: number | null;
+  errored?: number | null;
+  depth?: number | null;
+  error_rate?: number | null;
+  error_class?: string | null;
+  derivation_status?: string | null;
+  thresholds?: Record<string, unknown>;
+  breaches?: Record<string, unknown>;
+  source?: string | null;
+  detail?: string | null;
+}
+
+export interface MemoryArtifactIndexHealth {
+  backend?: string;
+  supported?: boolean;
+  applicable?: boolean;
+  complete?: boolean | null;
+  exact?: boolean;
+  indexed_count?: number | null;
+  total_count?: number | null;
+  missing_count?: number | null;
+  extra_count?: number | null;
+  drift_count?: number | null;
+  drift?: boolean | null;
+  sparse_ready?: boolean | null;
+  last_reconcile_at?: string | null;
+  last_reconcile_status?: string | null;
+  partial_reason?: string | null;
+  reasons?: string[];
+  checked_at?: string;
+  error?: string | null;
+}
+
+export interface MemoryRetryCapability {
+  supported: boolean;
+  reason?: string | null;
+  backend?: string | null;
+}
+
 export interface MemoryDerivationHealth {
   backend: string;
   ok?: boolean;
@@ -348,17 +397,21 @@ export interface MemoryDerivationHealth {
     total: number;
     last_consolidation_at: string | null;
   };
-  queue: {
-    supported: boolean;
-    status: string;
-    last_error: string | null;
-    last_error_at: string | null;
-    last_success_at: string | null;
-    pending: number | null;
-    in_progress: number | null;
-    total: number | null;
-    completed: number | null;
+  queue: MemoryDerivationQueueHealth;
+  derivation_slo?: Record<string, unknown>;
+  artifact_index?: MemoryArtifactIndexHealth;
+  retry?: {
+    derivation?: MemoryRetryCapability;
+    artifact_index?: MemoryRetryCapability;
   };
+}
+
+export interface MemoryRetryResponse {
+  accepted: boolean;
+  status: string;
+  reason?: string;
+  detail?: string;
+  backend?: string;
 }
 
 export interface SystemMemoryEntryQuery {
@@ -588,9 +641,14 @@ export const memoryApi = {
 
   // -- system admin ------------------------------------------------------
 
-  /** GET /system/memory/health/ — derivation/index SLO snapshot (#2735). */
+  /** GET /system/memory/health/ — derivation/index SLO snapshot (#2735/#2751). */
   getDerivationHealth(): Promise<MemoryDerivationHealth> {
     return apiClient.get<MemoryDerivationHealth>("/system/memory/health/");
+  },
+
+  /** POST /system/memory/health/retry/ — capability-gated derivation retry (#2751). */
+  retryDerivation(): Promise<MemoryRetryResponse> {
+    return apiClient.post<MemoryRetryResponse>("/system/memory/health/retry/", {});
   },
 
   /** GET /system/memory/workspaces/ — per-workspace overview. */

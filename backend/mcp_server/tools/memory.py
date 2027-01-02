@@ -256,6 +256,10 @@ class MemoryToolGroup(BaseToolGroup):
         "memory.export": "_handle_export",
         "memory.settings": "_handle_settings",
         "memory.delete_workspace": "_handle_delete_workspace",
+        # #2751 derivation/index operations console
+        "memory.derivation_health": "_handle_derivation_health",
+        "memory.retry_derivation": "_handle_retry_derivation",
+        "memory.reconcile_artifact_index": "_handle_reconcile_artifact_index",
     }
     _TOOL_SCHEMAS = [
         {
@@ -673,6 +677,43 @@ class MemoryToolGroup(BaseToolGroup):
                     "workspace_id": {"type": "string", "format": "uuid"},
                 },
                 "required": ["workspace_id"],
+            },
+        },
+        {
+            "name": "memory.derivation_health",
+            "description": (
+                "Read memory derivation/index health (System-Admin): consolidation "
+                "counters, last success/error, queue/SLO status, artifact index "
+                "completeness, and retry capabilities. Unsupported/unknown fields "
+                "are explicit (never invented)."
+            ),
+            "inputSchema": {"type": "object", "properties": {}, "required": []},
+        },
+        {
+            "name": "memory.retry_derivation",
+            "description": (
+                "Trigger memory derivation/consolidation retry (System-Admin). "
+                "Capability-gated: returns accepted:false,status:unsupported when "
+                "the active backend has no consolidation capability."
+            ),
+            "inputSchema": {"type": "object", "properties": {}, "required": []},
+        },
+        {
+            "name": "memory.reconcile_artifact_index",
+            "description": (
+                "Trigger bounded artifact-index reconcile/reindex (System-Admin, "
+                "superuser). dry_run scans only. Non-dry-run enqueues the existing "
+                "reconcile task when possible and returns queued/accepted/rejected "
+                "with reason; unsupported backends return explicit unsupported."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "dry_run": {"type": "boolean", "default": False},
+                    "max_entities": {"type": "integer", "minimum": 1, "maximum": 5000},
+                    "workspace_id": {"type": "string", "format": "uuid"},
+                    "async_mode": {"type": "boolean", "default": True},
+                },
             },
         },
     ]
@@ -1145,6 +1186,122 @@ class MemoryToolGroup(BaseToolGroup):
             return effective_settings_with_env_fallback(
                 MemorySettingsService().get_effective_settings()
             )
+
+        return self._service_call(_call)
+
+    def _handle_derivation_health(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """System-Admin derivation/index health snapshot (#2751)."""
+        return self._service_call(lambda: MemoryAdminService().get_derivation_health(auth_context))
+
+    def _handle_retry_derivation(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """System-Admin capability-gated derivation retry (#2751)."""
+        return self._service_call(lambda: MemoryAdminService().retry_derivation(auth_context))
+
+    def _handle_reconcile_artifact_index(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """System-Admin bounded artifact-index reconcile trigger (#2751)."""
+        from auth_tenancy.admin_gates import is_django_superuser
+
+        if not is_django_superuser(auth_context.user_id):
+            return ToolResult(
+                success=False,
+                error="PERMISSION_DENIED",
+                message="Django superuser required",
+            )
+
+        dry_run = bool(params.get("dry_run", False))
+        max_entities = params.get("max_entities")
+        if max_entities is not None:
+            try:
+                max_entities = int(max_entities)
+            except (TypeError, ValueError):
+                raise ParameterError("'max_entities' must be an integer.") from None
+            if max_entities < 1 or max_entities > 5000:
+                raise ParameterError("'max_entities' must be between 1 and 5000.")
+        workspace_id = optional_uuid(params, "workspace_id")
+        async_mode = bool(params.get("async_mode", True))
+
+        def _call() -> dict[str, Any]:
+            from application.artifact_index_reconcile import (
+                DEFAULT_MAX_ENTITIES,
+                reconcile_artifact_index_task,
+                reconcile_index,
+            )
+            from application.vector_backends import (
+                get_vector_backend_plugin,
+                resolve_artifact_vector_backend_name,
+            )
+
+            backend_name = resolve_artifact_vector_backend_name()
+            plugin = get_vector_backend_plugin(backend_name)
+            if plugin is None or not plugin.capabilities.indexing_required:
+                return {
+                    "accepted": False,
+                    "status": "unsupported",
+                    "reason": "external_index_not_required" if plugin is not None else "unknown_backend",
+                    "backend": backend_name,
+                    "dry_run": dry_run,
+                }
+
+            effective_max = int(max_entities) if max_entities is not None else DEFAULT_MAX_ENTITIES
+            if dry_run:
+                report = reconcile_index(
+                    tenant_id=auth_context.tenant_id,
+                    workspace_id=workspace_id,
+                    max_entities=effective_max,
+                    dry_run=True,
+                    actor=f"user:{auth_context.user_id}",
+                )
+                return {
+                    "accepted": True,
+                    "status": report.get("status", "dry_run"),
+                    "dry_run": True,
+                    "backend": backend_name,
+                    "report": report,
+                }
+            if async_mode:
+                try:
+                    task = reconcile_artifact_index_task.delay(
+                        tenant_id=str(auth_context.tenant_id) if auth_context.tenant_id is not None else None,
+                        workspace_id=str(workspace_id) if workspace_id is not None else None,
+                        max_entities=effective_max,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    return {
+                        "accepted": False,
+                        "status": "rejected",
+                        "reason": "queue_unavailable",
+                        "detail": type(exc).__name__,
+                        "backend": backend_name,
+                        "dry_run": False,
+                    }
+                return {
+                    "accepted": True,
+                    "status": "queued",
+                    "task_id": str(getattr(task, "id", "")),
+                    "backend": backend_name,
+                    "dry_run": False,
+                    "max_entities": effective_max,
+                }
+            report = reconcile_index(
+                tenant_id=auth_context.tenant_id,
+                workspace_id=workspace_id,
+                max_entities=effective_max,
+                dry_run=False,
+                actor=f"user:{auth_context.user_id}",
+            )
+            return {
+                "accepted": report.get("status") not in {"failed", "locked"},
+                "status": report.get("status"),
+                "dry_run": False,
+                "backend": backend_name,
+                "report": report,
+            }
 
         return self._service_call(_call)
 

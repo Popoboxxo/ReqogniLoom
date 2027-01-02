@@ -65,3 +65,11 @@
   display: flex;
   gap: var(--space-2);
 }
+
+.actions {
+  display: flex;
+  gap: var(--rl-space-2, 0.5rem);
+  align-items: center;
+  margin: var(--rl-space-2, 0.5rem) 0;
+  flex-wrap: wrap;
+}

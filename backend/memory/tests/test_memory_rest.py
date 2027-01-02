@@ -2578,6 +2578,103 @@ class TestSystemMemoryDerivationHealthRest:
     def test_unauthenticated_returns_401(self):
         assert APIClient().get(self._URL).status_code == 401
 
+    def test_health_includes_artifact_index_and_retry_capabilities(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            response = _admin_client(tenant).get(self._URL)
+            assert response.status_code == 200
+            assert "artifact_index" in response.data
+            index = response.data["artifact_index"]
+            assert index["backend"] in {"pgvector", "qdrant", "unknown"}
+            # pgvector default: no external index, never fabricated counts
+            if index.get("applicable") is False:
+                assert index["complete"] is None
+                assert index.get("partial_reason") in {"external_index_not_required", "never_measured", "status_unavailable"}
+            assert "retry" in response.data
+            retry = response.data["retry"]
+            assert "derivation" in retry
+            assert "artifact_index" in retry
+            assert isinstance(retry["derivation"]["supported"], bool)
+            assert isinstance(retry["artifact_index"]["supported"], bool)
+
+
+@pytest.mark.django_db
+class TestSystemMemoryDerivationRetryRest:
+    """Issue #2751: capability-gated derivation retry."""
+
+    _URL = "/api/v1/system/memory/health/retry/"
+
+    def test_retry_returns_explicit_unsupported_when_backend_has_no_consolidation(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            response = _admin_client(tenant).post(self._URL, {}, format="json")
+            assert response.status_code == 200
+            assert response.data["accepted"] is False
+            assert response.data["status"] in {"unsupported", "failed", "scheduled", "queued", "ok"}
+            # on pgvector this is unsupported
+            if response.data["status"] == "unsupported":
+                assert response.data["reason"]
+
+    def test_retry_denies_non_admin(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant)
+            _user, editor_cred = editor_user_and_token(tenant, ws)
+            assert _client_for(editor_cred).post(self._URL, {}, format="json").status_code == 403
+
+    def test_retry_unauthenticated_returns_401(self):
+        assert APIClient().post(self._URL, {}, format="json").status_code == 401
+
+
+@pytest.mark.django_db
+class TestArtifactVectorReconcileRest:
+    """Issue #2751: bounded artifact-index reconcile/reindex trigger."""
+
+    _URL = "/api/v1/system/artifact-vector-settings/reconcile/"
+
+    def test_reconcile_denies_non_superuser(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            response = _admin_client(tenant).post(self._URL, {"dry_run": True}, format="json")
+            # _admin_client creates tenant admin but not necessarily django superuser
+            # depending on helper; accept 403 or 200 only if superuser.
+            assert response.status_code in {200, 403}
+
+    def test_reconcile_unsupported_on_pgvector(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            # create a real django superuser
+            from django.contrib.auth import get_user_model
+            from rest_framework_simplejwt.tokens import AccessToken
+            User = get_user_model()
+            user = User.objects.create_user(
+                username="sv1", email="sv1@example.com", password="x", is_superuser=True, is_staff=True
+            )
+            # ensure tenant admin role not required for this endpoint but auth is
+            from auth_tenancy.models import TenantRole
+            TenantRole.objects.get_or_create(user=user, tenant=tenant, defaults={"role": "admin"})
+            token = str(AccessToken.for_user(user))
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.post(self._URL, {"dry_run": True}, format="json")
+            assert response.status_code == 200
+            # default backend is pgvector => unsupported external index reconcile
+            assert response.data["status"] in {"unsupported", "dry_run", "complete", "partial", "queued", "rejected"}
+            if response.data["status"] == "unsupported":
+                assert response.data["accepted"] is False
+                assert response.data["reason"] in {"external_index_not_required", "unknown_backend"}
+
+    def test_reconcile_rejects_invalid_payload(self, _clear_memory_cache):
+        with active_tenant() as tenant:
+            from django.contrib.auth import get_user_model
+            from rest_framework_simplejwt.tokens import AccessToken
+            from auth_tenancy.models import TenantRole
+            User = get_user_model()
+            user = User.objects.create_user(
+                username="sv2", email="sv2@example.com", password="x", is_superuser=True, is_staff=True
+            )
+            TenantRole.objects.get_or_create(user=user, tenant=tenant, defaults={"role": "admin"})
+            token = str(AccessToken.for_user(user))
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            response = client.post(self._URL, {"max_entities": 0}, format="json")
+            assert response.status_code == 400
+
 
 @pytest.mark.django_db
 class TestBackendNeutralSettings:

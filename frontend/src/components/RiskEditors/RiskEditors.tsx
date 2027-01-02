@@ -31,6 +31,7 @@ import { CATEGORY_OPTIONS } from "./RiskArtifactForm";
 // keeping them in one shared place instead of duplicating them per component.
 import fieldHints from "../shared/FieldHints.module.css";
 import styles from "./RiskEditors.module.css";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 
 export default function RiskEditors(): JSX.Element {
   const { t } = useTranslation();
@@ -256,6 +257,16 @@ export default function RiskEditors(): JSX.Element {
                     the "select a risk" placeholder itself). `item` here is
                     `Risk | null` (no row selected yet), so that null-guard
                     moves to this call site instead of being lost. */}
+                  {item && activeWorkspace && (
+                    <DuplicateCandidatesPanel
+                      workspaceId={activeWorkspace.id}
+                      title={item.title ?? ""}
+                      description={item.description ?? ""}
+                      artifactType="Risk"
+                      artifactId={item.id}
+                      excludeArtifactId={item.id}
+                    />
+                  )}
                   {item && (
                     <RiskArtifactForm risk={item} onSaved={handleSaved} onDeleted={handleDeleted} />
                   )}
@@ -385,6 +396,13 @@ export default function RiskEditors(): JSX.Element {
             {...field("description").controlProps}
           />
         </FormField>
+
+        <DuplicateCandidatesPanel
+          workspaceId={activeWorkspace?.id ?? null}
+          title={newTitle}
+          description={newDescription}
+          artifactType="Risk"
+        />
 
         <FormField
           htmlFor="risk-new-category"

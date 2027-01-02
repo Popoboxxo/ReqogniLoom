@@ -31,6 +31,9 @@ _MCP_TO_REST_ROUTES: dict[str, set[str]] = {
     "memory.session_summaries": {"workspace-memory-session-summaries"},
     "memory.ask": {"workspace-memory-ask"},
     "memory.evidence_ask": {"workspace-memory-evidence-ask"},
+    "memory.derivation_health": {"system-memory-health"},
+    "memory.retry_derivation": {"system-memory-derivation-retry"},
+    "memory.reconcile_artifact_index": {"system-artifact-vector-settings-reconcile"},
     "memory.promote": {"memory-entry-promote"},
     "memory.overview": {"system-memory-workspace-overview"},
     "memory.projection": {"system-memory-projection"},
@@ -117,7 +120,10 @@ def _rest_memory_routes() -> dict[str, str]:
     for pattern in urlpatterns:
         name = getattr(pattern, "name", None)
         path = str(getattr(pattern, "pattern", ""))
-        if not name or "memory" not in path:
+        if not name or (
+            "memory" not in path
+            and name != "system-artifact-vector-settings-reconcile"
+        ):
             continue
         routes[name] = path
     return routes

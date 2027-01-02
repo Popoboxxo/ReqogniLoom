@@ -1029,6 +1029,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "artifact.move": (("POST", "/api/v1/artifacts/{id}/move/"),),
     "artifact.search": (("GET", "/api/v1/artifacts/"),),
+    "artifact.find_similar": (("POST", "/api/v1/search/similar/"),),
     "artifact.summary": (
         ("GET", "/api/v1/artifacts/{artifact_id}/summary/"),
         ("GET", "/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/"),
@@ -1423,6 +1424,13 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "memory.ask": (("POST", "/api/v1/workspaces/{workspace_id}/memory/ask/"),),
     "memory.evidence_ask": (
         ("POST", "/api/v1/workspaces/{workspace_id}/memory/evidence-ask/"),
+    ),
+    "memory.derivation_health": (("GET", "/api/v1/system/memory/health/"),),
+    "memory.retry_derivation": (
+        ("POST", "/api/v1/system/memory/health/retry/"),
+    ),
+    "memory.reconcile_artifact_index": (
+        ("POST", "/api/v1/system/artifact-vector-settings/reconcile/"),
     ),
     "memory.delete_workspace": (
         ("DELETE", "/api/v1/system/memory/workspaces/{workspace_id}/"),

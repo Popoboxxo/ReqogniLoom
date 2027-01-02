@@ -19,7 +19,14 @@ export interface SearchHit {
     | "Adr"
     | "Risk"
     | "Issue"
-    | "StakeholderNeed";
+    | "StakeholderNeed"
+    | "Goal"
+    | "Document"
+    | "WorkItem"
+    | "Icd"
+    | "TraceLink"
+    | "GlossaryTerm"
+    | "ChangeRequest";
   title: string;
   description: string;
   relevance_score: number;
@@ -28,9 +35,26 @@ export interface SearchHit {
   status?: string;
   /** True when the hit is soft-deleted / outdated. */
   outdated?: boolean;
+  /** #2739: additive score explainability. */
+  explain?: Record<string, unknown> | null;
+  score_breakdown?: Record<string, unknown> | null;
+  similarity_raw?: number | null;
+  /** #2740: explicit duplicate flag from server thresholding. */
+  is_possible_duplicate?: boolean;
+  uid?: string | null;
+  artifact_id?: string | null;
 }
 
 export type SearchMode = "hybrid" | "keyword" | "vector";
+
+export interface SearchFacets {
+  artifact_type?: Array<{ value: string; count: number }>;
+  status?: Array<{ value: string; count: number }>;
+  owner_id?: Array<{ value: string; count: number }>;
+  has_links?: { with_links: number; without_links: number; unknown: number };
+  modified_month?: Array<{ value: string; count: number }>;
+  total?: number;
+}
 
 export interface SearchResponse {
   results: SearchHit[];
@@ -63,6 +87,10 @@ export interface SearchResponse {
   partial_index?: boolean | null;
   /** #2724/#2750: Qdrant index coverage complete. */
   index_complete?: boolean | null;
+  /** #2741: facet counts for filtered eligible set. */
+  facets?: SearchFacets;
+  /** #2741: server-applied filters echo. */
+  applied_filters?: Record<string, unknown>;
 }
 
 /**
@@ -156,11 +184,16 @@ export function truncateSearchQuery(query: string, max: number = MAX_SEARCH_QUER
 
 export interface SimilarSearchRequest {
   workspace_id: UUID;
-  title: string;
+  title?: string;
   description?: string;
+  query_text?: string;
+  artifact_id?: string;
+  exclude_artifact_id?: string;
   artifact_type?: string;
   limit?: number;
   min_score?: number;
+  duplicate_threshold?: number;
+  include_memory?: boolean;
 }
 
 export const searchApi = {
@@ -175,6 +208,15 @@ export const searchApi = {
       /** Relevance floor in [0, 1]; 0 disables filtering (issue #2103). */
       minScore?: number;
       mode?: SearchMode;
+      /** #2741: workflow status filter. */
+      status?: string[];
+      /** #2741: owner/reporter UUID filter. */
+      ownerId?: string;
+      createdAfter?: string;
+      createdBefore?: string;
+      modifiedAfter?: string;
+      modifiedBefore?: string;
+      hasLinks?: boolean;
     } = {}
   ): Promise<SearchResponse> {
     const params = new URLSearchParams();
@@ -209,6 +251,15 @@ export const searchApi = {
     if (options.includeOutdated) {
       params.set("include_outdated", "true");
     }
+    if (options.status && options.status.length > 0) {
+      for (const s of options.status) params.append("status", s);
+    }
+    if (options.ownerId) params.set("owner_id", options.ownerId);
+    if (options.createdAfter) params.set("created_after", options.createdAfter);
+    if (options.createdBefore) params.set("created_before", options.createdBefore);
+    if (options.modifiedAfter) params.set("modified_after", options.modifiedAfter);
+    if (options.modifiedBefore) params.set("modified_before", options.modifiedBefore);
+    if (options.hasLinks !== undefined) params.set("has_links", String(options.hasLinks));
     return apiClient.get<SearchResponse>(`/search/?${params.toString()}`);
   },
 

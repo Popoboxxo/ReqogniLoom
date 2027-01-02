@@ -79,6 +79,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Max
 from django.utils import timezone
 from pgvector.django import CosineDistance
 
@@ -96,13 +97,17 @@ from memory.backend_contract import (
     _PEER_ID_PATTERN,
     _UUID_PATTERN,
     DEFAULT_SEARCH_MIN_SCORE,
+    DEFAULT_SLO_QUEUE_DEPTH_THRESHOLD,
+    DEFAULT_SLO_QUEUE_ERROR_RATE_THRESHOLD,
     SEARCH_MIN_SCORE_KEY,
     VALID_CONSOLIDATION_STATUSES,
     VALID_DERIVATION_STATUSES,
     VALID_MEMORY_SCOPES,
+    VALID_QUEUE_SLO_STATUSES,
     VALID_QUERY_SOURCES,
     VALID_REASONING_LEVELS,
     VALID_SESSION_SUMMARY_KINDS,
+    VALID_STATS_SOURCES,
     BackendSettingField,
     ConsolidationResult,
     ConsolidationStatus,
@@ -110,14 +115,20 @@ from memory.backend_contract import (
     MemoryBackend,
     MemoryBackendUnavailableError,
     MemoryCapabilities,
+    MemoryDerivationSLO,
     MemoryDigest,
     MemoryEntryId,
     MemoryEntryRef,
     MemoryHealth,
     MemoryQuerySource,
+    MemoryScopeStats,
     SessionSummary,
     SessionSummaryKind,
     WebhookRejected,
+    build_derivation_slo,
+    default_slo_thresholds,
+    evaluate_slo_breaches,
+    unsupported_derivation_slo,
     _coerce_setting as _coerce_setting,
     _score_from_distance,
 )
@@ -432,6 +443,75 @@ def _ref_from_entry(
     )
 
 
+def orm_scope_stats(
+    tenant_id: UUID,
+    scope: str,
+    scope_id: UUID,
+    *,
+    source: str,
+    degraded: bool = False,
+    detail: str = "",
+) -> MemoryScopeStats:
+    """Compute :class:`MemoryScopeStats` from the local ``MemoryEntry`` table.
+
+    Shared implementation for every backend that keeps a local canonical row
+    or mirror (pgvector/qdrant/Honcho). ``source`` is the CALLER's honest
+    provenance label: ``"store"`` when the table is the backend's own canonical
+    store, ``"mirror"`` when it mirrors an external engine. Live rows only
+    (``superseded_by__isnull=True``), matching :meth:`MemoryBackend.count`.
+    """
+    if source not in VALID_STATS_SOURCES:
+        source = "unavailable"
+    with _tenant_context(tenant_id):
+        qs = MemoryEntry.objects.filter(
+            **_scope_filter(scope, scope_id), superseded_by__isnull=True
+        )
+        count = qs.count()
+        last_activity = qs.aggregate(last=Max("created_at"))["last"]
+        contributor_ids = tuple(
+            qs.exclude(contributor_user_id__isnull=True)
+            .values_list("contributor_user_id", flat=True)
+            .distinct()
+        )
+    return MemoryScopeStats(
+        scope=scope,
+        scope_id=scope_id,
+        count=count,
+        last_activity_at=last_activity,
+        contributor_ids=contributor_ids,
+        source=source,
+        mirror_derived=source == "mirror",
+        degraded=degraded,
+        detail=detail,
+    )
+
+
+def orm_scope_owners(tenant_id: UUID, scope: str) -> list[UUID]:
+    """List distinct owner ids with LIVE rows in *scope* (local table).
+
+    Shared companion of :func:`orm_scope_stats` for
+    :meth:`MemoryBackend.list_scope_owners`. The owner column is selected via
+    the same ``_scope_filter`` vocabulary; returns an empty list for an
+    unknown scope rather than raising, so an admin fan-out cannot 500 on one
+    bad label.
+    """
+    owner_field = {
+        MemoryEntry.SCOPE_USER: "user_id",
+        MemoryEntry.SCOPE_WORKSPACE: "workspace_id",
+        MemoryEntry.SCOPE_ARTIFACT: "artifact_id",
+    }.get(scope)
+    if owner_field is None:
+        return []
+    with _tenant_context(tenant_id):
+        rows = (
+            MemoryEntry.objects.filter(scope=scope, superseded_by__isnull=True)
+            .exclude(**{owner_field: None})
+            .values_list(owner_field, flat=True)
+            .distinct()
+        )
+        return [value for value in rows if value is not None]
+
+
 @register_memory_backend("pgvector")
 class PgvectorMemoryBackend(MemoryBackend):
     """Default backend: pgvector-backed cosine-similarity search over the
@@ -441,13 +521,19 @@ class PgvectorMemoryBackend(MemoryBackend):
     """
 
     #: No generative/dialectic engine: :meth:`ask` degrades by design (see it).
-    capabilities = MemoryCapabilities(dialectic=False)
+    #: ``admin_stats=True`` (#2728): the local table is this backend's
+    #: canonical store, so the stats contract is answered from it directly.
+    capabilities = MemoryCapabilities(dialectic=False, admin_stats=True)
 
     #: No deriver of any kind: every stored fact is exactly what was written
     #: (AP-B5.1, #1155). This is a capability statement, so :meth:`digest`
     #: always answers ``unsupported`` -- even when the table itself is
     #: unreachable, because ``degraded`` already carries the outage.
     derivation_status = "unsupported"
+
+    #: The local ``MemoryEntry`` table IS the pgvector store (not a mirror of
+    #: another engine), so admin reads are store-derived.
+    admin_read_source = "store"
 
     # -- canonical-store API --------------------------------------------
 
@@ -516,6 +602,16 @@ class PgvectorMemoryBackend(MemoryBackend):
             return MemoryEntry.objects.filter(
                 **_scope_filter(scope, scope_id), superseded_by__isnull=True
             ).count()
+
+    def scope_stats(
+        self, tenant_id: UUID, scope: str, scope_id: UUID
+    ) -> MemoryScopeStats:
+        """Stats from the canonical local table (source ``store``, #2728)."""
+        return orm_scope_stats(tenant_id, scope, scope_id, source="store")
+
+    def list_scope_owners(self, tenant_id: UUID, scope: str) -> list[UUID]:
+        """Distinct owners of live rows in *scope* (#2728)."""
+        return orm_scope_owners(tenant_id, scope)
 
     def delete_entry(self, tenant_id: UUID, entry_id: MemoryEntryId) -> bool:
         uid = parse_uuid_or_none(entry_id)
@@ -748,14 +844,18 @@ class PgvectorMemoryBackend(MemoryBackend):
 
 __all__ = [
     "DEFAULT_SEARCH_MIN_SCORE",
+    "DEFAULT_SLO_QUEUE_DEPTH_THRESHOLD",
+    "DEFAULT_SLO_QUEUE_ERROR_RATE_THRESHOLD",
     "MEMORY_BACKEND_REGISTRY",
     "SEARCH_MIN_SCORE_KEY",
     "VALID_CONSOLIDATION_STATUSES",
     "VALID_DERIVATION_STATUSES",
     "VALID_MEMORY_SCOPES",
+    "VALID_QUEUE_SLO_STATUSES",
     "VALID_QUERY_SOURCES",
     "VALID_REASONING_LEVELS",
     "VALID_SESSION_SUMMARY_KINDS",
+    "VALID_STATS_SOURCES",
     "BackendSettingField",
     "ConsolidationResult",
     "ConsolidationStatus",
@@ -763,18 +863,26 @@ __all__ = [
     "MemoryBackend",
     "MemoryBackendUnavailableError",
     "MemoryCapabilities",
+    "MemoryDerivationSLO",
     "MemoryDigest",
     "MemoryEntryId",
     "MemoryEntryRef",
     "MemoryHealth",
     "MemoryQuerySource",
+    "MemoryScopeStats",
     "PgvectorMemoryBackend",
     "SessionSummary",
     "SessionSummaryKind",
     "WebhookRejected",
     "active_memory_backend_name",
     "active_memory_capabilities",
+    "build_derivation_slo",
+    "default_slo_thresholds",
+    "evaluate_slo_breaches",
     "get_memory_backend",
+    "orm_scope_owners",
+    "orm_scope_stats",
     "register_memory_backend",
     "sanitize_digest_text",
+    "unsupported_derivation_slo",
 ]

@@ -49,17 +49,19 @@ health read still said ``healthy``.
 from __future__ import annotations
 
 import logging
+from dataclasses import asdict
+from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from django.core.cache import cache
-
-from dataclasses import asdict
 
 from memory.backends import (
     VALID_DERIVATION_STATUSES,
     MemoryCapabilities,
     MemoryHealth,
     get_memory_backend,
+    unsupported_derivation_slo,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,6 +88,11 @@ ASK_CACHE_KEY = "mem:memory:ask_available"
 #: the deriver sibling of :data:`DIGEST_CACHE_KEY`/:data:`ASK_CACHE_KEY`,
 #: cached separately for the same reason (a str, not a ``MemoryHealth``).
 DERIVATION_CACHE_KEY = "mem:memory:derivation_status"
+
+#: Cache key for the scope-less backend-neutral derivation SLO block (#2732).
+#: Holds a plain JSON-friendly dict (datetimes already ISO-ised). Tenant-scoped
+#: SLO reads (the System-Admin endpoint) bypass this cache on purpose.
+SLO_CACHE_KEY = "mem:memory:derivation_slo"
 
 
 def _probe() -> MemoryHealth:
@@ -135,7 +142,13 @@ def invalidate_health_cache() -> None:
     :data:`HEALTH_CACHE_TTL_SECONDS`, but the documented staleness window
     remains the honest behaviour for that path until it needs to change.
     """
-    for key in (HEALTH_CACHE_KEY, DIGEST_CACHE_KEY, ASK_CACHE_KEY, DERIVATION_CACHE_KEY):
+    for key in (
+        HEALTH_CACHE_KEY,
+        DIGEST_CACHE_KEY,
+        ASK_CACHE_KEY,
+        DERIVATION_CACHE_KEY,
+        SLO_CACHE_KEY,
+    ):
         try:
             cache.delete(key)
         except Exception:  # noqa: BLE001, S110 - best-effort, mirrors the read path
@@ -267,17 +280,146 @@ def derivation_status(*, use_cache: bool = True) -> str:
     return status
 
 
+def slo_to_dict(slo: Any) -> dict[str, Any]:
+    """Serialise a :class:`~memory.backend_contract.MemoryDerivationSLO`.
+
+    Datetimes become ISO-8601 strings so the dict is JSON/cache friendly;
+    every other field (including the nested thresholds/breaches dicts) passes
+    through unchanged. Accepts any object with the SLO dataclass attributes
+    (test doubles) via :func:`dataclasses.asdict` only when it is a dataclass.
+    """
+    if hasattr(slo, "__dataclass_fields__"):
+        data = asdict(slo)
+    elif isinstance(slo, dict):
+        data = dict(slo)
+    else:
+        data = {
+            key: getattr(slo, key, None)
+            for key in (
+                "supported",
+                "source",
+                "backend",
+                "derivation_status",
+                "queue_status",
+                "last_success_at",
+                "last_error_at",
+                "last_error",
+                "last_error_class",
+                "queue_error_rate",
+                "queue_depth",
+                "queue_processed",
+                "queue_errored",
+                "queue_pending",
+                "queue_in_progress",
+                "queue_total",
+                "queue_completed",
+                "thresholds",
+                "breaches",
+                "detail",
+            )
+        }
+    for key in ("last_success_at", "last_error_at"):
+        value = data.get(key)
+        if isinstance(value, datetime):
+            data[key] = value.isoformat()
+    return data
+
+
+def _slo_backend_name(fallback: str = "") -> str:
+    """Best-effort active backend name for an SLO dict; never raises."""
+    if fallback:
+        return fallback
+    try:
+        return memory_health().backend or ""
+    except Exception:  # noqa: BLE001 - naming must never break the snapshot
+        return ""
+
+
+def _scope_less_slo() -> dict[str, Any]:
+    """Build the cached, scope-less SLO snapshot; never raises (#2732)."""
+    try:
+        backend = get_memory_backend()
+        producer = getattr(backend, "derivation_slo", None)
+        if not callable(producer):
+            raise TypeError("active backend does not implement derivation_slo")
+        data = slo_to_dict(producer(None))
+    except Exception as exc:  # noqa: BLE001 - a health read degrades, never fails
+        logger.warning("memory health: derivation SLO probe failed - %s", exc)
+        data = slo_to_dict(
+            unsupported_derivation_slo(derivation_status="unknown")
+        )
+    if not data.get("backend"):
+        data["backend"] = _slo_backend_name()
+    return data
+
+
+def derivation_slo_snapshot(
+    *, tenant_id: UUID | str | None = None, use_cache: bool = True
+) -> dict[str, Any]:
+    """Return the backend-neutral derivation/queue SLO block (#2732).
+
+    * Without ``tenant_id`` (the response envelope / unauthenticated
+      ``/health`` surface) this is the cached SCOPE-LESS capability snapshot:
+      queue counters stay null because tenant-bound engines cannot be probed
+      without a tenant. Cached for :data:`HEALTH_CACHE_TTL_SECONDS`.
+    * With ``tenant_id`` (the System-Admin derivation-health endpoint) the
+      call is LIVE and tenant-scoped -- ``use_cache`` is ignored -- so the
+      admin sees the engine's current queue counters rather than the cached
+      capability answer.
+
+    Never raises: an unresolvable backend yields an explicit
+    unsupported/unknown dict.
+    """
+    if tenant_id is not None:
+        try:
+            backend = get_memory_backend()
+            producer = getattr(backend, "derivation_slo", None)
+            if not callable(producer):
+                raise TypeError("active backend does not implement derivation_slo")
+            data = slo_to_dict(producer(tenant_id))
+        except Exception as exc:  # noqa: BLE001 - admin read degrades, never 500
+            logger.warning(
+                "memory health: tenant derivation SLO probe failed tenant=%s - %s",
+                tenant_id,
+                exc,
+            )
+            data = slo_to_dict(
+                unsupported_derivation_slo(derivation_status="unknown")
+            )
+        if not data.get("backend"):
+            data["backend"] = _slo_backend_name()
+        return data
+
+    if not use_cache:
+        return _scope_less_slo()
+    try:
+        cached = cache.get(SLO_CACHE_KEY)
+    except Exception:  # noqa: BLE001 - cache outage must not fail the request
+        return _scope_less_slo()
+    if isinstance(cached, dict):
+        return cached
+    data = _scope_less_slo()
+    try:
+        cache.set(SLO_CACHE_KEY, data, HEALTH_CACHE_TTL_SECONDS)
+    except Exception:  # noqa: BLE001, S110 - best-effort cache
+        pass
+    return data
+
+
 def envelope() -> dict[str, Any]:
     """Return the response envelope.
 
     Shape: ``{backend, ok, detail, degraded, digest_available,
-    ask_available, derivation_status}``.
+    ask_available, derivation_status, derivation_slo, capabilities}``.
 
     ``derivation_status`` (AP-B5.1, #1155) is the scope-less capability
     answer -- ``unsupported`` on backends without a deriver, ``unknown`` on
     backends that can derive but were not probed for a concrete scope here.
     The per-scope derivation truth lives on the digest surface
     (``MemoryDigest.derivation_status``), never on this cached envelope.
+    ``derivation_slo`` (#2732) is the scope-less backend-neutral SLO block;
+    the live tenant-scoped block rides the System-Admin derivation-health
+    endpoint.
     """
     health = memory_health()
     # T-A0b-1: additive capability block. Existing keys stay byte-identical;
@@ -308,6 +450,7 @@ def envelope() -> dict[str, Any]:
         "digest_available": digest_available(),
         "ask_available": ask_available(),
         "derivation_status": derivation_status(),
+        "derivation_slo": derivation_slo_snapshot(),
         "capabilities": capabilities,
     }
 
@@ -350,7 +493,9 @@ __all__ = [
     "DIGEST_CACHE_KEY",
     "HEALTH_CACHE_KEY",
     "HEALTH_CACHE_TTL_SECONDS",
+    "SLO_CACHE_KEY",
     "ask_available",
+    "derivation_slo_snapshot",
     "derivation_status",
     "digest_available",
     "envelope",
@@ -359,4 +504,5 @@ __all__ = [
     "is_degraded",
     "lite_envelope",
     "memory_health",
+    "slo_to_dict",
 ]

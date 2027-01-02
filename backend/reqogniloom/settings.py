@@ -1885,6 +1885,21 @@ except ValueError as exc:
         f"(0 = off); got {_MEMORY_CONSOLIDATION_INTERVAL_RAW!r}"
     ) from exc
 
+# Issue #2738: scheduled artifact-index completeness reconcile (Qdrant).
+# Off by default: deployments opt in after the initial backfill. The task is
+# idempotent, lock-protected and bounded per run; it continues a partial gap on
+# the next tick. Interval <= 0 removes the beat entry entirely (same "0 = off"
+# rule as the other sweeps).
+ARTIFACT_INDEX_RECONCILE_ENABLED: bool = config(
+    "ARTIFACT_INDEX_RECONCILE_ENABLED", default=False, cast=bool
+)
+ARTIFACT_INDEX_RECONCILE_INTERVAL_MINUTES: int = config(
+    "ARTIFACT_INDEX_RECONCILE_INTERVAL_MINUTES", default=360, cast=int
+)
+ARTIFACT_INDEX_RECONCILE_BATCH: int = config(
+    "ARTIFACT_INDEX_RECONCILE_BATCH", default=500, cast=int
+)
+
 CELERY_BEAT_SCHEDULE = {
     # Deliberately no "record-celery-beat-heartbeat" entry (issue #2295): the
     # heartbeat is recorded by the beat scheduler process itself (see
@@ -1999,6 +2014,19 @@ _ARTIFACT_SUMMARY_BEAT_ENTRY = _artifact_summary_beat_entry(
 )
 if _ARTIFACT_SUMMARY_BEAT_ENTRY is not None:
     CELERY_BEAT_SCHEDULE["artifact-summary-sweep"] = _ARTIFACT_SUMMARY_BEAT_ENTRY
+
+# Issue #2738: bounded, idempotent reconcile until the artifact index is
+# complete (or the exact gap is recorded). The task itself no-ops for the
+# default pgvector backend.
+if (
+    ARTIFACT_INDEX_RECONCILE_ENABLED
+    and ARTIFACT_INDEX_RECONCILE_INTERVAL_MINUTES > 0
+):
+    CELERY_BEAT_SCHEDULE["artifact-index-reconcile"] = {
+        "task": "application.reconcile_artifact_index",
+        "schedule": timedelta(minutes=ARTIFACT_INDEX_RECONCILE_INTERVAL_MINUTES),
+        "kwargs": {"max_entities": ARTIFACT_INDEX_RECONCILE_BATCH},
+    }
 
 # S7.9: the retention sweep exists only while it is switched on and its cadence
 # is positive (a non-positive interval would otherwise schedule a zero-length

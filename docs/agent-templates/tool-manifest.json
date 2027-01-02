@@ -1,6 +1,6 @@
 {
   "generated_from": "reqogniloom==1.9.0-beta.18",
-  "tool_count": 381,
+  "tool_count": 385,
   "tools": [
     {
       "name": "admin.backup_create",
@@ -91,7 +91,7 @@
       "name": "adr.create",
       "prefix": "adr",
       "is_write": true,
-      "description": "Create a new ADR (write). Pass workspace_id plus the architectural decision record fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new ADR (write). Pass workspace_id plus the architectural decision record fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -309,7 +309,7 @@
       "name": "adr.update",
       "prefix": "adr",
       "is_write": true,
-      "description": "Update the ADR (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use adr.outdate / adr.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the ADR (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use adr.outdate / adr.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -385,7 +385,7 @@
       "name": "ai_derivation.decompose_requirement_next_level",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Propose next-level requirement drafts for a requirement that is allocated to at least one architecture element. mode='preview' (default) returns drafts only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a child Requirement and links it back to the parent via a 'derives-from' trace link (child -> parent).",
+      "description": "Propose next-level requirement drafts for a requirement that is allocated to at least one architecture element. mode='preview' (default) returns drafts only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a child Requirement and links it back to the parent via a 'derives-from' trace link (child -> parent).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -399,7 +399,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -419,7 +419,7 @@
       "name": "ai_derivation.derive_adr_from_decision",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Structure a free-text decision description into an ADR draft (title, description, context, consequences). mode='preview' (default) returns the draft only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists it as an Adr. No trace link is created (the input is raw free text, not an existing artifact id \u2014 there is no source entity to link from). REST parity: POST /api/v1/adrs/derive-from-decision/.",
+      "description": "Structure a free-text decision description into an ADR draft (title, description, context, consequences). mode='preview' (default) returns the draft only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists it as an Adr. No trace link is created (the input is raw free text, not an existing artifact id — there is no source entity to link from). REST parity: POST /api/v1/adrs/derive-from-decision/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -437,7 +437,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -458,7 +458,7 @@
       "name": "ai_derivation.derive_glossary_from_workspace",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Propose glossary term drafts extracted from a workspace's requirements and architecture elements. mode='preview' (default) returns drafts only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a GlossaryTerm. No trace link is created (a Workspace id cannot be a trace-link source and GlossaryTerm has no backing Artifact). REST parity: POST /api/v1/glossary/derive/.",
+      "description": "Propose glossary term drafts extracted from a workspace's requirements and architecture elements. mode='preview' (default) returns drafts only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a GlossaryTerm. No trace link is created (a Workspace id cannot be a trace-link source and GlossaryTerm has no backing Artifact). REST parity: POST /api/v1/glossary/derive/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -472,7 +472,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -492,7 +492,7 @@
       "name": "ai_derivation.derive_requirements_from_need",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Propose system requirement drafts for a stakeholder need. mode='preview' (default) returns drafts only \u2014 the response is marked `ephemeral: true` and persists nothing; mode='write' (canonical persistence path) persists each draft as a Requirement and links it back to the need via a 'derives-from' trace link (new Requirement -> Need).",
+      "description": "Propose system requirement drafts for a stakeholder need. mode='preview' (default) returns drafts only — the response is marked `ephemeral: true` and persists nothing; mode='write' (canonical persistence path) persists each draft as a Requirement and links it back to the need via a 'derives-from' trace link (new Requirement -> Need).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -510,7 +510,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -530,7 +530,7 @@
       "name": "ai_derivation.derive_risks_from_architecture",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Propose risk drafts for an architecture element. mode='preview' (default) returns drafts only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a Risk and links it back to the architecture element via a 'mitigates' trace link. REST parity: POST /api/v1/architecture/{id}/derive-risks/.",
+      "description": "Propose risk drafts for an architecture element. mode='preview' (default) returns drafts only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists each draft as a Risk and links it back to the architecture element via a 'mitigates' trace link. REST parity: POST /api/v1/architecture/{id}/derive-risks/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -544,7 +544,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -564,7 +564,7 @@
       "name": "ai_derivation.suggest_architecture_for_requirement",
       "prefix": "ai_derivation",
       "is_write": true,
-      "description": "Suggest existing architecture elements that could satisfy an unassigned requirement. mode='preview' (default) returns element ids only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) allocates the requirement to the top-ranked suggested element via an 'allocated-to' trace link (only one allocation per requirement is possible; no new ArchitectureElement is ever created by this tool).",
+      "description": "Suggest existing architecture elements that could satisfy an unassigned requirement. mode='preview' (default) returns element ids only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) allocates the requirement to the top-ranked suggested element via an 'allocated-to' trace link (only one allocation per requirement is possible; no new ArchitectureElement is ever created by this tool).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -578,7 +578,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -749,7 +749,7 @@
       "name": "architecture.delete",
       "prefix": "architecture",
       "is_write": true,
-      "description": "Soft-delete an ArchitectureElement (write) \u2014 the MCP twin of DELETE /api/v1/architecture/{id}/. Alias of architecture.outdate: the row is kept as outdated and architecture.reactivate restores it.",
+      "description": "Soft-delete an ArchitectureElement (write) — the MCP twin of DELETE /api/v1/architecture/{id}/. Alias of architecture.outdate: the row is kept as outdated and architecture.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -889,7 +889,7 @@
       "name": "architecture.release",
       "prefix": "architecture",
       "is_write": true,
-      "description": "Release an architecture element, all its descendants and every requirement allocated to them (write, audited) \u2014 the ADR-028 cascade. Every affected item is validated before the first transition, so a rejected request changes nothing. A non-releasable state answers RELEASE_NOT_ALLOWED; a cascade too large for a request thread answers RELEASE_TOO_LARGE.",
+      "description": "Release an architecture element, all its descendants and every requirement allocated to them (write, audited) — the ADR-028 cascade. Every affected item is validated before the first transition, so a rejected request changes nothing. A non-releasable state answers RELEASE_NOT_ALLOWED; a cascade too large for a request thread answers RELEASE_TOO_LARGE.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -987,7 +987,7 @@
       "name": "artifact.bulk_transition",
       "prefix": "artifact",
       "is_write": true,
-      "description": "Move several artifacts into ONE workflow state (write, audited). Body {item_type, ids: [artifact_id], to_state, change_reason}, 1..100 ids. Every id runs through the workspace's own workflow graph, so the usual per-item gates apply (allowed roles, change-reason policy, signature gates) \u2014 no status column is ever written directly. PARTIAL SUCCESS is the contract: rows the graph refuses are listed in failed[] (index, artifact_id, code, message) and the others still move. Codes: VALIDATION_ERROR, NOT_FOUND, FORBIDDEN, CONFLICT. The workspace is derived from the ids (no workspace_id parameter) and the caller needs a write role there. MCP twin of POST /api/v1/artifacts/bulk-transition/; returns {transitioned: [{artifact_id, state}], failed: []}.",
+      "description": "Move several artifacts into ONE workflow state (write, audited). Body {item_type, ids: [artifact_id], to_state, change_reason}, 1..100 ids. Every id runs through the workspace's own workflow graph, so the usual per-item gates apply (allowed roles, change-reason policy, signature gates) — no status column is ever written directly. PARTIAL SUCCESS is the contract: rows the graph refuses are listed in failed[] (index, artifact_id, code, message) and the others still move. Codes: VALIDATION_ERROR, NOT_FOUND, FORBIDDEN, CONFLICT. The workspace is derived from the ids (no workspace_id parameter) and the caller needs a write role there. MCP twin of POST /api/v1/artifacts/bulk-transition/; returns {transitioned: [{artifact_id, state}], failed: []}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1027,7 +1027,7 @@
       "name": "artifact.bulk_update",
       "prefix": "artifact",
       "is_write": true,
-      "description": "Write several artifacts in ONE transaction (write, audited). Body {workspace_id, entries: [{artifact_id, expected_version, fields}]}, 1..100 entries. All or nothing: the first refused entry rolls every entry back and answers CONFLICT with errors[] carrying index, artifact_id, code, message and \u2014 where the refusal names one \u2014 the offending field. Codes are the REST ones (CONFLICT, FIELD_FROZEN, WORKFLOW_FROZEN, NOT_FOUND, WORKSPACE_MISMATCH, UNSUPPORTED_ARTIFACT_TYPE, UNKNOWN_FIELD, PERMISSION_DENIED, VALIDATION_ERROR). Writable types: Document, Requirement \u2014 the field names each type accepts are its own update contract. MCP twin of PATCH /api/v1/artifacts/bulk-update/; returns {updated: [{artifact_id, version}], errors: []}.",
+      "description": "Write several artifacts in ONE transaction (write, audited). Body {workspace_id, entries: [{artifact_id, expected_version, fields}]}, 1..100 entries. All or nothing: the first refused entry rolls every entry back and answers CONFLICT with errors[] carrying index, artifact_id, code, message and — where the refusal names one — the offending field. Codes are the REST ones (CONFLICT, FIELD_FROZEN, WORKFLOW_FROZEN, NOT_FOUND, WORKSPACE_MISMATCH, UNSUPPORTED_ARTIFACT_TYPE, UNKNOWN_FIELD, PERMISSION_DENIED, VALIDATION_ERROR). Writable types: Document, Requirement — the field names each type accepts are its own update contract. MCP twin of PATCH /api/v1/artifacts/bulk-update/; returns {updated: [{artifact_id, version}], errors: []}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1054,7 +1054,7 @@
                 },
                 "fields": {
                   "type": "object",
-                  "description": "Fields to write, e.g. {\"title\": \u2026, \"body\": \u2026}. Names are checked per artifact type; values are validated by that type's own service."
+                  "description": "Fields to write, e.g. {\"title\": …, \"body\": …}. Names are checked per artifact type; values are validated by that type's own service."
                 }
               },
               "required": [
@@ -1075,7 +1075,7 @@
       "name": "artifact.create",
       "prefix": "artifact",
       "is_write": true,
-      "description": "Create a generic Artifact row (write, audited) \u2014 the MCP twin of POST /api/v1/artifacts/. Prefer a typed tool (requirement.create, test.create, ...) when the item has a domain type: this one writes only the generic row and bypasses the type-specific create services and their validation.",
+      "description": "Create a generic Artifact row (write, audited) — the MCP twin of POST /api/v1/artifacts/. Prefer a typed tool (requirement.create, test.create, ...) when the item has a domain type: this one writes only the generic row and bypasses the type-specific create services and their validation.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1112,7 +1112,7 @@
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           }
         },
         "required": [
@@ -1124,13 +1124,13 @@
       "name": "artifact.diff",
       "prefix": "artifact",
       "is_write": false,
-      "description": "Field-level diff between two revisions of an artifact (read-only). from_version defaults to 0 (creation baseline), to_version to the newest stored revision. Returns the shared ArtifactDiffService payload (from_version, to_version, entity_type, fields[], note) \u2014 the same contract GET .../diff/ serves, for every artifact type.",
+      "description": "Field-level diff between two revisions of an artifact (read-only). from_version defaults to 0 (creation baseline), to_version to the newest stored revision. Returns the shared ArtifactDiffService payload (from_version, to_version, entity_type, fields[], note) — the same contract GET .../diff/ serves, for every artifact type.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "from_version": {
             "type": "integer",
@@ -1147,6 +1147,68 @@
         },
         "required": [
           "artifact_id"
+        ]
+      }
+    },
+    {
+      "name": "artifact.find_similar",
+      "prefix": "artifact",
+      "is_write": false,
+      "description": "Find similar/possibly duplicate existing artifacts by vector similarity (generic). Use during authoring/review to detect near-duplicates before creating or updating an artifact. Accepts either an existing artifact_id or free text (title/description/query_text). Returns ranked hits in the same workspace with relevance_score in [0,1], is_possible_duplicate flag, and best-effort related_memory decisions when available. Degrades gracefully when embeddings/index are unavailable (no fabricated hits).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "description": "UUID of the workspace (required)."
+          },
+          "artifact_id": {
+            "type": "string",
+            "description": "Existing artifact UUID to compare (edit flow)."
+          },
+          "exclude_artifact_id": {
+            "type": "string",
+            "description": "Artifact UUID to exclude from results."
+          },
+          "query_text": {
+            "type": "string",
+            "description": "Free-form text to compare."
+          },
+          "title": {
+            "type": "string",
+            "description": "Draft title to compare (create flow)."
+          },
+          "description": {
+            "type": "string",
+            "description": "Draft description to compare."
+          },
+          "artifact_type": {
+            "type": "string",
+            "description": "Optional artifact type filter (e.g. Requirement, TestCase, Risk)."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Max results (default 10, max 50)."
+          },
+          "min_score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Relevance floor [0,1] (default 0.35)."
+          },
+          "duplicate_threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Score at/above which hit is marked possible duplicate (default 0.85)."
+          },
+          "include_memory": {
+            "type": "boolean",
+            "description": "Include best-effort related memory decisions (default true)."
+          }
+        },
+        "required": [
+          "workspace_id"
         ]
       }
     },
@@ -1177,13 +1239,13 @@
       "name": "artifact.history",
       "prefix": "artifact",
       "is_write": false,
-      "description": "Read an artifact's append-only history (read-only). source='workflow' (default) returns the transition audit trail (from/to state, actor, change_reason, timestamp, sealed) \u2014 the MCP twin of GET .../workflow-history/. source='audit' returns the operation trail (create/update/transition ...) with pagination \u2014 the MCP twin of GET /requirements/{id}/history/, available for every artifact type here.",
+      "description": "Read an artifact's append-only history (read-only). source='workflow' (default) returns the transition audit trail (from/to state, actor, change_reason, timestamp, sealed) — the MCP twin of GET .../workflow-history/. source='audit' returns the operation trail (create/update/transition ...) with pagination — the MCP twin of GET /requirements/{id}/history/, available for every artifact type here.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "source": {
             "type": "string",
@@ -1247,7 +1309,7 @@
       "name": "artifact.search",
       "prefix": "artifact",
       "is_write": false,
-      "description": "Search across all artifact types. Each hit's relevance_score is an ABSOLUTE relevance in [0, 1] \u2014 a real similarity, not a rank position (issue #2260) \u2014 built from up to three passes: (1) where an embedding exists, an embedding/cosine semantic pass (the clamped cosine similarity); (2) a lexical pass that scores a case-insensitive exact/substring match of the query against an artifact's title, uid or ID (exact title > exact uid/ID > title prefix > title substring > ID substring); and (3) a full-text pass over a PostgreSQL tsvector (ts_rank). A hit matched by several passes carries the strongest of them. Reciprocal Rank Fusion still decides the ORDER of the hybrid result internally, but is never exposed as the score. similarity_raw additionally publishes the raw cosine similarity ([-1, 1], unclamped) when the semantic leg scored the hit, so clients can calibrate their own threshold; it is null for lexical/full-text-only hits and pins. By default a semantic relevance floor (SEARCH_DEFAULT_MIN_SCORE, built-in 0.35) is applied so a nonsense query returns an honest empty list, and outdated (soft-deleted) artifacts are excluded; pass min_score=0 to disable the floor. total_count counts only the hits that survive the floor, and pagination is applied after the filter. Each hit carries the projected workflow status and an outdated flag; pass include_outdated=true to also return outdated artifacts.",
+      "description": "Search across all artifact types. Each hit's relevance_score is an ABSOLUTE relevance in [0, 1] — a real similarity, not a rank position (issue #2260) — built from up to three passes: (1) where an embedding exists, an embedding/cosine semantic pass (the clamped cosine similarity); (2) a lexical pass that scores a case-insensitive exact/substring match of the query against an artifact's title, uid or ID (exact title > exact uid/ID > title prefix > title substring > ID substring); and (3) a full-text pass over a PostgreSQL tsvector (ts_rank). A hit matched by several passes carries the strongest of them. Reciprocal Rank Fusion still decides the ORDER of the hybrid result internally, but is never exposed as the score. similarity_raw additionally publishes the raw cosine similarity ([-1, 1], unclamped) when the semantic leg scored the hit, so clients can calibrate their own threshold; it is null for lexical/full-text-only hits and pins. By default a semantic relevance floor (SEARCH_DEFAULT_MIN_SCORE, built-in 0.35) is applied so a nonsense query returns an honest empty list, and outdated (soft-deleted) artifacts are excluded; pass min_score=0 to disable the floor. total_count counts only the hits that survive the floor, and pagination is applied after the filter. Each hit carries the projected workflow status and an outdated flag; pass include_outdated=true to also return outdated artifacts.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1312,6 +1374,37 @@
           "include_outdated": {
             "type": "boolean",
             "description": "Default false. Outdated (soft-deleted) artifacts are excluded from results and total_count. Set true to include them; such hits carry status=\"outdated\" and outdated=true."
+          },
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional workflow status filter (e.g. ['draft','approved'])."
+          },
+          "owner_id": {
+            "type": "string",
+            "description": "Optional owner/reporter UUID filter."
+          },
+          "created_after": {
+            "type": "string",
+            "description": "Optional ISO datetime lower bound for creation time."
+          },
+          "created_before": {
+            "type": "string",
+            "description": "Optional ISO datetime upper bound for creation time."
+          },
+          "modified_after": {
+            "type": "string",
+            "description": "Optional ISO datetime lower bound for modified time."
+          },
+          "modified_before": {
+            "type": "string",
+            "description": "Optional ISO datetime upper bound for modified time."
+          },
+          "has_links": {
+            "type": "boolean",
+            "description": "Optional trace-link presence filter."
           }
         },
         "required": [
@@ -1349,13 +1442,13 @@
       "name": "artifact.transition",
       "prefix": "artifact",
       "is_write": true,
-      "description": "Move ONE artifact into a workflow state (write, audited). Runs through the workspace's own workflow graph, so the usual gates apply: allowed roles, the change-reason policy and signature gates \u2014 no status column is written directly. Returns previous_state, new_state and the post-transition workflow version. Discover the legal targets with artifact.transitions. For 1..100 rows in one state use artifact.bulk_transition.",
+      "description": "Move ONE artifact into a workflow state (write, audited). Runs through the workspace's own workflow graph, so the usual gates apply: allowed roles, the change-reason policy and signature gates — no status column is written directly. Returns previous_state, new_state and the post-transition workflow version. Discover the legal targets with artifact.transitions. For 1..100 rows in one state use artifact.bulk_transition.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "target_state": {
             "type": "string",
@@ -1394,7 +1487,7 @@
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "item_type": {
             "type": "string",
@@ -1416,7 +1509,7 @@
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "artifact_type": {
             "type": "string",
@@ -1447,7 +1540,7 @@
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) \u2014 not the typed row id."
+            "description": "UUID of the backing Artifact (the ``artifact_id`` every entity read tool publishes) — not the typed row id."
           },
           "item_type": {
             "type": "string",
@@ -2263,7 +2356,7 @@
       "name": "attribute_migration.rollback",
       "prefix": "attribute_migration",
       "is_write": true,
-      "description": "Restore the artifacts and attribute definitions a previous apply run changed (admin-only). Returns {run_id, status, restored, restored_artifacts, restored_definitions, not_reverted, samples}: 'restored' is the sum of the two split counters. status is 'rolled_back' or 'partially_rolled_back' \u2014 a changed target with no before-image (an older run without a definition snapshot, or a target row deleted since) is named in 'not_reverted' and the status is 'partially_rolled_back', so read that list rather than assuming everything is back. Re-running on an already rolled-back run restores nothing and re-reports the outstanding 'not_reverted' entries.",
+      "description": "Restore the artifacts and attribute definitions a previous apply run changed (admin-only). Returns {run_id, status, restored, restored_artifacts, restored_definitions, not_reverted, samples}: 'restored' is the sum of the two split counters. status is 'rolled_back' or 'partially_rolled_back' — a changed target with no before-image (an older run without a definition snapshot, or a target row deleted since) is named in 'not_reverted' and the status is 'partially_rolled_back', so read that list rather than assuming everything is back. Re-running on an already rolled-back run restores nothing and re-reports the outstanding 'not_reverted' entries.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2281,7 +2374,7 @@
       "name": "audit.ai_review",
       "prefix": "audit",
       "is_write": false,
-      "description": "SysEng 2.0 N8: run the SE-Auditor for a workspace and bundle its findings into strategic refactoring packages via the LLM adapter (mock by default). Read-only/advisory \u2014 nothing is persisted; every returned finding reference is a real finding from this audit run.",
+      "description": "SysEng 2.0 N8: run the SE-Auditor for a workspace and bundle its findings into strategic refactoring packages via the LLM adapter (mock by default). Read-only/advisory — nothing is persisted; every returned finding reference is a real finding from this audit run.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2381,7 +2474,7 @@
       "name": "audit.se_audit",
       "prefix": "audit",
       "is_write": false,
-      "description": "Run the SE-Auditor for a workspace and return the findings directly (issue #410) \u2014 no LLM wrapping, unlike audit.ai_review. Rigor tier is resolved from the workspace preset unless ``tier`` is given. ``rule_id``/``severity``/``artifact_type`` narrow the RUN server-side (before the cap and before any total is computed), so ``counts`` describes the filtered ground truth. ``limit``/``offset`` page sequentially (limit is an integer >= 1; values above 500 are capped, not rejected); follow ``next_offset``. Response: result.tier, result.counts {total, blockers, warnings, suppressed, suppressed_blockers} \u2014 the GROUND TRUTH over the whole (pre-window, post-filter) run, unaffected by limit/offset; ``blockers`` is waiver-aware, so ``blockers + warnings + suppressed_blockers == total``. result.page_counts with the same keys \u2014 raw counters over only the returned findings window (``blockers + warnings == total``, suppressed blockers included). result.truncated, result.total_findings_available, result.total_blockers_available (waiver-aware), result.total_warnings_available, result.total_suppressed_available, result.total_suppressed_blockers_available, result.suppressed_filtered, result.offset, result.next_offset (cursor for the next window, null when done or when no limit was given), result.findings \u2014 each entry carries at least {index, finding_key, rule_id, severity, message, artifact_ids, scope, scope_artifact_id, suppressed, suppressed_until, suppression_reason, suppression_id, remediation}; that field list is non-exhaustive (additive fields may appear). Findings are capped at 500. Without a page size the default BLOCKER-preferred cap applies and ``next_offset`` is null.",
+      "description": "Run the SE-Auditor for a workspace and return the findings directly (issue #410) — no LLM wrapping, unlike audit.ai_review. Rigor tier is resolved from the workspace preset unless ``tier`` is given. ``rule_id``/``severity``/``artifact_type`` narrow the RUN server-side (before the cap and before any total is computed), so ``counts`` describes the filtered ground truth. ``limit``/``offset`` page sequentially (limit is an integer >= 1; values above 500 are capped, not rejected); follow ``next_offset``. Response: result.tier, result.counts {total, blockers, warnings, suppressed, suppressed_blockers} — the GROUND TRUTH over the whole (pre-window, post-filter) run, unaffected by limit/offset; ``blockers`` is waiver-aware, so ``blockers + warnings + suppressed_blockers == total``. result.page_counts with the same keys — raw counters over only the returned findings window (``blockers + warnings == total``, suppressed blockers included). result.truncated, result.total_findings_available, result.total_blockers_available (waiver-aware), result.total_warnings_available, result.total_suppressed_available, result.total_suppressed_blockers_available, result.suppressed_filtered, result.offset, result.next_offset (cursor for the next window, null when done or when no limit was given), result.findings — each entry carries at least {index, finding_key, rule_id, severity, message, artifact_ids, scope, scope_artifact_id, suppressed, suppressed_until, suppression_reason, suppression_id, remediation}; that field list is non-exhaustive (additive fields may appear). Findings are capped at 500. Without a page size the default BLOCKER-preferred cap applies and ``next_offset`` is null.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2395,7 +2488,7 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Optional page size (integer >= 1; max 500 \u2014 larger values are capped). Walk past the cap with limit+offset following next_offset."
+            "description": "Optional page size (integer >= 1; max 500 — larger values are capped). Walk past the cap with limit+offset following next_offset."
           },
           "offset": {
             "type": "integer",
@@ -2403,7 +2496,7 @@
           },
           "include_suppressed": {
             "type": "boolean",
-            "description": "#569: keep suppressed findings in the report (default true \u2014 nothing is hidden; suppressed findings are marked with suppressed/reason/expiry). Set false to filter them out."
+            "description": "#569: keep suppressed findings in the report (default true — nothing is hidden; suppressed findings are marked with suppressed/reason/expiry). Set false to filter them out."
           },
           "rule_id": {
             "type": "string",
@@ -2474,7 +2567,7 @@
       "name": "audit.waivers",
       "prefix": "audit",
       "is_write": false,
-      "description": "#569: list the workspace's per-finding suppressions, filtered by lifecycle state (active|expired|all, default active). Requires the same approval authority as the REST twin GET .../audit/waivers/ (spec E12) \u2014 an Editor or an AUTHOR-tier API key gets PERMISSION_DENIED. Response: {waivers: [...], counts: {active, expired}}; counts describe the whole set so a filter never hides anything.",
+      "description": "#569: list the workspace's per-finding suppressions, filtered by lifecycle state (active|expired|all, default active). Requires the same approval authority as the REST twin GET .../audit/waivers/ (spec E12) — an Editor or an AUTHOR-tier API key gets PERMISSION_DENIED. Response: {waivers: [...], counts: {active, expired}}; counts describe the whole set so a filter never hides anything.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2541,7 +2634,7 @@
           },
           "document_id": {
             "type": "string",
-            "description": "Document Artifact UUID \u2014 required when scope='document'."
+            "description": "Document Artifact UUID — required when scope='document'."
           },
           "override_reason": {
             "type": "string",
@@ -2638,7 +2731,7 @@
       "name": "baseline.rollback_apply",
       "prefix": "baseline",
       "is_write": true,
-      "description": "Execute an approved rollback in one transaction (write, audited, Plan F F4.4). Humans only \u2014 an agent principal is refused with PERMISSION_DENIED. The plan is re-derived and must match the change request's affected set exactly.",
+      "description": "Execute an approved rollback in one transaction (write, audited, Plan F F4.4). Humans only — an agent principal is refused with PERMISSION_DENIED. The plan is re-derived and must match the change request's affected set exactly.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2734,7 +2827,7 @@
       "name": "change_request.adopt_finding",
       "prefix": "change_request",
       "is_write": true,
-      "description": "Adopt one change-impact finding into the change set (write, Editor+). Upserts the finding's artifact as an affected item with origin 'analysis', change_action 'modify' and a freshly captured before-state. Idempotent: re-adopting answers created=false without a second row; a contradicting existing row (a 'remove' decision) answers CONFLICT; from 'submitted' on the change set is frozen (CHANGE_SET_FROZEN). expected_version is the last-seen ChangeRequest.version (a stale value answers CONFLICT). The MCP twin of POST /api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/ \u2014 same fields, codes and Editor+ gate. The finding is named by change_request_id plus finding_id, not by workspace_id, so the dispatcher resolves the owning workspace from the Change Request.",
+      "description": "Adopt one change-impact finding into the change set (write, Editor+). Upserts the finding's artifact as an affected item with origin 'analysis', change_action 'modify' and a freshly captured before-state. Idempotent: re-adopting answers created=false without a second row; a contradicting existing row (a 'remove' decision) answers CONFLICT; from 'submitted' on the change set is frozen (CHANGE_SET_FROZEN). expected_version is the last-seen ChangeRequest.version (a stale value answers CONFLICT). The MCP twin of POST /api/v1/change-requests/{id}/impact-findings/{finding_id}/adopt/ — same fields, codes and Editor+ gate. The finding is named by change_request_id plus finding_id, not by workspace_id, so the dispatcher resolves the owning workspace from the Change Request.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2761,7 +2854,7 @@
       "name": "change_request.analyze_impact",
       "prefix": "change_request",
       "is_write": true,
-      "description": "Start (or reuse) a change-impact analysis for a Change Request (write, Editor+): walks the workspace graph from the change set and persists the run with its findings. The workspace policy is a ceiling \u2014 max_depth/max_nodes can only lower it and include_semantic/include_llm only be requested where the policy allows it; every narrowed parameter is listed in policy.clamped (warning 'policy_clamped'). 'force' re-runs an identical graph and requires the approver or admin role, at most once per Change Request per hour (CHANGE_IMPACT_RATE_LIMITED). expected_change_set_version is the Change Request's optimistic-lock counter; a stale value answers CONFLICT and starts no run. Same fields, codes and roles as POST /api/v1/change-requests/{id}/analyze-impact/.",
+      "description": "Start (or reuse) a change-impact analysis for a Change Request (write, Editor+): walks the workspace graph from the change set and persists the run with its findings. The workspace policy is a ceiling — max_depth/max_nodes can only lower it and include_semantic/include_llm only be requested where the policy allows it; every narrowed parameter is listed in policy.clamped (warning 'policy_clamped'). 'force' re-runs an identical graph and requires the approver or admin role, at most once per Change Request per hour (CHANGE_IMPACT_RATE_LIMITED). expected_change_set_version is the Change Request's optimistic-lock counter; a stale value answers CONFLICT and starts no run. Same fields, codes and roles as POST /api/v1/change-requests/{id}/analyze-impact/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2815,7 +2908,7 @@
       "name": "change_request.create",
       "prefix": "change_request",
       "is_write": true,
-      "description": "Create a new Change Request (write). Pass workspace_id plus the change-control record fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new Change Request (write). Pass workspace_id plus the change-control record fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2923,7 +3016,7 @@
       "name": "change_request.impact_findings",
       "prefix": "change_request",
       "is_write": false,
-      "description": "List one page of the visible change-impact findings of the latest analysis run (read-only). Envelope: {count, next, previous, page, page_size, max_page_size, results} \u2014 default 25, max 100, 'count' is the filtered total of the visible projection and 'next'/'previous' are page numbers. Same fields as GET /api/v1/change-requests/{id}/impact-findings/.",
+      "description": "List one page of the visible change-impact findings of the latest analysis run (read-only). Envelope: {count, next, previous, page, page_size, max_page_size, results} — default 25, max 100, 'count' is the filtered total of the visible projection and 'next'/'previous' are page numbers. Same fields as GET /api/v1/change-requests/{id}/impact-findings/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3130,7 +3223,7 @@
       "name": "change_request.update",
       "prefix": "change_request",
       "is_write": true,
-      "description": "Update the Change Request (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use change_request.outdate / change_request.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the Change Request (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use change_request.outdate / change_request.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3302,7 +3395,7 @@
               "TestCase",
               "StakeholderNeed"
             ],
-            "description": "Type of the entity being changed. PascalCase and case-sensitive \u2014 'requirement' is rejected."
+            "description": "Type of the entity being changed. PascalCase and case-sensitive — 'requirement' is rejected."
           },
           "artifact_type": {
             "type": "string",
@@ -3387,13 +3480,13 @@
       "name": "context.query",
       "prefix": "context",
       "is_write": false,
-      "description": "Returns context for a single artifact -- for workspace-level orientation, use workspace.get_context instead. Combines hard TraceLink edges (upstream/downstream, via the same traversal traceability.query uses) with soft, machine-derived semantic edges from the Workspace Context Graph (Issue #377) -- hard and soft edges are always kept in separate response fields, never merged. ``stale: true`` means the semantic portion is known-incomplete (workspace has the feature off, unconfigured, or its last background refresh failed). ID SEMANTICS (#1362c): ``artifact_id`` is the BACKING Artifact's UUID \u2014 NOT the entity's own id. Entity read tools return both (e.g. requirement.get's ``id`` is the entity id, its ``artifact_id`` is the value this tool wants); passing the entity id answers 'Artifact <uuid> not found' although the entity exists.",
+      "description": "Returns context for a single artifact -- for workspace-level orientation, use workspace.get_context instead. Combines hard TraceLink edges (upstream/downstream, via the same traversal traceability.query uses) with soft, machine-derived semantic edges from the Workspace Context Graph (Issue #377) -- hard and soft edges are always kept in separate response fields, never merged. ``stale: true`` means the semantic portion is known-incomplete (workspace has the feature off, unconfigured, or its last background refresh failed). ID SEMANTICS (#1362c): ``artifact_id`` is the BACKING Artifact's UUID — NOT the entity's own id. Entity read tools return both (e.g. requirement.get's ``id`` is the entity id, its ``artifact_id`` is the value this tool wants); passing the entity id answers 'Artifact <uuid> not found' although the entity exists.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact \u2014 take the ``artifact_id`` field from an entity read tool (requirement.get etc.), not the entity's ``id``."
+            "description": "UUID of the backing Artifact — take the ``artifact_id`` field from an entity read tool (requirement.get etc.), not the entity's ``id``."
           },
           "depth": {
             "type": "integer",
@@ -3427,13 +3520,13 @@
       "name": "context.related",
       "prefix": "context",
       "is_write": false,
-      "description": "Returns semantically related artifacts for a single artifact from the Workspace Context Graph (Issue #377) -- soft, machine-derived edges only, never TraceLinks. For workspace-level orientation, use workspace.get_context instead. ID SEMANTICS (#1362c): ``artifact_id`` is the BACKING Artifact's UUID \u2014 NOT the entity's own id (same contract as context.query; entity read tools return both).",
+      "description": "Returns semantically related artifacts for a single artifact from the Workspace Context Graph (Issue #377) -- soft, machine-derived edges only, never TraceLinks. For workspace-level orientation, use workspace.get_context instead. ID SEMANTICS (#1362c): ``artifact_id`` is the BACKING Artifact's UUID — NOT the entity's own id (same contract as context.query; entity read tools return both).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the backing Artifact \u2014 take the ``artifact_id`` field from an entity read tool (requirement.get etc.), not the entity's ``id``."
+            "description": "UUID of the backing Artifact — take the ``artifact_id`` field from an entity read tool (requirement.get etc.), not the entity's ``id``."
           },
           "edge_kinds": {
             "type": "array",
@@ -3467,7 +3560,7 @@
       "name": "context.test_coverage",
       "prefix": "context",
       "is_write": false,
-      "description": "Return the TestCases verifying a single Requirement, plus coverage gaps, for AI-agent context building. Response: result.test_cases (list of {id, result}) and result.gaps (list \u2014 the Requirement's own id when it has no verifying TestCase, else empty). ``include_outdated`` (default false) includes outdated Requirements/TestCases in the lookup.",
+      "description": "Return the TestCases verifying a single Requirement, plus coverage gaps, for AI-agent context building. Response: result.test_cases (list of {id, result}) and result.gaps (list — the Requirement's own id when it has no verifying TestCase, else empty). ``include_outdated`` (default false) includes outdated Requirements/TestCases in the lookup.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3626,7 +3719,7 @@
       "name": "diagram.canvas_strokes",
       "prefix": "diagram",
       "is_write": true,
-      "description": "Persist a canvas diagram's stroke data (write, audited) \u2014 the auto-save the CanvasEditor pushes. Accepts the complete stroke list (POST and PUT of /diagrams/{id}/canvas-strokes/ share one handler upstream, so the MCP tool does too). Returns the updated strokes plus the exported SVG and the new version number.",
+      "description": "Persist a canvas diagram's stroke data (write, audited) — the auto-save the CanvasEditor pushes. Accepts the complete stroke list (POST and PUT of /diagrams/{id}/canvas-strokes/ share one handler upstream, so the MCP tool does too). Returns the updated strokes plus the exported SVG and the new version number.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3725,7 +3818,7 @@
       "name": "diagram.delete",
       "prefix": "diagram",
       "is_write": true,
-      "description": "Soft-delete a diagram (write) \u2014 the MCP twin of DELETE /api/v1/diagrams/{id}/. Alias of diagram.outdate: the row is kept as outdated and diagram.reactivate restores it.",
+      "description": "Soft-delete a diagram (write) — the MCP twin of DELETE /api/v1/diagrams/{id}/. Alias of diagram.outdate: the row is kept as outdated and diagram.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3769,7 +3862,7 @@
             "enum": [
               "svg"
             ],
-            "description": "Optional export format. Omit for the default behaviour (returns the canonical JSON payload). 'svg' renders the diagram to an SVG string \u2014 currently only supported for 'node_graph' diagrams; requesting it for any other payload_format returns a VALIDATION_ERROR."
+            "description": "Optional export format. Omit for the default behaviour (returns the canonical JSON payload). 'svg' renders the diagram to an SVG string — currently only supported for 'node_graph' diagrams; requesting it for any other payload_format returns a VALIDATION_ERROR."
           }
         },
         "required": [
@@ -4002,7 +4095,7 @@
       "name": "document.delete",
       "prefix": "document",
       "is_write": true,
-      "description": "Soft-delete a Document (write) \u2014 the MCP twin of DELETE /api/v1/documents/{id}/. Alias of document.outdate: the row is kept as outdated and document.reactivate restores it.",
+      "description": "Soft-delete a Document (write) — the MCP twin of DELETE /api/v1/documents/{id}/. Alias of document.outdate: the row is kept as outdated and document.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4101,7 +4194,7 @@
       "name": "document.projection_status",
       "prefix": "document",
       "is_write": false,
-      "description": "Compare client-computed repository file hashes with Loom's projection state (READ). Returns in_sync | loom_changed | file_changed | conflict | missing_in_repo | untracked_in_loom per document. Writes nothing \u2014 record a written hash with document.confirm_projection.",
+      "description": "Compare client-computed repository file hashes with Loom's projection state (READ). Returns in_sync | loom_changed | file_changed | conflict | missing_in_repo | untracked_in_loom per document. Writes nothing — record a written hash with document.confirm_projection.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4198,7 +4291,7 @@
           },
           "target_state": {
             "type": "string",
-            "description": "Requested workflow state (e.g. 'In Pr\u00fcfung', 'Freigegeben'). The states are workspace-configured."
+            "description": "Requested workflow state (e.g. 'In Prüfung', 'Freigegeben'). The states are workspace-configured."
           },
           "change_reason": {
             "type": "string",
@@ -4308,7 +4401,7 @@
         "properties": {
           "workspace_id": {
             "type": "string",
-            "description": "UUID of the workspace to list DLQ entries for. Required \u2014 DomainEventDLQ has no tenant scoping of its own, and narrows the admin-role check to this workspace specifically."
+            "description": "UUID of the workspace to list DLQ entries for. Required — DomainEventDLQ has no tenant scoping of its own, and narrows the admin-role check to this workspace specifically."
           },
           "event_type": {
             "type": "string",
@@ -4338,7 +4431,7 @@
           },
           "workspace_id": {
             "type": "string",
-            "description": "UUID of the workspace the event belongs to. Required \u2014 see events.dlq_list's description."
+            "description": "UUID of the workspace the event belongs to. Required — see events.dlq_list's description."
           }
         },
         "required": [
@@ -4351,7 +4444,7 @@
       "name": "glossary.create",
       "prefix": "glossary",
       "is_write": true,
-      "description": "Create a new Glossary Term (write). Pass workspace_id plus the terminology catalogue entry fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new Glossary Term (write). Pass workspace_id plus the terminology catalogue entry fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4588,7 +4681,7 @@
       "name": "glossary.update",
       "prefix": "glossary",
       "is_write": true,
-      "description": "Update the Glossary Term (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use glossary.outdate / glossary.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the Glossary Term (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use glossary.outdate / glossary.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4763,7 +4856,7 @@
       "name": "goal.outdate",
       "prefix": "goal",
       "is_write": true,
-      "description": "Soft-archive a Goal version (write). This is NOT a hard delete: Goals are immutable, lineage-versioned rows, so the row is never removed \u2014 the version is moved to the 'Archiviert' workflow state through the WorkflowEngine (the same gated path as goal.transition). The row stays readable via goal.read and goal.list_versions, and goal.query still returns it when include_archived=true. REACHABLE FROM: any state the workspace's Goal workflow defines a transition to 'Archiviert' from \u2014 with the stock 'goal_default' preset that is 'Entwurf' and 'Freigegeben' (both approver/admin only). A workspace whose Goal workflow was customised, or that was provisioned before the 'Entwurf -> Archiviert' edge existed, may only allow it from 'Freigegeben'. ON AN INVALID STATE: returns VALIDATION_ERROR (JSON-RPC error, HTTP 400) naming the current state; call goal.transition with an unreachable target to get the list of states that ARE reachable in the error details. A caller lacking the approver/admin role gets PERMISSION_DENIED. REVERSIBLE via goal.reactivate (or goal.transition back to 'Entwurf').",
+      "description": "Soft-archive a Goal version (write). This is NOT a hard delete: Goals are immutable, lineage-versioned rows, so the row is never removed — the version is moved to the 'Archiviert' workflow state through the WorkflowEngine (the same gated path as goal.transition). The row stays readable via goal.read and goal.list_versions, and goal.query still returns it when include_archived=true. REACHABLE FROM: any state the workspace's Goal workflow defines a transition to 'Archiviert' from — with the stock 'goal_default' preset that is 'Entwurf' and 'Freigegeben' (both approver/admin only). A workspace whose Goal workflow was customised, or that was provisioned before the 'Entwurf -> Archiviert' edge existed, may only allow it from 'Freigegeben'. ON AN INVALID STATE: returns VALIDATION_ERROR (JSON-RPC error, HTTP 400) naming the current state; call goal.transition with an unreachable target to get the list of states that ARE reachable in the error details. A caller lacking the approver/admin role gets PERMISSION_DENIED. REVERSIBLE via goal.reactivate (or goal.transition back to 'Entwurf').",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -4902,7 +4995,7 @@
       "name": "goal.update",
       "prefix": "goal",
       "is_write": true,
-      "description": "Update a Goal (write). Goals are immutable, lineage-versioned rows, so this does NOT edit the addressed row: it appends a new version to the same lineage carrying the given fields, starting again at 'Entwurf'. Omitted fields are inherited from the addressed version (PATCH semantics). Identical in effect to goal.create_version, but addressed by goal_id instead of lineage_id. 'status' cannot be changed here \u2014 use goal.transition.",
+      "description": "Update a Goal (write). Goals are immutable, lineage-versioned rows, so this does NOT edit the addressed row: it appends a new version to the same lineage carrying the given fields, starting again at 'Entwurf'. Omitted fields are inherited from the addressed version (PATCH semantics). Identical in effect to goal.create_version, but addressed by goal_id instead of lineage_id. 'status' cannot be changed here — use goal.transition.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5161,7 +5254,7 @@
       "name": "icd.delete",
       "prefix": "icd",
       "is_write": true,
-      "description": "Soft-delete an ICD (write) \u2014 the MCP twin of DELETE /api/v1/icds/{id}/. Alias of icd.outdate: the row, its parameters and its contract history stay available; status becomes 'outdated' and icd.reactivate restores it.",
+      "description": "Soft-delete an ICD (write) — the MCP twin of DELETE /api/v1/icds/{id}/. Alias of icd.outdate: the row, its parameters and its contract history stay available; status becomes 'outdated' and icd.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5826,7 +5919,7 @@
       "name": "issue.create",
       "prefix": "issue",
       "is_write": true,
-      "description": "Create a new Issue (write). Pass workspace_id plus the tracked work item fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new Issue (write). Pass workspace_id plus the tracked work item fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6027,7 +6120,7 @@
       "name": "issue.update",
       "prefix": "issue",
       "is_write": true,
-      "description": "Update the Issue (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use issue.outdate / issue.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the Issue (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use issue.outdate / issue.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6141,7 +6234,7 @@
       "name": "link_type.delete",
       "prefix": "link_type",
       "is_write": true,
-      "description": "Delete a tenant-wide link-type template (write, audited, admin only) \u2014 the MCP twin of DELETE /api/v1/link-type-defaults/{key}/. Only the tenant-wide default is deletable; drop a workspace override with link_type.reset instead.",
+      "description": "Delete a tenant-wide link-type template (write, audited, admin only) — the MCP twin of DELETE /api/v1/link-type-defaults/{key}/. Only the tenant-wide default is deletable; drop a workspace override with link_type.reset instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6441,6 +6534,17 @@
         "required": [
           "workspace_id"
         ]
+      }
+    },
+    {
+      "name": "memory.derivation_health",
+      "prefix": "memory",
+      "is_write": false,
+      "description": "Read memory derivation/index health (System-Admin): consolidation counters, last success/error, queue/SLO status, artifact index completeness, and retry capabilities. Unsupported/unknown fields are explicit (never invented). Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
       }
     },
     {
@@ -6799,6 +6903,34 @@
       }
     },
     {
+      "name": "memory.reconcile_artifact_index",
+      "prefix": "memory",
+      "is_write": true,
+      "description": "Trigger bounded artifact-index reconcile/reindex (System-Admin, superuser). dry_run scans only. Non-dry-run enqueues the existing reconcile task when possible and returns queued/accepted/rejected with reason; unsupported backends return explicit unsupported. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "default": false
+          },
+          "max_entities": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "async_mode": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      }
+    },
+    {
       "name": "memory.remember_interaction",
       "prefix": "memory",
       "is_write": true,
@@ -6826,6 +6958,17 @@
           "workspace_id",
           "interaction_text"
         ]
+      }
+    },
+    {
+      "name": "memory.retry_derivation",
+      "prefix": "memory",
+      "is_write": true,
+      "description": "Trigger memory derivation/consolidation retry (System-Admin). Capability-gated: returns accepted:false,status:unsupported when the active backend has no consolidation capability. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
       }
     },
     {
@@ -6933,7 +7076,7 @@
       "name": "metrics.catalog",
       "prefix": "metrics",
       "is_write": false,
-      "description": "List the available SE statistics (Issue #1265): for each metric the key, title, unit, calculation scope (workspace|tenant|artifact_type), query contract (source + accepted parameters), cost flag and default visibility. Pure metadata \u2014 no workspace and no computation required. Identical to GET /api/v1/metrics/catalog/.",
+      "description": "List the available SE statistics (Issue #1265): for each metric the key, title, unit, calculation scope (workspace|tenant|artifact_type), query contract (source + accepted parameters), cost flag and default visibility. Pure metadata — no workspace and no computation required. Identical to GET /api/v1/metrics/catalog/.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -6943,7 +7086,7 @@
       "name": "metrics.get",
       "prefix": "metrics",
       "is_write": false,
-      "description": "Read the values of the requested SE statistics for one workspace (Issue #1265). Reuses the cached computation; pass ``refresh=true`` to force an on-demand recompute of expensive coverage metrics. Response: {workspace_id, computed_at, timeframe, metrics: {<key>: {value, unit, scope, expensive, computed_at}}, unknown_keys: [...]}. Omit ``keys`` for every registered metric. Identical to GET /api/v1/metrics/?workspace_id=\u2026&keys=\u2026.",
+      "description": "Read the values of the requested SE statistics for one workspace (Issue #1265). Reuses the cached computation; pass ``refresh=true`` to force an on-demand recompute of expensive coverage metrics. Response: {workspace_id, computed_at, timeframe, metrics: {<key>: {value, unit, scope, expensive, computed_at}}, unknown_keys: [...]}. Omit ``keys`` for every registered metric. Identical to GET /api/v1/metrics/?workspace_id=…&keys=….",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7213,7 +7356,7 @@
       "name": "needs.accept_derived_requirements",
       "prefix": "needs",
       "is_write": true,
-      "description": "Persist the accepted drafts of a derive-requirements preview (write, audited). The MCP twin of POST /api/v1/needs/{id}/derive-requirements/accept/ (#1095, #1358): each draft becomes one child Requirement linked to the need through a 'derives-from' trace link and is born 'proposed' where the workspace's workflow supports it, so it lands in the pending-review queue. Send exactly the drafts you reviewed \u2014 the preview is re-derived nowhere. Body: {id, drafts: [{title, description, rationale, acceptance_criteria?, verification_method?}]}.",
+      "description": "Persist the accepted drafts of a derive-requirements preview (write, audited). The MCP twin of POST /api/v1/needs/{id}/derive-requirements/accept/ (#1095, #1358): each draft becomes one child Requirement linked to the need through a 'derives-from' trace link and is born 'proposed' where the workspace's workflow supports it, so it lands in the pending-review queue. Send exactly the drafts you reviewed — the preview is re-derived nowhere. Body: {id, drafts: [{title, description, rationale, acceptance_criteria?, verification_method?}]}.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7224,7 +7367,7 @@
           "drafts": {
             "type": "array",
             "minItems": 1,
-            "description": "The accepted drafts exactly as the preview returned them \u2014 a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
+            "description": "The accepted drafts exactly as the preview returned them — a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
             "items": {
               "type": "object",
               "properties": {
@@ -7349,7 +7492,7 @@
       "name": "needs.delete",
       "prefix": "needs",
       "is_write": true,
-      "description": "Soft-delete a StakeholderNeed (write) \u2014 the MCP twin of DELETE /api/v1/needs/{id}/. Alias of needs.outdate: the row is kept as outdated and needs.reactivate restores it.",
+      "description": "Soft-delete a StakeholderNeed (write) — the MCP twin of DELETE /api/v1/needs/{id}/. Alias of needs.outdate: the row is kept as outdated and needs.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7376,7 +7519,7 @@
       "name": "needs.derive_requirements",
       "prefix": "needs",
       "is_write": true,
-      "description": "Propose system requirement drafts for a StakeholderNeed (LLM). Synchronous \u2014 mode='preview' (default) returns drafts only; mode='write' persists each draft as a Requirement and links it back to the need via a 'derives-from' trace link. Equivalent to ai_derivation.derive_requirements_from_need (fix #112 \u2014 this tool used to dispatch an async task that sent the LLM only the need's UUID, persisted nothing, and had no reachable task-status endpoint).",
+      "description": "Propose system requirement drafts for a StakeholderNeed (LLM). Synchronous — mode='preview' (default) returns drafts only; mode='write' persists each draft as a Requirement and links it back to the need via a 'derives-from' trace link. Equivalent to ai_derivation.derive_requirements_from_need (fix #112 — this tool used to dispatch an async task that sent the LLM only the need's UUID, persisted nothing, and had no reachable task-status endpoint).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7394,7 +7537,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -7655,7 +7798,7 @@
           },
           "workspace_id": {
             "type": "string",
-            "description": "UUID of the workspace the permission row belongs to. Required so the admin-role check is narrowed to this workspace specifically (ToolRegistry resolves workspace-scoped roles from this param) \u2014 without it the check falls back to a tenant-wide role aggregate, letting an admin of any one workspace revoke rules in any other workspace of the same tenant."
+            "description": "UUID of the workspace the permission row belongs to. Required so the admin-role check is narrowed to this workspace specifically (ToolRegistry resolves workspace-scoped roles from this param) — without it the check falls back to a tenant-wide role aggregate, letting an admin of any one workspace revoke rules in any other workspace of the same tenant."
           }
         },
         "required": [
@@ -7737,7 +7880,7 @@
       "name": "preference.registry",
       "prefix": "preference",
       "is_write": false,
-      "description": "List every registered preference key (Plan C / Q1): for each the key, value type, default, allowed levels, combination mode (override|union), choices and the generic settings editor hint. Pure catalogue metadata \u2014 identical to the REST GET /api/v1/preference-values/registry/.",
+      "description": "List every registered preference key (Plan C / Q1): for each the key, value type, default, allowed levels, combination mode (override|union), choices and the generic settings editor hint. Pure catalogue metadata — identical to the REST GET /api/v1/preference-values/registry/.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -7747,7 +7890,7 @@
       "name": "preference.set",
       "prefix": "preference",
       "is_write": true,
-      "description": "Store (or reset) the caller's OWN user-level preference values. ``values`` maps preference keys to values; ``null`` resets a key at that level. Self-service: no user or workspace id is accepted \u2014 the caller's credential is the whole boundary. A workspace- or tenant-wide default is a governance write and lives on preference.set_default. Identical to the REST PATCH /api/v1/users/me/preference-values/.",
+      "description": "Store (or reset) the caller's OWN user-level preference values. ``values`` maps preference keys to values; ``null`` resets a key at that level. Self-service: no user or workspace id is accepted — the caller's credential is the whole boundary. A workspace- or tenant-wide default is a governance write and lives on preference.set_default. Identical to the REST PATCH /api/v1/users/me/preference-values/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8122,7 +8265,7 @@
           },
           "var_type": {
             "type": "string",
-            "description": "int | str | bool | json \u2014 only used when creating a name that has no factory entry yet (default 'str')."
+            "description": "int | str | bool | json — only used when creating a name that has no factory entry yet (default 'str')."
           },
           "description": {
             "type": "string",
@@ -8264,7 +8407,7 @@
           "drafts": {
             "type": "array",
             "minItems": 1,
-            "description": "The accepted drafts exactly as the preview returned them \u2014 a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
+            "description": "The accepted drafts exactly as the preview returned them — a non-empty list. Unknown keys inside an entry are rejected, like the REST route (#851).",
             "items": {
               "type": "object",
               "properties": {
@@ -8323,7 +8466,7 @@
       "name": "requirement.acceptance_criteria.check",
       "prefix": "requirement",
       "is_write": true,
-      "description": "Check off (or update) a single acceptance criterion by index (#1288) \u2014 sets `fulfilled` and/or `text` only.",
+      "description": "Check off (or update) a single acceptance criterion by index (#1288) — sets `fulfilled` and/or `text` only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8430,7 +8573,7 @@
       "name": "requirement.check_consistency",
       "prefix": "requirement",
       "is_write": false,
-      "description": "AI consistency check across a workspace's requirements. MCP-ONLY dispatch (#1362d): no REST endpoint starts this check \u2014 the asymmetry is deliberate and documented, not a missing route. Returns a task_id; poll it via requirement.check_consistency_status (MCP) or the existing REST poll route GET /api/v1/consistency-status/{task_id}/.",
+      "description": "AI consistency check across a workspace's requirements. MCP-ONLY dispatch (#1362d): no REST endpoint starts this check — the asymmetry is deliberate and documented, not a missing route. Returns a task_id; poll it via requirement.check_consistency_status (MCP) or the existing REST poll route GET /api/v1/consistency-status/{task_id}/.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8493,7 +8636,7 @@
           },
           "rationale": {
             "type": "string",
-            "description": "#871/#583: justification for the requirement (IEEE 29148 \u00a75.2.6)."
+            "description": "#871/#583: justification for the requirement (IEEE 29148 §5.2.6)."
           },
           "source": {
             "type": "string",
@@ -8580,7 +8723,7 @@
       "name": "requirement.delete",
       "prefix": "requirement",
       "is_write": true,
-      "description": "Soft-delete a requirement (write) \u2014 the MCP twin of DELETE /api/v1/requirements/{id}/. Alias of requirement.outdate: the backing service soft-deletes, so the row is kept as outdated and requirement.reactivate restores it.",
+      "description": "Soft-delete a requirement (write) — the MCP twin of DELETE /api/v1/requirements/{id}/. Alias of requirement.outdate: the backing service soft-deletes, so the row is kept as outdated and requirement.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8748,7 +8891,7 @@
       "name": "requirement.release",
       "prefix": "requirement",
       "is_write": true,
-      "description": "Release one requirement (write, audited) \u2014 the ADR-028 cascade's single-item case. Moves it into the workspace's release state (the state carrying state_meta.freeze_on_enter). Releasing an already released requirement is a no-op success (released=false). A non-releasable source state answers RELEASE_NOT_ALLOWED with the current/allowed states in the message; a cascade that cannot be run synchronously answers RELEASE_TOO_LARGE.",
+      "description": "Release one requirement (write, audited) — the ADR-028 cascade's single-item case. Moves it into the workspace's release state (the state carrying state_meta.freeze_on_enter). Releasing an already released requirement is a no-op success (released=false). A non-releasable source state answers RELEASE_NOT_ALLOWED with the current/allowed states in the message; a cascade that cannot be run synchronously answers RELEASE_TOO_LARGE.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8789,7 +8932,7 @@
       "name": "requirement.update",
       "prefix": "requirement",
       "is_write": true,
-      "description": "Update an existing requirement. Note: `status` is read-only (REQ-143) \u2014 the WorkflowEngine owns the lifecycle state; use the transitions endpoint to change it. `level` is read-only too (ADR-005) \u2014 it is derived from the hierarchy. `parent_id` moves the requirement in the hierarchy and re-derives `level`.",
+      "description": "Update an existing requirement. Note: `status` is read-only (REQ-143) — the WorkflowEngine owns the lifecycle state; use the transitions endpoint to change it. `level` is read-only too (ADR-005) — it is derived from the hierarchy. `parent_id` moves the requirement in the hierarchy and re-derives `level`.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8799,7 +8942,7 @@
           },
           "data": {
             "type": "object",
-            "description": "Fields to update. `status` is READ-ONLY (REQ-143) and ignored if present \u2014 the WorkflowEngine owns the lifecycle state; use the transitions endpoint instead. `level` is READ-ONLY and derived (ADR-005) and is rejected if supplied. `parent_id` re-parents the requirement and re-derives `level`.",
+            "description": "Fields to update. `status` is READ-ONLY (REQ-143) and ignored if present — the WorkflowEngine owns the lifecycle state; use the transitions endpoint instead. `level` is READ-ONLY and derived (ADR-005) and is rejected if supplied. `parent_id` re-parents the requirement and re-derives `level`.",
             "properties": {
               "title": {
                 "type": "string"
@@ -8812,7 +8955,7 @@
               },
               "rationale": {
                 "type": "string",
-                "description": "Justification for the requirement (IEEE 29148 \u00a75.2.6)."
+                "description": "Justification for the requirement (IEEE 29148 §5.2.6)."
               },
               "source": {
                 "type": "string",
@@ -8838,7 +8981,7 @@
                   "string",
                   "null"
                 ],
-                "description": "Artifact id of the new parent Requirement, or null to detach this requirement to the top of the cascade. Applied (ADR-005) \u2014 the derived `level` is recomputed for the moved requirement and everything below it."
+                "description": "Artifact id of the new parent Requirement, or null to detach this requirement to the top of the cascade. Applied (ADR-005) — the derived `level` is recomputed for the moved requirement and everything below it."
               },
               "level": {
                 "type": "integer",
@@ -8887,7 +9030,7 @@
       "name": "requirement.validate",
       "prefix": "requirement",
       "is_write": true,
-      "description": "AI validation of a requirement. MCP-ONLY (#1362d): this action has NO REST counterpart \u2014 there is no /api/v1/requirements/{id}/validate/ route, so do not probe for one. Requires a configured LLM provider and fails with LLM_NOT_CONFIGURED (JSON-RPC -32003) when none is available.",
+      "description": "AI validation of a requirement. MCP-ONLY (#1362d): this action has NO REST counterpart — there is no /api/v1/requirements/{id}/validate/ route, so do not probe for one. Requires a configured LLM provider and fails with LLM_NOT_CONFIGURED (JSON-RPC -32003) when none is available.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8927,7 +9070,7 @@
       "name": "requirement_bundle.compression_status",
       "prefix": "requirement_bundle",
       "is_write": false,
-      "description": "Poll the status of a task_id returned by requirement_bundle.export's mode='compressed' async branch (dispatched because 'async'=true was passed, or the bundle exceeded 50 items). Response shape: {\"task_id\": str, \"status\": str, \"text\": str|null, \"is_mock_fallback\": bool, \"provider\": str|null, \"error\": str|null, \"result\": dict|null}. 'status' is one of exactly: 'pending' (queued, not started), 'running' (worker started, may retry), 'done' (finished successfully - read 'text'), 'failed' (worker raised - read 'error'), 'not_found' (unknown, expired, or another tenant's task_id). 'text' carries the compressed bundle as a single-level field matching requirement_bundle.export's synchronous 'text', and is null unless status='done'. 'result' is the DEPRECATED raw Celery envelope ({\"result\": \"<text>\"}) that predates 'text'; it is still populated for backward compatibility but new clients must read 'text'. 'is_mock_fallback'=true means no real LLM ran and 'text' is a '[MOCK FALLBACK] '-prefixed placeholder. A task_id dispatched by a different tenant is deliberately indistinguishable from an unknown one \u2014 both report status='not_found'.",
+      "description": "Poll the status of a task_id returned by requirement_bundle.export's mode='compressed' async branch (dispatched because 'async'=true was passed, or the bundle exceeded 50 items). Response shape: {\"task_id\": str, \"status\": str, \"text\": str|null, \"is_mock_fallback\": bool, \"provider\": str|null, \"error\": str|null, \"result\": dict|null}. 'status' is one of exactly: 'pending' (queued, not started), 'running' (worker started, may retry), 'done' (finished successfully - read 'text'), 'failed' (worker raised - read 'error'), 'not_found' (unknown, expired, or another tenant's task_id). 'text' carries the compressed bundle as a single-level field matching requirement_bundle.export's synchronous 'text', and is null unless status='done'. 'result' is the DEPRECATED raw Celery envelope ({\"result\": \"<text>\"}) that predates 'text'; it is still populated for backward compatibility but new clients must read 'text'. 'is_mock_fallback'=true means no real LLM ran and 'text' is a '[MOCK FALLBACK] '-prefixed placeholder. A task_id dispatched by a different tenant is deliberately indistinguishable from an unknown one — both report status='not_found'.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9093,7 +9236,7 @@
       "name": "review.request_changes",
       "prefix": "review",
       "is_write": true,
-      "description": "Send an item currently awaiting review back to its workflow's initial state for rework, recording reason in the workflow history. Items not awaiting review are refused with a clear error instead of a self-transition. MCP-ONLY (#1356 addendum, #1362d): there is no REST endpoint or UI action for this decision \u2014 the UI offers approve/reject only, so do not probe for a 'request changes' REST route.",
+      "description": "Send an item currently awaiting review back to its workflow's initial state for rework, recording reason in the workflow history. Items not awaiting review are refused with a clear error instead of a self-transition. MCP-ONLY (#1356 addendum, #1362d): there is no REST endpoint or UI action for this decision — the UI offers approve/reject only, so do not probe for a 'request changes' REST route.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9112,7 +9255,7 @@
           },
           "expected_version": {
             "type": "integer",
-            "description": "Optional last-seen workflow revision of the item (CR-08) \u2014 a stale value is rejected with a version conflict."
+            "description": "Optional last-seen workflow revision of the item (CR-08) — a stale value is rejected with a version conflict."
           }
         },
         "required": [
@@ -9126,7 +9269,7 @@
       "name": "risk.create",
       "prefix": "risk",
       "is_write": true,
-      "description": "Create a new Risk (write). Pass workspace_id plus the project risk register entry fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new Risk (write). Pass workspace_id plus the project risk register entry fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9367,7 +9510,7 @@
       "name": "risk.update",
       "prefix": "risk",
       "is_write": true,
-      "description": "Update the Risk (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use risk.outdate / risk.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the Risk (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use risk.outdate / risk.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9646,7 +9789,7 @@
       "name": "suggestion.accept",
       "prefix": "suggestion",
       "is_write": true,
-      "description": "Accept an open suggestion: delegates to the existing per-kind domain path (for 'trace_link' the M2 confirm), then stamps the receipt accepted with a server-set decided_by/decided_at. Human-only by design (#1362b): deciding a suggestion is rejected with PERMISSION_DENIED for every agent principal (any reqlo_* API key) \u2014 an AI agent may not confirm a proposed trace link, neither its own nor another agent's. Fail-closed policy, not a defect: confirm from a human session (REST /api/v1/suggestions/{id}/accept/) instead.",
+      "description": "Accept an open suggestion: delegates to the existing per-kind domain path (for 'trace_link' the M2 confirm), then stamps the receipt accepted with a server-set decided_by/decided_at. Human-only by design (#1362b): deciding a suggestion is rejected with PERMISSION_DENIED for every agent principal (any reqlo_* API key) — an AI agent may not confirm a proposed trace link, neither its own nor another agent's. Fail-closed policy, not a defect: confirm from a human session (REST /api/v1/suggestions/{id}/accept/) instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9664,13 +9807,13 @@
       "name": "suggestion.capture",
       "prefix": "suggestion",
       "is_write": true,
-      "description": "Turn ONE user message into zero or more open suggestions \u2014 'text in, suggestions out' (ADR-032). The server redacts secrets, applies the rule filter, deduplicates (idempotency key, same message, recently rejected), runs ONE stateless LLM call and validates the answer through the same proposal gate as interview.formalize. Requires the workspace switch 'capture.enabled' (default off) and an API key granted the 'capture' right; plain text is never stored, only a redacted excerpt plus its hash. Returns {created, skipped:{duplicate,filtered,invalid,redacted}, request_id}. Nothing is created automatically \u2014 a human still accepts each suggestion.",
+      "description": "Turn ONE user message into zero or more open suggestions — 'text in, suggestions out' (ADR-032). The server redacts secrets, applies the rule filter, deduplicates (idempotency key, same message, recently rejected), runs ONE stateless LLM call and validates the answer through the same proposal gate as interview.formalize. Requires the workspace switch 'capture.enabled' (default off) and an API key granted the 'capture' right; plain text is never stored, only a redacted excerpt plus its hash. Returns {created, skipped:{duplicate,filtered,invalid,redacted}, request_id}. Nothing is created automatically — a human still accepts each suggestion.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspace_id": {
             "type": "string",
-            "description": "UUID of the target workspace. Mandatory \u2014 the server never guesses a workspace."
+            "description": "UUID of the target workspace. Mandatory — the server never guesses a workspace."
           },
           "text": {
             "type": "string",
@@ -9758,7 +9901,7 @@
       "name": "summary.get",
       "prefix": "summary",
       "is_write": false,
-      "description": "Read the last STORED AI summary state of one workspace (issue #1793), one payload per scope: {workspace_id, summary_kind, artifact_type, artifact_id, text, reason, stale, item_count, status, provider, model, token_usage, trigger, generated_at, updated_at}. Read-only and free \u2014 no provider call, ever. Without 'artifact_type'/'artifact_id' it returns every type roster the workspace has (result.summaries, result.count, result.truncated, result.limit); with 'artifact_type' it returns that type's state; with 'artifact_id' the stored artifact scope. Passing both is a VALIDATION_ERROR. A scope never summarised answers text=null, item_count=0, reason=null; 'stale' is true when the stored text is older than twice the workspace cadence (or the sweep is off), and 'reason' then reads 'stale'. The four values of 'reason' are 'budget_exhausted', 'provider_unavailable', 'stale' and 'disabled' \u2014 a degradation is NOT an error.",
+      "description": "Read the last STORED AI summary state of one workspace (issue #1793), one payload per scope: {workspace_id, summary_kind, artifact_type, artifact_id, text, reason, stale, item_count, status, provider, model, token_usage, trigger, generated_at, updated_at}. Read-only and free — no provider call, ever. Without 'artifact_type'/'artifact_id' it returns every type roster the workspace has (result.summaries, result.count, result.truncated, result.limit); with 'artifact_type' it returns that type's state; with 'artifact_id' the stored artifact scope. Passing both is a VALIDATION_ERROR. A scope never summarised answers text=null, item_count=0, reason=null; 'stale' is true when the stored text is older than twice the workspace cadence (or the sweep is off), and 'reason' then reads 'stale'. The four values of 'reason' are 'budget_exhausted', 'provider_unavailable', 'stale' and 'disabled' — a degradation is NOT an error.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9784,7 +9927,7 @@
       "name": "summary.refresh",
       "prefix": "summary",
       "is_write": true,
-      "description": "Run one summary scope NOW (write, issue #1793). Pass exactly one of 'artifact_type' (type roster) or 'artifact_id' (that artifact's on-demand summary). A manual run bypasses the workspace cadence but keeps every spend brake: ARTIFACT_SUMMARY_ENABLED, the summary-only day budget, the configured agent key and the min-interval throttle \u2014 a refused run answers 'outcome'='skipped:<reason>' with the stored state instead of an error. A type roster answers the same payload as summary.get plus 'outcome' (summarized|skipped:<reason>|failed); 'artifact_id' answers the artifact.summary payload (cache-backed, nothing persisted). Costs at most one LLM call, and the shared 'artifact_summary' rate scope applies to both transports.",
+      "description": "Run one summary scope NOW (write, issue #1793). Pass exactly one of 'artifact_type' (type roster) or 'artifact_id' (that artifact's on-demand summary). A manual run bypasses the workspace cadence but keeps every spend brake: ARTIFACT_SUMMARY_ENABLED, the summary-only day budget, the configured agent key and the min-interval throttle — a refused run answers 'outcome'='skipped:<reason>' with the stored state instead of an error. A type roster answers the same payload as summary.get plus 'outcome' (summarized|skipped:<reason>|failed); 'artifact_id' answers the artifact.summary payload (cache-backed, nothing persisted). Costs at most one LLM call, and the shared 'artifact_summary' rate scope applies to both transports.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9934,7 +10077,7 @@
       "name": "test.delete",
       "prefix": "test",
       "is_write": true,
-      "description": "Soft-delete a TestCase (write) \u2014 the MCP twin of DELETE /api/v1/test-cases/{id}/. Alias of test.outdate: the row is kept as outdated and test.reactivate restores it.",
+      "description": "Soft-delete a TestCase (write) — the MCP twin of DELETE /api/v1/test-cases/{id}/. Alias of test.outdate: the row is kept as outdated and test.reactivate restores it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9961,7 +10104,7 @@
       "name": "test.derive_from_requirement",
       "prefix": "test",
       "is_write": true,
-      "description": "SysEng 2.0 N5: propose a TestCase draft (title, description, steps) for a Requirement via the LLM adapter. mode='preview' (default) returns the draft only \u2014 marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists it as a TestCase and links it back to the requirement via a 'verifies' trace link.",
+      "description": "SysEng 2.0 N5: propose a TestCase draft (title, description, steps) for a Requirement via the LLM adapter. mode='preview' (default) returns the draft only — marked `ephemeral: true`, persists nothing; mode='write' (canonical persistence path) persists it as a TestCase and links it back to the requirement via a 'verifies' trace link.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9975,7 +10118,7 @@
               "preview",
               "write"
             ],
-            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) \u2014 nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
+            "description": "'preview' (default) returns drafts only and marks the response `ephemeral: true` (#1358) — nothing is persisted. 'write' is the canonical persistence path: it persists the drafts (seeded as 'proposed' where the workspace's workflow supports it) and creates the corresponding trace link(s)."
           },
           "policy": {
             "type": "string",
@@ -9995,7 +10138,7 @@
       "name": "test.get",
       "prefix": "test",
       "is_write": false,
-      "description": "Fetch a single TestCase by ID. The returned 'status' is the lifecycle state: draft|ready|approved|deprecated, or 'outdated' for a soft-deleted test case. Change it via review/workflow transitions, not test.update. 'execution_status' is the MANUAL Passed/Failed/Not Run annotation stored in the artifact's custom_fields; it is NOT the run outcome. Recording a result with test.run_report_results does not write it \u2014 the last-run outcome lives on TestRunResult (read it with test.run_get), and test.run_list / workspace.get_context derive their pass/fail counts from the most recent result.",
+      "description": "Fetch a single TestCase by ID. The returned 'status' is the lifecycle state: draft|ready|approved|deprecated, or 'outdated' for a soft-deleted test case. Change it via review/workflow transitions, not test.update. 'execution_status' is the MANUAL Passed/Failed/Not Run annotation stored in the artifact's custom_fields; it is NOT the run outcome. Recording a result with test.run_report_results does not write it — the last-run outcome lives on TestRunResult (read it with test.run_get), and test.run_list / workspace.get_context derive their pass/fail counts from the most recent result.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10203,7 +10346,7 @@
       "name": "test.run_list",
       "prefix": "test",
       "is_write": false,
-      "description": "List the TestRuns of a workspace, most recent first (read). #1080: the TestRun entity used to be reachable over MCP only by an id the caller already held (test.run_get) \u2014 a run created by CI or by another agent was invisible, while GET /api/v1/test-runs/ listed it. Each row carries 'status' \u2014 in_progress|passed|failed|partial|closed, the four-phase lifecycle's observable axis \u2014 plus 'result_summary' (total/passed/failed/blocked/not_run) and 'finished_at' (null while the run is still in_progress). Use test.run_get for the per-result rows.",
+      "description": "List the TestRuns of a workspace, most recent first (read). #1080: the TestRun entity used to be reachable over MCP only by an id the caller already held (test.run_get) — a run created by CI or by another agent was invisible, while GET /api/v1/test-runs/ listed it. Each row carries 'status' — in_progress|passed|failed|partial|closed, the four-phase lifecycle's observable axis — plus 'result_summary' (total/passed/failed/blocked/not_run) and 'finished_at' (null while the run is still in_progress). Use test.run_get for the per-result rows.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10238,7 +10381,7 @@
       "name": "test.run_report_results",
       "prefix": "test",
       "is_write": true,
-      "description": "Add result(s) to a TestRun (write, audited). Honours the four-phase lifecycle: results are upserted per (run, test_case), and the run's aggregate 'status' is then re-derived \u2014 in_progress while any result is still not_run, then passed (all passed) / failed (any failed) / partial (any blocked). A run explicitly finalised as 'closed' by test.run_complete keeps that status; its result rows are still recorded. A single result object is accepted in place of a one-element array. This writes the run's TestRunResult rows only: the TestCase's own 'execution_status' (test.get) is a separate manual annotation and stays unchanged, while run_list/workspace.get_context count pass/fail from the latest result.",
+      "description": "Add result(s) to a TestRun (write, audited). Honours the four-phase lifecycle: results are upserted per (run, test_case), and the run's aggregate 'status' is then re-derived — in_progress while any result is still not_run, then passed (all passed) / failed (any failed) / partial (any blocked). A run explicitly finalised as 'closed' by test.run_complete keeps that status; its result rows are still recorded. A single result object is accepted in place of a one-element array. This writes the run's TestRunResult rows only: the TestCase's own 'execution_status' (test.get) is a separate manual annotation and stays unchanged, while run_list/workspace.get_context count pass/fail from the latest result.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10282,7 +10425,7 @@
       "name": "test.run_update",
       "prefix": "test",
       "is_write": true,
-      "description": "Update TestRun metadata (write, audited): name, ci_job_id and/or tested_artifact_version. Omitted fields keep their current value. The run's lifecycle status and recorded results are NOT editable \u2014 finish a run with test.run_complete.",
+      "description": "Update TestRun metadata (write, audited): name, ci_job_id and/or tested_artifact_version. Omitted fields keep their current value. The run's lifecycle status and recorded results are NOT editable — finish a run with test.run_complete.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10315,7 +10458,7 @@
       "name": "test.update",
       "prefix": "test",
       "is_write": true,
-      "description": "Update TestCase fields including execution_status (write, audited). NOTE: the 'status' key here is the EXECUTION status (Passed|Failed|Not Run) \u2014 not the lifecycle status returned by test.get/test.query (draft|ready|approved|deprecated). Prefer the explicit 'execution_status' key; move the lifecycle state with the review/workflow transition tools instead.",
+      "description": "Update TestCase fields including execution_status (write, audited). NOTE: the 'status' key here is the EXECUTION status (Passed|Failed|Not Run) — not the lifecycle status returned by test.get/test.query (draft|ready|approved|deprecated). Prefer the explicit 'execution_status' key; move the lifecycle state with the review/workflow transition tools instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10425,7 +10568,7 @@
       "name": "test_plan.create",
       "prefix": "test_plan",
       "is_write": true,
-      "description": "Create a new Test Plan (write). Pass workspace_id plus the test strategy object fields flat at the top level of params \u2014 this tool does NOT take a nested `data` object.",
+      "description": "Create a new Test Plan (write). Pass workspace_id plus the test strategy object fields flat at the top level of params — this tool does NOT take a nested `data` object.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10608,7 +10751,7 @@
       "name": "test_plan.update",
       "prefix": "test_plan",
       "is_write": true,
-      "description": "Update the Test Plan (write). Only the fields you send are changed; they are passed flat at the top level of `params` \u2014 this tool does NOT take a nested `data` object. `status` is workflow-managed: use test_plan.outdate / test_plan.reactivate or the REST workflow transitions endpoint instead.",
+      "description": "Update the Test Plan (write). Only the fields you send are changed; they are passed flat at the top level of `params` — this tool does NOT take a nested `data` object. `status` is workflow-managed: use test_plan.outdate / test_plan.reactivate or the REST workflow transitions endpoint instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10684,7 +10827,7 @@
       "name": "tool.list_groups",
       "prefix": "tool",
       "is_write": false,
-      "description": "List every MCP tool group with its tool count. Always visible, never narrowed by an API key's tool_groups curation \u2014 call it to discover which group names exist before configuring a key's tool_groups list. Counts are the full registry totals, NOT the subset tools/list returns for your role, key scope and tool_groups curation \u2014 that list may be smaller (or empty for a group you cannot use). Note that tool_groups only changes what tools/list advertises; every tool your role and key scope permit stays callable by name.",
+      "description": "List every MCP tool group with its tool count. Always visible, never narrowed by an API key's tool_groups curation — call it to discover which group names exist before configuring a key's tool_groups list. Counts are the full registry totals, NOT the subset tools/list returns for your role, key scope and tool_groups curation — that list may be smaller (or empty for a group you cannot use). Note that tool_groups only changes what tools/list advertises; every tool your role and key scope permit stays callable by name.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -10734,7 +10877,7 @@
       "name": "traceability.coverage",
       "prefix": "traceability",
       "is_write": false,
-      "description": "Workspace-wide coverage summary (issue #410). ``kind`` selects the report: 'verification' (default) is the Requirement-to-TestCase coverage \u2014 total / covered / uncovered counts and the covered percentage for every Requirement in the workspace, with optional ``artifact_type`` / ``link_type`` filters and ``include_outdated``. Response: result.total/result.covered/result.uncovered/result.percentage. 'validation' (#878) is the StakeholderNeed counterpart: a need counts as validated when at least one incoming 'validates' link comes from a live TestCase that counts as evidence. Response: result.kind='validation' plus total/covered/percentage/uncovered_need_ids. Answers 'what is the V&V status of this workspace?' in one call, unlike ``context.test_coverage`` which covers a single Requirement.",
+      "description": "Workspace-wide coverage summary (issue #410). ``kind`` selects the report: 'verification' (default) is the Requirement-to-TestCase coverage — total / covered / uncovered counts and the covered percentage for every Requirement in the workspace, with optional ``artifact_type`` / ``link_type`` filters and ``include_outdated``. Response: result.total/result.covered/result.uncovered/result.percentage. 'validation' (#878) is the StakeholderNeed counterpart: a need counts as validated when at least one incoming 'validates' link comes from a live TestCase that counts as evidence. Response: result.kind='validation' plus total/covered/percentage/uncovered_need_ids. Answers 'what is the V&V status of this workspace?' in one call, unlike ``context.test_coverage`` which covers a single Requirement.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10806,7 +10949,7 @@
       "name": "traceability.delete_link",
       "prefix": "traceability",
       "is_write": true,
-      "description": "Delete one TraceLink by id (write, audited). A link carrying inline anchors refuses with CONFLICT ANCHORS_PRESENT and the anchor count in details until the caller repeats the call with the exact confirm_anchor_count. An AI agent may not delete a proposed link (PERMISSION_DENIED) \u2014 a human has to confirm or discard it.",
+      "description": "Delete one TraceLink by id (write, audited). A link carrying inline anchors refuses with CONFLICT ANCHORS_PRESENT and the anchor count in details until the caller repeats the call with the exact confirm_anchor_count. An AI agent may not delete a proposed link (PERMISSION_DENIED) — a human has to confirm or discard it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10888,7 +11031,7 @@
       "name": "traceability.query_links",
       "prefix": "traceability",
       "is_write": false,
-      "description": "Enumerate the TraceLinks of a whole workspace, in creation order, page by page (issue #1098). Counterpart to traceability.query, which requires an artifact_id and only answers 'what links does this artifact have' \u2014 this answers 'list every link in the workspace', i.e. the MCP form of GET /api/v1/tracelinks/?workspace_id=. Read-only. Returns real stored Artifact ids as strings (id, source_id, target_id, link_type, version, created_at, ...), so a source_id/target_id can be fed straight back into traceability.query.",
+      "description": "Enumerate the TraceLinks of a whole workspace, in creation order, page by page (issue #1098). Counterpart to traceability.query, which requires an artifact_id and only answers 'what links does this artifact have' — this answers 'list every link in the workspace', i.e. the MCP form of GET /api/v1/tracelinks/?workspace_id=. Read-only. Returns real stored Artifact ids as strings (id, source_id, target_id, link_type, version, created_at, ...), so a source_id/target_id can be fed straight back into traceability.query.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10918,7 +11061,7 @@
       "name": "traceability.suggest_links",
       "prefix": "traceability",
       "is_write": true,
-      "description": "SysEng 2.0 N3 (first stage): run the SE-Auditor for a workspace, filter findings that name a missing trace link (TRACE-P1/-P1b/-P2), rank each finding's deterministic candidate pool via the LLM adapter (mock by default), and PERSIST the top-ranked candidate as an open 'trace_link' suggestion (a real, still-unconfirmed M2 proposal TraceLink) plus a durable inbox receipt a human accepts via suggestion.accept. One run leaves exactly one open suggestion per distinct edge; a repeated run dedups on the link edge. Production is agent/API-key only \u2014 a human trigger fails closed. No pgvector/embedding search is performed. The synchronous run takes ~94.5 s on a large workspace: pass 'async'=true to dispatch it to a Celery worker and get a 'task_id' instead (poll it via 'traceability.suggest_links_status').",
+      "description": "SysEng 2.0 N3 (first stage): run the SE-Auditor for a workspace, filter findings that name a missing trace link (TRACE-P1/-P1b/-P2), rank each finding's deterministic candidate pool via the LLM adapter (mock by default), and PERSIST the top-ranked candidate as an open 'trace_link' suggestion (a real, still-unconfirmed M2 proposal TraceLink) plus a durable inbox receipt a human accepts via suggestion.accept. One run leaves exactly one open suggestion per distinct edge; a repeated run dedups on the link edge. Execution requires workspace write access: authorized human REST/UI sessions and supported agent/API-key producer contexts may trigger it, while suggestion acceptance/rejection remains human-only. No pgvector/embedding search is performed. The synchronous run takes ~94.5 s on a large workspace: pass 'async'=true to dispatch it to a Celery worker and get a 'task_id' instead (poll it via 'traceability.suggest_links_status').",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -10948,7 +11091,7 @@
       "name": "traceability.suggest_links_status",
       "prefix": "traceability",
       "is_write": false,
-      "description": "Poll the status of a task_id returned by traceability.suggest_links with 'async'=true. Read-only. Response shape: {'task_id': str, 'status': str, 'result': dict|null, 'error': str|null}. 'status' is one of exactly: 'pending' (queued, not started), 'running' (worker started), 'done' (finished \u2014 'result' carries the same suggestion payload the synchronous call returns), 'failed' (worker raised \u2014 read 'error'), 'not_found' (unknown, expired, or another tenant's task_id). A task_id dispatched by a different tenant is deliberately indistinguishable from an unknown one \u2014 both report status='not_found'. Polling never re-runs the computation or creates a second job.",
+      "description": "Poll the status of a task_id returned by traceability.suggest_links with 'async'=true. Read-only. Response shape: {'task_id': str, 'status': str, 'result': dict|null, 'error': str|null}. 'status' is one of exactly: 'pending' (queued, not started), 'running' (worker started), 'done' (finished — 'result' carries the same suggestion payload the synchronous call returns), 'failed' (worker raised — read 'error'), 'not_found' (unknown, expired, or not owned by the polling caller). Status polling is caller-bound: the dispatch records tenant + dispatching user_id, and a foreign tenant or different caller receives the same 'not_found' response as an unknown task_id (ADR-03, no existence leak). Polling never re-runs the computation or creates a second job.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11105,7 +11248,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Active workspace preset. NOTE: no longer authoritative for the Approver-role gate \u2014 AuthorizationService.assign_role now resolves the workspace's real preset tier itself, straight from the database, and ignores any value supplied here. Kept for backward compatibility with existing callers only."
+            "description": "Active workspace preset. NOTE: no longer authoritative for the Approver-role gate — AuthorizationService.assign_role now resolves the workspace's real preset tier itself, straight from the database, and ignores any value supplied here. Kept for backward compatibility with existing callers only."
           }
         },
         "required": [
@@ -11319,7 +11462,7 @@
           },
           "next_action": {
             "type": "string",
-            "description": "Required. Where to continue \u2014 the resume hint."
+            "description": "Required. Where to continue — the resume hint."
           },
           "title": {
             "type": "string",
@@ -11350,7 +11493,7 @@
       "name": "work_item.create",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Create a WorkItem inside a document (write). A work item is the explicit, queryable work state of the Loom (progress, blocked reason, resume hint, heartbeat) \u2014 not conversation memory, which stays in memory.*. The local identifier WI-NNN and the initial workflow state are assigned server-side. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Create a WorkItem inside a document (write). A work item is the explicit, queryable work state of the Loom (progress, blocked reason, resume hint, heartbeat) — not conversation memory, which stays in memory.*. The local identifier WI-NNN and the initial workflow state are assigned server-side. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11440,7 +11583,7 @@
       "name": "work_item.delete",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Soft-delete a WorkItem (write) \u2014 the MCP twin of DELETE /api/v1/work-items/{id}/. Alias of work_item.outdate: the row is retained as outdated and work_item.reactivate restores it. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Soft-delete a WorkItem (write) — the MCP twin of DELETE /api/v1/work-items/{id}/. Alias of work_item.outdate: the row is retained as outdated and work_item.reactivate restores it. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11475,7 +11618,7 @@
       "name": "work_item.outdate",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Soft-delete a WorkItem (write). The row is retained and marked outdated by the workflow engine (it is not removed); trace links, revisions and audit history are preserved. It is hidden from default work_item.query results \u2014 use include_outdated=true to find it and work_item.reactivate to restore it. Mirrors DELETE /api/v1/work-items/{id}/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Soft-delete a WorkItem (write). The row is retained and marked outdated by the workflow engine (it is not removed); trace links, revisions and audit history are preserved. It is hidden from default work_item.query results — use include_outdated=true to find it and work_item.reactivate to restore it. Mirrors DELETE /api/v1/work-items/{id}/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11540,7 +11683,7 @@
       "name": "work_item.reactivate",
       "prefix": "work_item",
       "is_write": true,
-      "description": "Undo a WorkItem's soft-delete (write). Restores the workflow state the item held throughout \u2014 soft delete is an orthogonal flag, not a state \u2014 so a finished item comes back finished. Mirrors POST /api/v1/work-items/{id}/reactivate/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Undo a WorkItem's soft-delete (write). Restores the workflow state the item held throughout — soft delete is an orthogonal flag, not a state — so a finished item comes back finished. Mirrors POST /api/v1/work-items/{id}/reactivate/. Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11576,7 +11719,7 @@
       "name": "work_item.resume",
       "prefix": "work_item",
       "is_write": false,
-      "description": "Return the document's newest checkpoint and every open work item, sorted by (ordinal, id) (read-only). This is the single call an agent without repo access needs to answer 'where do I continue?' \u2014 Loom's explicit work state, not conversation memory (memory.*). Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
+      "description": "Return the document's newest checkpoint and every open work item, sorted by (ordinal, id) (read-only). This is the single call an agent without repo access needs to answer 'where do I continue?' — Loom's explicit work state, not conversation memory (memory.*). Loom work state ('where the work stands', explicit and queryable) is not conversation memory ('what was said', memory.*/Honcho); memory is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11780,7 +11923,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "name": {
             "type": "string",
@@ -11808,7 +11951,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "from_state": {
             "type": "string",
@@ -11856,7 +11999,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "state": {
             "type": "string",
@@ -11884,7 +12027,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "from_state": {
             "type": "string",
@@ -11907,7 +12050,7 @@
       "name": "workflow_default.get",
       "prefix": "workflow_default",
       "is_write": false,
-      "description": "Read one tenant-wide global workflow default (read-only, admin only). Tenant-wide admin configuration, not a workspace resource. Mirrors GET /api/v1/workflow-defaults/{item_type}/{preset}/. An uninitialised pair answers the empty graph with initialized=false \u2014 that is not an error; an unknown item_type is NOT_FOUND. Requires an unfenced ADMIN-tier API key: a key fenced to specific workspaces is denied because this call names no workspace (the same fail-closed rule as REST's workspace fence).",
+      "description": "Read one tenant-wide global workflow default (read-only, admin only). Tenant-wide admin configuration, not a workspace resource. Mirrors GET /api/v1/workflow-defaults/{item_type}/{preset}/. An uninitialised pair answers the empty graph with initialized=false — that is not an error; an unknown item_type is NOT_FOUND. Requires an unfenced ADMIN-tier API key: a key fenced to specific workspaces is denied because this call names no workspace (the same fail-closed rule as REST's workspace fence).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11917,7 +12060,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           }
         },
         "required": [
@@ -11940,7 +12083,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           }
         },
         "required": [
@@ -11963,7 +12106,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           }
         }
       }
@@ -11972,7 +12115,7 @@
       "name": "workflow_default.update_state",
       "prefix": "workflow_default",
       "is_write": true,
-      "description": "Rename a state and/or toggle its freeze_on_enter flag on the global workflow default (write, admin only). Tenant-wide admin configuration, propagated to every workspace on the default. Mirrors PATCH /api/v1/workflow-defaults/{item_type}/{preset}/states/{state}/ \u2014 at least one of new_name / freeze_on_enter is required, and both may be sent in one call. Requires an unfenced ADMIN-tier API key: a key fenced to specific workspaces is denied because this call names no workspace (the same fail-closed rule as REST's workspace fence).",
+      "description": "Rename a state and/or toggle its freeze_on_enter flag on the global workflow default (write, admin only). Tenant-wide admin configuration, propagated to every workspace on the default. Mirrors PATCH /api/v1/workflow-defaults/{item_type}/{preset}/states/{state}/ — at least one of new_name / freeze_on_enter is required, and both may be sent in one call. Requires an unfenced ADMIN-tier API key: a key fenced to specific workspaces is denied because this call names no workspace (the same fail-closed rule as REST's workspace fence).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -11982,7 +12125,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "state": {
             "type": "string",
@@ -12021,7 +12164,7 @@
           },
           "preset": {
             "type": "string",
-            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters \u2014 the store's column width)."
+            "description": "Preset key the definition is keyed by, e.g. 'ccb_approval', 'extended' or 'document_default' (at most 32 characters — the store's column width)."
           },
           "from_state": {
             "type": "string",
@@ -12242,7 +12385,7 @@
       "name": "workspace.get_context",
       "prefix": "workspace",
       "is_write": false,
-      "description": "Return a workspace status summary for agent orientation. Response: result.workspace_context = {tenant_id, user_id, active_roles (roles resolved for the calling API key), workspace_id}. If workspace_id is given, additionally: preset (active rigor preset name), preset_features (dict of enabled feature flags for the preset), change_reason_policy, terminology (dev_mode/se_mode label profile), and open_requirements_count (Requirements with status != 'approved' in the workspace). ``depth`` (summary|normal|full, default summary) also adds entity counts: requirements, architecture, tests, risks. ``include_outdated`` (default false) includes outdated items in those counts. ``role`` is an optional label echoed back for prompt-shaping by the caller \u2014 it never filters the returned data.",
+      "description": "Return a workspace status summary for agent orientation. Response: result.workspace_context = {tenant_id, user_id, active_roles (roles resolved for the calling API key), workspace_id}. If workspace_id is given, additionally: preset (active rigor preset name), preset_features (dict of enabled feature flags for the preset), change_reason_policy, terminology (dev_mode/se_mode label profile), and open_requirements_count (Requirements with status != 'approved' in the workspace). ``depth`` (summary|normal|full, default summary) also adds entity counts: requirements, architecture, tests, risks. ``include_outdated`` (default false) includes outdated items in those counts. ``role`` is an optional label echoed back for prompt-shaping by the caller — it never filters the returned data.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -12307,7 +12450,7 @@
       "name": "workspace.llm_system_prompt",
       "prefix": "workspace",
       "is_write": false,
-      "description": "Render a natural-language system prompt for AI-agent session start, built from the same entity data as ``workspace.get_context`` (active requirements, architecture elements, test coverage). Response: result.system_prompt (str). Read-only \u2014 does not persist or mutate anything. ``role`` is echoed as a text label only (\"Du bist als {role} unterwegs\") and never filters the underlying data.",
+      "description": "Render a natural-language system prompt for AI-agent session start, built from the same entity data as ``workspace.get_context`` (active requirements, architecture elements, test coverage). Response: result.system_prompt (str). Read-only — does not persist or mutate anything. ``role`` is echoed as a text label only (\"Du bist als {role} unterwegs\") and never filters the underlying data.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -12351,7 +12494,7 @@
       "name": "workspace.rebuild_context_graph",
       "prefix": "workspace",
       "is_write": true,
-      "description": "Queue an asynchronous rebuild of a workspace's Context Graph (write, audited, ADMIN-tier API key + admin role). The MCP twin of POST /api/v1/workspaces/{id}/context-graph-settings/rebuild/ ('Rebuild now'). Requires an existing settings row \u2014 enable the feature first; the rebuild itself runs in a Celery worker.",
+      "description": "Queue an asynchronous rebuild of a workspace's Context Graph (write, audited, ADMIN-tier API key + admin role). The MCP twin of POST /api/v1/workspaces/{id}/context-graph-settings/rebuild/ ('Rebuild now'). Requires an existing settings row — enable the feature first; the rebuild itself runs in a Celery worker.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -12369,7 +12512,7 @@
       "name": "workspace.resolve_references",
       "prefix": "workspace",
       "is_write": false,
-      "description": "Resolve a batch of human-readable artifact references \u2014 local uids like 'REQ-L1-007', 'NEED-003', 'ARCH-001' \u2014 to their entities within one workspace (issue #17). Built for coding agents and CI gates that work with ids from commit messages, specs and prompts instead of UUIDs: loading the full context of every REQ a commit names is one call. Response: result.resolved = {reference: {id, artifact_type, title, description, status}} \u2014 one entry per reference that matched, keyed by the reference as given \u2014 and result.not_found = [reference, ...] for the rest. Unknown, malformed, foreign-workspace and foreign-tenant references are all reported as not_found (they are never a 500 and never leak existence). Matching is on the entity's local uid within the given workspace only; a same-named id in another workspace is not resolvable. At most 50 references per call. Read-only.",
+      "description": "Resolve a batch of human-readable artifact references — local uids like 'REQ-L1-007', 'NEED-003', 'ARCH-001' — to their entities within one workspace (issue #17). Built for coding agents and CI gates that work with ids from commit messages, specs and prompts instead of UUIDs: loading the full context of every REQ a commit names is one call. Response: result.resolved = {reference: {id, artifact_type, title, description, status}} — one entry per reference that matched, keyed by the reference as given — and result.not_found = [reference, ...] for the rest. Unknown, malformed, foreign-workspace and foreign-tenant references are all reported as not_found (they are never a 500 and never leak existence). Matching is on the entity's local uid within the given workspace only; a same-named id in another workspace is not resolvable. At most 50 references per call. Read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -12450,7 +12593,7 @@
       "name": "workspace.set_tiers",
       "prefix": "workspace",
       "is_write": true,
-      "description": "Replace the whole tier ladder of a workspace (write, audited, ADMIN-tier API key; the service itself requires the admin role). The MCP twin of PUT /api/v1/workspaces/{id}/tiers/: ``tiers`` is the complete ordered ladder \u2014 an entry missing from the list is REMOVED, and removing a tier still referenced by a requirement is refused unless the entry carries ``merge_into``.",
+      "description": "Replace the whole tier ladder of a workspace (write, audited, ADMIN-tier API key; the service itself requires the admin role). The MCP twin of PUT /api/v1/workspaces/{id}/tiers/: ``tiers`` is the complete ordered ladder — an entry missing from the list is REMOVED, and removing a tier still referenced by a requirement is refused unless the entry carries ``merge_into``.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -12505,7 +12648,7 @@
       "name": "workspace.update",
       "prefix": "workspace",
       "is_write": true,
-      "description": "Update workspace metadata (write, audited, ADMIN-tier API key). The MCP twin of PATCH /api/v1/workspaces/{id}/: only the parameters you send are written, so an omitted key keeps its stored value (the REST PATCH's partial semantics). ``expected_version`` is the caller's last-seen ``version`` \u2014 a stale value answers CONFLICT and nothing is written. The lifecycle toggle REST accepts on the same route (``is_active``) is NOT part of this tool: use workspace.close / workspace.reactivate, which is the service path REST routes it to as well. Returns the updated workspace.",
+      "description": "Update workspace metadata (write, audited, ADMIN-tier API key). The MCP twin of PATCH /api/v1/workspaces/{id}/: only the parameters you send are written, so an omitted key keeps its stored value (the REST PATCH's partial semantics). ``expected_version`` is the caller's last-seen ``version`` — a stale value answers CONFLICT and nothing is written. The lifecycle toggle REST accepts on the same route (``is_active``) is NOT part of this tool: use workspace.close / workspace.reactivate, which is the service path REST routes it to as well. Returns the updated workspace.",
       "inputSchema": {
         "type": "object",
         "properties": {

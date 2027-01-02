@@ -24,6 +24,31 @@ export interface ArtifactVectorDiagnostic {
   reason: string;
 }
 
+export interface ArtifactIndexCompleteness {
+  backend?: string;
+  supported?: boolean;
+  applicable?: boolean;
+  complete?: boolean | null;
+  exact?: boolean;
+  indexed_count?: number | null;
+  total_count?: number | null;
+  canonical_count?: number | null;
+  eligible_count?: number | null;
+  missing_count?: number | null;
+  unindexable_count?: number | null;
+  extra_count?: number | null;
+  drift_count?: number | null;
+  drift?: boolean | null;
+  sparse_ready?: boolean | null;
+  last_reconcile_at?: string | null;
+  last_reconcile_status?: string | null;
+  partial_reason?: string | null;
+  reasons?: string[];
+  checked_at?: string;
+  error?: string | null;
+  last_run?: Record<string, unknown> | null;
+}
+
 export interface ArtifactVectorSettings {
   /** Stored selector override; `null` means "the env var wins". */
   vector_backend: string | null;
@@ -33,6 +58,27 @@ export interface ArtifactVectorSettings {
   available_backends: string[];
   backends: Record<string, BackendSettingsBlock>;
   diagnostic: ArtifactVectorDiagnostic;
+  /** Recorded index completeness snapshot (#2738/#2751). */
+  index_completeness?: ArtifactIndexCompleteness;
+}
+
+export interface ArtifactIndexReconcileRequest {
+  dry_run?: boolean;
+  max_entities?: number;
+  workspace_id?: string | null;
+  async_mode?: boolean;
+}
+
+export interface ArtifactIndexReconcileResponse {
+  accepted: boolean;
+  status: string;
+  reason?: string;
+  detail?: string;
+  backend?: string;
+  dry_run?: boolean;
+  task_id?: string;
+  max_entities?: number;
+  report?: Record<string, unknown>;
 }
 
 export interface ArtifactVectorSettingsUpdate {
@@ -51,5 +97,13 @@ export const artifactVectorSettingsApi = {
   },
   async reset(): Promise<ArtifactVectorSettings> {
     return apiClient.post<ArtifactVectorSettings>("/system/artifact-vector-settings/reset/", {});
+  },
+  async reconcile(
+    payload: ArtifactIndexReconcileRequest = {}
+  ): Promise<ArtifactIndexReconcileResponse> {
+    return apiClient.post<ArtifactIndexReconcileResponse>(
+      "/system/artifact-vector-settings/reconcile/",
+      payload
+    );
   },
 };

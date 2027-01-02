@@ -62,8 +62,13 @@ from uuid import UUID
 from django.core.cache import cache
 
 from application.audit_service import AuditFindingView, AuditService
-from application.base import ServiceBase, require_producer_context
-from auth_tenancy.context import AuthContext
+from application.base import (
+    PermissionDeniedError,
+    ProducerContextRequiredError,
+    ServiceBase,
+    is_producer_context,
+)
+from auth_tenancy.context import AuthContext, AuthMethod
 from traceability.audit import AuditScope
 from traceability.audit.registry import TRACE_P1, TRACE_P1B, TRACE_P2
 
@@ -77,6 +82,13 @@ logger = logging.getLogger(__name__)
 _SUPPORTED_RULE_IDS = frozenset({TRACE_P1, TRACE_P1B, TRACE_P2})
 
 _DEFAULT_MAX_CANDIDATES = 5
+
+#: Stable producer label for runs started by a human in the product UI/REST API.
+SUGGEST_LINKS_PRODUCER = "traceability.suggest_links"
+
+#: Principal kinds admitted by the explicit suggestion-execution policy (#2733).
+PRINCIPAL_KIND_AGENT_API_KEY = "agent_api_key"
+PRINCIPAL_KIND_HUMAN = "human"
 
 #: Cache key prefix for the async dispatch ownership record (issue #1197).
 #: Mirrors ``_CONSISTENCY_TASK_TENANT_CACHE_PREFIX`` (requirement_service) and
@@ -251,6 +263,131 @@ class SuggestLinksResult:
         }
 
 
+@dataclass(frozen=True)
+class SuggestLinksPolicyDecision:
+    """Pure result of evaluating the link-suggestion execution policy.
+
+    ``principal_kind`` is populated for recognized human/API-key principals even
+    when the decision is denied, so transports can map a human RBAC failure to
+    403 and a missing/invalid producer credential to the producer conflict.
+    """
+
+    allowed: bool
+    principal_kind: str | None
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class SuggestLinksExecution:
+    """Authorized execution facts handed to persistence/provenance code."""
+
+    principal_kind: str
+    producer: str
+
+
+def evaluate_suggest_links_policy(
+    ctx: AuthContext | None,
+) -> SuggestLinksPolicyDecision:
+    """Evaluate who may trigger ``traceability.suggest_links`` (#2733).
+
+    The capability is intentionally broader than the old agent-only producer
+    gate, but it is not anonymous:
+
+    * a valid write-capable agent/author API-key context remains accepted;
+    * an authenticated human bearer/session context is accepted only when its
+      resolved workspace roles permit ``Operation.WRITE`` (editor/admin);
+    * viewers, system contexts and malformed/legacy API-key contexts are denied.
+
+    The function performs no persistence and never mutates *ctx*. The API-key
+    branch delegates to :func:`application.base.is_producer_context`, preserving
+    the existing key-scope/actor checks. Human workspace roles are resolved by
+    the transport auth seam; this policy evaluates the same immutable snapshot
+    the REST/MCP RBAC gates use.
+    """
+    if not isinstance(ctx, AuthContext):
+        return SuggestLinksPolicyDecision(
+            allowed=False,
+            principal_kind=None,
+            reason="An authenticated AuthContext is required for link suggestions.",
+        )
+
+    if ctx.auth_method == AuthMethod.API_KEY or ctx.api_key_id is not None:
+        if is_producer_context(ctx):
+            return SuggestLinksPolicyDecision(
+                allowed=True,
+                principal_kind=PRINCIPAL_KIND_AGENT_API_KEY,
+            )
+        return SuggestLinksPolicyDecision(
+            allowed=False,
+            principal_kind=PRINCIPAL_KIND_AGENT_API_KEY,
+            reason=(
+                "Link suggestions require a write-capable agent/author API-key "
+                "context with a valid api_key_id."
+            ),
+        )
+
+    is_human_bearer = (
+        ctx.auth_method == AuthMethod.BEARER_TOKEN
+        and ctx.api_key_id is None
+        and ctx.user_id is not None
+        and ctx.user_id != UUID(int=0)
+    )
+    if is_human_bearer:
+        from auth_tenancy.services.authorization import (
+            AuthorizationService,
+            Operation,
+        )
+
+        rbac = AuthorizationService().decide_access(
+            ctx.active_roles, Operation.WRITE
+        )
+        if rbac.allow:
+            return SuggestLinksPolicyDecision(
+                allowed=True,
+                principal_kind=PRINCIPAL_KIND_HUMAN,
+            )
+        return SuggestLinksPolicyDecision(
+            allowed=False,
+            principal_kind=PRINCIPAL_KIND_HUMAN,
+            reason=(
+                "Link suggestions persist reviewable proposals and require "
+                f"workspace write access; {rbac.decision_reason}."
+            ),
+        )
+
+    return SuggestLinksPolicyDecision(
+        allowed=False,
+        principal_kind=None,
+        reason=(
+            "Link suggestions require either an authorized human bearer "
+            "context or a supported agent/API-key service context."
+        ),
+    )
+
+
+def authorize_suggest_links_execution(
+    ctx: AuthContext | None,
+) -> SuggestLinksExecution:
+    """Authorize a trigger and return its explicit provenance classification."""
+    decision = evaluate_suggest_links_policy(ctx)
+    if decision.allowed and decision.principal_kind is not None and ctx is not None:
+        if decision.principal_kind == PRINCIPAL_KIND_AGENT_API_KEY:
+            producer = ctx.agent_label or SUGGEST_LINKS_PRODUCER
+        else:
+            producer = SUGGEST_LINKS_PRODUCER
+        return SuggestLinksExecution(
+            principal_kind=decision.principal_kind,
+            producer=producer,
+        )
+
+    if decision.principal_kind == PRINCIPAL_KIND_HUMAN:
+        raise PermissionDeniedError(decision.reason)
+    raise ProducerContextRequiredError(
+        decision.reason
+        or "A supported link-suggestion execution context is required."
+    )
+
+
 class TraceabilitySuggestService(ServiceBase):
     """Single-Entry-Point facade for the N3 ``traceability.suggest_links`` copilot.
 
@@ -293,13 +430,12 @@ class TraceabilitySuggestService(ServiceBase):
             SuggestLinksResponseError: The provider returned non-JSON content.
         """
         self._set_tenant_context(ctx)
-        # ADR-019 Decision 3/4, Zusage 7(f) (WP5): this run now PERSISTS a
-        # ``trace_link`` suggestion per distinct edge, so it is a
-        # production and must run under an agent/API-key context. A human
-        # bearer trigger is refused fail-closed (→ REST 409 /
-        # MCP PRODUCER_CONTEXT_REQUIRED) *before* the auditor or the provider
-        # is ever contacted — no unstamped, unreviewed proposal (001-09).
-        require_producer_context(ctx)
+        # Issue #2733: the production gate is now an explicit execution policy
+        # shared by REST, MCP and the async worker. It still fails closed, but
+        # admits an authorized human workspace editor/admin in addition to the
+        # original agent/API-key service context. Authorization happens before
+        # the auditor or provider is contacted.
+        execution = authorize_suggest_links_execution(ctx)
 
         # ADR-019 WP5/O7: audit the *confirmed* trace state. This run persists
         # a ``trace_link`` proposal per finding below; without this the
@@ -390,7 +526,7 @@ class TraceabilitySuggestService(ServiceBase):
         # B-02); the full ranked list stays in ``Suggestion.payload``. A
         # repeated run dedups on the edge in the adapter (O7) instead of
         # hard-failing on ``uq_tracelink_edge`` and reuses the open receipt.
-        self._persist_suggestions(suggestions, workspace_id, ctx)
+        self._persist_suggestions(suggestions, workspace_id, ctx, execution)
 
         return SuggestLinksResult(
             tier=report.tier,
@@ -412,6 +548,7 @@ class TraceabilitySuggestService(ServiceBase):
         suggestions: list[LinkSuggestion],
         workspace_id: str | UUID,
         ctx: AuthContext,
+        execution: SuggestLinksExecution,
     ) -> None:
         """Persist the top-ranked candidate of every finding as a suggestion.
 
@@ -425,15 +562,26 @@ class TraceabilitySuggestService(ServiceBase):
         ``source_id``/``target_id`` are the real candidate ids; the adapter
         re-validates the pair through the existing domain path (``payload`` is
         untrusted, ADR-019 Decision 7).
+
+        Issue #2733: *execution* is the already-evaluated capability policy.
+        Its grant lets the same receipt path serve a human UI trigger without
+        weakening the generic SuggestionService producer gate for other kinds.
         """
-        from application.suggestion_service import SuggestionService
+        from application.suggestion_service import (
+            SuggestionProductionGrant,
+            SuggestionService,
+        )
 
         if not suggestions:
             return
-        # One producer label for the whole run; a blank agent label falls back
-        # to the producing service name.
-        producer = ctx.agent_label or "traceability.suggest_links"
-        service = SuggestionService()
+        grant = SuggestionProductionGrant(
+            kind="trace_link",
+            workspace_id=UUID(str(workspace_id)),
+            principal_kind=execution.principal_kind,
+            producer=execution.producer,
+        )
+        service = SuggestionService(production_grant=grant)
+        producer = execution.producer
         for suggestion in suggestions:
             top = suggestion.ranked_candidates[0]
             service.propose(
@@ -469,12 +617,13 @@ class TraceabilitySuggestService(ServiceBase):
         unchanged — the worker executes the same :meth:`suggest_links`, which
         now persists a suggestion per eligible finding (ADR-019 WP5).
 
-        Production runs only in an agent/API-key context: the guard below fails
-        a human bearer trigger closed (→ 409) *before* anything is enqueued, so
-        no doomed job is dispatched. The worker rebuilds the same agent context
-        from the propagated ``api_key_id`` (the credential itself never crosses
-        the queue boundary). A repeated dispatch dedups on the trace-link edge
-        in the adapter (O7), so it does not create duplicate proposals.
+        The shared execution policy accepts both authorized human workspace
+        editors/admins and agent/API-key service contexts, and fails closed
+        *before* anything is enqueued. The worker rebuilds an API-key context
+        from the propagated ``api_key_id`` or a human workspace context from
+        ``user_id`` plus current workspace roles; no credential crosses the
+        queue boundary. A repeated dispatch dedups on the trace-link edge in the
+        adapter (O7), so it does not create duplicate proposals.
 
         Returns:
             The ``task_id`` string on success, or ``AsyncTaskDispatcher``'s
@@ -482,10 +631,9 @@ class TraceabilitySuggestService(ServiceBase):
             dict when no broker is configured (REST/MCP answer 503).
         """
         self._set_tenant_context(ctx)
-        # ADR-019 001-09: production is agent/API-key only. Refuse a human
-        # trigger here (not only inside the worker) so the caller gets a clean
-        # 409 instead of a task that is guaranteed to fail.
-        require_producer_context(ctx)
+        # Issue #2733: authorize before enqueueing so an unauthorized caller
+        # gets a clean 403/409 instead of a task that fails in the worker.
+        execution = authorize_suggest_links_execution(ctx)
 
         from application.tasks import run_traceability_suggest_links
         from llm_adapter.dispatcher import AsyncTaskDispatcher
@@ -498,6 +646,15 @@ class TraceabilitySuggestService(ServiceBase):
             if scopes
             else None
         )
+        # Only identity *ids* cross the queue boundary (never a credential).
+        # Agent/API-key runs rebuild from the key; human UI runs rebuild current
+        # workspace roles from the user id and are re-authorized in the worker.
+        worker_kwargs: dict[str, str] = {}
+        if ctx.api_key_id is not None:
+            worker_kwargs["api_key_id"] = str(ctx.api_key_id)
+        else:
+            worker_kwargs["user_id"] = str(ctx.user_id)
+
         dispatch = AsyncTaskDispatcher().dispatch_task(
             run_traceability_suggest_links,
             args=[
@@ -507,20 +664,20 @@ class TraceabilitySuggestService(ServiceBase):
                 tier,
                 max_candidates,
             ],
-            # Only the key *id* crosses the queue boundary (never the secret);
-            # the worker looks the key up under the propagated tenant and
-            # rebuilds the agent AuthContext from it (fail-closed otherwise).
-            kwargs={"api_key_id": str(ctx.api_key_id)},
+            kwargs=worker_kwargs,
         )
 
         if isinstance(dispatch, str):
-            # ADR-03: Celery's result backend has no concept of tenant, so a
-            # task_id alone would let any authenticated user in any tenant poll
-            # another tenant's suggestions. Record the dispatcher's tenant and
-            # enforce it on every poll.
+            # ADR-03 + issue #2733: Celery's result backend has no concept of
+            # tenant or caller, so record both and enforce them on every poll.
+            # Legacy string records remain tenant-only for rolling compatibility.
             cache.set(
                 f"{_TASK_TENANT_CACHE_PREFIX}:{dispatch}",
-                str(ctx.tenant_id),
+                {
+                    "tenant_id": str(ctx.tenant_id),
+                    "user_id": str(ctx.user_id),
+                    "principal_kind": execution.principal_kind,
+                },
                 _TASK_TENANT_TTL_SECONDS,
             )
 
@@ -547,8 +704,8 @@ class TraceabilitySuggestService(ServiceBase):
 
         from llm_adapter.dispatcher import AsyncTaskDispatcher
 
-        owning_tenant_id = cache.get(f"{_TASK_TENANT_CACHE_PREFIX}:{task_id}")
-        if owning_tenant_id is None or owning_tenant_id != str(ctx.tenant_id):
+        owner = cache.get(f"{_TASK_TENANT_CACHE_PREFIX}:{task_id}")
+        if not self._task_owner_allows(owner, ctx):
             return {
                 "task_id": task_id,
                 "status": "not_found",
@@ -563,6 +720,24 @@ class TraceabilitySuggestService(ServiceBase):
             "result": status.result,
             "error": status.error,
         }
+
+    @staticmethod
+    def _task_owner_allows(owner: Any, ctx: AuthContext) -> bool:
+        """Return whether *owner* permits *ctx* to poll a dispatched task.
+
+        New records are ``{"tenant_id", "user_id", ...}`` and bind the task to
+        both tenant and dispatching caller. Legacy records are a bare tenant id
+        string; they remain pollable by any same-tenant caller until their TTL
+        expires so a rolling deploy does not lose in-flight tasks.
+        """
+        if owner is None:
+            return False
+        if isinstance(owner, dict):
+            return (
+                owner.get("tenant_id") == str(ctx.tenant_id)
+                and owner.get("user_id") == str(ctx.user_id)
+            )
+        return owner == str(ctx.tenant_id)
 
     # ------------------------------------------------------------------
     # Internal — deterministic candidate search (no embeddings/pgvector)

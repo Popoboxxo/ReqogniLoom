@@ -321,6 +321,10 @@ from memory.backends import (
     _scope_filter,
     _score_from_distance,
     _tenant_context,
+    build_derivation_slo,
+    default_slo_thresholds,
+    orm_scope_owners,
+    orm_scope_stats,
     register_memory_backend,
 )
 from memory.honcho_provider_hooks import _MAX_PAGE_SIZE, HonchoProviderHooksMixin
@@ -906,6 +910,25 @@ def _unit_count(value: Any) -> int | None:
     return value if value >= 0 else None
 
 
+def _queue_accounting_gap(
+    total: int | None,
+    completed: int | None,
+    in_progress: int | None,
+    pending: int | None,
+) -> bool | None:
+    """Shared #1052 work-unit accounting rule (``_queue_gap`` + SLO block).
+
+    Returns ``True`` ONLY when all four counters are readable non-negative
+    ints and ``total > completed + in_progress + pending`` (units vanished
+    without completing); ``False`` for a balanced queue; ``None`` when any
+    counter is unreadable, so callers never turn missing data into a proof of
+    failure (or of health).
+    """
+    if None in (total, completed, in_progress, pending):
+        return None
+    return total > completed + in_progress + pending
+
+
 def _context_field(context: Any, name: str) -> Any:
     """Read one field from a ``peer.context`` result, whatever shape it has.
 
@@ -1054,9 +1077,19 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
         summaries=True,
         webhooks=True,
         external_store=True,
+        # #2728: stats are served from the local compensated mirror through
+        # the stats contract; #2732: queue_status/_derivation_probe feed the
+        # backend-neutral SLO block.
+        admin_stats=True,
+        derivation_slo=True,
         max_query_chars=2000,
         max_ask_query_chars=10000,
     )
+
+    #: The local ``MemoryEntry`` table is a MIRROR of the Honcho engine, not
+    #: the source of truth, so admin list/projection reads are mirror-derived
+    #: and must be labelled as such (#2728).
+    admin_read_source = "mirror"
 
     # -- provider hooks (implementation lives in HonchoProviderHooksMixin) --
     def webhook_route(self) -> str | None:
@@ -1687,6 +1720,26 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
                 **_scope_filter(scope, scope_id), superseded_by__isnull=True
             ).count()
 
+    def scope_stats(self, tenant_id: UUID, scope: str, scope_id: UUID):
+        """Stats from the local MIRROR (source ``mirror``, #2728).
+
+        Honcho's verified ``honcho-ai==2.5.1`` surface exposes no tenant/peer
+        aggregate endpoint for counts, last activity or contributors, so the
+        compensated local mirror is the only backend-neutral source. It is
+        labelled ``mirror`` (never ``engine``): an entry written outside
+        ReqogniLoom or left without its mirror row is not counted here.
+        """
+        return orm_scope_stats(tenant_id, scope, scope_id, source="mirror")
+
+    def list_scope_owners(self, tenant_id: UUID, scope: str) -> list[UUID]:
+        """Distinct owners of live mirrored rows in *scope* (#2728).
+
+        Owner DISCOVERY is mirror-derived for the same reason as
+        :meth:`scope_stats`; counts for each owner still go through
+        :meth:`count`.
+        """
+        return orm_scope_owners(tenant_id, scope)
+
     def delete_entry(self, tenant_id: UUID, entry_id: MemoryEntryId) -> bool:
         """Delete the local mirror row AND its Honcho conclusion.
 
@@ -2067,6 +2120,12 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
         Best-effort, never raises. Counters absent on an older SDK report as
         ``None``; ``error_ratio`` is derived only when processed/errored (or
         total/failed) are readable, so a missing signal is never a fake zero.
+
+        #2732 additions (all best-effort, never invented): ``gap`` is the
+        shared #1052 accounting result (``True``/``False``/``None``), and
+        ``last_success_at``/``last_error_at`` are read from whichever
+        timestamp attribute the SDK/server actually exposes; an absent
+        attribute stays ``None``.
         """
         try:
             queue = self._ensure_client(tenant_id).queue_status(observer=peer_id)
@@ -2093,6 +2152,7 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
         ratio = None
         if processed is not None and processed > 0 and errored is not None:
             ratio = round(errored / processed, 4)
+        gap = _queue_accounting_gap(total, completed, in_progress, pending)
         return {
             "available": True,
             "total": total,
@@ -2102,8 +2162,23 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
             "processed": processed,
             "errored": errored,
             "error_ratio": ratio,
+            "gap": gap,
             "last_error": _get("last_error", "last_error_message"),
             "last_error_class": _get("last_error_class", "error_type"),
+            # Honcho's verified 2.5.1 surface does not document these fields;
+            # the names are read defensively so a newer server that publishes
+            # them flows through without a code change (F9: absent -> None).
+            "last_success_at": _engine_created_at(
+                _get(
+                    "last_success_at",
+                    "last_completed_at",
+                    "last_processed_at",
+                    "succeeded_at",
+                )
+            ),
+            "last_error_at": _engine_created_at(
+                _get("last_error_at", "last_failed_at", "errored_at", "failed_at")
+            ),
             "retry_count": _unit_count(_get("retry_count", "retries")),
         }
 
@@ -2149,7 +2224,8 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
             )
             return False
 
-        if None in (total, completed, in_progress, pending):
+        gap = _queue_accounting_gap(total, completed, in_progress, pending)
+        if gap is None:
             logger.warning(
                 "honcho memory: queue_status returned unusable counters for "
                 "tenant=%s peer=%s (total=%s completed=%s in_progress=%s "
@@ -2161,7 +2237,100 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
             )
             return False
 
-        return total > completed + in_progress + pending
+        return gap
+
+    def derivation_slo(self, tenant_id: UUID | None = None):
+        """Tenant-scoped derivation/queue SLO snapshot (#2732).
+
+        Scope-less call (``tenant_id is None``, the unauthenticated health
+        surface) returns the CAPABILITY snapshot only: Honcho can derive and
+        expose queue metrics, but every counter stays null because the SDK
+        client is bound to a tenant workspace and the health surface has no
+        tenant. With a tenant, the real best-effort values come from
+        :meth:`queue_diagnostics` (one ``queue_status`` call). The derivation
+        status here is intentionally only ``failed`` (provable #1052 queue
+        gap) or ``unknown`` (scope-less: per-scope ``ok``/``none`` truth lives
+        on the digest probe) -- it never claims ``ok`` without a scope.
+        """
+        if tenant_id is None:
+            return build_derivation_slo(
+                supported=True,
+                source="capability",
+                derivation_status=getattr(self, "derivation_status", "unknown"),
+                queue_status="unknown",
+                detail=(
+                    "scope-less capability snapshot; tenant-scoped queue "
+                    "metrics require a tenant context"
+                ),
+            )
+
+        diagnostics = self.queue_diagnostics(tenant_id, None)
+        if not diagnostics.get("available"):
+            return build_derivation_slo(
+                supported=True,
+                source="engine_queue",
+                derivation_status="unknown",
+                queue_status="unknown",
+                last_error_class=diagnostics.get("error") or None,
+                detail="queue_status probe unavailable",
+            )
+
+        gap = diagnostics.get("gap")
+        error_rate = diagnostics.get("error_ratio")
+        pending = diagnostics.get("pending")
+        in_progress = diagnostics.get("in_progress")
+        depth = (
+            pending + in_progress
+            if isinstance(pending, int) and isinstance(in_progress, int)
+            else None
+        )
+        derivation_status = "failed" if gap is True else "unknown"
+        thresholds = default_slo_thresholds()
+
+        if gap is True:
+            queue_status = "failed"
+        elif (
+            error_rate is not None
+            and error_rate > thresholds["queue_error_rate"]
+        ):
+            queue_status = "degraded"
+        elif any(
+            diagnostics.get(key) is not None
+            for key in ("processed", "errored", "pending", "total")
+        ):
+            queue_status = "ok"
+        else:
+            # Endpoint answered but exposed none of the counters (older SDK).
+            queue_status = "unknown"
+
+        return build_derivation_slo(
+            supported=True,
+            source="engine_queue",
+            derivation_status=derivation_status,
+            queue_status=queue_status,
+            thresholds=thresholds,
+            last_success_at=diagnostics.get("last_success_at"),
+            last_error_at=diagnostics.get("last_error_at"),
+            last_error=(
+                str(diagnostics["last_error"])[:500]
+                if diagnostics.get("last_error") is not None
+                else None
+            ),
+            last_error_class=(
+                str(diagnostics["last_error_class"])[:200]
+                if diagnostics.get("last_error_class") is not None
+                else None
+            ),
+            queue_error_rate=error_rate,
+            queue_depth=depth,
+            queue_processed=diagnostics.get("processed"),
+            queue_errored=diagnostics.get("errored"),
+            queue_pending=pending,
+            queue_in_progress=in_progress,
+            queue_total=diagnostics.get("total"),
+            queue_completed=diagnostics.get("completed"),
+            detail="",
+        )
 
     def _derivation_probe(
         self, tenant_id: UUID, scope: str, scope_id: UUID

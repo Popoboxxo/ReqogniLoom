@@ -9,12 +9,14 @@ facade (ADR-01 — no direct model/RuleEngine access in the view).
 
   POST /api/v1/workspaces/<workspace_id>/traceability/suggest-links/
        Run the SE-Auditor, filter findings that name a missing trace link
-       (TRACE-P1/-P1b/-P2), and rank each finding's deterministic candidate
-       pool via the LLM adapter (mock by default). Read-only / advisory —
-       nothing is persisted, and every returned finding/candidate reference
-       is resolved against the real audit run and the real candidate search
-       (see TraceabilitySuggestService's referential-integrity guarantee).
-       No pgvector / embedding dependency anywhere in this codepath (§3.2
+       (TRACE-P1/-P1b/-P2), rank each finding's deterministic candidate pool
+       via the LLM adapter (mock by default), and persist the top candidate as
+       an open reviewable trace_link suggestion. Every returned
+       finding/candidate reference is resolved against the real audit run and
+       the real candidate search (see TraceabilitySuggestService's
+       referential-integrity guarantee); humans still accept/reject the
+       persisted suggestions through the separate suggestion endpoints. No
+       pgvector / embedding dependency anywhere in this codepath (§3.2
        first-stage acceptance criterion). Optional query params: ``scope``
        (document|project|global, default: project) and
        ``scope_artifact_id`` (required when scope=document).
@@ -84,9 +86,9 @@ class WorkspaceTraceabilitySuggestLinksView(APIView):
     """POST /api/v1/workspaces/<workspace_id>/traceability/suggest-links/ — SysEng 2.0 N3.
 
     Runs the SE-Auditor (Phase 3) and ranks plausible link targets for
-    missing-link findings via the LLM adapter. Advisory only — no data is
-    mutated; individual findings are still fixed through the existing
-    ``audit/remediate/`` Adopt-Workflow.
+    missing-link findings via the LLM adapter. The run creates open suggestions
+    and proposal links, but does not confirm them; humans decide each one via
+    the existing suggestion accept/reject endpoints.
     """
 
     @extend_schema(
@@ -133,8 +135,9 @@ class WorkspaceTraceabilitySuggestLinksView(APIView):
             404: OpenApiResponse(description="Workspace not in the caller's tenant."),
             409: OpenApiResponse(
                 description=(
-                    "PRODUCER_CONTEXT_REQUIRED — a human-bearer trigger may not "
-                    "write an unstamped suggestion (ADR-019)."
+                    "PRODUCER_CONTEXT_REQUIRED — the context is neither an "
+                    "authorized human workspace writer nor a supported "
+                    "agent/API-key producer."
                 )
             ),
             502: OpenApiResponse(description="LLM_OUTPUT_INVALID."),
@@ -183,11 +186,10 @@ class WorkspaceTraceabilitySuggestLinksView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
         except ProducerContextRequiredError as exc:
-            # ADR-019 Decision 3/4 + 001-09 (WP5): since the run persists a
-            # suggestion per finding, the human-bearer REST trigger is out of
-            # MVP scope and refused fail-closed (409) instead of writing an
-            # unstamped proposal. Must be caught before the generic
-            # ValidationError branch (it is a subclass).
+            # Invalid/unsupported service or API-key producer context. An
+            # authorized human writer is admitted by the shared policy and
+            # reaches the service; this remains fail-closed for every other
+            # non-writing context. Must precede ValidationError (subclass).
             return Response(
                 build_error_response(
                     "PRODUCER_CONTEXT_REQUIRED", lang, message=str(exc)
@@ -234,10 +236,12 @@ class TraceabilitySuggestLinksStatusView(APIView):
          "result": dict|null,   # SuggestLinksResult.to_dict() when done
          "error": str|null}     # worker exception when failed
 
-    An unknown/expired or foreign-tenant ``task_id`` reports
-    ``status="not_found"`` (ADR-03) rather than 403/404, so a cross-tenant
-    probe cannot learn "this task_id exists but isn't mine". Polling never
-    re-runs the computation and never creates a second job.
+    Caller-binding (ADR-03): the dispatch records the owning tenant and the
+    dispatching ``user_id``. An unknown/expired ``task_id``, a foreign-tenant
+    poll, or a same-tenant poll by a different caller all report
+    ``status="not_found"`` rather than 403/404, so a probe cannot learn
+    "this task_id exists but isn't mine". Polling never re-runs the
+    computation and never creates a second job.
     """
 
     @extend_schema(

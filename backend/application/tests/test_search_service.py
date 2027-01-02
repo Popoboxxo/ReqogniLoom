@@ -1681,7 +1681,8 @@ class TestFinalizeHits:
                 side_effect=lambda page_hits, **_: page_hits,
             ),
         ):
-            return _finalize_hits(hits, **defaults)
+            page_hits, total_count, _facets = _finalize_hits(hits, **defaults)
+            return page_hits, total_count
 
     def test_ordering_uses_fusion_score_when_present(self):
         """A fused hit is ordered by internal fusion_score, not by its
@@ -1751,7 +1752,7 @@ class TestFinalizeHits:
                 side_effect=lambda page_hits, **_: page_hits,
             ) as annotate,
         ):
-            page_hits, total_count = _finalize_hits(
+            page_hits, total_count, _facets = _finalize_hits(
                 hits,
                 page=1,
                 limit=2,
@@ -1763,5 +1764,7 @@ class TestFinalizeHits:
         assert total_count == 3
         assert len(page_hits) == 2
         annotate.assert_called_once()
+        # #2741: status is annotated for the filtered candidate set (needed by
+        # the status filter and facets), not only the page slice.
         annotated_ids = [h.id for h in annotate.call_args.args[0]]
-        assert annotated_ids == ["id-1", "id-2"]
+        assert annotated_ids == ["id-1", "id-2", "id-3"]

@@ -114,7 +114,7 @@ graph TD
 
     subgraph L3["Layer 3 — Integration (transport only)"]
         REST["REST API<br/>DRF, 20+ ViewSets/APIViews<br/>JWT Auth + OpenAPI"]
-        MCP["MCP Server<br/>JSON-RPC 2.0<br/>52 tool-group prefixes, 381 tools"]
+        MCP["MCP Server<br/>JSON-RPC 2.0<br/>52 tool-group prefixes, 385 tools"]
     end
 
     subgraph L2["Layer 2 — Application (Single Entry Point, ADR-01)"]

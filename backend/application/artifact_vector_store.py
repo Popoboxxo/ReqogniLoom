@@ -37,10 +37,14 @@ accepted from a caller.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import Any
 from uuid import UUID
 
-from application.vector_backends import register_write_store_factory
+from application.vector_backends import (
+    register_index_inspector_factory,
+    register_write_store_factory,
+)
 from application.vector_write_store import VectorRecord
 from persistence.qdrant_config import (
     QDRANT_DISTANCE_ATTRS,
@@ -456,7 +460,181 @@ class QdrantWriteStore:
         )
 
 
+class QdrantIndexInspector:
+    """Read-only Qdrant inspection behind the neutral completeness contract.
+
+    Issue #2738: the completeness SLO and the reconcile planner need, per
+    workspace collection, the exact point-id/payload set (to compute the
+    missing/drifted gap), a cheap point count and the sparse-vector readiness
+    the hybrid query depends on. This class is the ONLY place that knows the
+    physical v2 collection name and the Qdrant scroll/count/get_collection
+    calls -- the neutral :mod:`application.artifact_index_completeness` service
+    speaks only primitive tuples.
+
+    Like :class:`QdrantWriteStore`, ``client``/``config`` are test seams and
+    ``qdrant_client`` is imported lazily, so importing this module stays safe
+    without the optional package.
+    """
+
+    name = "qdrant"
+
+    #: Scroll page size; one page is one Qdrant round trip.
+    DEFAULT_SCROLL_BATCH = 512
+
+    def __init__(
+        self,
+        client: Any = None,
+        *,
+        config: QdrantConfig | None = None,
+    ) -> None:
+        self._client = client
+        self._config = config
+
+    def _client_or_build(self) -> Any:
+        if self._client is None:
+            from qdrant_client import QdrantClient  # lazy: optional dependency
+
+            config = self._config or resolve_artifact_qdrant_config()
+            self._client = QdrantClient(
+                url=config.base_url,
+                api_key=config.api_key,
+                timeout=config.timeout,
+                prefer_grpc=config.prefer_grpc,
+            )
+        return self._client
+
+    def _config_or_resolve(self) -> QdrantConfig:
+        if self._config is None:
+            self._config = resolve_artifact_qdrant_config()
+        return self._config
+
+    def collection_name(self, tenant_id: UUID | str, workspace_id: UUID | str) -> str:
+        """Physical versioned artifact collection for one workspace."""
+        config = self._config_or_resolve()
+        return build_collection_name(
+            config.collection_prefix,
+            tenant_id,
+            workspace_id=workspace_id,
+            scope="workspace",
+            artifacts=True,
+            version=ARTIFACT_COLLECTION_VERSION,
+        )
+
+    def collection_exists(self, tenant_id: UUID | str, workspace_id: UUID | str) -> bool:
+        """Whether the physical collection exists (never raises for a miss)."""
+        name = self.collection_name(tenant_id, workspace_id)
+        return bool(self._client_or_build().collection_exists(name))
+
+    def points_count_metadata(
+        self, tenant_id: UUID | str, workspace_id: UUID | str
+    ) -> int | None:
+        """Approximate point count from collection metadata, or ``None``.
+
+        ``points_count`` is Qdrant's eventually-consistent metadata counter;
+        the exact gap computation uses :meth:`iter_points` instead.
+        """
+        name = self.collection_name(tenant_id, workspace_id)
+        try:
+            info = self._client_or_build().get_collection(collection_name=name)
+        except Exception:  # noqa: BLE001 - inspection must stay best-effort
+            return None
+        value = getattr(info, "points_count", None)
+        return int(value) if value is not None else None
+
+    def count_points_exact(
+        self, tenant_id: UUID | str, workspace_id: UUID | str
+    ) -> int:
+        """Exact point count via the count API."""
+        name = self.collection_name(tenant_id, workspace_id)
+        response = self._client_or_build().count(collection_name=name, exact=True)
+        return int(getattr(response, "count", 0) or 0)
+
+    def sparse_ready(
+        self, tenant_id: UUID | str, workspace_id: UUID | str
+    ) -> bool | None:
+        """Whether the collection declares the ``bm25`` sparse vector.
+
+        Returns ``None`` when the collection cannot be read (unknown), so the
+        caller can distinguish "not configured" (``False``) from "probe
+        failed" (``None``).
+        """
+        name = self.collection_name(tenant_id, workspace_id)
+        try:
+            info = self._client_or_build().get_collection(collection_name=name)
+        except Exception:  # noqa: BLE001 - best-effort diagnostic
+            return None
+        params = getattr(getattr(info, "config", None), "params", None)
+        sparse_vectors = getattr(params, "sparse_vectors", None) or {}
+        return SPARSE_VECTOR_NAME in sparse_vectors
+
+    def collection_overview(
+        self, tenant_id: UUID | str, workspace_id: UUID | str
+    ) -> dict[str, Any]:
+        """One round trip: existence, approximate count and sparse readiness.
+
+        Returns a plain dict so the neutral completeness service needs no
+        Qdrant model types. ``exists=False`` short-circuits the metadata call.
+        """
+        name = self.collection_name(tenant_id, workspace_id)
+        client = self._client_or_build()
+        if not bool(client.collection_exists(name)):
+            return {"exists": False, "points_count": None, "sparse_ready": None}
+        try:
+            info = client.get_collection(collection_name=name)
+        except Exception:  # noqa: BLE001 - overview is best-effort
+            return {"exists": True, "points_count": None, "sparse_ready": None}
+        params = getattr(getattr(info, "config", None), "params", None)
+        sparse_vectors = getattr(params, "sparse_vectors", None) or {}
+        points = getattr(info, "points_count", None)
+        return {
+            "exists": True,
+            "points_count": int(points) if points is not None else None,
+            "sparse_ready": SPARSE_VECTOR_NAME in sparse_vectors,
+        }
+
+    def iter_points(
+        self,
+        tenant_id: UUID | str,
+        workspace_id: UUID | str,
+        *,
+        batch_size: int = DEFAULT_SCROLL_BATCH,
+    ) -> Iterator[tuple[str, dict[str, Any]]]:
+        """Yield ``(point_id, payload)`` for every point in the collection.
+
+        Pages through ``scroll`` with the client's ``next_page_offset``; a
+        caller can stop early without losing server-side state (the scroll is
+        stateless). A missing collection yields nothing rather than raising.
+        """
+        name = self.collection_name(tenant_id, workspace_id)
+        client = self._client_or_build()
+        if not bool(client.collection_exists(name)):
+            return
+        offset: Any = None
+        while True:
+            records, next_offset = client.scroll(
+                collection_name=name,
+                limit=max(1, int(batch_size)),
+                offset=offset,
+                with_payload=True,
+                with_vectors=False,
+            )
+            for record in records or []:
+                payload = getattr(record, "payload", None)
+                yield str(getattr(record, "id", "")), (
+                    payload if isinstance(payload, dict) else {}
+                )
+            if next_offset is None:
+                break
+            offset = next_offset
+
+
 @register_write_store_factory("qdrant")
 def _build_qdrant_write_store() -> QdrantWriteStore:
     """Factory the backend registry resolves for the ``qdrant`` plugin."""
     return QdrantWriteStore()
+
+
+@register_index_inspector_factory("qdrant")
+def _build_qdrant_index_inspector() -> QdrantIndexInspector:
+    """Inspector factory the completeness service resolves for ``qdrant``."""
+    return QdrantIndexInspector()

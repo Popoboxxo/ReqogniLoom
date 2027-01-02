@@ -53,6 +53,7 @@ from persistence.qdrant_config import (
 __all__ = [
     "ARTIFACT_VECTOR_BACKEND_ENV",
     "DEFAULT_ARTIFACT_VECTOR_BACKEND",
+    "INDEX_INSPECTOR_FACTORIES",
     "NoopWriteStore",
     "PgVectorVectorPlugin",
     "QdrantVectorPlugin",
@@ -66,6 +67,7 @@ __all__ = [
     "effective_qdrant_config",
     "get_vector_backend_plugin",
     "qdrant_client_available",
+    "register_index_inspector_factory",
     "register_search_port_factory",
     "register_write_store_factory",
     "register_vector_backend",
@@ -150,6 +152,11 @@ def _artifact_settings_row() -> Any:
 #: ``create_search_port`` is the selector in ``vector_port`` itself.
 SEARCH_PORT_FACTORIES: dict[str, Callable[[], Any]] = {}
 WRITE_STORE_FACTORIES: dict[str, Callable[[], Any]] = {}
+#: Factories for read-only index inspectors (completeness SLO / reconcile
+#: planning, issue #2738). An inspector answers "how many points / which ids /
+#: sparse ready" for one external store without teaching the neutral
+#: completeness service Qdrant's collection or scroll API.
+INDEX_INSPECTOR_FACTORIES: dict[str, Callable[[], Any]] = {}
 
 
 def register_search_port_factory(name: str) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
@@ -167,6 +174,18 @@ def register_write_store_factory(name: str) -> Callable[[Callable[[], Any]], Cal
 
     def _decorator(factory: Callable[[], Any]) -> Callable[[], Any]:
         WRITE_STORE_FACTORIES[name] = factory
+        return factory
+
+    return _decorator
+
+
+def register_index_inspector_factory(
+    name: str,
+) -> Callable[[Callable[[], Any]], Callable[[], Any]]:
+    """Register the index-inspector factory for ``name`` (issue #2738)."""
+
+    def _decorator(factory: Callable[[], Any]) -> Callable[[], Any]:
+        INDEX_INSPECTOR_FACTORIES[name] = factory
         return factory
 
     return _decorator
@@ -273,6 +292,17 @@ class VectorBackendPlugin(ABC):
         if factory is not None:
             return factory()
         return NoopWriteStore()
+
+    @classmethod
+    def create_index_inspector(cls) -> Any | None:
+        """Build the read-only completeness inspector, or ``None``.
+
+        Backends without an external index (pgvector: the ORM column IS the
+        index) register no factory, so the completeness service reports
+        explicit not-applicable instead of inventing point counts.
+        """
+        factory = INDEX_INSPECTOR_FACTORIES.get(cls.name)
+        return factory() if factory is not None else None
 
 
 VECTOR_BACKEND_REGISTRY: dict[str, type[VectorBackendPlugin]] = {}

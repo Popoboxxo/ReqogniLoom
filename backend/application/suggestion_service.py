@@ -65,6 +65,7 @@ delegated domain change back with it.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -85,11 +86,35 @@ from auth_tenancy.context import AuthContext
 from persistence.models import Suggestion
 from persistence.transactions import atomic_transaction
 
+#: Principal classifications carried by an explicit production grant.
+PRODUCTION_PRINCIPAL_AGENT_API_KEY = "agent_api_key"
+PRODUCTION_PRINCIPAL_HUMAN = "human"
+
+
+@dataclass(frozen=True)
+class SuggestionProductionGrant:
+    """Explicit authorization for a trusted application producer.
+
+    The generic suggestion surface remains agent/API-key-only by default. A
+    domain service that has already evaluated a broader, feature-specific
+    execution policy may pass this grant to its own :class:`SuggestionService`
+    instance; REST/MCP request payloads can never construct it.
+    """
+
+    kind: str
+    workspace_id: UUID
+    principal_kind: str
+    producer: str
+
 
 class SuggestionService(ServiceBase):
     """Layer-2 facade over the ADR-019 generic proposal lifecycle."""
 
-    def __init__(self, trace_link_service: TraceLinkService | None = None) -> None:
+    def __init__(
+        self,
+        trace_link_service: TraceLinkService | None = None,
+        production_grant: SuggestionProductionGrant | None = None,
+    ) -> None:
         """Build the service.
 
         Args:
@@ -97,8 +122,12 @@ class SuggestionService(ServiceBase):
                 a fresh instance is created otherwise. Exposed as
                 :attr:`trace_link_service` so the ``trace_link`` adapter can
                 delegate to it.
+            production_grant: Optional feature-specific authorization already
+                evaluated by a trusted application producer. ``None`` preserves
+                the default fail-closed agent/API-key production gate.
         """
         self.trace_link_service = trace_link_service or TraceLinkService()
+        self._production_grant = production_grant
         self._adapters: dict[str, SuggestionAdapter] = build_adapter_registry()
 
     # ------------------------------------------------------------------
@@ -211,6 +240,65 @@ class SuggestionService(ServiceBase):
         return self._serialize(suggestion)
 
     # ------------------------------------------------------------------
+    # Production authorization
+    # ------------------------------------------------------------------
+
+    def _authorize_production(
+        self,
+        ctx: AuthContext,
+        kind: str,
+        workspace_id: str | UUID,
+    ) -> None:
+        """Apply the default producer gate or a bound production grant.
+
+        A grant is not a request-supplied capability: callers construct it only
+        after evaluating a feature policy in the application layer. It is bound
+        to one suggestion kind and workspace and is revalidated here, so it
+        cannot be replayed for another kind/workspace through this instance.
+        """
+        grant = self._production_grant
+        if grant is None:
+            require_producer_context(ctx)
+            return
+
+        if not isinstance(grant, SuggestionProductionGrant):
+            raise ProducerContextRequiredError(
+                "The suggestion production grant has an unsupported type."
+            )
+        if grant.kind != kind:
+            raise ProducerContextRequiredError(
+                f"Production grant is for kind '{grant.kind}', not '{kind}'."
+            )
+        if str(grant.workspace_id) != str(workspace_id):
+            raise ProducerContextRequiredError(
+                "Production grant workspace does not match the target workspace."
+            )
+
+        if grant.principal_kind == PRODUCTION_PRINCIPAL_AGENT_API_KEY:
+            require_producer_context(ctx)
+            return
+
+        if grant.principal_kind == PRODUCTION_PRINCIPAL_HUMAN:
+            from auth_tenancy.context import AuthMethod
+
+            if (
+                ctx.auth_method != AuthMethod.BEARER_TOKEN
+                or ctx.api_key_id is not None
+            ):
+                raise ProducerContextRequiredError(
+                    "A human production grant requires a bearer/session context "
+                    "without an API-key id."
+                )
+            # Reuse the same RBAC matrix as every other write seam; this catches
+            # a stale/empty context even if the transport gate was bypassed.
+            self._assert_write_permission(ctx)
+            return
+
+        raise ProducerContextRequiredError(
+            f"Unknown suggestion production principal: {grant.principal_kind!r}."
+        )
+
+    # ------------------------------------------------------------------
     # Produce
     # ------------------------------------------------------------------
 
@@ -240,7 +328,7 @@ class SuggestionService(ServiceBase):
             SuggestionKindNotEnabledError: the kind is registered but dormant.
         """
         self._set_tenant_context(ctx)
-        require_producer_context(ctx)
+        self._authorize_production(ctx, kind, workspace_id)
         adapter = self._adapter_for(kind)
         suggestion = adapter.produce(
             self,
@@ -302,7 +390,7 @@ class SuggestionService(ServiceBase):
         if capture:
             require_capture_context(ctx)
         else:
-            require_producer_context(ctx)
+            self._authorize_production(ctx, kind, workspace_id)
         self._adapter_for(kind)  # reject an unknown kind early
 
         return Suggestion.objects.create(

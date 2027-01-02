@@ -531,6 +531,10 @@ class MemoryWorkspaceOverviewRowSerializer(serializers.Serializer):
     contributor_count = serializers.IntegerField()
     degraded = serializers.BooleanField()
     last_consolidated_at = serializers.DateTimeField(required=False, allow_null=True)
+    # #2728: explicit provenance (engine/store/mirror/mixed/unavailable).
+    stats_source = serializers.CharField(required=False, allow_null=True)
+    scope_stats_sources = serializers.DictField(required=False, child=serializers.CharField())
+    mirror_derived = serializers.BooleanField(required=False)
 
 
 class MemoryWorkspaceOverviewResponseSerializer(MemoryEnvelopeSerializer):
@@ -553,7 +557,7 @@ class MemoryConsolidationHealthSerializer(serializers.Serializer):
 
 
 class MemoryQueueHealthSerializer(serializers.Serializer):
-    """Queue/SLO fields. Unsupported values are explicit null/unknown."""
+    """Queue/SLO fields. Unsupported values are explicit null/unknown (#2732)."""
 
     supported = serializers.BooleanField()
     status = serializers.CharField()
@@ -564,13 +568,89 @@ class MemoryQueueHealthSerializer(serializers.Serializer):
     in_progress = serializers.IntegerField(required=False, allow_null=True)
     total = serializers.IntegerField(required=False, allow_null=True)
     completed = serializers.IntegerField(required=False, allow_null=True)
+    processed = serializers.IntegerField(required=False, allow_null=True)
+    errored = serializers.IntegerField(required=False, allow_null=True)
+    depth = serializers.IntegerField(required=False, allow_null=True)
+    error_rate = serializers.FloatField(required=False, allow_null=True)
+    error_class = serializers.CharField(required=False, allow_null=True)
+    derivation_status = serializers.CharField(required=False, allow_null=True)
+    thresholds = serializers.DictField(required=False)
+    breaches = serializers.DictField(required=False)
+    source = serializers.CharField(required=False, allow_null=True)
+    detail = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+
+class MemoryDerivationSLOSerializer(serializers.Serializer):
+    """Backend-neutral derivation/queue SLO block (#2732)."""
+
+    supported = serializers.BooleanField(required=False)
+    source = serializers.CharField(required=False)
+    backend = serializers.CharField(required=False, allow_blank=True)
+    derivation_status = serializers.CharField(required=False)
+    queue_status = serializers.CharField(required=False)
+    last_success_at = serializers.CharField(required=False, allow_null=True)
+    last_error_at = serializers.CharField(required=False, allow_null=True)
+    last_error = serializers.CharField(required=False, allow_null=True)
+    last_error_class = serializers.CharField(required=False, allow_null=True)
+    queue_error_rate = serializers.FloatField(required=False, allow_null=True)
+    queue_depth = serializers.IntegerField(required=False, allow_null=True)
+    queue_processed = serializers.IntegerField(required=False, allow_null=True)
+    queue_errored = serializers.IntegerField(required=False, allow_null=True)
+    queue_pending = serializers.IntegerField(required=False, allow_null=True)
+    queue_in_progress = serializers.IntegerField(required=False, allow_null=True)
+    queue_total = serializers.IntegerField(required=False, allow_null=True)
+    queue_completed = serializers.IntegerField(required=False, allow_null=True)
+    thresholds = serializers.DictField(required=False)
+    breaches = serializers.DictField(required=False)
+    detail = serializers.CharField(required=False, allow_blank=True)
+
+
+class MemoryArtifactIndexHealthSerializer(serializers.Serializer):
+    """Recorded artifact-index completeness snapshot (#2738/#2751)."""
+
+    backend = serializers.CharField(required=False, allow_blank=True)
+    supported = serializers.BooleanField(required=False)
+    applicable = serializers.BooleanField(required=False)
+    complete = serializers.BooleanField(required=False, allow_null=True)
+    exact = serializers.BooleanField(required=False)
+    indexed_count = serializers.IntegerField(required=False, allow_null=True)
+    total_count = serializers.IntegerField(required=False, allow_null=True)
+    canonical_count = serializers.IntegerField(required=False, allow_null=True)
+    eligible_count = serializers.IntegerField(required=False, allow_null=True)
+    missing_count = serializers.IntegerField(required=False, allow_null=True)
+    unindexable_count = serializers.IntegerField(required=False, allow_null=True)
+    extra_count = serializers.IntegerField(required=False, allow_null=True)
+    drift_count = serializers.IntegerField(required=False, allow_null=True)
+    drift = serializers.BooleanField(required=False, allow_null=True)
+    sparse_ready = serializers.BooleanField(required=False, allow_null=True)
+    last_reconcile_at = serializers.CharField(required=False, allow_null=True)
+    last_reconcile_status = serializers.CharField(required=False, allow_null=True)
+    partial_reason = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    reasons = serializers.ListField(child=serializers.CharField(), required=False)
+    checked_at = serializers.CharField(required=False, allow_blank=True)
+    error = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    last_run = serializers.DictField(required=False, allow_null=True)
+
+
+class MemoryRetryCapabilitySerializer(serializers.Serializer):
+    supported = serializers.BooleanField()
+    reason = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    backend = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+
+
+class MemoryRetryCapabilitiesSerializer(serializers.Serializer):
+    derivation = MemoryRetryCapabilitySerializer(required=False)
+    artifact_index = MemoryRetryCapabilitySerializer(required=False)
 
 
 class MemoryDerivationHealthResponseSerializer(MemoryEnvelopeSerializer):
-    """``GET /system/memory/health/`` — derivation/index health snapshot."""
+    """GET /system/memory/health/ derivation/index health snapshot (#2732/#2751)."""
 
     consolidation = MemoryConsolidationHealthSerializer()
     queue = MemoryQueueHealthSerializer()
+    derivation_slo = MemoryDerivationSLOSerializer(required=False)
+    artifact_index = MemoryArtifactIndexHealthSerializer(required=False)
+    retry = MemoryRetryCapabilitiesSerializer(required=False)
 
 
 class MemoryWorkspaceDeleteResponseSerializer(MemoryEnvelopeSerializer):
@@ -601,6 +681,9 @@ class MemoryAdminEntryListResponseSerializer(MemoryEnvelopeSerializer):
     count = serializers.IntegerField()
     page = serializers.IntegerField()
     page_size = serializers.IntegerField()
+    # #2728: local-table read provenance (store vs mirror).
+    source = serializers.CharField(required=False, allow_null=True)
+    mirror_derived = serializers.BooleanField(required=False)
 
 
 class MemoryEntryExportResponseSerializer(MemoryEnvelopeSerializer):
@@ -638,6 +721,11 @@ class MemoryProjectionResponseSerializer(MemoryEnvelopeSerializer):
     sample_size = serializers.IntegerField()
     total_size = serializers.IntegerField()
     excluded_no_embedding = serializers.IntegerField()
+    partial = serializers.BooleanField(required=False)
+    timed_out = serializers.BooleanField(required=False)
+    # #2728: local-table read provenance (store vs mirror).
+    source = serializers.CharField(required=False, allow_null=True)
+    mirror_derived = serializers.BooleanField(required=False)
 
 class MemoryEvidenceAnswerResponseSerializer(serializers.Serializer):
     """``POST /workspaces/{id}/memory/evidence-ask/`` — composed answer (#2745)."""

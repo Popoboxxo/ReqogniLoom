@@ -40,7 +40,8 @@ from auth_tenancy.context import AuthContext
 from auth_tenancy.models import UserRole
 from auth_tenancy.services import AuthorizationService
 from llm_adapter.embedding_service import generate_embedding
-from memory.backends import get_memory_backend
+from memory.backends import get_memory_backend, orm_scope_stats
+from memory.backend_contract import MemoryScopeStats
 from memory.health import is_degraded
 from memory.models import MemoryEntry, WorkspaceMemorySettings
 from persistence.models import Artifact, User, Workspace
@@ -199,99 +200,157 @@ class MemoryAdminService(ServiceBase):
     def list_workspace_overview(self, ctx: AuthContext) -> list[dict[str, Any]]:
         """Return one overview row per workspace in the active tenant.
 
-        Relies on ``Workspace.objects``/``WorkspaceMemorySettings.objects``
-        (both ``TenantScopedModel`` managers) already being scoped to the
-        active tenant context — no manual ``tenant_id`` filter needed for
-        reads (only writes need it explicitly, see
-        ``WorkspaceMemorySettingsView.put``'s comment on ``update_or_create``).
+        #2728: counts/last-activity/contributors come from the ACTIVE backend
+        through the capability-gated stats contract (``scope_stats`` /
+        ``list_scope_owners``) when the backend declares ``admin_stats``. When
+        it does not, this falls back to direct ORM aggregates over the local
+        mirror/table and labels the result explicitly as mirror/store-derived
+        (never invented). The provenance is exposed per scope and as an
+        overall ``stats_source`` so a Honcho deployment can never be mistaken
+        for an engine-native aggregate.
         """
         self._assert_system_admin(ctx)
         backend = get_memory_backend()
+        caps = getattr(backend, "capabilities", None)
+        use_stats = bool(getattr(caps, "admin_stats", False))
+        admin_read_source = str(
+            getattr(backend, "admin_read_source", "store") or "store"
+        )
 
         settings_by_ws = {
             s.workspace_id: s.enabled for s in WorkspaceMemorySettings.objects.all()
         }
         degraded = is_degraded()
 
+        def _scope_stats(scope: str, scope_id: UUID) -> MemoryScopeStats:
+            if use_stats:
+                stats = backend.scope_stats(ctx.tenant_id, scope, scope_id)
+                if stats is not None:
+                    return stats
+            # Explicit ORM fallback (capability off or backend returned None).
+            # Honour the backend's own read provenance when it declares one, so
+            # a future external backend with admin_stats=False is not mislabelled
+            # as "store" (canonical) when its local rows are only a mirror.
+            fallback_source = (
+                admin_read_source if admin_read_source in {"store", "mirror"} else "mirror"
+            )
+            stats = orm_scope_stats(
+                ctx.tenant_id, scope, scope_id, source=fallback_source
+            )
+            # Keep count consistent with the backend's own count() contract.
+            count = backend.count(ctx.tenant_id, scope, scope_id)
+            if count != stats.count:
+                return MemoryScopeStats(
+                    scope=scope,
+                    scope_id=scope_id,
+                    count=count,
+                    last_activity_at=stats.last_activity_at,
+                    contributor_ids=stats.contributor_ids,
+                    source=fallback_source,
+                    mirror_derived=fallback_source == "mirror",
+                    degraded=True,
+                    detail="orm_fallback_count_mismatch",
+                )
+            return stats
+
         overview: list[dict[str, Any]] = []
         for ws in Workspace.objects.all().order_by("name"):
-            # #2722: counts follow the ACTIVE backend (same source as
-            # memory.list), not the relational mirror alone, and exclude
-            # superseded history rows exactly like the list/count contract.
-            ws_count = backend.count(ctx.tenant_id, MemoryEntry.SCOPE_WORKSPACE, ws.id)
-            ws_agg = MemoryEntry.objects.filter(
-                scope=MemoryEntry.SCOPE_WORKSPACE,
-                workspace_id=ws.id,
-                superseded_by__isnull=True,
-            ).aggregate(last=Max("created_at"))
-            last_ws = ws_agg["last"]
+            ws_stats = _scope_stats(MemoryEntry.SCOPE_WORKSPACE, ws.id)
 
             member_ids = self._member_ids(ws.id)
             user_count = 0
             last_user = None
-            if member_ids:
-                user_count = sum(
-                    backend.count(ctx.tenant_id, MemoryEntry.SCOPE_USER, member_id)
-                    for member_id in member_ids
-                )
-                user_agg = MemoryEntry.objects.filter(
-                    scope=MemoryEntry.SCOPE_USER,
-                    user_id__in=member_ids,
-                    superseded_by__isnull=True,
-                ).aggregate(last=Max("created_at"))
-                last_user = user_agg["last"]
+            user_sources: list[str] = []
+            contributors = set(ws_stats.contributor_ids)
+            for member_id in member_ids:
+                us = _scope_stats(MemoryEntry.SCOPE_USER, member_id)
+                user_count += int(us.count or 0)
+                user_sources.append(us.source)
+                contributors.update(us.contributor_ids)
+                if us.last_activity_at is not None and (
+                    last_user is None or us.last_activity_at > last_user
+                ):
+                    last_user = us.last_activity_at
 
-            # RFC #1002 PR B: the artifact tier this workspace owns, plus the
-            # distinct contributors across the two team-owned tiers.
-            artifact_ids = list(
-                MemoryEntry.objects.filter(
-                    scope=MemoryEntry.SCOPE_ARTIFACT,
-                    artifact__workspace_id=ws.id,
-                    superseded_by__isnull=True,
+            # Artifact tier (#2728): discover artifact owners via the backend
+            # contract when available, otherwise fall back to the local table.
+            # Ownership (which workspace an artifact belongs to) is a domain
+            # fact; the memory STATS come from the backend.
+            ws_artifact_ids = set(
+                Artifact.objects.filter(workspace_id=ws.id).values_list("id", flat=True)
+            )
+            artifact_ids: list[UUID] = []
+            use_local_owner_probe = not use_stats
+            if use_stats:
+                owner_ids = backend.list_scope_owners(
+                    ctx.tenant_id, MemoryEntry.SCOPE_ARTIFACT
                 )
-                .values_list("artifact_id", flat=True)
-                .distinct()
-            )
-            artifact_count = sum(
-                backend.count(ctx.tenant_id, MemoryEntry.SCOPE_ARTIFACT, artifact_id)
-                for artifact_id in artifact_ids
-                if artifact_id is not None
-            )
-            contributors = set(
-                MemoryEntry.objects.filter(
-                    scope=MemoryEntry.SCOPE_WORKSPACE,
-                    workspace_id=ws.id,
-                    superseded_by__isnull=True,
-                ).values_list("contributor_user_id", flat=True)
-            )
-            if member_ids:
-                contributors |= set(
-                    MemoryEntry.objects.filter(
-                        scope=MemoryEntry.SCOPE_USER,
-                        user_id__in=member_ids,
+                # An admin_stats backend returning [] means "no live artifact
+                # memory rows" (authoritative). Only fall back to local/mirror
+                # probing when the backend cannot enumerate owners at all
+                # (no admin_stats capability, or explicit unsupported None).
+                if owner_ids is None:
+                    use_local_owner_probe = True
+                else:
+                    artifact_ids = [aid for aid in owner_ids if aid in ws_artifact_ids]
+            if use_local_owner_probe:
+                artifact_ids = [
+                    aid
+                    for aid in MemoryEntry.objects.filter(
+                        scope=MemoryEntry.SCOPE_ARTIFACT,
+                        artifact__workspace_id=ws.id,
                         superseded_by__isnull=True,
-                    ).values_list("contributor_user_id", flat=True)
-                )
+                    )
+                    .values_list("artifact_id", flat=True)
+                    .distinct()
+                    if aid is not None
+                ]
+            artifact_count = 0
+            artifact_sources: list[str] = []
+            for artifact_id in artifact_ids:
+                as_ = _scope_stats(MemoryEntry.SCOPE_ARTIFACT, artifact_id)
+                c = int(as_.count or 0)
+                if c:
+                    artifact_count += c
+                    artifact_sources.append(as_.source)
+                    contributors.update(as_.contributor_ids)
+
             contributors.discard(None)
 
-            candidates = [d for d in (last_ws, last_user) if d is not None]
+            candidates = [d for d in (ws_stats.last_activity_at, last_user) if d is not None]
             last_consolidated = max(candidates) if candidates else None
+
+            scope_sources = {
+                "workspace": ws_stats.source,
+                "user": "mixed" if len(set(user_sources)) > 1 else (user_sources[0] if user_sources else ws_stats.source),
+                "artifact": "mixed" if len(set(artifact_sources)) > 1 else (artifact_sources[0] if artifact_sources else ws_stats.source),
+            }
+            source_values = {ws_stats.source, *user_sources, *artifact_sources}
+            source_values.discard("")
+            overall_source = "mixed" if len(source_values) > 1 else (next(iter(source_values)) if source_values else "unavailable")
+            mirror_derived = any(src == "mirror" for src in source_values)
 
             overview.append(
                 {
                     "workspace_id": ws.id,
                     "workspace_name": ws.name,
                     "enabled": settings_by_ws.get(ws.id, True),
-                    "workspace_entry_count": ws_count,
+                    "workspace_entry_count": int(ws_stats.count or 0),
                     "user_entry_count": user_count,
                     "by_scope": {
-                        "workspace": ws_count,
+                        "workspace": int(ws_stats.count or 0),
                         "user": user_count,
                         "artifact": artifact_count,
                     },
                     "contributor_count": len(contributors),
                     "degraded": degraded,
                     "last_consolidated_at": last_consolidated,
+                    # #2728: explicit provenance — "mirror" means the number came
+                    # from the local mirror of an external engine (Honcho), not
+                    # from the engine's own aggregate.
+                    "stats_source": overall_source,
+                    "scope_stats_sources": scope_sources,
+                    "mirror_derived": mirror_derived,
                 }
             )
         return overview
@@ -477,33 +536,90 @@ class MemoryAdminService(ServiceBase):
         raise ValidationError(f"Unknown scope: {scope!r}")
 
     def get_derivation_health(self, ctx: AuthContext) -> dict[str, Any]:
-        """Read-only memory derivation/index health snapshot (issue #2735).
+        """Read-only memory derivation/index health snapshot (#2732/#2735/#2751).
 
-        Returns only data the system can observe directly: consolidation
-        counters (cache-backed, best-effort), the latest live memory-entry
-        timestamp as a last-consolidation signal, and queue/SLO fields.
-        Queue internals are not exposed by the supported backend SDK surface,
-        so queue fields are explicit unsupported/unknown values rather than
-        invented.
+        Returns only observable data: consolidation counters (best-effort),
+        the latest live memory-entry timestamp as a last-consolidation signal,
+        the backend-neutral derivation/queue SLO block, and the artifact-index
+        completeness snapshot. Queue/SLO fields are capability-gated and come
+        from the ACTIVE backend's ``derivation_slo(tenant_id)``; a backend
+        without that surface reports explicit unsupported/unknown values
+        (never invented zeros). Artifact index completeness is the recorded
+        snapshot (never a live Qdrant scan on read).
         """
         self._assert_system_admin(ctx)
         from memory.metrics import consolidation_counts
+        from memory.health import slo_to_dict
 
         counts = consolidation_counts()
         last = MemoryEntry.objects.filter(superseded_by__isnull=True).aggregate(
             last=Max("created_at")
         )["last"]
+
+        backend = get_memory_backend()
+        caps = getattr(backend, "capabilities", None)
+        if bool(getattr(caps, "derivation_slo", False)):
+            producer = getattr(backend, "derivation_slo", None)
+            if callable(producer):
+                slo = producer(ctx.tenant_id)
+            else:
+                from memory.backend_contract import unsupported_derivation_slo
+
+                slo = unsupported_derivation_slo(
+                    derivation_status=getattr(backend, "derivation_status", "unknown")
+                )
+        else:
+            from memory.backend_contract import unsupported_derivation_slo
+
+            slo = unsupported_derivation_slo(
+                derivation_status=getattr(backend, "derivation_status", "unknown")
+            )
+
+        slo_dict = slo_to_dict(slo)
+        # Keep the legacy "queue" key (old clients) but make it truthful and
+        # sourced from the same SLO snapshot.
         queue = {
-            "supported": False,
-            "status": "unsupported",
-            "last_error": None,
-            "last_error_at": None,
-            "last_success_at": None,
-            "pending": None,
-            "in_progress": None,
-            "total": None,
-            "completed": None,
+            "supported": bool(slo_dict.get("supported")),
+            "status": slo_dict.get("queue_status") or "unsupported",
+            "last_error": slo_dict.get("last_error"),
+            "last_error_at": slo_dict.get("last_error_at"),
+            "last_success_at": slo_dict.get("last_success_at"),
+            "pending": slo_dict.get("queue_pending"),
+            "in_progress": slo_dict.get("queue_in_progress"),
+            "total": slo_dict.get("queue_total"),
+            "completed": slo_dict.get("queue_completed"),
+            "processed": slo_dict.get("queue_processed"),
+            "errored": slo_dict.get("queue_errored"),
+            "depth": slo_dict.get("queue_depth"),
+            "error_rate": slo_dict.get("queue_error_rate"),
+            "error_class": slo_dict.get("last_error_class"),
+            "derivation_status": slo_dict.get("derivation_status"),
+            "thresholds": slo_dict.get("thresholds") or {},
+            "breaches": slo_dict.get("breaches") or {},
+            "source": slo_dict.get("source"),
+            "detail": slo_dict.get("detail"),
         }
+        # Artifact index completeness (#2738/#2751): recorded snapshot only.
+        index_completeness: dict[str, Any]
+        try:
+            from application.artifact_index_completeness import admin_index_completeness
+
+            index_completeness = admin_index_completeness(live=False)
+        except Exception as exc:  # noqa: BLE001 - must not break health read
+            logger.warning("artifact index completeness unavailable: %s", exc)
+            index_completeness = {
+                "backend": "unknown",
+                "supported": False,
+                "applicable": False,
+                "complete": None,
+                "partial_reason": "status_unavailable",
+                "reasons": ["status_unavailable"],
+                "error": type(exc).__name__,
+            }
+
+        # Retry capabilities (#2751): explicit, capability-gated.
+        retry = self._retry_capabilities(caps=caps, backend=backend)
+
         return {
             "consolidation": {
                 "by_source": counts,
@@ -511,7 +627,96 @@ class MemoryAdminService(ServiceBase):
                 "last_consolidation_at": last.isoformat() if last else None,
             },
             "queue": queue,
+            "derivation_slo": slo_dict,
+            "artifact_index": index_completeness,
+            "retry": retry,
         }
+
+    def _retry_capabilities(self, *, caps: Any, backend: Any) -> dict[str, Any]:
+        """Capability-gated retry actions (#2751). Never fabricate support."""
+        from application.vector_backends import (
+            get_vector_backend_plugin,
+            resolve_artifact_vector_backend_name,
+        )
+
+        derivation_supported = bool(getattr(caps, "consolidation", False))
+        derivation_reason = None
+        if not derivation_supported:
+            derivation_reason = "backend has no consolidation capability"
+
+        vector_name = resolve_artifact_vector_backend_name()
+        plugin = get_vector_backend_plugin(vector_name)
+        artifact_index_supported = bool(
+            plugin is not None and plugin.capabilities.indexing_required
+        )
+        artifact_index_reason = None
+        if not artifact_index_supported:
+            if plugin is None:
+                artifact_index_reason = "unknown_backend"
+            else:
+                artifact_index_reason = "external_index_not_required"
+
+        return {
+            "derivation": {
+                "supported": derivation_supported,
+                "reason": derivation_reason,
+            },
+            "artifact_index": {
+                "supported": artifact_index_supported,
+                "reason": artifact_index_reason,
+                "backend": vector_name,
+            },
+        }
+
+    def retry_derivation(self, ctx: AuthContext) -> dict[str, Any]:
+        """Best-effort derivation/consolidation retry (#2751).
+
+        Capability-gated: when the active backend has no consolidation surface,
+        returns an explicit unsupported result (never a fabricated success).
+        """
+        self._assert_system_admin(ctx)
+        backend = get_memory_backend()
+        caps = getattr(backend, "capabilities", None)
+        supported = bool(getattr(caps, "consolidation", False))
+        if not supported:
+            return {
+                "accepted": False,
+                "status": "unsupported",
+                "reason": "backend has no consolidation capability",
+                "backend": getattr(backend, "name", "unknown"),
+            }
+        producer = getattr(backend, "consolidate", None)
+        if not callable(producer):
+            return {
+                "accepted": False,
+                "status": "unsupported",
+                "reason": "backend exposes no consolidate operation",
+                "backend": getattr(backend, "name", "unknown"),
+            }
+        try:
+            result = producer(ctx.tenant_id)
+        except Exception as exc:  # noqa: BLE001 - report failure, do not 500 blindly
+            logger.warning("memory derivation retry failed: %s", exc)
+            return {
+                "accepted": False,
+                "status": "failed",
+                "reason": type(exc).__name__,
+                "detail": str(exc)[:500],
+                "backend": getattr(backend, "name", "unknown"),
+            }
+        # Normalise common result shapes.
+        if isinstance(result, dict):
+            payload = dict(result)
+        else:
+            payload = {
+                "status": getattr(result, "status", "scheduled"),
+                "detail": getattr(result, "detail", None),
+            }
+        payload.setdefault("backend", getattr(backend, "name", "unknown"))
+        status_value = str(payload.get("status") or "scheduled")
+        payload["accepted"] = status_value in {"scheduled", "started", "ok", "queued"}
+        payload.setdefault("status", status_value)
+        return payload
 
     def list_entries(
         self,
@@ -547,12 +752,20 @@ class MemoryAdminService(ServiceBase):
             )
             count += total
 
+        admin_read_source = str(getattr(backend, "admin_read_source", "store") or "store")
         offset = (page - 1) * page_size
         if offset >= count:
             # Short-circuits an out-of-range page, and caps the per-target
             # slice below at ``count + page_size`` — without it a large
             # ``page`` would become an effectively unbounded fetch.
-            return {"results": [], "count": count, "page": page, "page_size": page_size}
+            return {
+                "results": [],
+                "count": count,
+                "page": page,
+                "page_size": page_size,
+                "source": admin_read_source,
+                "mirror_derived": admin_read_source == "mirror",
+            }
         end = offset + page_size
 
         merged: list[dict[str, Any]] = []
@@ -598,6 +811,11 @@ class MemoryAdminService(ServiceBase):
             "count": count,
             "page": page,
             "page_size": page_size,
+            # #2728: the list reads via backend.list_entries() (backend-aware)
+            # but the admin_read_source tells callers whether that read is from
+            # the canonical store or a local mirror of an external engine.
+            "source": admin_read_source,
+            "mirror_derived": admin_read_source == "mirror",
         }
 
     def get_projection(
@@ -758,6 +976,8 @@ class MemoryAdminService(ServiceBase):
         ]
 
         partial = timed_out or excluded_no_embedding > 0
+        backend = get_memory_backend()
+        admin_read_source = str(getattr(backend, "admin_read_source", "store") or "store")
         result = {
             "points": points,
             "sampled": sampled,
@@ -768,6 +988,11 @@ class MemoryAdminService(ServiceBase):
             # picture is incomplete and why.
             "partial": partial,
             "timed_out": timed_out,
+            # #2728: projection rows are read from the local table (canonical
+            # store for pgvector/qdrant, mirror for Honcho) and embeddings are
+            # (re)computed on the fly. The label makes the mirror case explicit.
+            "source": admin_read_source,
+            "mirror_derived": admin_read_source == "mirror",
         }
         cache.set(cache_key, result, _CACHE_TTL_SECONDS)
         return result

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { searchApi, type SearchHit } from "../../api/search";
 import styles from "./SimilarRequirementsPanel.module.css";
@@ -8,6 +9,8 @@ interface Props {
   title: string;
   description?: string;
   artifactType?: string;
+  artifactId?: string;
+  excludeArtifactId?: string;
 }
 
 const ROUTES: Record<string, string> = {
@@ -29,6 +32,8 @@ export function DuplicateCandidatesPanel({
   title,
   description = "",
   artifactType = "Requirement",
+  artifactId,
+  excludeArtifactId,
 }: Props): JSX.Element | null {
   const { t } = useTranslation();
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -55,8 +60,11 @@ export function DuplicateCandidatesPanel({
           title,
           description,
           artifact_type: artifactType,
+          artifact_id: artifactId,
+          exclude_artifact_id: excludeArtifactId ?? artifactId,
           limit: 5,
           min_score: 0.6,
+          duplicate_threshold: 0.85,
         });
         if (cancelled) return;
         setHits(res.results ?? []);
@@ -76,11 +84,14 @@ export function DuplicateCandidatesPanel({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [workspaceId, title, description, artifactType]);
+  }, [workspaceId, title, description, artifactType, artifactId, excludeArtifactId]);
 
   if (!workspaceId || `${title} ${description}`.trim().length < 4) return null;
 
   const visibleHits = hits.filter((hit) => !ignored.has(hit.id));
+  const hasPossibleDuplicate = visibleHits.some(
+    (hit) => hit.is_possible_duplicate || hit.relevance_score >= 0.85
+  );
 
   return (
     <section data-testid="duplicate-candidates-panel" className={styles.panel}>
@@ -88,6 +99,11 @@ export function DuplicateCandidatesPanel({
         <h4 className={styles.heading}>{t("requirements.duplicates.heading")}</h4>
         {loading && <span className={styles.mutedText}>{t("loading")}</span>}
       </div>
+      {!loading && hasPossibleDuplicate && (
+        <p data-testid="duplicate-candidates-warning" className={styles.mutedText} role="status">
+          {t("requirements.duplicates.possibleDuplicate")}
+        </p>
+      )}
       {!loading && searched && visibleHits.length === 0 && (
         <p data-testid="duplicate-candidates-empty" className={styles.mutedText}>
           {noReliable
@@ -104,22 +120,22 @@ export function DuplicateCandidatesPanel({
                 {`${Math.round(hit.relevance_score * 100)}% · ${hit.artifact_type}${hit.status ? ` · ${hit.status}` : ""}`}
               </span>
               <span data-testid={`duplicate-actions-${hit.id}`}>
-                <a
+                <Link
                   data-testid={`duplicate-link-${hit.id}`}
-                  href={routeForHit(hit)}
+                  to={routeForHit(hit)}
                   className="btn-ghost"
                   title={t("requirements.duplicates.actionLink")}
                 >
                   {t("requirements.duplicates.actionLinkShort")}
-                </a>
-                <a
+                </Link>
+                <Link
                   data-testid={`duplicate-merge-${hit.id}`}
-                  href={routeForHit(hit)}
+                  to={routeForHit(hit)}
                   className="btn-ghost"
                   title={t("requirements.duplicates.actionMerge")}
                 >
                   {t("requirements.duplicates.actionMergeShort")}
-                </a>
+                </Link>
                 <button
                   type="button"
                   data-testid={`duplicate-ignore-${hit.id}`}

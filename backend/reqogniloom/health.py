@@ -1681,12 +1681,26 @@ def _readiness_payload(*, verbose: bool = False) -> tuple[dict, int]:
         status_value = "ok"
         http_status = 200
 
+    # #2732: surface the backend-neutral memory SLO/capability snapshot as a
+    # dedicated memory component. Scope-less (no tenant on /health) so the queue
+    # counters stay null/unknown rather than invented; the tenant-scoped view is
+    # the System-Admin derivation health endpoint. Cached, never raises.
+    memory_component: dict[str, object] = {}
+    try:
+        from memory.health import envelope as memory_envelope
+
+        memory_component = memory_envelope()
+    except Exception as exc:  # noqa: BLE001 - health endpoint must never crash
+        logger.warning("Health check: memory envelope failed - %s", exc)
+        memory_component = {"ok": False, "degraded": True, "detail": "unavailable"}
+
     return {
         "status": status_value,
         "checks": checks,
         "warnings": warnings,
         "dependencies": dependencies,
         "advisory": advisory,
+        "memory": memory_component,
     }, http_status
 
 

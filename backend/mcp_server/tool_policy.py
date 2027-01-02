@@ -237,6 +237,7 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
         read_only=frozenset({
             "artifact.get_tree",
             "artifact.search",
+            "artifact.find_similar",
             "artifact.summary",
             # Issue #2233: generic lifecycle reads — one tool per REST surface
             # the per-entity routes already expose.
@@ -714,11 +715,14 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "memory.overview",
             "memory.projection",
             "memory.promote",
+            "memory.reconcile_artifact_index",
             "memory.remember_interaction",
+            "memory.retry_derivation",
             "memory.settings",
             "memory.write",
         ),
         read_only=frozenset({
+            "memory.derivation_health",
             "memory.digest",
             "memory.get",
             "memory.list",
@@ -730,6 +734,8 @@ GROUP_SPECS: tuple[_GroupSpec, ...] = (
             "memory.export",
             "memory.overview",
             "memory.projection",
+            "memory.reconcile_artifact_index",
+            "memory.retry_derivation",
             "memory.settings",
         }),
     ),

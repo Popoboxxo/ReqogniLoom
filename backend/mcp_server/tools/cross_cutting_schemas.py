@@ -135,8 +135,10 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "plus a durable inbox receipt a human accepts via "
             "suggestion.accept. One run leaves exactly one open suggestion "
             "per distinct edge; a repeated run dedups on the link edge. "
-            "Production is agent/API-key only — a human trigger fails "
-            "closed. No pgvector/embedding search is performed. The "
+            "Execution requires workspace write access: authorized human "
+            "REST/UI sessions and supported agent/API-key producer contexts "
+            "may trigger it, while suggestion acceptance/rejection remains "
+            "human-only. No pgvector/embedding search is performed. The "
             "synchronous run takes ~94.5 s on a large workspace: pass "
             "'async'=true to dispatch it to a Celery worker and get a "
             "'task_id' instead (poll it via "
@@ -182,10 +184,12 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "'done' (finished — 'result' carries the same suggestion "
             "payload the synchronous call returns), 'failed' (worker "
             "raised — read 'error'), 'not_found' (unknown, expired, or "
-            "another tenant's task_id). A task_id dispatched by a "
-            "different tenant is deliberately indistinguishable from an "
-            "unknown one — both report status='not_found'. Polling never "
-            "re-runs the computation or creates a second job."
+            "not owned by the polling caller). Status polling is "
+            "caller-bound: the dispatch records tenant + dispatching "
+            "user_id, and a foreign tenant or different caller receives "
+            "the same 'not_found' response as an unknown task_id (ADR-03, "
+            "no existence leak). Polling never re-runs the computation or "
+            "creates a second job."
         ),
         "inputSchema": {
             "type": "object",
@@ -418,8 +422,50 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                         'status="outdated" and outdated=true.'
                     ),
                 },
+                "status": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional workflow status filter (e.g. ['draft','approved']).",
+                },
+                "owner_id": {"type": "string", "description": "Optional owner/reporter UUID filter."},
+                "created_after": {"type": "string", "description": "Optional ISO datetime lower bound for creation time."},
+                "created_before": {"type": "string", "description": "Optional ISO datetime upper bound for creation time."},
+                "modified_after": {"type": "string", "description": "Optional ISO datetime lower bound for modified time."},
+                "modified_before": {"type": "string", "description": "Optional ISO datetime upper bound for modified time."},
+                "has_links": {"type": "boolean", "description": "Optional trace-link presence filter."},
             },
             "required": ["query"],
+        },
+    },
+    {
+        "name": "artifact.find_similar",
+        "description": (
+            "Find similar/possibly duplicate existing artifacts by vector "
+            "similarity (generic). Use during authoring/review to detect "
+            "near-duplicates before creating or updating an artifact. "
+            "Accepts either an existing artifact_id or free text "
+            "(title/description/query_text). Returns ranked hits in the same "
+            "workspace with relevance_score in [0,1], is_possible_duplicate "
+            "flag, and best-effort related_memory decisions when available. "
+            "Degrades gracefully when embeddings/index are unavailable "
+            "(no fabricated hits)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workspace_id": {"type": "string", "description": "UUID of the workspace (required)."},
+                "artifact_id": {"type": "string", "description": "Existing artifact UUID to compare (edit flow)."},
+                "exclude_artifact_id": {"type": "string", "description": "Artifact UUID to exclude from results."},
+                "query_text": {"type": "string", "description": "Free-form text to compare."},
+                "title": {"type": "string", "description": "Draft title to compare (create flow)."},
+                "description": {"type": "string", "description": "Draft description to compare."},
+                "artifact_type": {"type": "string", "description": "Optional artifact type filter (e.g. Requirement, TestCase, Risk)."},
+                "limit": {"type": "integer", "description": "Max results (default 10, max 50)."},
+                "min_score": {"type": "number", "minimum": 0, "maximum": 1, "description": "Relevance floor [0,1] (default 0.35)."},
+                "duplicate_threshold": {"type": "number", "minimum": 0, "maximum": 1, "description": "Score at/above which hit is marked possible duplicate (default 0.85)."},
+                "include_memory": {"type": "boolean", "description": "Include best-effort related memory decisions (default true)."},
+            },
+            "required": ["workspace_id"],
         },
     },
     {
