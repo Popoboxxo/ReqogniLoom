@@ -254,6 +254,12 @@ from rest_api.prompt_variable_views import (
     PromptVariableListView,
 )
 from rest_api.quality_views import QualityAssessView, QualityHistoryView
+
+from rest_api.observability_views import (
+    ArtifactContextView,
+    WorkspaceContextGraphEdgesView,
+    WorkspaceObservabilitySummaryView,
+)
 from rest_api.review_views import (
     ReviewsPendingAliasView,
     ReviewsPendingView,
@@ -925,6 +931,16 @@ urlpatterns = [
         ContextGraphRebuildView.as_view(),
         name="workspace-context-graph-rebuild",
     ),
+    path(
+        "workspaces/<uuid:workspace_id>/context-graph/edges/",
+        WorkspaceContextGraphEdgesView.as_view(),
+        name="workspace-context-graph-edges",
+    ),
+    path(
+        "workspaces/<uuid:workspace_id>/observability/",
+        WorkspaceObservabilitySummaryView.as_view(),
+        name="workspace-observability-summary",
+    ),
     # AI Long-Term Memory — per-workspace settings toggle (Task 11). GET: any
     # workspace member. PUT: editor or admin (workspace-scoped).
     path(
@@ -1130,6 +1146,11 @@ urlpatterns = [
         "artifacts/<uuid:artifact_id>/memory/digest/",
         ArtifactMemoryDigestView.as_view(),
         name="artifact-memory-digest",
+    ),
+    path(
+        "artifacts/<uuid:artifact_id>/context/",
+        ArtifactContextView.as_view(),
+        name="artifact-context",
     ),
     path(
         "system/memory/entries/export/",

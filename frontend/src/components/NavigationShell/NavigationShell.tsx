@@ -109,6 +109,9 @@ const LinkTypeEditorPage = lazy(() =>
 const MemoryPage = lazy(() =>
   import("../Memory/MemoryPage").then((m) => ({ default: m.MemoryPage }))
 );
+const ObservabilityPage = lazy(() =>
+  import("../Observability/ObservabilityPage").then((m) => ({ default: m.ObservabilityPage }))
+);
 // Plan S6.2: the CR detail surface. Registered here (not App.tsx) like every
 // other route. No CR list exists in v1 (O2) — the entry is a direct link from
 // the reviews queue or from the baseline drift affordance (#399).
@@ -424,6 +427,7 @@ function AppShell(): JSX.Element {
                     <Route path="/audit" element={<AuditDashboard />} />
                     {/* RFC #1002 PR D: workspace memory hub ("Gedächtnis"). */}
                     <Route path="/memory" element={<MemoryPage />} />
+                    <Route path="/observability" element={<ObservabilityPage />} />
                     <Route path="/settings" element={<WorkspaceSettings />} />
                     <Route
                       path="/settings/link-types"

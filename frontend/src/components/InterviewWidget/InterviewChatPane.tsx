@@ -90,18 +90,32 @@ export function InterviewChatPane({
       return;
     }
     let cancelled = false;
+    const toText = (r: { summaries?: Array<{ text?: string }>; degraded?: boolean }) =>
+      r.degraded ? "" : (r.summaries || []).map((s) => s.text).filter(Boolean).join("\n");
     memoryApi
       .sessionSummaries(ws, sessionId)
-      .then((r) => {
+      .then(async (r) => {
         if (cancelled) return;
-        const text = (r.summaries || [])
-          .map((s) => s.text)
-          .filter(Boolean)
-          .join("\n");
-        setSessionSummary(text);
+        let text = toText(r);
+        if (!text) {
+          try {
+            const wsSummary = await memoryApi.workspaceSessionSummaries(ws);
+            if (cancelled) return;
+            text = toText(wsSummary);
+          } catch {
+            /* no-op: summary is best-effort resume context */
+          }
+        }
+        if (!cancelled) setSessionSummary(text);
       })
-      .catch(() => {
-        if (!cancelled) setSessionSummary("");
+      .catch(async () => {
+        if (cancelled) return;
+        try {
+          const wsSummary = await memoryApi.workspaceSessionSummaries(ws);
+          if (!cancelled) setSessionSummary(toText(wsSummary));
+        } catch {
+          if (!cancelled) setSessionSummary("");
+        }
       });
     return () => {
       cancelled = true;

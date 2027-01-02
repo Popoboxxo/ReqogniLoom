@@ -30,6 +30,9 @@ set -euo pipefail
 # Parse arguments
 DEPLOYED_URL="${DEPLOYED_VERSION_URL:-${1:-}}"
 TARGET_BRANCH="${TARGET_BRANCH:-${2:-origin/main}}"
+# Optional: assert the deployed app_version matches this release version (#2707).
+# When set, the check fails if /api/v1/version/ reports a different app_version.
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-${3:-}}"
 
 # Validate prerequisites
 if [[ -z "$DEPLOYED_URL" ]]; then
@@ -83,6 +86,20 @@ if [[ "$deployed_commit_short" == "unknown" ]]; then
 fi
 
 echo "[check-version-drift] Deployed: app_version=$deployed_app_version, commit_short=$deployed_commit_short"
+
+# #2707: version/digest mismatch guard — the running image must self-report the
+# expected release version. A digest pinned to the wrong build reports the wrong
+# app_version while the stack looks healthy.
+if [[ -n "$EXPECTED_APP_VERSION" && "$deployed_app_version" != "$EXPECTED_APP_VERSION" ]]; then
+  echo "[check-version-drift] CRITICAL: deployed app_version does not match expected release version." >&2
+  echo "  Expected app_version: $EXPECTED_APP_VERSION" >&2
+  echo "  Deployed app_version: $deployed_app_version" >&2
+  echo "  Deployed commit:      $deployed_commit_short" >&2
+  exit 1
+fi
+if [[ -n "$EXPECTED_APP_VERSION" ]]; then
+  echo "[check-version-drift] app_version matches expected release: $EXPECTED_APP_VERSION"
+fi
 
 # Fetch target branch HEAD
 echo "[check-version-drift] Fetching $TARGET_BRANCH HEAD from git..."

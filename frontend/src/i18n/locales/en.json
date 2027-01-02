@@ -100,6 +100,7 @@
     "impact": "Impact Analysis",
     "metrics": "SE Metrics",
     "memory": "Memory",
+    "observability": "Observability",
     "audit": "SE-Auditor",
     "adrs": "ADRs",
     "risks": "Risks",
@@ -2629,6 +2630,8 @@
       "generatedAt": "Generated: {{date}}",
       "derivation": "Derivation: {{status}}",
       "noEvidence": "No solid evidence found (memory/search/trace).",
+      "noReliableEvidence": "No reliable evidence: available hints are below the confidence threshold.",
+      "confidence": "Confidence: {{value}}%",
       "evidenceArtifacts": "Artifacts",
       "evidenceMemory": "Memory",
       "evidenceLinks": "Trace paths",
@@ -2712,6 +2715,81 @@
       "itemCount": "{{n}} artifacts",
       "generatedAt": "As of {{date}}",
       "staleBadge": "Out of date"
+    }
+  },
+  "observability": {
+    "title": "Observability",
+    "subtitle": "Make graph, memory, search and derivation traceable.",
+    "generatedAt": "As of",
+    "stale": "Stale / incomplete",
+    "fresh": "Up to date",
+    "warnings": "Warnings",
+    "tabs": "Observability views",
+    "loadError": "Observability data could not be loaded.",
+    "partial": "Partial index / stale",
+    "empty": "No data.",
+    "available": "Available",
+    "adminOnly": "Visible to system admins only",
+    "unavailable": "Not available",
+    "live": "Live query",
+    "graphLoadError": "Graph data could not be loaded.",
+    "tab": {
+      "graph": "Graph",
+      "radar": "Radar",
+      "memory": "Memory",
+      "derivation": "Derivation",
+      "search": "Search",
+      "impact": "Impact"
+    },
+    "graph": {
+      "title": "Workspace Knowledge Graph",
+      "help": "Trace links (solid) and semantic/derived edges (dashed) with confidence.",
+      "counts": "Edges",
+      "filter": "Filter by label/type",
+      "nodes": "Nodes",
+      "hardEdges": "Hard trace links (solid)",
+      "softEdges": "Soft/semantic edges (dashed)"
+    },
+    "radar": {
+      "title": "Artifact Context Radar",
+      "help": "Upstream/downstream trace, semantic neighbours, open risks/issues.",
+      "searchError": "Search failed.",
+      "loadError": "Context could not be loaded.",
+      "search": "Search artifact...",
+      "results": "Results",
+      "select": "Select a result.",
+      "context": "Context",
+      "upstream": "Upstream",
+      "downstream": "Downstream",
+      "semantic": "Semantic neighbours",
+      "risksIssues": "Open risks/issues"
+    },
+    "memory": {
+      "title": "Memory Timeline",
+      "help": "Workspace memory facts over time, including level/status and degraded marking.",
+      "loadError": "Memory entries could not be loaded.",
+      "total": "Entries"
+    },
+    "derivation": {
+      "title": "Derivation / Queue Board",
+      "help": "Queue/derivation status, error classes, last success. Degraded/unsupported is shown explicitly.",
+      "note": "Source: memory derivation/index health (system-admin endpoint) via workspace observability summary. Missing permission does not show a false success."
+    },
+    "search": {
+      "title": "Search Explain View",
+      "help": "Score breakdown, threshold, partial-index/degraded warnings.",
+      "loadError": "Search failed.",
+      "placeholder": "Search query..."
+    },
+    "impact": {
+      "title": "Impact Heatmap",
+      "help": "Change radius across linked artifacts/tests/risks (trace impact).",
+      "searchError": "Search failed.",
+      "loadError": "Impact could not be loaded.",
+      "note": "Semantic neighbours are visible in the Radar/Graph tab; the heatmap shows the hard trace radius.",
+      "search": "Search artifact...",
+      "radius": "Radius",
+      "nodes": "affected nodes"
     }
   },
   "notifications": {
@@ -2860,6 +2938,7 @@
       "empty": "No similar artifacts found.",
       "noneReliable": "No reliable similar matches.",
       "possibleDuplicate": "Possible duplicate detected. Review the candidates before creating a new artifact.",
+      "loadError": "Similar artifacts could not be loaded.",
       "actionLink": "Link / Open",
       "actionLinkShort": "Link",
       "actionMerge": "Merge: open existing artifact",

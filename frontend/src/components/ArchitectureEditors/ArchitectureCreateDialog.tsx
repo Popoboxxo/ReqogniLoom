@@ -41,6 +41,7 @@ import { buildParentOptionLabel, ELEMENT_TYPE_OPTIONS } from "./architecture-edi
 import styles from "./ArchitectureEditors.module.css";
 // F-04 (code review, 2026-08-19): shared create-form field styles.
 import fieldHints from "../shared/FieldHints.module.css";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 
 export interface ArchitectureCreateDialogProps {
   /** The route's translator — the dialog owns no text of its own. */
@@ -90,6 +91,7 @@ export interface ArchitectureCreateDialogProps {
   /** GitHub #2353: the page's already-loaded elements, in tree order. */
   parentOptions: readonly ArchitectureElement[];
   isCreating: boolean;
+  workspaceId?: string | null;
 }
 
 export function ArchitectureCreateDialog({
@@ -115,6 +117,7 @@ export function ArchitectureCreateDialog({
   onSelectedParentIdChange,
   parentOptions,
   isCreating,
+  workspaceId,
 }: ArchitectureCreateDialogProps): JSX.Element {
   return (
     <Dialog
@@ -186,6 +189,13 @@ export function ArchitectureCreateDialog({
             {...field("description").controlProps}
           />
         </FormField>
+
+        <DuplicateCandidatesPanel
+          workspaceId={workspaceId ?? null}
+          title={newTitle}
+          description={newDescription}
+          artifactType="ArchitectureElement"
+        />
 
         {/* GitHub #2353: the dialog used to hardcode `element_type:
           "component"` and had no parent picker, so `function` elements

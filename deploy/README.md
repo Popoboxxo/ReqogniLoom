@@ -7,6 +7,9 @@ combination), run it from the **repository root**, and the stack comes up.
 > [`docs/DEPLOY_RUNBOOK.md`](../docs/DEPLOY_RUNBOOK.md).** A stack that reports healthy can still
 > have written an empty database backup, a completely dead LLM, a proxy that 502s on login, and a
 > memory worker that never runs — all four were real findings (#1074, #1050, #1051, #1052, #1054).
+> Also confirm the running image matches the release you deployed:
+> `curl -sf http://localhost:${BACKEND_PORT:-8001}/api/v1/version/` must report
+> `app_version` equal to the pinned `REQOGNILOOM_VERSION`/release tag (#2707).
 
 | File | Purpose | Use when |
 |---|---|---|

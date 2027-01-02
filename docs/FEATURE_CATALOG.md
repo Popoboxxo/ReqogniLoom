@@ -51,7 +51,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 209 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 212 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
 | ViewSet-`@action`-Decorator-Stellen | 147 | `@action(...)` in `backend/rest_api/**` |
 | Materialisierte `@action`-Routen (§5.4) | 190 | Decorators × Router-Präfix |
@@ -59,7 +59,7 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | ViewSets mit Action-Routen | 31 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
 | MCP-Tools | 385 | `tool-manifest.json` |
-| UI-Seitenrouten | 37 | `NavigationShell.tsx` |
+| UI-Seitenrouten | 38 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
 
@@ -73,7 +73,7 @@ Die Shell-Datei enthält mehr `<Route>`-Einträge als Seiten, deshalb sind die
 Körbe einzeln aufgeführt. Nur die ersten beiden sind aufrufbare Seiten; ein
 Verweis in §4 nennt immer das rohe Template aus dieser Tabelle.
 
-**Seiten** (37): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/change-requests`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/inbox`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/suggestions`, `/system-settings`, `/system-settings/link-types`, `/test-plans`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
+**Seiten** (38): `/`, `/adrs`, `/architecture`, `/attributes`, `/audit`, `/baselines`, `/change-requests`, `/connections`, `/data-transfer`, `/diagrams`, `/documents`, `/glossary`, `/goals`, `/icds`, `/impact`, `/import`, `/inbox`, `/interviews`, `/issues`, `/memory`, `/metrics`, `/needs`, `/observability`, `/profile`, `/requirements`, `/reviews`, `/risks`, `/settings`, `/settings/link-types`, `/suggestions`, `/system-settings`, `/system-settings/link-types`, `/test-plans`, `/test-runs`, `/testcases`, `/traceability`, `/user-management`, `/workflows`
 
 **Deep-Link-Templates** (17): `/adrs/:id`, `/architecture/:id`, `/attributes/:entityType`, `/change-requests/:id`, `/diagrams/:id`, `/diagrams/:id/canvas`, `/diagrams/:id/graph`, `/diagrams/:id/mermaid`, `/documents/:id`, `/icds/:id`, `/interviews/:id`, `/issues/:id`, `/needs/:id`, `/requirements/:id`, `/risks/:id`, `/testcases/:id`, `/workflows/:entityType`
 
@@ -408,6 +408,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/architecture/{element_id}/release-status/{task_id}/` | `ElementReleaseStatusView` |
 | `/api/v1/architecture/{element_id}/release/` | `ElementReleaseView` |
 | `/api/v1/artifacts/{artifact_id}/comments/` | `ArtifactCommentsView` |
+| `/api/v1/artifacts/{artifact_id}/context/` | `ArtifactContextView` |
 | `/api/v1/artifacts/{artifact_id}/memory/` | `ArtifactMemoryView` |
 | `/api/v1/artifacts/{artifact_id}/memory/digest/` | `ArtifactMemoryDigestView` |
 | `/api/v1/artifacts/{artifact_id}/summary/` | `ArtifactSummaryView` |
@@ -569,6 +570,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/workspaces/{workspace_id}/banner/` | `WorkspaceBannerView` |
 | `/api/v1/workspaces/{workspace_id}/context-graph-settings/` | `ContextGraphSettingsView` |
 | `/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/` | `ContextGraphRebuildView` |
+| `/api/v1/workspaces/{workspace_id}/context-graph/edges/` | `WorkspaceContextGraphEdgesView` |
 | `/api/v1/workspaces/{workspace_id}/create-form-config/` | `CreateFormConfigWorkspaceView` |
 | `/api/v1/workspaces/{workspace_id}/link-type-definitions/` | `WorkspaceLinkTypeListView` |
 | `/api/v1/workspaces/{workspace_id}/link-type-definitions/{key}/` | `WorkspaceLinkTypeDetailView` |
@@ -584,6 +586,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/workspaces/{workspace_id}/memory/search/` | `WorkspaceMemorySearchView` |
 | `/api/v1/workspaces/{workspace_id}/memory/sessions/{session_id}/summaries/` | `WorkspaceMemorySessionSummariesView` |
 | `/api/v1/workspaces/{workspace_id}/memory/workspace-summaries/` | `WorkspaceMemoryWorkspaceSummariesView` |
+| `/api/v1/workspaces/{workspace_id}/observability/` | `WorkspaceObservabilitySummaryView` |
 | `/api/v1/workspaces/{workspace_id}/permission-definition/` | `WorkspacePermissionDefinitionView` |
 | `/api/v1/workspaces/{workspace_id}/permission-definition/reset/` | `WorkspacePermissionResetView` |
 | `/api/v1/workspaces/{workspace_id}/permissions/` | `ItemPermissionViewSet` |

@@ -9,7 +9,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { memoryApi, type MemoryAnswer } from "../../api/memory";
+import { memoryApi, type MemoryEvidenceAnswer } from "../../api/memory";
 import { MemoryAskPanel } from "./MemoryAskPanel";
 
 vi.mock("../../api/memory", () => ({
@@ -40,13 +40,21 @@ vi.mock("react-i18next", () => ({
 const WS = "ws-1";
 const ART = "art-1";
 
-function answer(overrides: Partial<MemoryAnswer> = {}): MemoryAnswer {
+function answer(overrides: Partial<MemoryEvidenceAnswer> = {}): MemoryEvidenceAnswer {
   return {
     answer: "The team chose OAuth2.",
     generated_at: "2026-09-01T12:00:00Z",
     backend: "honcho",
     degraded: false,
     detail: "",
+    confidence: 0.9,
+    no_evidence: false,
+    no_reliable_evidence: false,
+    memory_entries: [],
+    artifact_ids: [],
+    artifact_hits: [],
+    link_paths: [],
+    context: [],
     ...overrides,
   };
 }
@@ -157,5 +165,45 @@ describe("MemoryAskPanel", () => {
         expect.objectContaining({ artifactId: ART })
       );
     });
+  });
+
+  it("shows confidence and explicit no-reliable-evidence state (#2737)", async () => {
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(
+      answer({
+        answer: "weak",
+        confidence: 0.2,
+        no_evidence: false,
+        no_reliable_evidence: true,
+        artifact_hits: [{ id: "a1", artifact_type: "Requirement", title: "R1", relevance_score: 0.2 }],
+      })
+    );
+    render(<MemoryAskPanel workspaceId={WS} />);
+
+    await ask();
+
+    expect(await screen.findByTestId("memory-ask-confidence")).toHaveTextContent("20");
+    expect(screen.getByTestId("memory-ask-no-reliable-evidence")).toBeInTheDocument();
+    expect(screen.queryByTestId("memory-ask-no-evidence")).not.toBeInTheDocument();
+  });
+
+  it("shows no-evidence state with zero confidence (#2737)", async () => {
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(
+      answer({
+        answer: "",
+        confidence: 0,
+        no_evidence: true,
+        no_reliable_evidence: true,
+        memory_entries: [],
+        artifact_hits: [],
+        link_paths: [],
+        context: [],
+      })
+    );
+    render(<MemoryAskPanel workspaceId={WS} />);
+
+    await ask();
+
+    expect(await screen.findByTestId("memory-ask-no-evidence")).toBeInTheDocument();
+    expect(screen.getByTestId("memory-ask-confidence")).toHaveTextContent("0");
   });
 });

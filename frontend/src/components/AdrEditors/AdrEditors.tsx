@@ -36,6 +36,7 @@ import type { Adr } from "../../types";
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
 import fieldHints from "../shared/FieldHints.module.css";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 import styles from "./AdrEditors.module.css";
 
 export default function AdrEditors(): JSX.Element {
@@ -482,6 +483,13 @@ export default function AdrEditors(): JSX.Element {
             {...field("description").controlProps}
           />
         </FormField>
+
+        <DuplicateCandidatesPanel
+          workspaceId={activeWorkspace?.id ?? null}
+          title={newTitle}
+          description={newDescription}
+          artifactType="Adr"
+        />
       </EditorPageShell>
 
       {/* #1358/#1360 (W12c): the shared AI review dialog. The decision text is

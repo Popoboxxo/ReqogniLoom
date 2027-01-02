@@ -299,6 +299,14 @@ _declare(
         ResourceScope.WORKSPACE, entity_key="artifact", id_kwargs=("artifact_id",)
     ),
 )
+# Issue #2752: artifact context radar is a read-only projection over the same
+# artifact; authority follows the artifact it names.
+_declare(
+    "ArtifactContextView",
+    ResourceClassification(
+        ResourceScope.WORKSPACE, entity_key="artifact", id_kwargs=("artifact_id",)
+    ),
+)
 # ADR-028 A1: the release cascade names its object by id (``element_id`` /
 # ``requirement_id``), so the owning workspace — and with it the caller's
 # authority — follows the artefact, not a client-supplied workspace.
@@ -408,6 +416,8 @@ _WORKSPACE_VIA_REQUEST = (
     "ReviewPolicyView",
     "ContextGraphSettingsView",
     "ContextGraphRebuildView",
+    "WorkspaceContextGraphEdgesView",
+    "WorkspaceObservabilitySummaryView",
     "ItemPermissionViewSet",
     "WorkspaceMembersView",
     "WorkspaceMemberRoleTransitionView",

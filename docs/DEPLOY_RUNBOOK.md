@@ -561,6 +561,31 @@ deploy/verify-restore.sh
 
 ---
 
+### 6.4 Host migration / long restore (detached)
+
+For a real host migration (fresh stack + data restore from dumps), do not rely
+on an interactive SSH session for the restore command. Use the detached helper
+and follow the checklist in
+[`docs/runbooks/host-migration-restore.md`](runbooks/host-migration-restore.md).
+
+```bash
+# Detached, fail-closed, atomic restore with log + status marker:
+scripts/restore-from-dump.sh \
+  --dump /path/reqogniloom_YYYYMMDD_HHMMSS.sql.gz \
+  --db reqogniloom --db-user reqogniloom \
+  --container reqogniloom-postgres-1 --detach
+
+# Monitor (survives SSH disconnect):
+grep '^state=' /tmp/reqogniloom_restore.status
+tail -f /tmp/reqogniloom_restore.log
+```
+
+The helper writes `/tmp/<name>_restore.status` (`state=running|done|failed`)
+and a full log; the actual restore runs with `--single-transaction -v
+ON_ERROR_STOP=1`.
+
+---
+
 ## Release image digests (#2076)
 
 The release compose pins first-party images by **tag + manifest digest**. A tag
@@ -590,6 +615,41 @@ between cut and publish.
 
 ---
 
+## 7. Release version / digest consistency (#2707) — post-deploy check
+
+A release tag can pin a digest whose image self-reports a *different* version
+(the #2707 failure: `v1.9.0-beta.16` pinned a digest that reported
+`1.9.0-beta.15`). Docker resolves by digest, so the stack "works" while
+reporting the wrong version. Verify the running instance after every deploy:
+
+```bash
+# Expected version = the release you deployed (tag / REQOGNILOOM_VERSION).
+EXPECTED=1.9.0-beta.18
+curl -sf "$BACKEND/api/v1/version/" | python3 -c \
+  "import json,sys; v=json.load(sys.stdin); print(v); \
+   sys.exit(0 if v.get('app_version')=='$EXPECTED' else 1)"
+```
+
+**PASS** = `app_version` equals the pinned `REQOGNILOOM_VERSION` / release tag.
+**FAIL** = any other value (including `unknown`) — the running image is not the
+release you think you deployed.
+
+The same check is available as a script (also used by the version-drift guard):
+
+```bash
+python3 scripts/check_release_consistency.py --version "$EXPECTED" \
+  --deployed-url "$BACKEND/api/v1/version/"
+```
+
+Pre-publish, the static guard catches compose/record/VERSION drift without
+network:
+
+```bash
+python3 scripts/check_release_consistency.py --version "$EXPECTED"
+# CI/release also runs: --check-registry (verifies the pinned digest's
+# org.opencontainers.image.version OCI label matches the release version).
+```
+
 ## Gate summary
 
 | # | Check | PASS signal |
@@ -603,6 +663,7 @@ between cut and publish.
 | #1054 | login through the frontend proxy after a backend recreate, no frontend restart | 401, never 502 |
 | #1052 | `honcho-deriver` running and logging `Running main loop` | both lines |
 | #1153/#1247 | 3a–3d green; Honcho dialectic wire is **not** observable in-repo → escalate per §3.1 | documented escalation + #1153 reopened |
+| #2707 | deployed `/api/v1/version/` `app_version` equals pinned `REQOGNILOOM_VERSION` / release tag | values match |
 
 ## Related issues
 
@@ -615,3 +676,5 @@ ADR-012 (sidecar is the single backup source; the dead `scripts/backup.sh` /
 #1153 (**must be reopened** — the Honcho header seam is vendor-internal; §3.1),
 #1247 (memory.ask regression: the wire proof stops at the vendor boundary),
 #1249 (Honcho restart policies — all runtime services keep-alive),
+#2707 (release compose pinned a digest whose image self-reported a different
+version; guard + post-deploy app_version check),

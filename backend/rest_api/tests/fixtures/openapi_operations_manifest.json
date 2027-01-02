@@ -254,6 +254,10 @@
       "post"
     ],
     [
+      "/api/v1/artifacts/{artifact_id}/context/",
+      "get"
+    ],
+    [
       "/api/v1/artifacts/{artifact_id}/memory/",
       "get"
     ],
@@ -2618,6 +2622,10 @@
       "post"
     ],
     [
+      "/api/v1/workspaces/{workspace_id}/context-graph/edges/",
+      "get"
+    ],
+    [
       "/api/v1/workspaces/{workspace_id}/create-form-config/",
       "get"
     ],
@@ -2695,6 +2703,10 @@
     ],
     [
       "/api/v1/workspaces/{workspace_id}/memory/workspace-summaries/",
+      "get"
+    ],
+    [
+      "/api/v1/workspaces/{workspace_id}/observability/",
       "get"
     ],
     [

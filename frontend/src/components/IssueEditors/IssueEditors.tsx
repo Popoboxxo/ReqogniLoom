@@ -30,6 +30,7 @@ import { CATEGORY_OPTIONS } from "./IssueArtifactForm";
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
 import fieldHints from "../shared/FieldHints.module.css";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 import styles from "./IssueEditors.module.css";
 
 export default function IssueEditors(): JSX.Element {
@@ -391,6 +392,13 @@ export default function IssueEditors(): JSX.Element {
             {...field("description").controlProps}
           />
         </FormField>
+
+        <DuplicateCandidatesPanel
+          workspaceId={activeWorkspace?.id ?? null}
+          title={newTitle}
+          description={newDescription}
+          artifactType="Issue"
+        />
 
         <FormField
           htmlFor="issue-new-category"

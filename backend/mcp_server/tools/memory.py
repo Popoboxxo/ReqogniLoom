@@ -428,7 +428,8 @@ class MemoryToolGroup(BaseToolGroup):
             "description": (
                 "Composed evidence answer: memory.ask + semantic artifact search "
                 "+ context graph. Returns answer, memory_entries, artifact_hits, "
-                "link_paths, context and explicit no_evidence."
+                "link_paths, context, explicit no_evidence/no_reliable_evidence "
+                "and deterministic confidence (0..1, #2737)."
             ),
             "inputSchema": {
                 "type": "object",

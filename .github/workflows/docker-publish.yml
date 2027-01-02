@@ -186,6 +186,13 @@ jobs:
         if: github.event_name == 'push'
         run: python3 scripts/release_compose.py check --version "${{ steps.version.outputs.expected }}"
 
+      - name: Release consistency guard (#2707)
+        # Static release-carrier check: VERSION / compose default tag /
+        # first-party-release.json / .env.example must agree, so a release
+        # cannot pin a manifest that names a different version (#2707). Runs
+        # before build/publish (release-gates is a prerequisite of publish).
+        run: python3 scripts/check_release_consistency.py --version "${{ steps.version.outputs.expected }}"
+
       - name: Plugin package ratchet (#1349)
         run: python scripts/check_plugin_packages.py --expect-version "${{ steps.version.outputs.expected }}"
 
