@@ -556,7 +556,7 @@ services:
           # deploy/postgres/ensure-roles-grants.sql).
           if [ "$${BACKUP_ROLES_ENABLED}" = "true" ]; then
             if ! pg_dumpall --host="$${POSTGRES_HOST}" --username="$${POSTGRES_USER}" \
-                --dbname="$${POSTGRES_DB}" --roles-only --no-role-passwords \
+                --dbname="dbname=$${POSTGRES_DB}" --roles-only --no-role-passwords \
                 --file="$${rolesfile}"; then
               echo "[backup] FAILED: pg_dumpall --roles-only exited non-zero — no backup file kept" >&2
               rm -f "$${outfile}" "$${rolesfile}"
