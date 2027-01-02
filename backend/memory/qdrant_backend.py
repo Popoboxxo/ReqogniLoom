@@ -72,6 +72,8 @@ from memory.backends import (
     _safe_generate_embedding_with_model,
     _scope_filter,
     _tenant_context,
+    orm_scope_owners,
+    orm_scope_stats,
     register_memory_backend,
 )
 from memory.models import MemoryEntry
@@ -373,10 +375,18 @@ class QdrantMemoryBackend(MemoryBackend):
     no-auto-fallback contracts.
     """
 
-    #: Qdrant has no generative/dialectic surface: :meth:`ask` degrades by design.
-    #: ``external_store`` is True: vectors live in the Qdrant service, so the
-    #: reconcile command must run the provider-owned external scan.
-    capabilities = MemoryCapabilities(dialectic=False, external_store=True)
+    #: Qdrant has no generative/dialectic surface: :meth:`ask` degrades by
+    #: design. ``external_store=True``: vectors live in the Qdrant service, so
+    #: the reconcile command runs the provider-owned external scan, while the
+    #: local ``MemoryEntry`` row stays canonical. ``admin_stats=True`` (#2728)
+    #: reads stats from that canonical table (source ``store``).
+    capabilities = MemoryCapabilities(
+        dialectic=False, external_store=True, admin_stats=True
+    )
+
+    #: The local table is canonical for Qdrant too (the point is only an
+    #: additive index), so admin reads are store-derived.
+    admin_read_source = "store"
 
     settings_key = "qdrant"
     settings_schema = (
@@ -753,6 +763,14 @@ class QdrantMemoryBackend(MemoryBackend):
             return MemoryEntry.objects.filter(
                 **_scope_filter(scope, scope_id), superseded_by__isnull=True
             ).count()
+
+    def scope_stats(self, tenant_id: UUID, scope: str, scope_id: UUID):
+        """Stats from the canonical local table (source ``store``, #2728)."""
+        return orm_scope_stats(tenant_id, scope, scope_id, source="store")
+
+    def list_scope_owners(self, tenant_id: UUID, scope: str) -> list[UUID]:
+        """Distinct owners of live canonical rows in *scope* (#2728)."""
+        return orm_scope_owners(tenant_id, scope)
 
     def delete_entry(self, tenant_id: UUID, entry_id: MemoryEntryId) -> bool:
         """Delete the canonical row AND its Qdrant point (best-effort)."""

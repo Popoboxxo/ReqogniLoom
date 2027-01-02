@@ -20,16 +20,15 @@ middleware does.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 from uuid import UUID
 
 from django.core.cache import cache
-from django.db.models import Q
-from django.utils import timezone
 
 from application.event_bus import get_event_bus
-from context_graph.types import ContextEdgeCandidate
+from context_graph.generators.registry import get_generator_registry
+from context_graph.port import get_context_graph_port
 from persistence.middleware import clear_request_tenant, set_request_tenant
 
 if TYPE_CHECKING:  # pragma: no cover — import cycle guard
@@ -48,18 +47,6 @@ _SETTINGS_CACHE_KEY = "cg:ws_settings:{workspace_id}"
 _TRACE_LINK_EVENT_TYPES = frozenset(
     {"TraceLinkCreated", "TraceLinkUpdated", "TraceLinkDeleted"}
 )
-
-
-def _generator_registry() -> dict[str, tuple[Callable[[UUID], list[ContextEdgeCandidate]], str]]:
-    """Return {generator_name: (generate_for_artifact, origin)}.
-
-    A function (not a module-level constant) so importing this module never
-    forces-imports every generator eagerly — matches the lazy-import
-    convention used throughout application/*_service.py.
-    """
-    from context_graph.generators import glossary
-
-    return {"glossary": (glossary.generate_for_artifact, glossary.ORIGIN)}
 
 
 class ContextGraphProjector:
@@ -92,8 +79,9 @@ class ContextGraphProjector:
             for artifact_id in artifact_ids:
                 self._reproject_artifact(artifact_id, settings_row["enabled_generators"])
             self._mark_success(settings_row["pk"], event)
-        except Exception as exc:  # noqa: BLE001 — isolate, record, never re-raise
-            # dispatch_to_subscribers already logs+swallows subscriber
+        except Exception as exc:
+            # Isolate, record, never re-raise. dispatch_to_subscribers already
+            # logs+swallows subscriber
             # exceptions so one failing event can't block others; this
             # additionally records the failure on the settings row so it is
             # visible in the settings UI (Task 9) and every context.* MCP
@@ -149,13 +137,9 @@ class ContextGraphProjector:
 
     @staticmethod
     def _resolve_tenant_id(workspace_id: UUID):
-        from persistence.models import Workspace
-
-        return (
-            Workspace.unscoped.filter(id=workspace_id)
-            .values_list("tenant_id", flat=True)
-            .first()
-        )
+        # Issue #2729: storage lookup delegated to the active port (default
+        # Postgres adapter keeps the exact unscoped query).
+        return get_context_graph_port().resolve_workspace_tenant_id(workspace_id)
 
     # ------------------------------------------------------------------
     # Settings lookup (Redis-cached, short TTL — plan §3.1)
@@ -174,17 +158,12 @@ class ContextGraphProjector:
 
     @staticmethod
     def _load_settings(workspace_id: UUID):
-        # unscoped: this runs before tenant context is established for this
-        # event (resolving settings is how we decide whether to bother
-        # setting tenant context at all) — mirrors _resolve_tenant_id above.
-        from context_graph.models import WorkspaceContextSettings
-
-        row = (
-            WorkspaceContextSettings.unscoped.filter(workspace_id=workspace_id)
-            .values("pk", "enabled", "enabled_generators")
-            .first()
-        )
-        return row
+        # Issue #2729: delegated to the port. The default adapter keeps the
+        # unscoped read, because this runs before tenant context is
+        # established for this event (resolving settings is how we decide
+        # whether to bother setting tenant context at all) — mirrors
+        # _resolve_tenant_id above.
+        return get_context_graph_port().load_projection_snapshot(workspace_id)
 
     @staticmethod
     def _invalidate_settings_cache(workspace_id: UUID) -> None:
@@ -196,71 +175,45 @@ class ContextGraphProjector:
 
     @staticmethod
     def _reproject_artifact(artifact_id: UUID, enabled_generators: Iterable[str]) -> None:
-        from context_graph.models import ContextEdge
         from persistence.tenancy import TenantContext
 
         # TenantManager.create()'s tenant auto-inject only fires on a bare
         # Model.objects.create() call — update_or_create()/get_or_create()
         # go through TenantQuerySet.create() (plain Django QuerySet.create,
-        # no tenant awareness), so tenant_id must be passed explicitly here
-        # or every insert 500s on the NOT NULL constraint (found via the
-        # idempotency/stale-cleanup tests — see also .filter() defaults
-        # already being tenant-scoped by get_queryset(), which is why only
-        # the write path needs this).
+        # no tenant awareness), so tenant_id must be passed explicitly to the
+        # port write or every insert 500s on the NOT NULL constraint (found
+        # via the idempotency/stale-cleanup tests — .filter() defaults are
+        # already tenant-scoped by get_queryset(), which is why only the
+        # write path needs this).
         tenant_id = TenantContext.get_tenant()
 
-        registry = _generator_registry()
+        # Issue #2729: generator resolution goes through the named registry;
+        # edge upsert + stale cleanup go through the active graph port, so an
+        # alternate backend replaces storage without touching this loop.
+        registry = get_generator_registry()
+        port = get_context_graph_port()
         for name in enabled_generators or []:
-            entry = registry.get(name)
+            entry = registry.resolve(name)
             if entry is None:
                 continue
             generate_fn, origin = entry
             candidates = generate_fn(artifact_id)
-
-            fresh_keys: set[tuple[UUID, UUID, str]] = set()
-            for candidate in candidates:
-                ContextEdge.objects.update_or_create(
-                    source_id=candidate.source_id,
-                    target_id=candidate.target_id,
-                    edge_kind=candidate.edge_kind,
-                    origin=candidate.origin,
-                    defaults={
-                        "tenant_id": tenant_id,
-                        "confidence": candidate.confidence,
-                        "evidence": candidate.evidence,
-                        "generator": candidate.generator,
-                    },
-                )
-                fresh_keys.add((candidate.source_id, candidate.target_id, candidate.edge_kind))
-
-            # Stale-edge cleanup: only rows from THIS generator's origin that
-            # touch THIS artifact (as source OR target — candidates are
-            # canonicalised pairs, see generators/glossary.py) and that the
-            # fresh run did not return. Never touches a different
-            # generator/origin's rows on the same artifact (Global
-            # Constraints / Task 4 step 5).
-            stale = ContextEdge.objects.filter(origin=origin).filter(
-                Q(source_id=artifact_id) | Q(target_id=artifact_id)
+            port.apply_generator_projection(
+                artifact_id=artifact_id,
+                origin=origin,
+                candidates=candidates,
+                tenant_id=tenant_id,
             )
-            for row in stale:
-                if (row.source_id, row.target_id, row.edge_kind) not in fresh_keys:
-                    row.delete()
 
     @staticmethod
     def _mark_success(settings_pk, event: DomainEvent) -> None:
-        from context_graph.models import WorkspaceContextSettings
-
-        WorkspaceContextSettings.objects.filter(pk=settings_pk).update(
-            last_event_id=event.event_id,
-            last_projected_at=timezone.now(),
-            last_error="",
-        )
+        # Issue #2729: watermark write delegated to the active port.
+        get_context_graph_port().mark_projection_success(settings_pk, event.event_id)
 
     @staticmethod
     def _mark_error(settings_pk, message: str) -> None:
-        from context_graph.models import WorkspaceContextSettings
-
-        WorkspaceContextSettings.objects.filter(pk=settings_pk).update(last_error=message[:2000])
+        # Issue #2729: error watermark delegated to the active port.
+        get_context_graph_port().mark_projection_error(settings_pk, message)
 
 
 def register_projector_on_event_bus() -> None:

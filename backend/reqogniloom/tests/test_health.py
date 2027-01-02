@@ -527,3 +527,28 @@ class TestProbeStatusFailClosed:
         # The static marker is the whole answer: no fragment of the exception
         # may reach the (unauthenticated) readiness payload.
         assert "supersecret" not in result
+
+
+@pytest.mark.django_db
+def test_health_response_contains_memory_component(monkeypatch):
+    """#2732: /health surfaces memory component with SLO + capabilities."""
+    monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+
+    class _Provider:
+        dimensions = 384
+
+    monkeypatch.setattr(
+        "llm_adapter.embedding_service.get_embedding_provider",
+        lambda config=None: _Provider(),
+    )
+
+    response = Client().get("/health/")
+    body = response.json()
+
+    assert "memory" in body
+    assert isinstance(body["memory"], dict)
+    assert "derivation_slo" in body["memory"]
+    assert "capabilities" in body["memory"]
+    slo = body["memory"]["derivation_slo"]
+    assert "thresholds" in slo
+    assert "breaches" in slo

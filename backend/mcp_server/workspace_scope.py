@@ -642,6 +642,9 @@ TENANT_SCOPED_READ_TOOLS: frozenset[str] = frozenset(
         "tool.list_groups",
         "workflow_default.list",
         "workflow_default.get",
+        # #2751: System-Admin derivation/index health snapshot; tenant-wide by
+        # contract (no workspace_id parameter, admin role asserted in service).
+        "memory.derivation_health",
     }
 )
 
@@ -813,6 +816,12 @@ TENANT_SCOPED_WRITE_TOOLS: frozenset[str] = frozenset(
         "memory.projection",
         "memory.settings",
         "memory.write",
+        # #2751: System-Admin derivation retry and artifact-index reconcile are
+        # tenant-wide operational actions (no workspace_id in the MCP schema);
+        # the service asserts System-Admin and the reconcile endpoint is
+        # Django-superuser gated.
+        "memory.retry_derivation",
+        "memory.reconcile_artifact_index",
         # #2233: entry content replacement resolves ownership through
         # MemoryPolicy, exactly like write/forget (own user memory, or Editor+
         # in the owning workspace) — the dispatcher cannot pre-resolve it.

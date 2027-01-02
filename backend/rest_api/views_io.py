@@ -30,6 +30,7 @@ Design decisions:
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 from collections.abc import Callable, Mapping
 from functools import wraps
@@ -384,6 +385,15 @@ class _SearchHitSerializer(serializers.Serializer):
             "excluded unless the request passes include_outdated=true."
         )
     )
+    explain = serializers.DictField(
+        required=False,
+        allow_null=True,
+        help_text=(
+            "Additive score explainability (#2739): per-pass components "
+            "(semantic cosine/distance, fulltext ts_rank, lexical tier/match, "
+            "RRF fusion contributions, pin)."
+        ),
+    )
 
 
 
@@ -420,10 +430,59 @@ class _SearchResponseSerializer(serializers.Serializer):
     vector_backend = serializers.CharField()
     degraded = serializers.BooleanField()
     degraded_reason = serializers.CharField(allow_blank=True)
+    # Issues #2724/#2738: index completeness/partial-coverage contract.
+    partial_index = serializers.BooleanField(
+        allow_null=True, required=False,
+        help_text="True when the served index is known to be partially populated.",
+    )
+    index_complete = serializers.BooleanField(allow_null=True, required=False)
+    sparse_ready = serializers.CharField(
+        required=False, allow_null=True,
+        help_text="'true' | 'false' | 'unknown' (legacy string wire token).",
+    )
+    index_coverage = serializers.DictField(required=False)
     # Issue #18: present only when the caller asked for include_summary=true.
     ai_summary = serializers.CharField(allow_null=True, required=False)
     summary_degraded = serializers.BooleanField(required=False)
+    # #2739/#2741 additive fields.
+    no_reliable_match = serializers.BooleanField(required=False)
+    min_score_applied = serializers.FloatField(required=False, allow_null=True)
+    score_scale = serializers.CharField(required=False)
+    facets = serializers.DictField(required=False)
+    applied_filters = serializers.DictField(required=False)
 
+
+
+class _SavedSearchSerializer(serializers.Serializer):
+    """Saved artifact search row (#2741)."""
+
+    id = serializers.CharField()
+    workspace_id = serializers.CharField()
+    owner_id = serializers.CharField()
+    name = serializers.CharField()
+    params = serializers.DictField()
+    visibility = serializers.CharField()
+    item_type = serializers.CharField()
+    created_at = serializers.DateTimeField(allow_null=True)
+    modified_at = serializers.DateTimeField(allow_null=True)
+
+
+class _SavedSearchListSerializer(serializers.Serializer):
+    """List envelope for GET /api/v1/search/saved/ (#2741)."""
+
+    results = _SavedSearchSerializer(many=True)
+    total_count = serializers.IntegerField()
+
+
+class _SavedSearchCreateSerializer(serializers.Serializer):
+    """Request body for POST /api/v1/search/saved/ (#2741)."""
+
+    workspace_id = serializers.UUIDField()
+    name = serializers.CharField(max_length=255)
+    params = serializers.DictField(required=False, default=dict)
+    visibility = serializers.ChoiceField(
+        choices=["private", "workspace"], required=False, default="private"
+    )
 
 
 class SearchViewSet(viewsets.ViewSet):
@@ -515,6 +574,13 @@ class SearchViewSet(viewsets.ViewSet):
                     "An out-of-range or non-numeric value answers 400."
                 ),
             ),
+            OpenApiParameter(name="status", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional workflow status filter (repeatable or comma-separated)."),
+            OpenApiParameter(name="owner_id", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional owner/reporter UUID filter."),
+            OpenApiParameter(name="created_after", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional ISO datetime lower bound for creation time."),
+            OpenApiParameter(name="created_before", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional ISO datetime upper bound for creation time."),
+            OpenApiParameter(name="modified_after", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional ISO datetime lower bound for modified time."),
+            OpenApiParameter(name="modified_before", type=str, location=OpenApiParameter.QUERY, required=False, description="Optional ISO datetime upper bound for modified time."),
+            OpenApiParameter(name="has_links", type=bool, location=OpenApiParameter.QUERY, required=False, description="Optional trace-link presence filter (true/false)."),
             OpenApiParameter(
                 name="include_summary",
                 type=bool,
@@ -623,6 +689,24 @@ class SearchViewSet(viewsets.ViewSet):
         # Parse type filter (may be repeated)
         type_filter = request.query_params.getlist("type") or None
         mode = (request.query_params.get("mode") or "hybrid").strip().lower()
+        status_filter = request.query_params.getlist("status") or None
+        if status_filter and len(status_filter) == 1 and "," in status_filter[0]:
+            status_filter = [s.strip() for s in status_filter[0].split(",") if s.strip()]
+        owner_id = (request.query_params.get("owner_id") or "").strip() or None
+        created_after = (request.query_params.get("created_after") or "").strip() or None
+        created_before = (request.query_params.get("created_before") or "").strip() or None
+        modified_after = (request.query_params.get("modified_after") or "").strip() or None
+        modified_before = (request.query_params.get("modified_before") or "").strip() or None
+        has_links_raw = request.query_params.get("has_links")
+        has_links = None
+        if has_links_raw is not None and str(has_links_raw).strip() != "":
+            try:
+                has_links = bool(parse_bool_param(request.query_params, "has_links", default=False))
+            except ValueError as exc:
+                return Response(
+                    build_error_response("VALIDATION_ERROR", lang, message=str(exc)),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         # Issues #2103, #2260: optional relevance floor. Parsed and validated
         # here (not silently coerced to the default) so a typo'd value answers
         # 400 instead of the search running without the floor the caller
@@ -713,6 +797,13 @@ class SearchViewSet(viewsets.ViewSet):
                 mode=mode,
                 min_score=min_score,
                 include_outdated=include_outdated,
+                status_filter=status_filter,
+                owner_id=owner_id,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                has_links=has_links,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
@@ -734,6 +825,9 @@ class SearchViewSet(viewsets.ViewSet):
                 "workspace_id": hit.workspace_id,
                 "status": hit.status,
                 "outdated": hit.outdated,
+                # #2739: additive explain/score breakdown.
+                "explain": hit.explain,
+                "score_breakdown": hit.explain,
             }
             for hit in result.results
         ]
@@ -754,22 +848,58 @@ class SearchViewSet(viewsets.ViewSet):
             "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
             "min_score_applied": getattr(result, "min_score_applied", None),
             "score_scale": getattr(result, "score_scale", "cosine_similarity"),
-            # #2724: Qdrant index coverage diagnostic.
+            # #2741: additive faceted search metadata.
+            "facets": getattr(result, "facets", {}),
+            "applied_filters": getattr(result, "applied_filters", {}),
+            # #2724/#2738: index coverage fields are added by the neutral
+            # completeness signal below (partial_index/index_complete/
+            # sparse_ready/index_coverage), consistently for every backend.
             "partial_index": getattr(result, "partial_index", False),
             "index_complete": True,
         }
-        if result.vector_backend == "qdrant":
-            try:
-                from reqogniloom.health import _qdrant_artifact_index_stats
+        try:
+            from application.artifact_index_completeness import (
+                search_index_signal,
+            )
 
-                stats = _qdrant_artifact_index_stats()
-                complete = stats.get("complete", "true") == "true"
-                payload["partial_index"] = not complete
-                payload["index_complete"] = complete
-                payload["sparse_ready"] = stats.get("sparse_ready", "unknown")
-            except Exception:  # noqa: BLE001 - search must not fail on probe
-                payload["partial_index"] = None
-                payload["index_complete"] = None
+            coverage_signal = search_index_signal(
+                served_backend=getattr(result, "vector_backend", "pgvector"),
+                tenant_id=getattr(ctx, "tenant_id", None),
+                workspace_id=workspace_id,
+                request_partial=getattr(result, "partial_index", False),
+                request_degraded=getattr(result, "degraded", False),
+                request_degraded_reason=getattr(result, "degraded_reason", ""),
+            )
+            payload.update(coverage_signal)
+        except Exception:  # noqa: BLE001 - search must never fail on a probe
+            logger.debug("search index coverage signal failed", exc_info=True)
+            try:
+                from application.artifact_index_completeness import (
+                    unknown_search_index_signal,
+                )
+
+                payload.update(
+                    unknown_search_index_signal(
+                        served_backend=getattr(result, "vector_backend", "pgvector"),
+                        request_degraded=getattr(result, "degraded", False),
+                        request_degraded_reason=getattr(
+                            result, "degraded_reason", ""
+                        ),
+                    )
+                )
+            except Exception:  # noqa: BLE001 - keep search response stable
+                payload.update(
+                    {
+                        "partial_index": None,
+                        "index_complete": None,
+                        "sparse_ready": "unknown",
+                        "index_coverage": {
+                            "backend": getattr(result, "vector_backend", "pgvector"),
+                            "applicable": False,
+                            "complete": None,
+                        },
+                    }
+                )
         if include_summary:
             # Issue #18: opt-in only; a provider failure degrades instead of
             # failing the search (ai_summary=None, summary_degraded=True).
@@ -783,59 +913,154 @@ class SearchViewSet(viewsets.ViewSet):
         return Response(payload)
 
     @extend_schema(
-        summary="Find similar/duplicate artifacts for a draft",
+        summary="Find similar/duplicate artifacts",
         request={
             "application/json": {
                 "type": "object",
                 "properties": {
                     "workspace_id": {"type": "string", "format": "uuid"},
+                    "artifact_id": {"type": "string", "format": "uuid", "description": "Existing artifact to compare (edit flow)."},
+                    "exclude_artifact_id": {"type": "string", "format": "uuid", "description": "Artifact id to exclude from results."},
                     "title": {"type": "string"},
                     "description": {"type": "string"},
+                    "query_text": {"type": "string", "description": "Free-form text to compare (alternative to title/description)."},
                     "artifact_type": {"type": "string"},
-                    "limit": {"type": "integer", "default": 5},
-                    "min_score": {"type": "number", "default": 0.6},
+                    "limit": {"type": "integer", "default": 10},
+                    "min_score": {"type": "number", "default": 0.35},
+                    "duplicate_threshold": {"type": "number", "default": 0.85},
+                    "include_memory": {"type": "boolean", "default": True},
                 },
-                "required": ["workspace_id", "title"],
+                "required": ["workspace_id"],
             }
         },
         responses={200: _SearchResponseSerializer},
     )
     @action(detail=False, methods=["post"], url_path="similar")
     def similar(self, request: Request, **kwargs: Any) -> Response:
-        """POST /api/v1/search/similar/ — duplicate/related candidate lookup (#2746)."""
+        """POST /api/v1/search/similar/ — duplicate/related candidate lookup (#2740/#2746)."""
         lang = detect_lang(request)
         workspace_id, error = parse_workspace_id(request.data.get("workspace_id"), lang)
         if error is not None:
             return error
-        title, error = require_non_empty_param(request.data.get("title"), lang, name="title")
-        if error is not None:
-            return error
+
+        title = str(request.data.get("title") or "").strip()
         description = str(request.data.get("description") or "").strip()
+        query_text = str(request.data.get("query_text") or "").strip()
         artifact_type = request.data.get("artifact_type")
-        type_filter = [artifact_type] if artifact_type else None
+        artifact_id = request.data.get("artifact_id")
+        exclude_artifact_id = request.data.get("exclude_artifact_id")
+        if not any([title, description, query_text, artifact_id]):
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="Provide title/description/query_text or artifact_id.",
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_limit = request.data.get("limit", 10)
+        if isinstance(raw_limit, bool):
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="limit must be an integer between 1 and 50.",
+                    details={"field": "limit"},
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
-            limit = int(request.data.get("limit", 5))
+            if isinstance(raw_limit, float):
+                if not raw_limit.is_integer():
+                    raise ValueError("non-integer float")
+                limit = int(raw_limit)
+            elif isinstance(raw_limit, int):
+                limit = raw_limit
+            elif isinstance(raw_limit, str):
+                s = raw_limit.strip()
+                if not s or not re.fullmatch(r'[+-]?\d+', s):
+                    raise ValueError("not integer string")
+                limit = int(s)
+            else:
+                raise ValueError("bad type")
         except (TypeError, ValueError):
-            limit = 5
-        limit = max(1, min(limit, 20))
-        raw_min_score = request.data.get("min_score", 0.6)
-        try:
-            min_score = float(raw_min_score)
-        except (TypeError, ValueError):
-            min_score = 0.6
-        q = f"{title} {description}".strip()
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="limit must be an integer between 1 and 50.",
+                    details={"field": "limit"},
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1 or limit > 50:
+            return Response(
+                build_error_response(
+                    "VALIDATION_ERROR",
+                    lang,
+                    message="limit must be between 1 and 50.",
+                    details={"field": "limit"},
+                ),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        def _parse_score(name: str, raw: Any, default: float) -> tuple[float | None, Response | None]:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                return None, Response(
+                    build_error_response(
+                        "VALIDATION_ERROR",
+                        lang,
+                        message=f"{name} must be a number between 0 and 1.",
+                        details={"field": name},
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not 0.0 <= value <= 1.0:
+                return None, Response(
+                    build_error_response(
+                        "VALIDATION_ERROR",
+                        lang,
+                        message=f"{name} must be between 0 and 1.",
+                        details={"field": name},
+                    ),
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            return value, None
+
+        min_score, err = _parse_score("min_score", request.data.get("min_score", 0.35), 0.35)
+        if err is not None:
+            return err
+        duplicate_threshold, err = _parse_score(
+            "duplicate_threshold", request.data.get("duplicate_threshold", 0.85), 0.85
+        )
+        if err is not None:
+            return err
+
+        include_memory = request.data.get("include_memory", True)
+        if isinstance(include_memory, str):
+            include_memory = include_memory.strip().lower() in {"1", "true", "yes", "on"}
+        include_memory = bool(include_memory)
+
+        from application.similar_artifact_service import SimilarArtifactService
+
         try:
             ctx = get_auth_context(request)
-            result = SearchService().search(
-                query=q,
+            result = SimilarArtifactService().find_similar(
                 ctx=ctx,
                 workspace_id=workspace_id,
-                type_filter=type_filter,
-                page=1,
-                limit=limit,
-                mode="hybrid",
+                artifact_type=artifact_type,
+                query_text=query_text or None,
+                title=title or None,
+                description=description or None,
+                artifact_id=artifact_id,
+                exclude_artifact_id=exclude_artifact_id,
                 min_score=min_score,
-                include_outdated=False,
+                duplicate_threshold=duplicate_threshold,
+                limit=limit,
+                include_memory=include_memory,
             )
         except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
             return _service_error_response(exc, lang)
@@ -845,14 +1070,18 @@ class SearchViewSet(viewsets.ViewSet):
         serialized_hits = [
             {
                 "id": hit.id,
+                "artifact_id": hit.artifact_id,
                 "artifact_type": hit.artifact_type,
                 "title": hit.title,
                 "description": hit.description,
                 "relevance_score": hit.relevance_score,
                 "similarity_raw": hit.similarity_raw,
                 "workspace_id": hit.workspace_id,
-                "status": hit.status,
-                "outdated": hit.outdated,
+                "uid": hit.uid,
+                "status": "",
+                "outdated": False,
+                "is_possible_duplicate": hit.is_possible_duplicate,
+                "explain": hit.explain,
             }
             for hit in result.results
         ]
@@ -860,18 +1089,132 @@ class SearchViewSet(viewsets.ViewSet):
             {
                 "results": serialized_hits,
                 "total_count": result.total_count,
-                "page": result.page,
-                "limit": result.limit,
-                "query": result.query,
-                "mode": "hybrid",
-                "mode_used": getattr(result, "mode_used", "hybrid"),
+                "page": 1,
+                "limit": limit,
+                "query": query_text or f"{title} {description}".strip(),
+                "mode": "vector",
+                "mode_used": "vector",
                 "vector_backend": result.vector_backend,
                 "degraded": result.degraded,
                 "degraded_reason": result.degraded_reason,
-                "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
-                "min_score_applied": getattr(result, "min_score_applied", min_score),
+                "no_reliable_match": result.no_reliable_match,
+                "min_score_applied": result.min_score_applied,
+                "duplicate_threshold": result.duplicate_threshold,
+                "related_memory": result.related_memory,
             }
         )
+    @extend_schema(
+        methods=["GET"],
+        operation_id="search_saved_list",
+        summary="List saved artifact searches",
+        responses={200: _SavedSearchListSerializer},
+    )
+    @extend_schema(
+        methods=["POST"],
+        operation_id="search_saved_create",
+        summary="Create a saved artifact search",
+        request=_SavedSearchCreateSerializer,
+        responses={201: _SavedSearchSerializer},
+    )
+    @action(detail=False, methods=["get", "post"], url_path="saved")
+    def saved(self, request: Request, **kwargs: Any) -> Response:
+        """GET/POST /api/v1/search/saved/ - minimal saved-search capability (#2741)."""
+        from application.saved_search_service import SavedSearchService
+
+        lang = detect_lang(request)
+        if request.method.lower() == "get":
+            workspace_id, error = parse_workspace_id(request.query_params.get("workspace_id"), lang)
+            if error is not None:
+                return error
+            try:
+                ctx = get_auth_context(request)
+                items = SavedSearchService().list(ctx=ctx, workspace_id=workspace_id)
+            except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+                return _service_error_response(exc, lang)
+            except Exception as exc:  # noqa: BLE001
+                return _service_error_response(exc, lang)
+            return Response({"results": items, "total_count": len(items)})
+
+        workspace_id, error = parse_workspace_id(request.data.get("workspace_id"), lang)
+        if error is not None:
+            return error
+        name = request.data.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="name is required.", details={"field": "name"}),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        params = request.data.get("params") or {}
+        if not isinstance(params, dict):
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="params must be an object.", details={"field": "params"}),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        visibility = request.data.get("visibility", "private")
+        if not isinstance(visibility, str):
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="visibility must be a string.", details={"field": "visibility"}),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            ctx = get_auth_context(request)
+            item = SavedSearchService().create(
+                ctx=ctx,
+                workspace_id=workspace_id,
+                name=name,
+                params=params,
+                visibility=visibility,
+            )
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001
+            return _service_error_response(exc, lang)
+        return Response(item, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        methods=["GET"],
+        operation_id="search_saved_detail",
+        summary="Get a saved artifact search",
+        responses={200: _SavedSearchSerializer},
+    )
+    @extend_schema(
+        methods=["DELETE"],
+        operation_id="search_saved_delete",
+        summary="Delete a saved artifact search",
+        responses={204: OpenApiResponse(description="Saved search deleted.")},
+    )
+    @action(detail=False, methods=["get", "delete"], url_path=r"saved/(?P<saved_id>[^/]+)")
+    def saved_detail(self, request: Request, saved_id: str | None = None, **kwargs: Any) -> Response:
+        """GET/DELETE /api/v1/search/saved/{id}/ - saved-search detail (#2741)."""
+        from application.saved_search_service import SavedSearchService
+
+        lang = detect_lang(request)
+        source = request.query_params if request.method.lower() == "get" else request.data
+        workspace_id, error = parse_workspace_id(source.get("workspace_id"), lang)
+        if error is not None and request.method.lower() == "delete":
+            workspace_id, error = parse_workspace_id(request.query_params.get("workspace_id"), lang)
+        if error is not None:
+            return error
+        try:
+            saved_uuid = UUID(str(saved_id))
+        except Exception:
+            return Response(
+                build_error_response("VALIDATION_ERROR", lang, message="saved_id must be a valid UUID.", details={"field": "saved_id"}),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            ctx = get_auth_context(request)
+            svc = SavedSearchService()
+            if request.method.lower() == "delete":
+                svc.delete(ctx=ctx, workspace_id=workspace_id, search_id=saved_uuid)
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            item = svc.get(ctx=ctx, workspace_id=workspace_id, search_id=saved_uuid)
+        except (ValidationError, NotFoundError, PermissionDeniedError) as exc:
+            return _service_error_response(exc, lang)
+        except Exception as exc:  # noqa: BLE001
+            return _service_error_response(exc, lang)
+        return Response(item)
+
 
 
 

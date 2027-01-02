@@ -186,31 +186,176 @@ def test_out_of_range_min_score_returns_400() -> None:
         service.search.assert_not_called()
 
 
-def test_search_similar_returns_candidates() -> None:
-    from types import SimpleNamespace
-    from unittest.mock import MagicMock, patch
-
-    from application.search_service import SearchHit, SearchResult
+def _similar_request(payload: dict):
+    from auth_tenancy.context import AuthContext, AuthMethod
 
     factory = APIRequestFactory()
-    req = factory.post(
-        "/api/v1/search/similar/",
-        {"workspace_id": str(uuid.uuid4()), "title": "Login form", "description": "User signs in"},
-        format="json",
-    )
-    req.auth_context = __import__("auth_tenancy.context", fromlist=["AuthContext"]).AuthContext(
+    req = factory.post("/api/v1/search/similar/", payload, format="json")
+    req.auth_context = AuthContext(
         user_id=uuid.uuid4(),
         tenant_id=uuid.uuid4(),
         active_roles=("admin",),
-        auth_method=__import__("auth_tenancy.context", fromlist=["AuthMethod"]).AuthMethod.BEARER_TOKEN,
+        auth_method=AuthMethod.BEARER_TOKEN,
     )
+    return req
+
+
+def _run_similar(payload: dict, *, result=None, side_effect=None):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+
+    from application.similar_artifact_service import SimilarArtifactHit, SimilarArtifactResult
+
+    if result is None and side_effect is None:
+        result = SimilarArtifactResult(
+            results=[
+                SimilarArtifactHit(
+                    id="r1",
+                    artifact_type="Requirement",
+                    title="Req 1",
+                    description="desc",
+                    workspace_id="w1",
+                    relevance_score=0.9,
+                    similarity_raw=0.9,
+                    uid="REQ-1",
+                    artifact_id="a1",
+                    is_possible_duplicate=True,
+                    explain={"semantic": {"score": 0.9}},
+                )
+            ],
+            total_count=1,
+            min_score_applied=0.35,
+            duplicate_threshold=0.85,
+            vector_backend="qdrant",
+            degraded=False,
+            degraded_reason="",
+            no_reliable_match=False,
+            related_memory=[{"id": "m1", "content": "prior decision", "scope": "workspace"}],
+        )
+    req = _similar_request(payload)
     service = MagicMock()
-    service.search.return_value = SearchResult(
-        results=[SearchHit(id="r1", artifact_type="Requirement", title="Req 1", description="", relevance_score=0.9, workspace_id="w1", status="draft")],
-        total_count=1, page=1, limit=5, query="login", mode_used="hybrid", no_reliable_match=False, min_score_applied=0.6,
-    )
-    with patch("rest_api.views_io.SearchService", return_value=service):
+    if side_effect is not None:
+        service.find_similar.side_effect = side_effect
+    else:
+        service.find_similar.return_value = result
+    with (
+        patch(
+            "rest_api.views_io.get_auth_context",
+            return_value=SimpleNamespace(
+                user_id=uuid.uuid4(), tenant_id=uuid.uuid4(), active_roles=("admin",)
+            ),
+        ),
+        patch("application.similar_artifact_service.SimilarArtifactService", return_value=service),
+    ):
         response = SearchViewSet.as_view({"post": "similar"})(req)
+    return response, service
+
+
+def test_search_similar_returns_candidates() -> None:
+    response, service = _run_similar(
+        {"workspace_id": str(uuid.uuid4()), "title": "Login form", "description": "User signs in"}
+    )
     assert response.status_code == 200
     assert response.data["no_reliable_match"] is False
     assert response.data["results"][0]["id"] == "r1"
+    assert response.data["results"][0]["artifact_type"] == "Requirement"
+    assert response.data["results"][0]["relevance_score"] == 0.9
+    assert response.data["results"][0]["similarity_raw"] == 0.9
+    assert response.data["results"][0]["is_possible_duplicate"] is True
+    assert response.data["results"][0]["uid"] == "REQ-1"
+    assert response.data["duplicate_threshold"] == 0.85
+    assert response.data["min_score_applied"] == 0.35
+    assert response.data["related_memory"][0]["id"] == "m1"
+    kwargs = service.find_similar.call_args.kwargs
+    assert kwargs["title"] == "Login form"
+    assert kwargs["description"] == "User signs in"
+
+
+def test_search_similar_invalid_limit_returns_400() -> None:
+    ws = str(uuid.uuid4())
+    for bad in ["abc", 0, 51, -1, 1.5, True]:
+        response, service = _run_similar({"workspace_id": ws, "title": "x", "limit": bad})
+        assert response.status_code == 400, bad
+        assert response.data["error"]["code"] == "VALIDATION_ERROR"
+        service.find_similar.assert_not_called()
+
+
+def test_search_similar_invalid_min_score_returns_400() -> None:
+    ws = str(uuid.uuid4())
+    for bad in ["nope", -0.1, 1.1, "nan", "inf"]:
+        response, service = _run_similar({"workspace_id": ws, "title": "x", "min_score": bad})
+        assert response.status_code == 400, bad
+        assert response.data["error"]["code"] == "VALIDATION_ERROR"
+        service.find_similar.assert_not_called()
+
+
+def test_search_similar_invalid_duplicate_threshold_returns_400() -> None:
+    ws = str(uuid.uuid4())
+    for bad in ["nope", -1, 2]:
+        response, service = _run_similar(
+            {"workspace_id": ws, "title": "x", "duplicate_threshold": bad}
+        )
+        assert response.status_code == 400, bad
+        assert response.data["error"]["code"] == "VALIDATION_ERROR"
+        service.find_similar.assert_not_called()
+
+
+def test_search_similar_permission_error_returns_403() -> None:
+    from application.base import PermissionDeniedError
+
+    response, _service = _run_similar(
+        {"workspace_id": str(uuid.uuid4()), "title": "x"},
+        side_effect=PermissionDeniedError("no access"),
+    )
+    assert response.status_code == 403
+
+
+def test_search_similar_excludes_self_and_forwards_params() -> None:
+    ws = str(uuid.uuid4())
+    artifact_id = str(uuid.uuid4())
+    exclude_id = str(uuid.uuid4())
+    response, service = _run_similar(
+        {
+            "workspace_id": ws,
+            "artifact_id": artifact_id,
+            "exclude_artifact_id": exclude_id,
+            "title": "t",
+            "limit": 7,
+            "min_score": 0.4,
+            "duplicate_threshold": 0.9,
+            "include_memory": False,
+        }
+    )
+    assert response.status_code == 200
+    kwargs = service.find_similar.call_args.kwargs
+    assert str(kwargs["workspace_id"]) == ws
+    assert str(kwargs["artifact_id"]) == artifact_id
+    assert str(kwargs["exclude_artifact_id"]) == exclude_id
+    assert kwargs["limit"] == 7
+    assert kwargs["min_score"] == 0.4
+    assert kwargs["duplicate_threshold"] == 0.9
+    assert kwargs["include_memory"] is False
+
+
+def test_search_similar_degraded_no_match_response() -> None:
+    from application.similar_artifact_service import SimilarArtifactResult
+
+    result = SimilarArtifactResult(
+        results=[],
+        total_count=0,
+        min_score_applied=0.35,
+        duplicate_threshold=0.85,
+        vector_backend="none",
+        degraded=True,
+        degraded_reason="embedding_failed",
+        no_reliable_match=True,
+        related_memory=[],
+    )
+    response, _service = _run_similar(
+        {"workspace_id": str(uuid.uuid4()), "title": "x"}, result=result
+    )
+    assert response.status_code == 200
+    assert response.data["degraded"] is True
+    assert response.data["degraded_reason"] == "embedding_failed"
+    assert response.data["no_reliable_match"] is True
+    assert response.data["results"] == []

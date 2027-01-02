@@ -1,5 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { searchApi } from "../../api/search";
 import { DuplicateCandidatesPanel } from "./DuplicateCandidatesPanel";
@@ -22,6 +24,10 @@ const hit = {
   workspace_id: "ws-1",
 };
 
+function renderPanel(ui: ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
+
 describe("DuplicateCandidatesPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -37,7 +43,7 @@ describe("DuplicateCandidatesPanel", () => {
 
   it("shows candidates with link, merge and ignore actions", async () => {
     const user = userEvent.setup();
-    render(
+    renderPanel(
       <DuplicateCandidatesPanel
         workspaceId="ws-1"
         title="Login requirement"
@@ -62,9 +68,52 @@ describe("DuplicateCandidatesPanel", () => {
       query: "zzzz",
       no_reliable_match: true,
     });
-    render(<DuplicateCandidatesPanel workspaceId="ws-1" title="zzzz qqqq" />);
+    renderPanel(<DuplicateCandidatesPanel workspaceId="ws-1" title="zzzz qqqq" />);
     expect(await screen.findByTestId("duplicate-candidates-empty")).toHaveTextContent(
       "requirements.duplicates.noneReliable"
+    );
+  });
+
+  it("shows possible duplicate warning when score is above threshold", async () => {
+    vi.mocked(searchApi.similar).mockResolvedValue({
+      results: [{ ...hit, relevance_score: 0.93, is_possible_duplicate: true }],
+      total_count: 1,
+      page: 1,
+      limit: 5,
+      query: "Login",
+      no_reliable_match: false,
+    });
+    renderPanel(
+      <DuplicateCandidatesPanel
+        workspaceId="ws-1"
+        title="Login requirement"
+        artifactType="Requirement"
+      />
+    );
+    expect(await screen.findByTestId("duplicate-candidates-warning")).toBeInTheDocument();
+  });
+
+  it("passes artifactId and excludeArtifactId in edit flow to exclude self", async () => {
+    renderPanel(
+      <DuplicateCandidatesPanel
+        workspaceId="ws-1"
+        title="Login requirement"
+        description="User logs in"
+        artifactType="Requirement"
+        artifactId="req-123"
+        excludeArtifactId="req-123"
+      />
+    );
+    await screen.findByTestId("duplicate-candidates-list");
+    expect(searchApi.similar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace_id: "ws-1",
+        title: "Login requirement",
+        description: "User logs in",
+        artifact_type: "Requirement",
+        artifact_id: "req-123",
+        exclude_artifact_id: "req-123",
+      })
     );
   });
 });

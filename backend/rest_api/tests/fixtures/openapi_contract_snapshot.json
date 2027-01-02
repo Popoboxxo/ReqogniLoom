@@ -7607,6 +7607,74 @@
       ]
     },
     {
+      "method": "get",
+      "path": "/api/v1/search/saved/",
+      "operationId": "search_saved_list",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/search/saved/",
+      "operationId": "search_saved_create",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "201",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "delete",
+      "path": "/api/v1/search/saved/{saved_id}/",
+      "operationId": "search_saved_delete",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "204",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/search/saved/{saved_id}/",
+      "operationId": "search_saved_detail",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
       "method": "post",
       "path": "/api/v1/search/similar/",
       "operationId": "search_similar_create",
@@ -7716,6 +7784,26 @@
       "method": "put",
       "path": "/api/v1/system/artifact-vector-settings/",
       "operationId": "system_artifact_vector_settings_update",
+      "requestContentTypes": [
+        "application/json",
+        "application/x-www-form-urlencoded",
+        "multipart/form-data"
+      ],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/system/artifact-vector-settings/reconcile/",
+      "operationId": "system_artifact_vector_settings_reconcile_create",
       "requestContentTypes": [
         "application/json",
         "application/x-www-form-urlencoded",
@@ -7893,6 +7981,22 @@
       "method": "get",
       "path": "/api/v1/system/memory/health/",
       "operationId": "system_memory_health_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "post",
+      "path": "/api/v1/system/memory/health/retry/",
+      "operationId": "system_memory_health_retry_create",
       "requestContentTypes": [],
       "responseCodes": [
         "200",
@@ -12435,6 +12539,7 @@
     "ArtifactRequest",
     "ArtifactSummary",
     "ArtifactUpdateResponse",
+    "ArtifactVectorReconcileRequestRequest",
     "ArtifactVectorSettingsResponse",
     "ArtifactVectorSettingsWriteRequest",
     "ArtifactVersionEntry",
@@ -12696,9 +12801,11 @@
     "MemoryAdminEntryListResponse",
     "MemoryAdminEntryRow",
     "MemoryAnswerResponse",
+    "MemoryArtifactIndexHealth",
     "MemoryAskRequestRequest",
     "MemoryConsolidationHealth",
     "MemoryDerivationHealthResponse",
+    "MemoryDerivationSLO",
     "MemoryDigestResponse",
     "MemoryEntryContentRequest",
     "MemoryEntryExportResponse",
@@ -12711,6 +12818,8 @@
     "MemoryProjectionPoint",
     "MemoryProjectionResponse",
     "MemoryQueueHealth",
+    "MemoryRetryCapabilities",
+    "MemoryRetryCapability",
     "MemoryScopePurgeResponse",
     "MemorySearchItem",
     "MemorySearchResponse",
@@ -13073,6 +13182,9 @@
     "WorkspaceZipSnapshotStartResponse",
     "WorkspaceZipSnapshotStartResponseRequest",
     "WorkspaceZipSnapshotStatusResponse",
+    "_SavedSearch",
+    "_SavedSearchCreateRequest",
+    "_SavedSearchList",
     "_SearchHit",
     "_SearchResponse"
   ],

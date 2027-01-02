@@ -29,7 +29,7 @@ from application.traceability_suggest_service import (
     TraceabilitySuggestService,
 )
 from auth_tenancy.context import AuthContext, AuthMethod
-from auth_tenancy.models import ApiKey
+from auth_tenancy.models import ROLE_EDITOR, ApiKey, UserRole
 from persistence.models import Tenant, User, Workspace
 from persistence.tenancy import TenantContext
 
@@ -109,6 +109,7 @@ class TestSuggestLinksAsyncTrigger:
     def test_returns_task_id_and_records_tenant_ownership(
         self,
         tenant: Tenant,
+        user: User,
         workspace: Workspace,
         ctx: AuthContext,
         monkeypatch: pytest.MonkeyPatch,
@@ -135,11 +136,13 @@ class TestSuggestLinksAsyncTrigger:
         # The producer's key id (never the secret) crosses the queue boundary.
         dispatched_kwargs = apply_async.call_args.kwargs["kwargs"]
         assert dispatched_kwargs["api_key_id"] == str(ctx.api_key_id)
-        # ADR-03 ownership record: the tenant-blind Celery result backend is
-        # only reachable through this mapping.
-        assert (
-            cache.get(f"{_TASK_TENANT_CACHE_PREFIX}:task-1197") == str(tenant.id)
-        )
+        # ADR-03 + #2733 ownership record: the tenant-blind Celery result
+        # backend is only reachable through this tenant+caller mapping.
+        assert cache.get(f"{_TASK_TENANT_CACHE_PREFIX}:task-1197") == {
+            "tenant_id": str(tenant.id),
+            "user_id": str(user.id),
+            "principal_kind": "agent_api_key",
+        }
 
     def test_graceful_stub_when_broker_not_configured(
         self, workspace: Workspace, ctx: AuthContext
@@ -153,6 +156,43 @@ class TestSuggestLinksAsyncTrigger:
 
         assert isinstance(result, dict)
         assert result["error"]["code"] == "BROKER_NOT_CONFIGURED"
+
+    def test_human_dispatch_propagates_user_not_key(
+        self,
+        tenant: Tenant,
+        user: User,
+        workspace: Workspace,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("CELERY_BROKER_URL", "redis://localhost:6379/0")
+        human_ctx = AuthContext(
+            user_id=user.id,
+            tenant_id=tenant.id,
+            active_roles=("editor",),
+            auth_method=AuthMethod.BEARER_TOKEN,
+            workspace_id=workspace.id,
+        )
+        fake_async = MagicMock()
+        fake_async.id = "task-human-2733"
+
+        with patch(
+            "application.tasks.run_traceability_suggest_links.apply_async",
+            return_value=fake_async,
+        ) as apply_async:
+            result = TraceabilitySuggestService().suggest_links_async(
+                workspace.id, human_ctx
+            )
+
+        assert result == "task-human-2733"
+        worker_kwargs = apply_async.call_args.kwargs["kwargs"]
+        assert worker_kwargs == {"user_id": str(user.id)}
+        assert cache.get(
+            f"{_TASK_TENANT_CACHE_PREFIX}:task-human-2733"
+        ) == {
+            "tenant_id": str(tenant.id),
+            "user_id": str(user.id),
+            "principal_kind": "human",
+        }
 
 
 class TestSuggestLinksStatusTenantFence:
@@ -186,6 +226,28 @@ class TestSuggestLinksStatusTenantFence:
 
         assert result["status"] == "not_found"
         # Load-bearing: never touches the tenant-blind result backend.
+        get_status.assert_not_called()
+
+    def test_other_caller_same_tenant_cannot_poll_user_bound_task(
+        self, tenant: Tenant, user: User, ctx: AuthContext
+    ) -> None:
+        from llm_adapter.dispatcher import AsyncTaskDispatcher
+
+        cache.set(
+            f"{_TASK_TENANT_CACHE_PREFIX}:user-task",
+            {
+                "tenant_id": str(tenant.id),
+                "user_id": str(uuid.uuid4()),
+                "principal_kind": "human",
+            },
+        )
+
+        with patch.object(AsyncTaskDispatcher, "get_task_status") as get_status:
+            result = TraceabilitySuggestService().get_suggest_links_status(
+                "user-task", ctx
+            )
+
+        assert result["status"] == "not_found"
         get_status.assert_not_called()
 
     def test_same_tenant_poll_reaches_the_real_status(
@@ -243,10 +305,10 @@ class TestSuggestLinksWorkerTask:
         # Tenant context is armed inside the worker, then torn down.
         assert not TenantContext.is_set()
 
-    def test_task_fails_closed_without_an_api_key_id(
+    def test_task_fails_closed_without_an_api_key_or_user_id(
         self, tenant: Tenant, workspace: Workspace
     ) -> None:
-        """A worker run with no propagated key writes nothing (Zusage 7(f))."""
+        """A worker run with no propagated caller writes nothing."""
         from application import tasks as application_tasks
         from application.base import ProducerContextRequiredError
 
@@ -255,6 +317,40 @@ class TestSuggestLinksWorkerTask:
                 workspace_id=str(workspace.id),
                 tenant_id=str(tenant.id),
             )
+
+    def test_human_user_worker_rebuilds_write_context(
+        self, tenant: Tenant, user: User, workspace: Workspace
+    ) -> None:
+        from application import tasks as application_tasks
+
+        with _active(tenant):
+            UserRole.objects.create(
+                tenant=tenant,
+                user=user,
+                workspace=workspace,
+                role=ROLE_EDITOR,
+            )
+
+        fake_result = MagicMock()
+        fake_result.to_dict.return_value = {"tier": "standard", "suggestions": []}
+
+        with patch.object(
+            TraceabilitySuggestService, "suggest_links", return_value=fake_result
+        ) as suggest:
+            out = application_tasks.run_traceability_suggest_links(
+                workspace_id=str(workspace.id),
+                tenant_id=str(tenant.id),
+                user_id=str(user.id),
+            )
+
+        assert out == {"tier": "standard", "suggestions": []}
+        passed_ctx = suggest.call_args.args[1]
+        assert passed_ctx.user_id == user.id
+        assert passed_ctx.tenant_id == tenant.id
+        assert passed_ctx.api_key_id is None
+        assert passed_ctx.auth_method == AuthMethod.BEARER_TOKEN
+        assert passed_ctx.workspace_id == workspace.id
+        assert "editor" in passed_ctx.active_roles
 
     def test_task_rebuilds_audit_scopes_from_plain_dicts(
         self, tenant: Tenant, workspace: Workspace, api_key: ApiKey

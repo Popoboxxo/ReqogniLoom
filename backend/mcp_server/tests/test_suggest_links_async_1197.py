@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import pytest
 
-from auth_tenancy.context import AuthContext
+from auth_tenancy.context import AuthContext, AuthMethod
 from mcp_server.tools.cross_cutting import CrossCuttingToolGroup
 
 pytestmark = pytest.mark.django_db
@@ -91,6 +91,34 @@ def test_omitting_async_stays_synchronous() -> None:
     assert result.success is True
     assert result.data == {"tier": "standard", "suggestions": []}
     service.suggest_links_async.assert_not_called()
+
+
+def test_agent_api_key_context_is_forwarded_to_service() -> None:
+    service = MagicMock()
+    result_obj = MagicMock()
+    result_obj.to_dict.return_value = {"tier": "standard", "suggestions": []}
+    service.suggest_links.return_value = result_obj
+    agent_ctx = AuthContext(
+        user_id=uuid4(),
+        tenant_id=uuid4(),
+        active_roles=("editor",),
+        auth_method=AuthMethod.API_KEY,
+        api_key_id=uuid4(),
+        actor_type="agent",
+        agent_label="MCP Test Agent",
+    )
+    group = CrossCuttingToolGroup(trace_suggest_service=service)
+
+    result = group._handle_traceability_suggest_links(
+        params={"workspace_id": str(uuid4())},
+        auth_context=agent_ctx,
+        api_key="reqlo_agent_key",
+    )
+
+    assert result.success is True
+    forwarded_ctx = service.suggest_links.call_args.args[1]
+    assert forwarded_ctx.api_key_id == agent_ctx.api_key_id
+    assert forwarded_ctx.actor_type == "agent"
 
 
 def test_status_tool_delegates_to_the_service() -> None:

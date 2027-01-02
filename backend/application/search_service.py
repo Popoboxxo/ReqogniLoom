@@ -81,6 +81,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db.models import F
+from django.db import transaction
 
 from auth_tenancy.context import AuthContext
 
@@ -558,6 +559,12 @@ class SearchHit:
     #: fused (no semantic contribution), in which case the native
     #: :attr:`relevance_score` is the ordering key.
     fusion_score: float | None = None
+    #: #2739: additive score explainability. Contains per-pass components
+    #: (semantic/fulltext/lexical scores, raw cosine, RRF/fusion, pin/match
+    #: kind). ``None`` means no explain was computed (legacy/internal).
+    explain: dict[str, Any] | None = None
+    #: #2741: internal metadata used for filtering/facets (not serialized).
+    meta: dict[str, Any] = dataclass_field(default_factory=dict)
 
 
 @dataclass
@@ -609,6 +616,11 @@ class SearchResult:
     min_score_applied: float | None = None
     score_scale: str = "cosine_similarity"
     partial_index: bool = False
+    #: #2741: additive facet counts for the filtered eligible result set.
+    #: Keys: artifact_type, status, owner_id, created (time buckets), link_presence.
+    facets: dict[str, Any] = dataclass_field(default_factory=dict)
+    #: #2741: echo of filters applied by the server (additive).
+    applied_filters: dict[str, Any] = dataclass_field(default_factory=dict)
 
 
 # ---------- Query parser ----------
@@ -783,6 +795,20 @@ def _normalize_lexical_score(raw_score: float) -> float:
     return _clamp_unit_interval(raw_score / _SCORE_MAX)
 
 
+def _merge_explain(*explains: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Merge per-pass explain dicts (additive, per-component keys)."""
+    merged: dict[str, Any] = {}
+    for explain in explains:
+        if not explain:
+            continue
+        for key, value in explain.items():
+            if isinstance(value, dict) and isinstance(merged.get(key), dict):
+                merged[key] = {**merged[key], **value}
+            else:
+                merged[key] = value
+    return merged or None
+
+
 def _merge_hits(*hit_lists: list[SearchHit]) -> list[SearchHit]:
     """Dedup ``hit_lists`` by ``hit.id``, keeping the highest relevance score.
 
@@ -799,12 +825,17 @@ def _merge_hits(*hit_lists: list[SearchHit]) -> list[SearchHit]:
     for hits in hit_lists:
         for hit in hits:
             existing = merged.get(hit.id)
+            if existing is None:
+                merged[hit.id] = hit
+                continue
+            combined_explain = _merge_explain(existing.explain, hit.explain)
             if (
-                existing is None
-                or hit.relevance_score > existing.relevance_score
+                hit.relevance_score > existing.relevance_score
                 or (hit.relevance_score == existing.relevance_score and hit.pinned)
             ):
-                merged[hit.id] = hit
+                merged[hit.id] = dataclass_replace(hit, explain=combined_explain)
+            else:
+                merged[hit.id] = dataclass_replace(existing, explain=combined_explain)
     return list(merged.values())
 
 
@@ -849,9 +880,12 @@ def _rrf_fuse(*rank_lists: list[SearchHit]) -> list[SearchHit]:
     scores: dict[str, float] = {}
     best_by_id: dict[str, SearchHit] = {}
     raw_similarity: dict[str, float] = {}
+    explains: dict[str, list[dict[str, Any] | None]] = {}
+    rrf_parts: dict[str, list[dict[str, Any]]] = {}
     for rank_list in rank_lists:
         for rank, hit in enumerate(rank_list):
-            scores[hit.id] = scores.get(hit.id, 0.0) + 1.0 / (_RRF_K + rank + 1)
+            contribution = 1.0 / (_RRF_K + rank + 1)
+            scores[hit.id] = scores.get(hit.id, 0.0) + contribution
             current = best_by_id.get(hit.id)
             if current is None or _is_stronger_hit(hit, current):
                 best_by_id[hit.id] = hit
@@ -859,20 +893,34 @@ def _rrf_fuse(*rank_lists: list[SearchHit]) -> list[SearchHit]:
                 previous = raw_similarity.get(hit.id)
                 if previous is None or hit.similarity_raw > previous:
                     raw_similarity[hit.id] = hit.similarity_raw
+            explains.setdefault(hit.id, []).append(hit.explain)
+            rrf_parts.setdefault(hit.id, []).append(
+                {"rank": rank, "contribution": contribution}
+            )
     max_score = len(rank_lists) / (_RRF_K + 1.0)
     ordered_ids = sorted(scores, key=lambda hit_id: -scores[hit_id])
-    return [
-        dataclass_replace(
-            best_by_id[hit_id],
-            similarity_raw=raw_similarity.get(hit_id),
-            fusion_score=(
-                _clamp_unit_interval(scores[hit_id] / max_score)
-                if max_score > 0.0
-                else 0.0
-            ),
+    result: list[SearchHit] = []
+    for hit_id in ordered_ids:
+        fused_score = (
+            _clamp_unit_interval(scores[hit_id] / max_score) if max_score > 0.0 else 0.0
         )
-        for hit_id in ordered_ids
-    ]
+        explain = _merge_explain(*(explains.get(hit_id) or [])) or {}
+        explain["rrf"] = {
+            "score": fused_score,
+            "raw_score": scores[hit_id],
+            "max_possible": max_score,
+            "k": _RRF_K,
+            "contributions": rrf_parts.get(hit_id, []),
+        }
+        result.append(
+            dataclass_replace(
+                best_by_id[hit_id],
+                similarity_raw=raw_similarity.get(hit_id),
+                fusion_score=fused_score,
+                explain=explain,
+            )
+        )
+    return result
 
 
 def _is_stronger_hit(candidate: SearchHit, current: SearchHit) -> bool:
@@ -931,14 +979,22 @@ def _semantic_hit(
     ``distance`` and are therefore consistent by construction.
     """
     raw_similarity = _cosine_similarity(float(distance))
+    score = _clamp_unit_interval(raw_similarity)
     return SearchHit(
         id=str(hit_id),
         artifact_type=entity_type,
         title=title,
         description=description,
-        relevance_score=_clamp_unit_interval(raw_similarity),
+        relevance_score=score,
         workspace_id=str(workspace_id) if workspace_id else "",
         similarity_raw=raw_similarity,
+        explain={
+            "semantic": {
+                "score": score,
+                "cosine_similarity_raw": raw_similarity,
+                "distance": float(distance),
+            }
+        },
     )
 
 
@@ -1181,10 +1237,21 @@ def _custom_fields_select(spec: _TableSpec) -> str:
     return "a.custom_fields" if spec.artifact_id_col else "NULL"
 
 
+_LEXICAL_MATCH_BY_RAW = {
+    _SCORE_TITLE_EXACT: "title_exact",
+    _SCORE_ID_EXACT: "id_exact",
+    _SCORE_TITLE_PREFIX: "title_prefix",
+    _SCORE_TITLE_SUBSTRING: "title_substring",
+    _SCORE_ID_SUBSTRING: "id_substring",
+}
+
+
 def _rows_to_hits(
     rows: Any,
     entity_type: str,
     normalizer: Callable[[float], float],
+    *,
+    pass_name: str = "fulltext",
 ) -> list[SearchHit]:
     """Map ``(id, workspace_id, title, description, score[, custom_fields])``
     rows to hits.
@@ -1201,15 +1268,43 @@ def _rows_to_hits(
         else:
             eid, ws_id, title, description, score = row
             custom_fields = None
+        raw_score = float(score)
+        normalized = normalizer(raw_score)
+        explain: dict[str, Any]
+        if pass_name == "lexical":
+            # Raw lexical tier is preserved; nearest known tier for label.
+            match_kind = _LEXICAL_MATCH_BY_RAW.get(raw_score)
+            if match_kind is None:
+                # tolerate float formatting / unknown
+                match_kind = min(
+                    _LEXICAL_MATCH_BY_RAW,
+                    key=lambda k: abs(k - raw_score),
+                )
+                match_kind = _LEXICAL_MATCH_BY_RAW[match_kind]
+            explain = {
+                "lexical": {
+                    "score": normalized,
+                    "raw_score": raw_score,
+                    "match": match_kind,
+                }
+            }
+        else:
+            explain = {
+                "fulltext": {
+                    "score": normalized,
+                    "ts_rank_raw": raw_score,
+                }
+            }
         hits.append(
             SearchHit(
                 id=str(eid),
                 artifact_type=entity_type,
                 title=title or "",
                 description=description or "",
-                relevance_score=normalizer(float(score)),
+                relevance_score=normalized,
                 workspace_id=str(ws_id) if ws_id is not None else "",
                 custom_fields=coerce_custom_fields(custom_fields),
+                explain=explain,
             )
         )
     return hits
@@ -1897,6 +1992,293 @@ def _annotate_hit_status(
     return annotated
 
 
+def _parse_iso_datetime(value: Any) -> Any:
+    """Parse ISO datetime string to aware datetime; returns None on failure."""
+    if value is None or value == "":
+        return None
+    if hasattr(value, "tzinfo"):
+        return value
+    from django.utils.dateparse import parse_datetime
+
+    if isinstance(value, str):
+        parsed = parse_datetime(value.strip())
+        if parsed is None:
+            # allow date-only
+            from django.utils.dateparse import parse_date
+
+            d = parse_date(value.strip())
+            if d is None:
+                raise ValidationError(f"Invalid datetime filter value: {value!r}")
+            from datetime import datetime, time, timezone as dt_timezone
+
+            parsed = datetime.combine(d, time.min, tzinfo=dt_timezone.utc)
+        if parsed.tzinfo is None:
+            from django.utils import timezone as dj_tz
+
+            parsed = dj_tz.make_aware(parsed)
+        return parsed
+    raise ValidationError(f"Invalid datetime filter value: {value!r}")
+
+
+def _normalize_filter_values(value: Any, *, name: str) -> list[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        items = [v.strip() for v in value.split(",") if v.strip()]
+        return items or None
+    if isinstance(value, list):
+        items = [str(v).strip() for v in value if str(v).strip()]
+        return items or None
+    raise ValidationError(f"{name} must be a string or list of strings.")
+
+
+def _search_meta_query(
+    spec: _TableSpec, ids: list[str], *, tenant_id: Any = None
+) -> tuple[str, list[Any]]:
+    """Build metadata query for candidate hits of one type.
+
+    Includes a tenant filter when *tenant_id* is provided (all searchable
+    entity tables are tenant-scoped). The filter is parameterized.
+    """
+    # artifact join gives owner/reporter when available; fallback to NULL.
+    join = spec.join_sql
+    owner_col = "a.owner_id" if spec.artifact_id_col else "NULL::uuid"
+    reporter_col = "a.reporter_id" if spec.artifact_id_col else "NULL::uuid"
+    artifact_col = spec.artifact_id_col or "NULL::uuid"
+    # modified_at may not exist on every table; use created_at fallback via COALESCE in SQL where safe.
+    # Some tables have modified_at (AuditableModel) others updated_at; easiest use created_at and also try modified_at.
+    mod_col = "e.modified_at"
+    where = ["e.id = ANY(%s)"]
+    params: list[Any] = [ids]
+    if tenant_id is not None:
+        # All _TABLE_SPECS tables are TenantScopedModel tables carrying tenant_id.
+        where.append("e.tenant_id = %s")
+        params.append(str(tenant_id))
+    sql = f"""
+        SELECT e.id, e.created_at, {mod_col} AS modified_at,
+               {owner_col} AS owner_id, {reporter_col} AS reporter_id,
+               {artifact_col} AS artifact_id
+        FROM {spec.table} e
+        {join}
+        WHERE {" AND ".join(where)}
+    """
+    return sql, params
+
+
+def _enrich_hit_metadata(hits: list[SearchHit], *, tenant_id: Any) -> None:
+    """Populate hit.meta for filtering/facets (best-effort, fail-safe).
+
+    Each raw-SQL probe runs inside its own savepoint so a failed probe rolls
+    back only that probe, never the outer request transaction (#2739 F3).
+    """
+    from django.db import connection
+
+    if not hits:
+        return
+    ids_by_type: dict[str, list[str]] = {}
+    for hit in hits:
+        ids_by_type.setdefault(hit.artifact_type, []).append(hit.id)
+    # Collect all artifact ids for link presence check.
+    artifact_ids: set[str] = set()
+    for entity_type, item_ids in ids_by_type.items():
+        spec = _TABLE_SPECS.get(entity_type)
+        if spec is None:
+            continue
+        unique = list(dict.fromkeys(str(i) for i in item_ids))
+        parsed = [u for u in (_as_uuid(i) for i in unique) if u is not None]
+        if not parsed:
+            continue
+        sql, params = _search_meta_query(spec, parsed, tenant_id=tenant_id)
+        rows = None
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute(sql, params)
+                    rows = cursor.fetchall()
+        except Exception:
+            # modified_at may be missing for some tables; retry with created_at.
+            try:
+                join = spec.join_sql
+                owner_col = "a.owner_id" if spec.artifact_id_col else "NULL::uuid"
+                reporter_col = "a.reporter_id" if spec.artifact_id_col else "NULL::uuid"
+                artifact_col = spec.artifact_id_col or "NULL::uuid"
+                where = ["e.id = ANY(%s)"]
+                params2: list[Any] = [parsed]
+                if tenant_id is not None:
+                    where.append("e.tenant_id = %s")
+                    params2.append(str(tenant_id))
+                sql2 = f"""
+                    SELECT e.id, e.created_at, e.created_at AS modified_at,
+                           {owner_col} AS owner_id, {reporter_col} AS reporter_id,
+                           {artifact_col} AS artifact_id
+                    FROM {spec.table} e
+                    {join}
+                    WHERE {" AND ".join(where)}
+                """
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute(sql2, params2)
+                        rows = cursor.fetchall()
+            except Exception:
+                logger.debug("SearchService: metadata lookup failed for %s", entity_type, exc_info=True)
+                continue
+        by_id = {str(r[0]): r for r in (rows or [])}
+        for hit in hits:
+            if hit.artifact_type != entity_type:
+                continue
+            row = by_id.get(str(hit.id))
+            if not row:
+                continue
+            created_at, modified_at, owner_id, reporter_id, artifact_id = row[1:6]
+            meta = hit.meta
+            meta["created_at"] = created_at.isoformat() if hasattr(created_at, "isoformat") else (str(created_at) if created_at else None)
+            meta["modified_at"] = modified_at.isoformat() if hasattr(modified_at, "isoformat") else (str(modified_at) if modified_at else meta.get("created_at"))
+            meta["owner_id"] = str(owner_id) if owner_id else None
+            meta["reporter_id"] = str(reporter_id) if reporter_id else None
+            meta["artifact_id"] = str(artifact_id) if artifact_id else None
+            if artifact_id:
+                artifact_ids.add(str(artifact_id))
+            # for TraceLink, the entity itself is a link; count as has_links=True.
+            if entity_type == "TraceLink":
+                meta["has_links"] = True
+
+    # Link presence for non-TraceLink hits: one query against pl_tracelink.
+    if artifact_ids:
+        linked: set[str] | None
+        try:
+            from django.db import connection
+
+            parsed = [u for u in (_as_uuid(i) for i in artifact_ids) if u is not None]
+            if parsed:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            SELECT DISTINCT endpoint_id FROM (
+                                SELECT source_id AS endpoint_id FROM pl_tracelink
+                                WHERE tenant_id = %s AND source_id = ANY(%s)
+                                UNION
+                                SELECT target_id AS endpoint_id FROM pl_tracelink
+                                WHERE tenant_id = %s AND target_id = ANY(%s)
+                            ) q
+                            """,
+                            [str(tenant_id), parsed, str(tenant_id), parsed],
+                        )
+                        linked = {str(r[0]) for r in cursor.fetchall()}
+            else:
+                linked = set()
+        except Exception:
+            logger.debug("SearchService: link-presence lookup failed", exc_info=True)
+            linked = None
+    else:
+        linked = set()
+
+    for hit in hits:
+        if hit.artifact_type == "TraceLink":
+            hit.meta.setdefault("has_links", True)
+            continue
+        if linked is None:
+            # unknown -> don't claim false
+            hit.meta.setdefault("has_links", None)
+        else:
+            aid = hit.meta.get("artifact_id")
+            hit.meta["has_links"] = bool(aid and aid in linked)
+
+
+def _apply_search_filters(
+    hits: list[SearchHit],
+    *,
+    status_filter: list[str] | None = None,
+    owner_id: str | None = None,
+    created_after: Any = None,
+    created_before: Any = None,
+    modified_after: Any = None,
+    modified_before: Any = None,
+    has_links: bool | None = None,
+) -> list[SearchHit]:
+    """Apply additive hard filters (#2741)."""
+    if not any([status_filter, owner_id, created_after, created_before, modified_after, modified_before, has_links is not None]):
+        return hits
+    status_set = {s.strip().lower() for s in (status_filter or []) if s and s.strip()} or None
+    owner_norm = str(owner_id).strip() if owner_id else None
+    created_after_dt = _parse_iso_datetime(created_after)
+    created_before_dt = _parse_iso_datetime(created_before)
+    modified_after_dt = _parse_iso_datetime(modified_after)
+    modified_before_dt = _parse_iso_datetime(modified_before)
+
+    out: list[SearchHit] = []
+    for hit in hits:
+        if status_set is not None:
+            hit_status = (hit.status or "").strip().lower()
+            if hit_status not in status_set:
+                continue
+        if owner_norm is not None:
+            owner_ids = {v for v in [hit.meta.get("owner_id"), hit.meta.get("reporter_id")] if v}
+            if owner_norm not in owner_ids:
+                continue
+        if created_after_dt or created_before_dt:
+            created = _parse_iso_datetime(hit.meta.get("created_at")) if hit.meta.get("created_at") else None
+            if created_after_dt and (created is None or created < created_after_dt):
+                continue
+            if created_before_dt and (created is None or created > created_before_dt):
+                continue
+        if modified_after_dt or modified_before_dt:
+            modified = _parse_iso_datetime(hit.meta.get("modified_at")) if hit.meta.get("modified_at") else None
+            if modified_after_dt and (modified is None or modified < modified_after_dt):
+                continue
+            if modified_before_dt and (modified is None or modified > modified_before_dt):
+                continue
+        if has_links is not None:
+            val = hit.meta.get("has_links")
+            # only explicit bool matches; unknown (None/missing) never matches
+            if not isinstance(val, bool) or val is not bool(has_links):
+                continue
+        out.append(hit)
+    return out
+
+
+def _compute_facets(hits: list[SearchHit]) -> dict[str, Any]:
+    """Facet counts for the filtered eligible set (#2741)."""
+    by_type: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    by_owner: dict[str, int] = {}
+    by_link_presence = {"with_links": 0, "without_links": 0, "unknown": 0}
+    by_modified_month: dict[str, int] = {}
+
+    for hit in hits:
+        by_type[hit.artifact_type] = by_type.get(hit.artifact_type, 0) + 1
+        status = (hit.status or "unknown").strip() or "unknown"
+        by_status[status] = by_status.get(status, 0) + 1
+        owner = hit.meta.get("owner_id") or "unassigned"
+        by_owner[str(owner)] = by_owner.get(str(owner), 0) + 1
+        has_links = hit.meta.get("has_links")
+        if has_links is True:
+            by_link_presence["with_links"] += 1
+        elif has_links is False:
+            by_link_presence["without_links"] += 1
+        else:
+            by_link_presence["unknown"] += 1
+        modified = hit.meta.get("modified_at") or hit.meta.get("created_at")
+        if isinstance(modified, str) and len(modified) >= 7:
+            bucket = modified[:7]  # YYYY-MM
+            by_modified_month[bucket] = by_modified_month.get(bucket, 0) + 1
+
+    def _sorted_items(d: dict[str, int]) -> list[dict[str, Any]]:
+        return [
+            {"value": k, "count": v}
+            for k, v in sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))
+        ]
+
+    return {
+        "artifact_type": _sorted_items(by_type),
+        "status": _sorted_items(by_status),
+        "owner_id": _sorted_items(by_owner),
+        "has_links": by_link_presence,
+        "modified_month": _sorted_items(by_modified_month),
+        "total": len(hits),
+    }
+
+
 def _finalize_hits(
     hits: list[SearchHit],
     *,
@@ -1906,53 +2288,42 @@ def _finalize_hits(
     explicit_floor: bool,
     include_outdated: bool,
     tenant_id: Any,
-) -> tuple[list[SearchHit], int]:
+    status_filter: list[str] | None = None,
+    owner_id: str | None = None,
+    created_after: Any = None,
+    created_before: Any = None,
+    modified_after: Any = None,
+    modified_before: Any = None,
+    has_links: bool | None = None,
+) -> tuple[list[SearchHit], int, dict[str, Any]]:
     """Filter, rank, floor, paginate and annotate merged search hits.
 
-    The post-merge pipeline of :meth:`SearchService.search`, kept in the exact
-    order the public contract promises:
-
-    1. ONE lifecycle filter (:func:`_filter_outdated_hits`) after all legs are
-       merged and before ranking/counting/pagination (P6 / D13, F1).
-    2. Global ordering by the ordering key DESC, pinned first, title ASC,
-       entity id ASC.
-    3. Relevance floor (:func:`_passes_relevance_floor`) after ranking and
-       before ``total_count``/pagination; ``min_score`` is already resolved
-       (default or explicit), ``explicit_floor`` distinguishes the two.
-    4. ``total_count`` over the surviving filtered set, then the page slice.
-    5. Display-only workflow ``status`` annotation for the final page window
-       only (:func:`_annotate_hit_status`).
+    Order (#2739/#2741): lifecycle filter -> metadata enrichment/status
+    annotation for candidates -> hard filters -> sort -> relevance floor ->
+    facets (on post-floor eligible set) -> total_count/pagination.
+    Facets therefore match the filtered+reliable result scope.
     """
-    # P6 / D13: ONE lifecycle filter for every type, applied after all legs
-    # are merged and before ranking/total_count/pagination. Outdated hits are
-    # excluded by default; ``include_outdated=True`` keeps them and marks
-    # them ``outdated=True``. F1: fail-closed — see the helper.
     hits = _filter_outdated_hits(
         hits, include_outdated=include_outdated, tenant_id=tenant_id
     )
 
-    # Sort by the ordering key DESC. Every score is normalized to [0, 1] at
-    # the point of creation (issue #827): lexical hits occupy [0.5, 1.0] and
-    # therefore land above full-text hits in practice.
-    #
-    # Issue #2260: for a *fused* hit the ordering key is the internal RRF
-    # ``fusion_score`` (a rank quantity, comparable across the passes' native
-    # scales); for an unfused hit it is the absolute ``relevance_score``.
-    # This keeps the ordering exactly as before the fix while the value a
-    # caller reads is a real similarity, never the rank position.
-    #
-    # The key is deliberately a *total* order, in this precedence:
-    #   1. ordering key DESC
-    #   2. pinned first (T-A3-2 / review finding F1) — a pin cannot rely on
-    #      its score alone: _rrf_fuse normalizes by its theoretical maximum,
-    #      so an unpinned hit ranked 0 in all three lists also scores 1.0
-    #      and would otherwise be separated only by the title.
-    #   3. title ASC — stable tiebreaker across entity types (the per-type
-    #      SQL already orders by created_at).
-    #   4. entity id ASC — final, unique tiebreaker (review finding F2,
-    #      DoD "Tiebreaker eindeutig"): two hits with the same score *and*
-    #      title would otherwise be ordered by dict/INSERT order, making the
-    #      emitted ranking non-reproducible across identical calls.
+    # Enrich metadata and status for all remaining candidates (bounded by
+    # per-type SQL caps) so status/owner/time/link filters and facets are
+    # consistent. Status was previously page-only; this is a small extra cost
+    # but keeps filter/facet semantics correct.
+    _enrich_hit_metadata(hits, tenant_id=tenant_id)
+    hits = _annotate_hit_status(hits, tenant_id=tenant_id)
+    hits = _apply_search_filters(
+        hits,
+        status_filter=status_filter,
+        owner_id=owner_id,
+        created_after=created_after,
+        created_before=created_before,
+        modified_after=modified_after,
+        modified_before=modified_before,
+        has_links=has_links,
+    )
+
     def _ordering_key(hit: SearchHit) -> float:
         if hit.fusion_score is not None:
             return hit.fusion_score
@@ -1960,17 +2331,6 @@ def _finalize_hits(
 
     hits.sort(key=lambda h: (-_ordering_key(h), not h.pinned, h.title, h.id))
 
-    # Relevance floor (issues #1170, #2260): applied AFTER the global
-    # ranking and BEFORE total_count/pagination, so total_count mirrors the
-    # hits a caller actually gets and the page window is a slice of the
-    # filtered set. ``resolved_min_score == 0`` is the "no filtering" case.
-    #
-    # The DEFAULT floor is a *semantic* floor: a hit that only the literal
-    # lexical/full-text legs produced has no cosine similarity to compare
-    # against (``similarity_raw is None``) and must not be hidden behind a
-    # threshold it was never scored against — otherwise ``mode=keyword``
-    # would lose every description-only full-text match. An EXPLICIT
-    # ``min_score`` is the caller's own contract and filters every hit.
     if min_score > 0.0:
         hits = [
             hit
@@ -1978,18 +2338,12 @@ def _finalize_hits(
             if _passes_relevance_floor(hit, min_score, explicit=explicit_floor)
         ]
 
+    facets = _compute_facets(hits)
     total_count = len(hits)
 
-    # Apply pagination (REQ-L3-SEARCH-006)
     offset = (page - 1) * limit
     page_hits = hits[offset : offset + limit]
-
-    # P6 / D13 / F2: the workflow ``status`` is display-only and resolved
-    # for the final page window only (≤ limit ≤ 100 hits, one batched
-    # projection per type actually present), never per corpus hit.
-    page_hits = _annotate_hit_status(page_hits, tenant_id=tenant_id)
-
-    return page_hits, total_count
+    return page_hits, total_count, facets
 
 
 def _run_fulltext_query(
@@ -2064,7 +2418,12 @@ def _run_fulltext_query(
     try:
         with connection.cursor() as cursor:
             cursor.execute(sql, final_params)
-            return _rows_to_hits(cursor.fetchall(), entity_type, _normalize_fulltext_score)
+            return _rows_to_hits(
+                cursor.fetchall(),
+                entity_type,
+                _normalize_fulltext_score,
+                pass_name="fulltext",
+            )
     except Exception:
         logger.exception(
             "SearchService: full-text SQL error entity_type=%s", entity_type
@@ -2157,7 +2516,12 @@ def _run_lexical_query(
     try:
         with connection.cursor() as cursor:
             cursor.execute(sql, final_params)
-            return _rows_to_hits(cursor.fetchall(), entity_type, _normalize_lexical_score)
+            return _rows_to_hits(
+                cursor.fetchall(),
+                entity_type,
+                _normalize_lexical_score,
+                pass_name="lexical",
+            )
     except Exception:
         logger.exception(
             "SearchService: lexical SQL error entity_type=%s", entity_type
@@ -2301,6 +2665,14 @@ class SearchService(ServiceBase):
         min_score: float | None = None,
         mode: str = "hybrid",
         include_outdated: bool = False,
+        *,
+        status_filter: list[str] | None = None,
+        owner_id: str | UUID | None = None,
+        created_after: Any = None,
+        created_before: Any = None,
+        modified_after: Any = None,
+        modified_before: Any = None,
+        has_links: bool | None = None,
     ) -> SearchResult:
         """Execute the search and return ranked, paginated results.
 
@@ -2565,7 +2937,7 @@ class SearchService(ServiceBase):
                     )
                     # REQ-L3-SEARCH-009: degrade gracefully (empty results for failed type)
 
-        page_hits, total_count = _finalize_hits(
+        page_hits, total_count, facets = _finalize_hits(
             hits,
             page=page,
             limit=limit,
@@ -2573,6 +2945,13 @@ class SearchService(ServiceBase):
             explicit_floor=explicit_floor,
             include_outdated=include_outdated,
             tenant_id=tenant_id,
+            status_filter=status_filter,
+            owner_id=str(owner_id) if owner_id is not None else None,
+            created_after=created_after,
+            created_before=created_before,
+            modified_after=modified_after,
+            modified_before=modified_before,
+            has_links=has_links,
         )
 
         # #1965 timing instrumentation: one structured line per request so a
@@ -2606,6 +2985,15 @@ class SearchService(ServiceBase):
             total_count=total_count,
             partial_index=bool(port.degraded),
         )
+        applied_filters = {
+            "status": status_filter or [],
+            "owner_id": str(owner_id) if owner_id is not None else None,
+            "created_after": created_after,
+            "created_before": created_before,
+            "modified_after": modified_after,
+            "modified_before": modified_before,
+            "has_links": has_links,
+        }
         return SearchResult(
             results=page_hits,
             total_count=total_count,
@@ -2620,6 +3008,8 @@ class SearchService(ServiceBase):
             min_score_applied=relevance["min_score_applied"],
             score_scale=relevance["score_scale"],
             partial_index=relevance["partial_index"],
+            facets=facets,
+            applied_filters=applied_filters,
         )
 
     # ---------- Per-type search ----------
@@ -2740,7 +3130,15 @@ class SearchService(ServiceBase):
             if pinned:
                 pinned_ids = {hit.id for hit in pinned}
                 fused = [
-                    dataclass_replace(hit, relevance_score=1.0, pinned=True)
+                    dataclass_replace(
+                        hit,
+                        relevance_score=1.0,
+                        pinned=True,
+                        explain=_merge_explain(
+                            hit.explain,
+                            {"pin": {"pinned": True, "reason": "exact_identifier"}},
+                        ),
+                    )
                     for hit in pinned
                 ] + _rrf_fuse(
                     [hit for hit in lexical_hits if hit.id not in pinned_ids],

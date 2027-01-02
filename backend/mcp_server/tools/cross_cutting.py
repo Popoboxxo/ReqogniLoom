@@ -416,6 +416,7 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         "traceability.bulk_create_link": "_handle_traceability_bulk_create_link",
         "traceability.delete_link": "_handle_traceability_delete_link",
         "artifact.search": "_handle_artifact_search",
+        "artifact.find_similar": "_handle_artifact_find_similar",
         # Issue #1792 (S3): the on-demand artifact summary, the MCP twin of
         # GET /artifacts/<id>/summary/. Same Layer-2 facade, same payload.
         "artifact.summary": "_handle_artifact_summary",
@@ -653,8 +654,9 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
             async             : when truthy, dispatch to a Celery worker and
                                 return ``{"task_id": ...}`` immediately (#1197).
 
-        No admin gate — mirrors ``traceability.query``/``audit.ai_review``:
-        any authenticated caller with workspace access may run it.
+        The MCP registry classifies this as a write tool and resolves workspace
+        roles; the service policy additionally accepts authorized human write
+        contexts and supported agent/API-key producer contexts.
         """
         workspace_id = require_uuid(params, "workspace_id")
 
@@ -702,9 +704,9 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         except PermissionDeniedError as exc:
             return ToolResult.error("PERMISSION_DENIED", str(exc))
         except ProducerContextRequiredError as exc:
-            # ADR-019 7(f)/003-01: production now writes a suggestion per run,
-            # so only an agent/API-key context may trigger it. A human trigger
-            # fails closed with the REST 409 analogue, CODE "CONFLICT".
+            # The shared capability policy rejects unsupported/non-producing
+            # contexts. Authorized human writers and agent/API-key producers are
+            # admitted; this remains the REST 409 analogue, CODE "CONFLICT".
             return ToolResult.error("CONFLICT", str(exc))
         except SuggestLinksResponseError as exc:
             return ToolResult.error("INTERNAL_ERROR", str(exc))
@@ -724,8 +726,10 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
 
         Read-only. Delegates to
         ``TraceabilitySuggestService.get_suggest_links_status`` so the
-        tenant-ownership fence (ADR-03) is enforced in exactly one place; an
-        unknown or foreign-tenant ``task_id`` reports ``status="not_found"``.
+        caller-binding fence (ADR-03) is enforced in exactly one place: the
+        dispatch records tenant + dispatching user_id, and an unknown,
+        foreign-tenant, or different-caller ``task_id`` reports
+        ``status="not_found"`` (no existence leak).
         """
         task_id = require_param(params, "task_id")
         result = self._trace_suggest_service.get_suggest_links_status(
@@ -1070,6 +1074,27 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
             raise ParameterError("Parameter 'include_outdated' must be a boolean.")
         include_outdated = include_outdated_raw
 
+        status_filter_raw = params.get("status")
+        status_filter: list[str] | None = None
+        if status_filter_raw is not None:
+            if not isinstance(status_filter_raw, list) or not all(isinstance(s, str) for s in status_filter_raw):
+                raise ParameterError("Parameter 'status' must be a list of strings.")
+            status_filter = status_filter_raw
+        owner_id = params.get("owner_id")
+        if owner_id is not None and not isinstance(owner_id, str):
+            raise ParameterError("Parameter 'owner_id' must be a string.")
+        created_after = params.get("created_after")
+        created_before = params.get("created_before")
+        modified_after = params.get("modified_after")
+        modified_before = params.get("modified_before")
+        for _n, _v in [("created_after", created_after), ("created_before", created_before), ("modified_after", modified_after), ("modified_before", modified_before)]:
+            if _v is not None and not isinstance(_v, str):
+                raise ParameterError(f"Parameter '{_n}' must be an ISO datetime string.")
+        has_links_raw = params.get("has_links")
+        if has_links_raw is not None and not isinstance(has_links_raw, bool):
+            raise ParameterError("Parameter 'has_links' must be a boolean.")
+        has_links = has_links_raw
+
         try:
             result = self._search_service.search(
                 query=str(query_str),
@@ -1082,6 +1107,13 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                 min_score=min_score,
                 mode=mode,
                 include_outdated=include_outdated,
+                status_filter=status_filter,
+                owner_id=owner_id,
+                created_after=created_after,
+                created_before=created_before,
+                modified_after=modified_after,
+                modified_before=modified_before,
+                has_links=has_links,
             )
         except ValidationError as exc:
             return validation_error(exc)
@@ -1111,6 +1143,9 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
                     # REQ-L2-AS-037 / Epic #934 WS1: surface the backing
                     # Artifact's extended attributes (spec section 9).
                     "custom_fields": dict(hit.custom_fields or {}),
+                    # #2739: additive explainability.
+                    "explain": hit.explain,
+                    "score_breakdown": hit.explain,
                 }
                 for hit in result.results
             ],
@@ -1130,26 +1165,56 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
             # candidate at all stays distinguishable).
             "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
             "min_score_applied": getattr(result, "min_score_applied", None),
+            "facets": getattr(result, "facets", {}),
+            "applied_filters": getattr(result, "applied_filters", {}),
         }
-        # #2724: Qdrant artifact index coverage is an honest search diagnostic;
-        # a partial window is not an outage, so it is a flag, not an error.
+        # #2724/#2738: artifact index coverage is an honest search diagnostic;
+        # a partial index is surfaced as partial/degraded, never silently
+        # complete. REST and MCP share the one neutral signal implementation so
+        # the two wire contracts cannot drift.
         try:
-            if result.vector_backend == "qdrant":
-                from reqogniloom.health import _qdrant_artifact_index_stats
+            from application.artifact_index_completeness import (
+                search_index_signal,
+            )
 
-                index_stats = _qdrant_artifact_index_stats()
-                complete = index_stats.get("complete", "true") == "true"
-                payload["partial_index"] = not complete
-                payload["index_complete"] = complete
-                payload["sparse_ready"] = index_stats.get("sparse_ready", "unknown")
-                if not complete:
-                    payload["degraded_reason"] = payload.get("degraded_reason") or "partial_index"
-            else:
-                payload["partial_index"] = False
-                payload["index_complete"] = True
+            coverage_signal = search_index_signal(
+                served_backend=getattr(result, "vector_backend", "pgvector"),
+                tenant_id=getattr(auth_context, "tenant_id", None),
+                workspace_id=workspace_id,
+                request_partial=getattr(result, "partial_index", False),
+                request_degraded=getattr(result, "degraded", False),
+                request_degraded_reason=getattr(result, "degraded_reason", ""),
+            )
+            payload.update(coverage_signal)
         except Exception:  # noqa: BLE001 - a search must not fail on a probe
-            payload["partial_index"] = None
-            payload["index_complete"] = None
+            logger.debug("artifact.search index coverage signal failed", exc_info=True)
+            try:
+                from application.artifact_index_completeness import (
+                    unknown_search_index_signal,
+                )
+
+                payload.update(
+                    unknown_search_index_signal(
+                        served_backend=getattr(result, "vector_backend", "pgvector"),
+                        request_degraded=getattr(result, "degraded", False),
+                        request_degraded_reason=getattr(
+                            result, "degraded_reason", ""
+                        ),
+                    )
+                )
+            except Exception:  # noqa: BLE001 - keep search response stable
+                payload.update(
+                    {
+                        "partial_index": None,
+                        "index_complete": None,
+                        "sparse_ready": "unknown",
+                        "index_coverage": {
+                            "backend": getattr(result, "vector_backend", "pgvector"),
+                            "applicable": False,
+                            "complete": None,
+                        },
+                    }
+                )
         if include_summary:
             # Issue #18: additive, opt-in only. A provider failure degrades to
             # ``ai_summary=None`` with ``summary_degraded=True`` -- the search
@@ -1166,6 +1231,113 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
     # ------------------------------------------------------------------
     # artifact.summary
     # ------------------------------------------------------------------
+
+    def _handle_artifact_find_similar(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """artifact.find_similar — generic similar/duplicate artifact lookup (#2740)."""
+        workspace_id = require_uuid(params, "workspace_id")
+        artifact_id = optional_uuid(params, "artifact_id")
+        exclude_artifact_id = optional_uuid(params, "exclude_artifact_id")
+        artifact_type = params.get("artifact_type")
+        if artifact_type is not None and not isinstance(artifact_type, str):
+            raise ParameterError("Parameter 'artifact_type' must be a string.")
+        artifact_type = artifact_type.strip() if isinstance(artifact_type, str) else None
+        query_text = params.get("query_text")
+        title = params.get("title")
+        description = params.get("description")
+        for name, val in [("query_text", query_text), ("title", title), ("description", description)]:
+            if val is not None and not isinstance(val, str):
+                raise ParameterError(f"Parameter '{name}' must be a string.")
+        if not any([artifact_id, (query_text or "").strip(), (title or "").strip(), (description or "").strip()]):
+            raise ParameterError(
+                "Provide at least one of artifact_id, query_text, title, or description."
+            )
+
+        limit = _int_param(params, "limit", 10)
+        if limit < 1 or limit > 50:
+            raise ParameterError("Parameter 'limit' must be between 1 and 50.")
+
+        min_score_raw = params.get("min_score", 0.35)
+        if isinstance(min_score_raw, bool):
+            raise ParameterError("Parameter 'min_score' must be a number in [0, 1].")
+        try:
+            min_score = float(min_score_raw)
+        except (TypeError, ValueError):
+            raise ParameterError("Parameter 'min_score' must be a number in [0, 1].") from None
+        if min_score < 0.0 or min_score > 1.0:
+            raise ParameterError("Parameter 'min_score' must be in [0, 1].")
+
+        dup_raw = params.get("duplicate_threshold", 0.85)
+        if isinstance(dup_raw, bool):
+            raise ParameterError("Parameter 'duplicate_threshold' must be a number in [0, 1].")
+        try:
+            duplicate_threshold = float(dup_raw)
+        except (TypeError, ValueError):
+            raise ParameterError("Parameter 'duplicate_threshold' must be a number in [0, 1].") from None
+        if duplicate_threshold < 0.0 or duplicate_threshold > 1.0:
+            raise ParameterError("Parameter 'duplicate_threshold' must be in [0, 1].")
+
+        include_memory_raw = params.get("include_memory", True)
+        if not isinstance(include_memory_raw, bool):
+            raise ParameterError("Parameter 'include_memory' must be a boolean.")
+        include_memory = include_memory_raw
+
+        from application.similar_artifact_service import SimilarArtifactService
+
+        try:
+            result = SimilarArtifactService().find_similar(
+                ctx=auth_context,
+                workspace_id=workspace_id,
+                artifact_type=artifact_type,
+                query_text=query_text,
+                title=title,
+                description=description,
+                artifact_id=artifact_id,
+                exclude_artifact_id=exclude_artifact_id,
+                min_score=min_score,
+                duplicate_threshold=duplicate_threshold,
+                limit=limit,
+                include_memory=include_memory,
+            )
+        except ValidationError as exc:
+            return validation_error(exc)
+        except PermissionDeniedError as exc:
+            return ToolResult.error("PERMISSION_DENIED", str(exc))
+        except NotFoundError as exc:
+            return ToolResult.error("NOT_FOUND", str(exc))
+        except Exception:
+            logger.exception("artifact.find_similar failed for workspace=%s", workspace_id)
+            return ToolResult.error("INTERNAL_ERROR", "An internal error occurred.")
+
+        return ToolResult.ok(
+            {
+                "results": [
+                    {
+                        "id": hit.id,
+                        "artifact_id": hit.artifact_id,
+                        "artifact_type": hit.artifact_type,
+                        "title": hit.title,
+                        "description": hit.description,
+                        "relevance_score": hit.relevance_score,
+                        "similarity_raw": hit.similarity_raw,
+                        "workspace_id": hit.workspace_id,
+                        "uid": hit.uid,
+                        "is_possible_duplicate": hit.is_possible_duplicate,
+                        "explain": hit.explain,
+                    }
+                    for hit in result.results
+                ],
+                "total_count": result.total_count,
+                "min_score_applied": result.min_score_applied,
+                "duplicate_threshold": result.duplicate_threshold,
+                "vector_backend": result.vector_backend,
+                "degraded": result.degraded,
+                "degraded_reason": result.degraded_reason,
+                "no_reliable_match": result.no_reliable_match,
+                "related_memory": result.related_memory,
+            }
+        )
 
     def _handle_artifact_summary(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str

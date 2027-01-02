@@ -595,6 +595,7 @@ class TraceLinkService(ServiceBase):
         link_type: str,
         ctx: AuthContext,
         rationale: str = "",
+        proposal: bool = False,
     ):
         """Create a single TraceLink after validation.
 
@@ -616,6 +617,10 @@ class TraceLinkService(ServiceBase):
             ctx: Resolved AuthContext.
             rationale: Q1.6 — why *these two* artifacts are linked. Optional
                 free text; empty string means "not stated".
+            proposal: Explicitly mark the edge as an unconfirmed AI suggestion.
+                Agent/API-key contexts are stamped automatically; this flag
+                lets an authorized human-triggered suggestion run retain the
+                same proposal lifecycle without a producing API key.
 
         Returns:
             Created TraceLink ORM instance.
@@ -653,9 +658,9 @@ class TraceLinkService(ServiceBase):
         )
 
         # Spec §5: a link an agent created is a proposal until a human
-        # confirms it. ``api_key_id`` is the proposing key; a bearer-token
-        # (human) request leaves both fields NULL.
-        self._stamp_proposed_trace_link(result, ctx)
+        # confirms it. ``api_key_id`` is the proposing key; an explicit
+        # suggestion-proposal flag also stamps a human-triggered AI proposal.
+        self._stamp_proposed_trace_link(result, ctx, force=proposal)
 
         # REQ-L2-VS-004: best-effort semantic embedding for similarity search.
         # #1401: dispatched after the commit instead of generated in this
@@ -896,17 +901,19 @@ class TraceLinkService(ServiceBase):
             raise
 
     def _stamp_proposed_trace_link(
-        self, result: TraceLink, ctx: AuthContext
+        self, result: TraceLink, ctx: AuthContext, *, force: bool = False
     ) -> None:
-        """Stamp an agent-created link as a proposal (Spec §5).
+        """Stamp an AI-suggested link as a proposal (Spec §5).
 
-        ``api_key_id`` is the proposing key; a bearer-token (human) request
-        leaves both fields NULL. Stamped as a targeted update rather than
-        threaded through traceability.services.create_trace_link /
-        TraceLinkManager.create, which are shared by every other caller and
-        have no notion of "proposal".
+        The normal agent/API-key path is stamped from the credential. An
+        explicit *force* is used by the suggestion adapter for a human-triggered
+        AI run; in that case ``proposed_by`` stays NULL because the column is an
+        API-key foreign key, while ``proposed_at`` is the authoritative M2
+        proposal marker and the Suggestion receipt retains the human
+        ``created_by``/trigger actor.
         """
-        if ctx.actor_type != "agent" or ctx.api_key_id is None:
+        agent_key_context = ctx.actor_type == "agent" and ctx.api_key_id is not None
+        if not force and not agent_key_context:
             return
 
         from django.utils import timezone
@@ -914,10 +921,11 @@ class TraceLinkService(ServiceBase):
         from persistence.models import TraceLink
 
         proposed_at = timezone.now()
+        proposed_by_id = ctx.api_key_id if agent_key_context else None
         TraceLink.objects.filter(id=result.id).update(
-            proposed_by_id=ctx.api_key_id, proposed_at=proposed_at
+            proposed_by_id=proposed_by_id, proposed_at=proposed_at
         )
-        result.proposed_by_id = ctx.api_key_id
+        result.proposed_by_id = proposed_by_id
         result.proposed_at = proposed_at
 
     def _record_trace_link_created(

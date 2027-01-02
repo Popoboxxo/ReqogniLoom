@@ -112,6 +112,7 @@ def run_traceability_suggest_links(
     max_candidates: int = 5,
     *,
     api_key_id: str | None = None,
+    user_id: str | None = None,
 ) -> dict:
     """Run the N3 ``suggest_links`` computation inside a Celery worker (#1197).
 
@@ -153,7 +154,20 @@ def run_traceability_suggest_links(
 
     try:
         set_request_tenant(tenant_id)
-        ctx = _resolve_agent_context(tenant_id, api_key_id)
+        if api_key_id:
+            ctx = _resolve_agent_context(tenant_id, api_key_id)
+        elif user_id:
+            ctx = _resolve_human_suggest_context(
+                tenant_id, workspace_id, user_id
+            )
+        else:
+            from application.base import ProducerContextRequiredError
+
+            raise ProducerContextRequiredError(
+                "run_traceability_suggest_links: neither api_key_id nor user_id "
+                "was propagated; refusing to produce a suggestion without a "
+                "caller context."
+            )
         audit_scopes = (
             [
                 AuditScope(scope=row["scope"], artifact_id=row.get("artifact_id"))
@@ -273,6 +287,60 @@ def _resolve_agent_context(tenant_id: str, api_key_id: str | None) -> AuthContex
             "agent producer context; refusing to write an unstamped proposal."
         )
     return ctx
+
+
+def _resolve_human_suggest_context(
+    tenant_id: str, workspace_id: str, user_id: str
+) -> AuthContext:
+    """Rebuild an authorized human UI/REST context inside the worker (#2733).
+
+    Only the user id crosses the queue boundary. The worker re-reads the active
+    user and current workspace roles, then applies the same write RBAC decision
+    as the synchronous policy. A deactivated user, foreign tenant/user, missing
+    workspace role or viewer role fails closed.
+    """
+    from uuid import UUID
+
+    from application.base import PermissionDeniedError
+    from auth_tenancy.context import AuthContext, AuthMethod
+    from auth_tenancy.services.authorization import (
+        AuthorizationService,
+        Operation,
+    )
+
+    from persistence.models import User
+
+    tenant_uuid = UUID(str(tenant_id))
+    workspace_uuid = UUID(str(workspace_id))
+    user_uuid = UUID(str(user_id))
+
+    user = User.objects.filter(
+        id=user_uuid, tenant_id=tenant_uuid, is_active=True
+    ).first()
+    if user is None:
+        raise PermissionDeniedError(
+            "run_traceability_suggest_links: propagated human user is not active "
+            "in the dispatching tenant."
+        )
+
+    roles = AuthorizationService().active_roles_for(
+        user_id=user_uuid, workspace_id=workspace_uuid
+    )
+    decision = AuthorizationService().decide_access(roles, Operation.WRITE)
+    if not decision.allow:
+        raise PermissionDeniedError(
+            "run_traceability_suggest_links: propagated human user lacks write "
+            f"access to the target workspace ({decision.decision_reason})."
+        )
+
+    return AuthContext(
+        user_id=user_uuid,
+        tenant_id=tenant_uuid,
+        active_roles=roles,
+        auth_method=AuthMethod.BEARER_TOKEN,
+        api_key_id=None,
+        workspace_id=workspace_uuid,
+    )
 
 
 @shared_task(name="application.index_artifact_vector")
@@ -825,3 +893,5 @@ def import_workspace_snapshot(
                 logger.exception(
                     "import_workspace_snapshot could not reset the tenant context"
                 )
+
+

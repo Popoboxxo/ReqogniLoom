@@ -684,6 +684,17 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         issue="#1302",
     ),
     *_writes(
+        ("POST", "/api/v1/search/saved/"),
+        ("DELETE", "/api/v1/search/saved/{saved_id}/"),
+        reason=(
+            "Saved artifact searches (#2741) are a personal/workspace UI "
+            "convenience layered over the agent-facing artifact.search filters; "
+            "MCP clients can pass the same filters directly and do not need a "
+            "persisted search CRUD surface."
+        ),
+        issue="#2741",
+    ),
+    *_writes(
         ("PATCH", "/api/v1/permission-defaults/"),
         ("PUT", "/api/v1/permission-defaults/"),
         ("POST", "/api/v1/permission-defaults/enforcement/flip/"),
@@ -1029,6 +1040,7 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "artifact.move": (("POST", "/api/v1/artifacts/{id}/move/"),),
     "artifact.search": (("GET", "/api/v1/artifacts/"),),
+    "artifact.find_similar": (("POST", "/api/v1/search/similar/"),),
     "artifact.summary": (
         ("GET", "/api/v1/artifacts/{artifact_id}/summary/"),
         ("GET", "/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/"),
@@ -1423,6 +1435,13 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     "memory.ask": (("POST", "/api/v1/workspaces/{workspace_id}/memory/ask/"),),
     "memory.evidence_ask": (
         ("POST", "/api/v1/workspaces/{workspace_id}/memory/evidence-ask/"),
+    ),
+    "memory.derivation_health": (("GET", "/api/v1/system/memory/health/"),),
+    "memory.retry_derivation": (
+        ("POST", "/api/v1/system/memory/health/retry/"),
+    ),
+    "memory.reconcile_artifact_index": (
+        ("POST", "/api/v1/system/artifact-vector-settings/reconcile/"),
     ),
     "memory.delete_workspace": (
         ("DELETE", "/api/v1/system/memory/workspaces/{workspace_id}/"),

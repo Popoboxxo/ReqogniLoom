@@ -31,7 +31,10 @@ from application.suggestion_adapters import (
     SuggestionKindNotEnabledError,
     build_adapter_registry,
 )
-from application.suggestion_service import SuggestionService
+from application.suggestion_service import (
+    SuggestionProductionGrant,
+    SuggestionService,
+)
 from application.trace_link_service import AgentSelfConfirmError
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import ApiKey
@@ -211,6 +214,62 @@ def test_create_fails_closed_for_human_bearer_context(env):
             ctx=env["human_ctx"],
             workspace_id=env["workspace"].id,
             payload={},
+        )
+
+
+@pytest.mark.django_db
+def test_human_production_grant_allows_only_its_kind_and_workspace(env):
+    grant = SuggestionProductionGrant(
+        kind="trace_link",
+        workspace_id=env["workspace"].id,
+        principal_kind="human",
+        producer="traceability.suggest_links",
+    )
+    result = SuggestionService(production_grant=grant).propose(
+        "trace_link",
+        env["human_ctx"],
+        workspace_id=env["workspace"].id,
+        payload=_trace_link_payload(env["source"], env["target"]),
+        producer="traceability.suggest_links",
+    )
+
+    assert result["status"] == "open"
+    assert result["producer"] == "traceability.suggest_links"
+    assert result["proposed_by"] is None
+    link = TraceLink.objects.get(id=result["target_item_id"])
+    assert link.is_proposal is True
+    assert link.proposed_by_id is None
+
+    with pytest.raises(ProducerContextRequiredError):
+        SuggestionService(production_grant=grant).propose(
+            "requirement_level",
+            env["human_ctx"],
+            workspace_id=env["workspace"].id,
+            payload={},
+        )
+
+
+@pytest.mark.django_db
+def test_human_production_grant_denies_viewer(env):
+    viewer_ctx = AuthContext(
+        user_id=env["owner"].id,
+        tenant_id=env["tenant"].id,
+        active_roles=("viewer",),
+        auth_method=AuthMethod.BEARER_TOKEN,
+    )
+    grant = SuggestionProductionGrant(
+        kind="trace_link",
+        workspace_id=env["workspace"].id,
+        principal_kind="human",
+        producer="traceability.suggest_links",
+    )
+
+    with pytest.raises(PermissionDeniedError):
+        SuggestionService(production_grant=grant).propose(
+            "trace_link",
+            viewer_ctx,
+            workspace_id=env["workspace"].id,
+            payload=_trace_link_payload(env["source"], env["target"]),
         )
 
 

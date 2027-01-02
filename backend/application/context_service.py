@@ -108,29 +108,25 @@ def _staleness(workspace_id: UUID) -> bool:
 
     Per the plan: true when the workspace has no WorkspaceContextSettings
     row, when it is disabled, or when its projector's last run failed
-    (last_error set).
+    (last_error set). Issue #2729: the read goes through the active
+    ContextGraphPort instead of a direct model query.
     """
-    from context_graph.models import WorkspaceContextSettings
+    from context_graph.port import get_context_graph_port
 
-    row = (
-        WorkspaceContextSettings.objects.filter(workspace_id=workspace_id)
-        .values("enabled", "last_error")
-        .first()
-    )
-    if row is None or not row["enabled"]:
+    settings = get_context_graph_port().get_settings(workspace_id)
+    if settings is None or not settings.enabled:
         return True
-    return bool(row["last_error"])
+    return bool(settings.last_error)
 
 
 def _watermark(workspace_id: UUID) -> str | None:
-    from context_graph.models import WorkspaceContextSettings
+    """Opaque projection watermark used to bust the response cache key."""
+    from context_graph.port import get_context_graph_port
 
-    row = (
-        WorkspaceContextSettings.objects.filter(workspace_id=workspace_id)
-        .values_list("last_event_id", flat=True)
-        .first()
-    )
-    return str(row) if row else None
+    settings = get_context_graph_port().get_settings(workspace_id)
+    if settings is None or not settings.last_event_id:
+        return None
+    return str(settings.last_event_id)
 
 
 def _enrich_artifact_ids(artifact_ids: list[UUID], tenant_id: UUID) -> dict:
@@ -280,35 +276,34 @@ def _soft_edges_for_artifact(
     min_confidence: float = 0.0,
     limit: int = 50,
 ) -> list[SoftEdgeDTO]:
-    from django.db.models import Q
+    """Load soft edges through the active graph port and enrich the other end.
 
-    from context_graph.models import ContextEdge
+    Issue #2729: the Postgres-specific query/ordering lives in
+    :class:`context_graph.postgres_adapter.PostgresContextGraphAdapter`; this
+    function keeps the application-level endpoint selection, enrichment and
+    DTO mapping so the response shape is unchanged for every caller.
+    """
+    from context_graph.port import get_context_graph_port
 
     artifact_uuid = (
         artifact_id if isinstance(artifact_id, UUID) else UUID(str(artifact_id))
     )
-    qs = ContextEdge.objects.filter(
-        Q(source_id=artifact_uuid) | Q(target_id=artifact_uuid),
-        tenant_id=tenant_id,
+    records = get_context_graph_port().list_soft_edges(
+        artifact_uuid,
+        tenant_id,
+        edge_kinds=edge_kinds,
+        min_confidence=min_confidence,
+        limit=limit,
     )
-    if edge_kinds:
-        qs = qs.filter(edge_kind__in=edge_kinds)
-    if min_confidence:
-        qs = qs.filter(confidence__gte=min_confidence)
-    # APP-004: confidence is not unique (deterministic generators emit 1.0 for
-    # many edges), so ``id`` is the unique tie-breaker that keeps the top-N
-    # window stable across pages/repeated calls.
-    qs = qs.order_by("-confidence", "id")[:limit]
 
-    rows = list(qs.values("source_id", "target_id", "edge_kind", "origin", "confidence", "evidence"))
     other_ids = [
-        (r["target_id"] if r["source_id"] == artifact_uuid else r["source_id"]) for r in rows
+        (r.target_id if r.source_id == artifact_uuid else r.source_id) for r in records
     ]
     enrichment = _enrich_artifact_ids(other_ids, tenant_id)
 
     result = []
-    for r in rows:
-        other_id = r["target_id"] if r["source_id"] == artifact_uuid else r["source_id"]
+    for r in records:
+        other_id = r.target_id if r.source_id == artifact_uuid else r.source_id
         info = enrichment.get(str(other_id), {})
         result.append(
             SoftEdgeDTO(
@@ -316,10 +311,10 @@ def _soft_edges_for_artifact(
                 artifact_type=info.get("artifact_type", ""),
                 title=info.get("title", ""),
                 uid=info.get("uid"),
-                edge_kind=r["edge_kind"],
-                origin=r["origin"],
-                confidence=r["confidence"],
-                evidence=r["evidence"],
+                edge_kind=r.edge_kind,
+                origin=r.origin,
+                confidence=r.confidence,
+                evidence=r.evidence,
             )
         )
     return result
@@ -407,7 +402,11 @@ def _open_issues_for_artifact(artifact_id: UUID) -> list[dict]:
 #: v1 accepts only "embedded" — reject anything else at the write path
 #: rather than building a provider registry (plan's Task 3 model note).
 _VALID_PROVIDERS = frozenset({"embedded"})
-_VALID_GENERATORS = frozenset({"glossary"})
+
+# Issue #2729: the set of selectable generators is owned by the pluggable
+# ``context_graph.generators.registry`` (see ``validate_generator_names``),
+# not by a hardcoded frozenset in this service. The default registry ships
+# the ``glossary`` generator; additional generators register themselves.
 
 
 @dataclass
@@ -450,13 +449,14 @@ _DEFAULT_SETTINGS_DTO = ContextGraphSettingsDTO(
 def get_settings(workspace_id: UUID, ctx: AuthContext) -> ContextGraphSettingsDTO:
     """Return the effective settings for *workspace_id* — a read path, so a
     missing row returns defaults (feature off) and is NEVER created as a
-    side effect (Global Constraints)."""
-    from context_graph.models import WorkspaceContextSettings
+    side effect (Global Constraints). Issue #2729: the row comes from the
+    active ContextGraphPort."""
+    from context_graph.port import get_context_graph_port
 
-    row = WorkspaceContextSettings.objects.filter(workspace_id=workspace_id).first()
-    if row is None:
+    settings = get_context_graph_port().get_settings(workspace_id)
+    if settings is None:
         return _DEFAULT_SETTINGS_DTO
-    return _settings_to_dto(row)
+    return _settings_to_dto(settings)
 
 
 def update_settings(
@@ -477,7 +477,12 @@ def update_settings(
     from django.db import transaction
 
     from auth_tenancy.models import ROLE_ADMIN
-    from context_graph.models import WorkspaceContextSettings
+    from context_graph.generators.registry import (
+        DEFAULT_GENERATOR_KEY,
+        UnknownGeneratorError,
+        validate_generator_names,
+    )
+    from context_graph.port import get_context_graph_port
     from persistence.models import Workspace
     from persistence.tenancy import TenantContext
 
@@ -496,31 +501,34 @@ def update_settings(
     if workspace is None:
         raise NotFoundError(f"Workspace {workspace_id} not found")
 
-    generators = enabled_generators if enabled_generators is not None else ["glossary"]
-    unknown = set(generators) - _VALID_GENERATORS
-    if unknown:
-        raise ValidationError(f"Unknown generator(s): {sorted(unknown)}")
+    generators = (
+        list(enabled_generators)
+        if enabled_generators is not None
+        else [DEFAULT_GENERATOR_KEY]
+    )
+    # Issue #2729: the registry is the single source of truth for generator
+    # names; an unknown selection is rejected with the same 400 message.
+    try:
+        validate_generator_names(generators)
+    except UnknownGeneratorError as exc:
+        raise ValidationError(str(exc)) from exc
 
-    row = WorkspaceContextSettings.objects.filter(workspace_id=workspace_id).first()
-    was_enabled = bool(row.enabled) if row is not None else False
-
-    if row is None:
-        row = WorkspaceContextSettings.objects.create(
-            tenant_id=ctx.tenant_id,
-            workspace=workspace,
-            enabled=enabled,
-            enabled_generators=generators,
-        )
-    else:
-        row.enabled = enabled
-        row.enabled_generators = generators
-        row.save(update_fields=["enabled", "enabled_generators", "modified_at"])
+    # Issue #2729: persistence goes through the active ContextGraphPort. The
+    # outcome carries the prior enabled state for the False -> True rebuild
+    # transition without a second read.
+    outcome = get_context_graph_port().save_settings(
+        workspace_id=workspace_id,
+        tenant_id=ctx.tenant_id,
+        enabled=enabled,
+        enabled_generators=generators,
+    )
+    row = outcome.record
 
     # EXT-008: invalidation is owned by the context_graph app's post_save /
     # post_delete signal (see context_graph/signals.py) — the projector's cache
     # is a plain key, so a generation bump here would have no reader.
 
-    if enabled and not was_enabled:
+    if enabled and not outcome.previous_enabled:
         from context_graph.tasks import rebuild_workspace_graph_task
 
         # on_commit: the row must be durably written before the async worker
@@ -537,7 +545,7 @@ def trigger_manual_rebuild(workspace_id: UUID, ctx: AuthContext) -> None:
     from django.db import transaction
 
     from auth_tenancy.models import ROLE_ADMIN
-    from context_graph.models import WorkspaceContextSettings
+    from context_graph.port import get_context_graph_port
     from context_graph.tasks import rebuild_workspace_graph_task
     from persistence.tenancy import TenantContext
 
@@ -555,15 +563,11 @@ def trigger_manual_rebuild(workspace_id: UUID, ctx: AuthContext) -> None:
         raise NotFoundError(f"Workspace {workspace_id} not found")
     # #2725: a fresh workspace has no settings row yet. Rebuild now creates the
     # row on demand with safe defaults instead of dead-ending on "enable it
-    # first", while still refusing foreign/unknown workspaces above.
-    WorkspaceContextSettings.objects.get_or_create(
+    # first", while still refusing foreign/unknown workspaces above. Issue
+    # #2729: the upsert runs through the active graph port.
+    get_context_graph_port().ensure_settings_for_rebuild(
         workspace_id=workspace_id,
-        defaults={
-            "tenant_id": ctx.tenant_id,
-            "workspace": workspace,
-            "enabled": True,
-            "enabled_generators": ["glossary"],
-        },
+        tenant_id=ctx.tenant_id,
     )
     transaction.on_commit(lambda: rebuild_workspace_graph_task.delay(str(workspace_id)))
 

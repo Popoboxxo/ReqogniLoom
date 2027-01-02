@@ -238,7 +238,49 @@ class ArtifactVectorSettingsService:
             "available_backends": sorted(VECTOR_BACKEND_REGISTRY),
             "backends": self.backends_payload(),
             "diagnostic": vector_backend_diagnostic(),
+            # Issue #2738: last recorded completeness/reconcile snapshot.
+            # Recorded-only by design: an admin GET must never open a Qdrant
+            # connection or run an exact scan. Use index_completeness(live=True)
+            # for an on-demand probe.
+            "index_completeness": self.index_completeness(),
         }
+
+    def index_completeness(
+        self,
+        *,
+        live: bool = False,
+        tenant_id: UUID | None = None,
+        workspace_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """Return the backend-neutral index completeness contract (#2738).
+
+        Default is the latest recorded reconcile/probe snapshot (or an
+        explicit ``never_measured`` / not-applicable contract); ``live=True``
+        runs the cheap count probe and is intended for operator/root wiring
+        rather than the settings GET hot path. Never raises: a status read
+        must not break the admin settings surface.
+        """
+        from application.artifact_index_completeness import (
+            admin_index_completeness,
+        )
+
+        try:
+            return admin_index_completeness(
+                live=live,
+                tenant_id=tenant_id,
+                workspace_id=workspace_id,
+            )
+        except Exception:  # noqa: BLE001 - admin read stays available
+            logger.warning("index_completeness read failed", exc_info=True)
+            backend = resolve_artifact_vector_backend_name()
+            return {
+                "backend": backend,
+                "supported": False,
+                "applicable": backend != "pgvector",
+                "complete": None,
+                "partial_reason": "status_unavailable",
+                "reasons": ["status_unavailable"],
+            }
 
     # -- write --------------------------------------------------------------
     @atomic_transaction

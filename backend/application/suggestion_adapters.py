@@ -189,7 +189,15 @@ class TraceLinkSuggestionAdapter(SuggestionAdapter):
             link_id = existing.id
         else:
             link = link_service.create_trace_link(
-                source_id, target_id, link_type, ctx, rationale=rationale
+                source_id,
+                target_id,
+                link_type,
+                ctx,
+                rationale=rationale,
+                # A suggestion adapter always creates an unconfirmed M2 proposal;
+                # issue #2733 allows a human-triggered AI run to carry this marker
+                # even though its provenance is a user rather than an API key.
+                proposal=True,
             )
             link_id = link.id
 

@@ -82,6 +82,7 @@ import { ReqTraceLinkPanel } from "./ReqTraceLinkPanel";
 import { DeriveRequirementForm } from "../shared/DeriveRequirementForm";
 import { AiActionSection, type AiActionDescriptor } from "../shared/AiActions";
 import { SimilarRequirementsPanel } from "./SimilarRequirementsPanel";
+import { DuplicateCandidatesPanel } from "./DuplicateCandidatesPanel";
 import { ArtifactMemoryPanel } from "../Memory/ArtifactMemoryPanel";
 import { Dialog } from "../shared/Dialog";
 import { CustomFieldsEditor } from "../shared/CustomFieldsEditor";
@@ -657,6 +658,17 @@ export default function RequirementEditors(): JSX.Element {
             workspaceId={activeWorkspace.id}
             artifactTitle={requirement.title}
             summary={requirement.baseline_drift}
+          />
+        )}
+
+        {activeWorkspace && (
+          <DuplicateCandidatesPanel
+            workspaceId={activeWorkspace.id}
+            title={requirement.title ?? ""}
+            description={requirement.description ?? ""}
+            artifactType="Requirement"
+            artifactId={requirement.id}
+            excludeArtifactId={requirement.id}
           />
         )}
 

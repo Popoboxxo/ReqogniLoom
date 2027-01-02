@@ -8,6 +8,8 @@
  */
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
@@ -18,6 +20,10 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { RequirementCreateFallbackForm } from "./RequirementCreateFallbackForm";
+
+function renderForm(ui: ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 function baseProps() {
   return {
@@ -54,7 +60,7 @@ async function pressCtrlS(): Promise<KeyboardEvent> {
 describe("RequirementCreateFallbackForm Ctrl/Cmd+S (#1087)", () => {
   it("saves through the shortcut and prevents the browser default", async () => {
     const props = baseProps();
-    render(<RequirementCreateFallbackForm {...props} />);
+    renderForm(<RequirementCreateFallbackForm {...props} />);
 
     const event = await pressCtrlS();
 
@@ -65,7 +71,7 @@ describe("RequirementCreateFallbackForm Ctrl/Cmd+S (#1087)", () => {
 
   it("does not submit an empty required title, but still swallows the chord (#1100)", async () => {
     const props = { ...baseProps(), title: "" };
-    render(<RequirementCreateFallbackForm {...props} />);
+    renderForm(<RequirementCreateFallbackForm {...props} />);
 
     const event = await pressCtrlS();
 
@@ -76,7 +82,7 @@ describe("RequirementCreateFallbackForm Ctrl/Cmd+S (#1087)", () => {
   });
 
   it("advertises the binding on the save control", () => {
-    render(<RequirementCreateFallbackForm {...baseProps()} />);
+    renderForm(<RequirementCreateFallbackForm {...baseProps()} />);
 
     const save = screen.getByTestId("req-new-save-btn");
     expect(save).toHaveAttribute("aria-keyshortcuts", "Control+S Meta+S");
@@ -85,7 +91,7 @@ describe("RequirementCreateFallbackForm Ctrl/Cmd+S (#1087)", () => {
 
   it("uses the form's own submit path for the button too", () => {
     const props = baseProps();
-    render(<RequirementCreateFallbackForm {...props} />);
+    renderForm(<RequirementCreateFallbackForm {...props} />);
 
     fireEvent.submit(screen.getByTestId("create-req-form"));
 

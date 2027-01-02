@@ -120,7 +120,7 @@ def test_write_tool_names_are_pinned() -> None:
     # #2592 added the `interview.transition` write (the generic
     # single-transition tool, same engine path as `artifact.transition`):
     # 205 -> 206.
-    assert len(registry._WRITE_TOOL_PREFIXES) == 208
+    assert len(registry._WRITE_TOOL_PREFIXES) == 210
 
 
 def test_read_only_tool_names_are_pinned() -> None:
@@ -138,6 +138,6 @@ def test_read_only_tool_names_are_pinned() -> None:
     # #2592's `interview.transitions` (the generic transitions read, classified
     # like `artifact.transitions` rather than by the fail-closed WRITE default);
     # reaction rules added the two read-only `reaction_rule.*` tools (117 -> 119).
-    assert len(registry._READ_ONLY_TOOL_NAMES) == 119
+    assert len(registry._READ_ONLY_TOOL_NAMES) == 121
     assert "audit.se_audit" in registry._READ_ONLY_TOOL_NAMES
     assert "audit.se_audit" not in registry._WRITE_TOOL_PREFIXES

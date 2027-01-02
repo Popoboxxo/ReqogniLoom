@@ -16,6 +16,7 @@ from persistence.tests.factories import (
     assign_role,
     ctx_for_user,
     editor_ctx,
+    make_requirement,
     make_user,
     make_workspace,
 )
@@ -646,6 +647,8 @@ class TestMemoryAdminServiceProjection:
                 "excluded_no_embedding": 0,
                 "partial": False,
                 "timed_out": False,
+                "source": "store",
+                "mirror_derived": False,
             }
 
     def test_single_entry_short_circuits_without_svd(self, monkeypatch):
@@ -802,3 +805,236 @@ class TestMemoryAdminServiceProjection:
 
             with pytest.raises(PermissionDeniedError):
                 MemoryAdminService().get_projection(ctx, scope="global")
+
+@pytest.mark.django_db
+class TestMemoryAdminServiceBackendNeutral2728:
+    """#2728: overview/list/count consistency + explicit provenance labels."""
+
+    class _FakeStatsBackend:
+        """Minimal double exposing the #2728 stats contract."""
+
+        name = "fake"
+        capabilities = type("Caps", (), {"admin_stats": True, "derivation_slo": False})()
+        admin_read_source = "store"
+        derivation_status = "unsupported"
+
+        def __init__(self, *, source="store"):
+            self.admin_read_source = source
+            self._rows = {}  # (scope, scope_id) -> list[dict]
+            self.scope_stats_calls: list[tuple[str, str]] = []
+
+        def _bucket(self, scope, scope_id):
+            return self._rows.setdefault((str(scope), str(scope_id)), [])
+
+        def upsert(self, tenant_id, scope, scope_id, content, **kwargs):
+            from uuid import uuid4
+            row = {
+                "entry_id": uuid4(),
+                "content": content,
+                "scope": scope,
+                "scope_id": scope_id,
+                "contributor_user_id": kwargs.get("contributor_user_id"),
+                "created_at": kwargs.get("created_at"),
+            }
+            self._bucket(scope, scope_id).append(row)
+            return row["entry_id"]
+
+        def count(self, tenant_id, scope, scope_id):
+            return len(self._bucket(scope, scope_id))
+
+        def scope_stats(self, tenant_id, scope, scope_id):
+            from memory.backend_contract import MemoryScopeStats
+
+            self.scope_stats_calls.append((str(scope), str(scope_id)))
+            rows = self._bucket(scope, scope_id)
+            last = max((r["created_at"] for r in rows if r.get("created_at")), default=None)
+            contribs = tuple({r["contributor_user_id"] for r in rows if r.get("contributor_user_id")})
+            return MemoryScopeStats(
+                scope=scope,
+                scope_id=scope_id,
+                count=len(rows),
+                last_activity_at=last,
+                contributor_ids=contribs,
+                source=self.admin_read_source,
+                mirror_derived=self.admin_read_source == "mirror",
+            )
+
+        def list_scope_owners(self, tenant_id, scope):
+            from uuid import UUID
+
+            return [
+                UUID(sid)
+                for (sc, sid) in self._rows.keys()
+                if sc == str(scope) and self._rows[(sc, sid)]
+            ]
+
+        def list_entries(self, tenant_id, scope, scope_id, limit=25, offset=0, q=None):
+            rows = list(self._bucket(scope, scope_id))
+            if q:
+                rows = [r for r in rows if q.lower() in r["content"].lower()]
+            total = len(rows)
+            rows = rows[offset: offset + limit] if limit else []
+            from memory.backend_contract import MemoryEntryRef
+
+            refs = [
+                MemoryEntryRef(
+                    entry_id=r["entry_id"],
+                    content=r["content"],
+                    scope=scope,
+                    scope_id=scope_id,
+                    created_at=r.get("created_at"),
+                )
+                for r in rows
+            ]
+            return refs, total
+
+    def test_overview_counts_match_backend_stats_pgvector_like(self, monkeypatch):
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="Stats WS")
+            member = make_user(tenant)
+            assign_role(member, ws, "editor")
+            backend = self._FakeStatsBackend(source="store")
+            from datetime import datetime, UTC
+            backend.upsert(tenant.id, "workspace", ws.id, "w1", contributor_user_id=member.id, created_at=datetime(2026, 1, 1, tzinfo=UTC))
+            backend.upsert(tenant.id, "user", member.id, "u1", contributor_user_id=member.id, created_at=datetime(2026, 1, 2, tzinfo=UTC))
+            monkeypatch.setattr("application.memory_admin_service.get_memory_backend", lambda: backend)
+
+            ctx = _system_admin_ctx(tenant)
+            row = next(r for r in MemoryAdminService().list_workspace_overview(ctx) if r["workspace_id"] == ws.id)
+
+            assert row["workspace_entry_count"] == backend.count(tenant.id, "workspace", ws.id)
+            assert row["user_entry_count"] == backend.count(tenant.id, "user", member.id)
+            assert row["stats_source"] == "store"
+            assert row["mirror_derived"] is False
+            assert row["scope_stats_sources"]["workspace"] == "store"
+
+    def test_overview_labels_mirror_for_honcho_like_backend(self, monkeypatch):
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="Mirror WS")
+            member = make_user(tenant)
+            assign_role(member, ws, "editor")
+            backend = self._FakeStatsBackend(source="mirror")
+            backend.upsert(tenant.id, "workspace", ws.id, "w1", contributor_user_id=member.id)
+            monkeypatch.setattr("application.memory_admin_service.get_memory_backend", lambda: backend)
+
+            ctx = _system_admin_ctx(tenant)
+            row = next(r for r in MemoryAdminService().list_workspace_overview(ctx) if r["workspace_id"] == ws.id)
+
+            assert row["workspace_entry_count"] == 1
+            assert row["stats_source"] == "mirror"
+            assert row["mirror_derived"] is True
+
+    def test_list_entries_exposes_source_label(self, monkeypatch):
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="List WS")
+            ctx = _system_admin_ctx(tenant)
+            backend = self._FakeStatsBackend(source="mirror")
+            monkeypatch.setattr("application.memory_admin_service.get_memory_backend", lambda: backend)
+
+            page = MemoryAdminService().list_entries(ctx, scope="workspace", workspace_id=ws.id)
+            assert page["source"] == "mirror"
+            assert page["mirror_derived"] is True
+
+    def test_projection_exposes_source_label(self, monkeypatch):
+        _patch_embeddings(monkeypatch, {"a": _unit_vector(0)})
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="Proj WS")
+            _make_ws_memory(tenant, ws, "a")
+            ctx = _system_admin_ctx(tenant)
+
+            class _StoreBackend:
+                name = "pgvector"
+                admin_read_source = "store"
+                capabilities = type("Caps", (), {"admin_stats": True})()
+
+            monkeypatch.setattr("application.memory_admin_service.get_memory_backend", lambda: _StoreBackend())
+            result = MemoryAdminService().get_projection(ctx, scope="workspace", workspace_id=ws.id)
+            assert result["source"] == "store"
+            assert result["mirror_derived"] is False
+
+    def test_overview_artifacts_without_memory_no_probes_admin_stats(self, monkeypatch):
+        """#2728: admin_stats backend with no artifact owners is authoritative.
+
+        When list_scope_owners() returns [] (no live artifact memory rows), the
+        service must NOT fall back to probing every workspace artifact via
+        scope_stats (N+1). Artifact count stays 0 and no artifact probes happen.
+        """
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="NoArtifactMemory WS")
+            member = make_user(tenant)
+            assign_role(member, ws, "editor")
+            req = make_requirement(ws, title="R1")
+            assert req.artifact_id is not None
+
+            backend = self._FakeStatsBackend(source="store")
+            # Workspace/user memory exists, but NO artifact memory rows.
+            backend.upsert(
+                tenant.id,
+                "workspace",
+                ws.id,
+                "workspace fact",
+                contributor_user_id=member.id,
+            )
+
+            monkeypatch.setattr(
+                "application.memory_admin_service.get_memory_backend", lambda: backend
+            )
+            ctx = _system_admin_ctx(tenant)
+            row = next(
+                r
+                for r in MemoryAdminService().list_workspace_overview(ctx)
+                if r["workspace_id"] == ws.id
+            )
+
+            assert row["by_scope"]["artifact"] == 0
+            artifact_calls = [
+                c for c in backend.scope_stats_calls if c[0] == "artifact"
+            ]
+            assert artifact_calls == []
+            # Provenance labels stay explicit.
+            assert row["stats_source"] == "store"
+            assert row["scope_stats_sources"]["workspace"] == "store"
+
+    def test_overview_artifact_rows_with_stats_counted(self, monkeypatch):
+        """#2728: artifact rows reported by admin_stats backend are counted."""
+        monkeypatch.setenv("EMBEDDING_PROVIDER", "mock")
+        with active_tenant() as tenant:
+            ws = make_workspace(tenant, name="ArtifactMemory WS")
+            member = make_user(tenant)
+            assign_role(member, ws, "editor")
+            req = make_requirement(ws, title="R1")
+
+            backend = self._FakeStatsBackend(source="mirror")
+            backend.upsert(
+                tenant.id,
+                "artifact",
+                req.artifact_id,
+                "artifact fact",
+                contributor_user_id=member.id,
+            )
+            monkeypatch.setattr(
+                "application.memory_admin_service.get_memory_backend", lambda: backend
+            )
+
+            ctx = _system_admin_ctx(tenant)
+            row = next(
+                r
+                for r in MemoryAdminService().list_workspace_overview(ctx)
+                if r["workspace_id"] == ws.id
+            )
+
+            assert row["by_scope"]["artifact"] == 1
+            artifact_calls = [
+                c for c in backend.scope_stats_calls if c[0] == "artifact"
+            ]
+            assert artifact_calls == [("artifact", str(req.artifact_id))]
+            # Owner discovery returns UUIDs like real backends.
+            owners = backend.list_scope_owners(tenant.id, "artifact")
+            assert owners == [req.artifact_id]
+            assert all(isinstance(o, type(req.artifact_id)) for o in owners)
+            assert row["mirror_derived"] is True
+            assert row["scope_stats_sources"]["artifact"] == "mirror"

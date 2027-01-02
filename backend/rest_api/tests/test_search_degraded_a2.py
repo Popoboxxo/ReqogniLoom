@@ -99,3 +99,43 @@ def test_default_deployment_search_is_additive(monkeypatch):
     assert response.data["vector_backend"] == "pgvector"
     assert response.data["degraded_reason"] == ""
     assert [hit["id"] for hit in response.data["results"]] == [str(req_row.id)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_search_coverage_signal_exception_returns_neutral_fallback(monkeypatch):
+    from rest_framework.test import APIRequestFactory
+
+    monkeypatch.delenv("ARTIFACT_VECTOR_BACKEND", raising=False)
+
+    with active_tenant() as tenant:
+        ws = make_workspace(tenant)
+        make_requirement(ws, title="Coverage probe failure stays neutral")
+        ctx = editor_ctx(tenant, ws)
+
+        def _boom(**_kwargs):
+            raise RuntimeError("probe boom")
+
+        monkeypatch.setattr(
+            "application.artifact_index_completeness.search_index_signal", _boom
+        )
+
+        factory = APIRequestFactory()
+        request = factory.get(
+            f"/api/v1/search/?q=coverage&workspace_id={ws.id}"
+            f"&type={COLLECTION_REQUIREMENT}"
+        )
+        request.auth_context = ctx
+        response = SearchViewSet.as_view({"get": "list"})(request)
+
+    assert response.status_code == 200
+    payload = response.data
+    assert payload["partial_index"] is None
+    assert payload["index_complete"] is None
+    assert payload["sparse_ready"] == "unknown"
+    assert payload["degraded"] is False
+    assert payload["degraded_reason"] == ""
+    assert payload["index_coverage"] == {
+        "backend": "pgvector",
+        "applicable": False,
+        "complete": None,
+    }

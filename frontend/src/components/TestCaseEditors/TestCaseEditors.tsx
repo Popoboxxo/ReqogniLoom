@@ -8,6 +8,7 @@ import { StatusBadge } from "../shared/StatusBadge";
 import { useInterviewStartCta } from "../shared/useInterviewStartCta";
 import { IncludeDeletedToggle } from "../shared/IncludeDeletedToggle/IncludeDeletedToggle";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 import { EditorPageShell } from "../shared/EditorPageShell";
 import { ArtifactNotFound } from "../shared/ArtifactNotFound/ArtifactNotFound";
 import { FormField } from "../shared/FormField";
@@ -454,6 +455,16 @@ export default function TestCaseEditors(): JSX.Element {
                     site instead of being lost. */}
                   {item && (
                     <>
+                      {activeWorkspace && (
+                        <DuplicateCandidatesPanel
+                          workspaceId={activeWorkspace.id}
+                          title={item.title ?? ""}
+                          description={item.description ?? ""}
+                          artifactType="TestCase"
+                          artifactId={item.id}
+                          excludeArtifactId={item.id}
+                        />
+                      )}
                       <TestCaseArtifactForm
                         testCase={item}
                         onSaved={handleSaved}
@@ -594,6 +605,13 @@ export default function TestCaseEditors(): JSX.Element {
             {...field("description").controlProps}
           />
         </FormField>
+
+        <DuplicateCandidatesPanel
+          workspaceId={activeWorkspace?.id ?? null}
+          title={newTitle}
+          description={newDescription}
+          artifactType="TestCase"
+        />
 
         {/* #864: real `TestCase.test_type` column — the create contract
             accepts it. #953: preselected to the documented default

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import re
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, ClassVar, Literal, Union
 from uuid import UUID
@@ -110,6 +110,38 @@ VALID_CONSOLIDATION_STATUSES = ("scheduled", "unsupported", "failed")
 
 #: The ``status`` field type of :class:`ConsolidationResult`.
 ConsolidationStatus = Literal["scheduled", "unsupported", "failed"]
+
+#: Provenance labels for the backend-neutral admin stats contract (#2728).
+#:
+#: * ``engine`` -- aggregated from the ACTIVE engine's own API/state (the
+#:   external store answered the aggregate itself);
+#: * ``store`` -- aggregated from the local ``MemoryEntry`` table, which IS the
+#:   backend's canonical store (pgvector, qdrant's canonical rows);
+#: * ``mirror`` -- aggregated from the local ``MemoryEntry`` MIRROR of an
+#:   external engine whose own aggregate surface is unavailable (Honcho);
+#: * ``unavailable`` -- the backend cannot answer stats at all.
+#:
+#: ``mirror`` and ``store`` are deliberately distinct even though both read the
+#: same table: only ``mirror`` means "the external engine may hold entries this
+#: table does not know about", so an admin UI can label the number honestly.
+VALID_STATS_SOURCES = ("engine", "store", "mirror", "unavailable")
+
+#: Backend-neutral queue/SLO status vocabulary (#2732). ``ok`` = the queue
+#: surface answered and shows no breach; ``degraded`` = reachable but a
+#: threshold/error signal breached; ``failed`` = a demonstrable failure signal
+#: (e.g. the Honcho work-unit accounting gap); ``unsupported`` = this backend
+#: has no queue surface; ``unknown`` = the surface exists but could not answer.
+VALID_QUEUE_SLO_STATUSES = ("ok", "degraded", "failed", "unsupported", "unknown")
+
+#: Default alert threshold for the queue error rate
+#: (``errored / processed``, #2732). Published in every SLO block so operators
+#: can see and override the policy; not a backend-measured value.
+DEFAULT_SLO_QUEUE_ERROR_RATE_THRESHOLD = 0.10
+
+#: Default alert threshold for the queue backlog (``pending + in_progress``).
+#: A static, deliberately generous default; deployments with tighter SLOs
+#: override the published thresholds.
+DEFAULT_SLO_QUEUE_DEPTH_THRESHOLD = 1000
 
 #: The two summary kinds :meth:`MemoryBackend.session_summaries` can return
 #: (Plan A T-A4-5). The engine keeps one short and one long summary per
@@ -242,6 +274,215 @@ class MemoryHealth:
     backend: str
     detail: str
     degraded: bool = False
+
+
+@dataclass(frozen=True)
+class MemoryScopeStats:
+    """Backend-neutral admin stats for ONE memory scope (#2728).
+
+    This is the contract the System-Admin memory overview uses instead of
+    querying the ``MemoryEntry`` mirror directly: every numeric/timestamp
+    field comes from the ACTIVE backend through :meth:`MemoryBackend.
+    scope_stats`, and :attr:`source` / :attr:`mirror_derived` say whether the
+    numbers are engine-native (``engine``), read from the local canonical
+    table (``store``) or from a local mirror of an external engine
+    (``mirror``). A backend that cannot answer returns ``None`` from
+    ``scope_stats`` and the service applies its explicit ORM fallback.
+
+    ``count`` is the live (non-superseded) entry count and MUST agree with
+    :meth:`MemoryBackend.count` for the same scope (the conformance suite
+    pins this). ``contributor_ids`` is the de-duplicated set of
+    ``contributor_user_id`` values (``None`` contributors excluded); it is a
+    tuple so the value object stays frozen/hashable. ``last_activity_at`` is
+    the newest live row's ``created_at`` or ``None`` for an empty scope.
+    """
+
+    scope: str
+    scope_id: UUID
+    count: int | None = None
+    last_activity_at: datetime | None = None
+    contributor_ids: tuple[UUID, ...] = ()
+    source: str = "unavailable"
+    mirror_derived: bool = False
+    degraded: bool = False
+    detail: str = ""
+
+
+@dataclass(frozen=True)
+class MemoryDerivationSLO:
+    """Backend-neutral derivation/consolidation SLO snapshot (#2732).
+
+    Every field except the provenance flags is OPTIONAL: a backend that does
+    not expose a signal reports ``None`` / ``unsupported`` / ``unknown`` --
+    never a fabricated zero (the F9 "down is not empty" discipline applied to
+    the Deriver queue). The vocabulary for :attr:`derivation_status` is
+    :data:`VALID_DERIVATION_STATUSES`; for :attr:`queue_status` it is
+    :data:`VALID_QUEUE_SLO_STATUSES`.
+
+    ``queue_depth`` is the current backlog (``pending + in_progress`` when the
+    backend exposes both); ``queue_processed`` / ``queue_errored`` are the
+    engine's cumulative work-unit counters and ``queue_error_rate`` is
+    ``errored / processed`` in ``[0, 1]``. ``thresholds`` publishes the alert
+    policy that produced ``breaches``; breach values are tri-state -- ``True``
+    breached, ``False`` within threshold, ``None`` not evaluable (unsupported
+    or unknown signal) -- so a dashboard can distinguish "green" from "cannot
+    tell".
+    """
+
+    supported: bool = False
+    source: str = "unsupported"
+    backend: str = ""
+    derivation_status: str = "unsupported"
+    queue_status: str = "unsupported"
+    last_success_at: datetime | None = None
+    last_error_at: datetime | None = None
+    last_error: str | None = None
+    last_error_class: str | None = None
+    queue_error_rate: float | None = None
+    queue_depth: int | None = None
+    queue_processed: int | None = None
+    queue_errored: int | None = None
+    queue_pending: int | None = None
+    queue_in_progress: int | None = None
+    queue_total: int | None = None
+    queue_completed: int | None = None
+    thresholds: dict[str, float] = field(default_factory=dict)
+    breaches: dict[str, bool | None] = field(default_factory=dict)
+    detail: str = ""
+
+
+def default_slo_thresholds() -> dict[str, float]:
+    """Return a fresh copy of the published SLO alert thresholds (#2732)."""
+    return {
+        "queue_error_rate": DEFAULT_SLO_QUEUE_ERROR_RATE_THRESHOLD,
+        "queue_depth": DEFAULT_SLO_QUEUE_DEPTH_THRESHOLD,
+    }
+
+
+def evaluate_slo_breaches(
+    *,
+    derivation_status: str,
+    queue_error_rate: float | None,
+    queue_depth: int | None,
+    thresholds: dict[str, float] | None = None,
+) -> dict[str, bool | None]:
+    """Evaluate the tri-state breach flags for an SLO snapshot (#2732).
+
+    ``derivation_failed`` is ``True`` only for the explicit ``failed`` status,
+    ``False`` for ``ok``/``none`` and ``None`` for ``unknown``/``unsupported``
+    (absence of a failure signal on an unobservable surface is not proof of
+    health). Rate/depth breaches are ``None`` whenever their input signal is
+    missing, so an unsupported backend never reads "green".
+    """
+    limits = thresholds or default_slo_thresholds()
+    rate_limit = float(
+        limits.get("queue_error_rate", DEFAULT_SLO_QUEUE_ERROR_RATE_THRESHOLD)
+    )
+    depth_limit = float(limits.get("queue_depth", DEFAULT_SLO_QUEUE_DEPTH_THRESHOLD))
+
+    if derivation_status == "failed":
+        derivation_breach: bool | None = True
+    elif derivation_status in ("ok", "none"):
+        derivation_breach = False
+    else:  # unknown / unsupported / any rogue value
+        derivation_breach = None
+
+    rate_breach = (
+        None if queue_error_rate is None else bool(queue_error_rate > rate_limit)
+    )
+    depth_breach = None if queue_depth is None else bool(queue_depth > depth_limit)
+    return {
+        "derivation_failed": derivation_breach,
+        "queue_error_rate": rate_breach,
+        "queue_depth": depth_breach,
+    }
+
+
+def build_derivation_slo(
+    *,
+    supported: bool,
+    source: str,
+    derivation_status: str,
+    queue_status: str,
+    backend: str = "",
+    thresholds: dict[str, float] | None = None,
+    last_success_at: datetime | None = None,
+    last_error_at: datetime | None = None,
+    last_error: str | None = None,
+    last_error_class: str | None = None,
+    queue_error_rate: float | None = None,
+    queue_depth: int | None = None,
+    queue_processed: int | None = None,
+    queue_errored: int | None = None,
+    queue_pending: int | None = None,
+    queue_in_progress: int | None = None,
+    queue_total: int | None = None,
+    queue_completed: int | None = None,
+    detail: str = "",
+) -> MemoryDerivationSLO:
+    """Construct an :class:`MemoryDerivationSLO` with normalised vocabularies
+    and consistently evaluated breach flags.
+
+    Backends MUST build their snapshot through this helper so the published
+    status vocabularies and the threshold evaluation cannot drift between
+    adapters. Rogue status values normalise to ``unknown``.
+    """
+    limits = thresholds or default_slo_thresholds()
+    if derivation_status not in VALID_DERIVATION_STATUSES:
+        derivation_status = "unknown"
+    if queue_status not in VALID_QUEUE_SLO_STATUSES:
+        queue_status = "unknown"
+    # A rate is a ratio in [0, 1]; clamp a mis-parsed engine value instead of
+    # publishing an impossible percentage.
+    if queue_error_rate is not None:
+        try:
+            queue_error_rate = max(0.0, min(1.0, float(queue_error_rate)))
+        except (TypeError, ValueError):
+            queue_error_rate = None
+    breaches = evaluate_slo_breaches(
+        derivation_status=derivation_status,
+        queue_error_rate=queue_error_rate,
+        queue_depth=queue_depth,
+        thresholds=limits,
+    )
+    return MemoryDerivationSLO(
+        supported=supported,
+        source=source,
+        backend=backend,
+        derivation_status=derivation_status,
+        queue_status=queue_status,
+        last_success_at=last_success_at,
+        last_error_at=last_error_at,
+        last_error=last_error,
+        last_error_class=last_error_class,
+        queue_error_rate=queue_error_rate,
+        queue_depth=queue_depth,
+        queue_processed=queue_processed,
+        queue_errored=queue_errored,
+        queue_pending=queue_pending,
+        queue_in_progress=queue_in_progress,
+        queue_total=queue_total,
+        queue_completed=queue_completed,
+        thresholds=limits,
+        breaches=breaches,
+        detail=detail,
+    )
+
+
+def unsupported_derivation_slo(
+    *, derivation_status: str = "unsupported", backend: str = ""
+) -> MemoryDerivationSLO:
+    """The honest default for a backend with no derivation/queue SLO surface."""
+    return build_derivation_slo(
+        supported=False,
+        source="unsupported",
+        backend=backend,
+        derivation_status=derivation_status
+        if derivation_status in VALID_DERIVATION_STATUSES
+        else "unknown",
+        queue_status="unsupported",
+        detail="backend exposes no derivation queue/SLO surface",
+    )
 
 
 class MemoryBackendUnavailableError(RuntimeError):
@@ -466,6 +707,17 @@ class MemoryCapabilities:
     #: than living only in this database (pgvector). The reconcile command uses
     #: it for severity and to decide whether an external scan is meaningful.
     external_store: bool = False
+    #: #2728: the backend implements the System-Admin stats contract
+    #: (:meth:`MemoryBackend.scope_stats` and
+    #: :meth:`MemoryBackend.list_scope_owners`). When ``False`` the admin
+    #: service falls back to direct ORM aggregates and labels the result
+    #: mirror/store-derived rather than backend-answered.
+    admin_stats: bool = False
+    #: #2732: the backend can answer a tenant-scoped derivation/queue SLO
+    #: snapshot through :meth:`MemoryBackend.derivation_slo`. When ``False``
+    #: the SLO block is explicitly unsupported (null/unknown values), never a
+    #: fabricated zero.
+    derivation_slo: bool = False
     max_query_chars: int = 2000
     max_ask_query_chars: int = 10000
 
@@ -572,6 +824,15 @@ class MemoryBackend(ABC):
     #: be one of :data:`VALID_DERIVATION_STATUSES`; anything else is
     #: normalised to ``unknown`` by the health probe.
     derivation_status: str = "unknown"
+
+    #: Provenance label for ADMIN reads that page the LOCAL ``MemoryEntry``
+    #: table (the admin entries list / PCA projection), as opposed to the
+    #: per-scope :class:`MemoryScopeStats.source`. ``"store"`` means the local
+    #: table is this backend's canonical store (pgvector/qdrant); an external
+    #: engine whose local rows are only a mirror (Honcho) overrides this to
+    #: ``"mirror"`` so the admin surface can label the read as mirror-derived
+    #: and not engine-complete.
+    admin_read_source: ClassVar[str] = "store"
 
     # -- optional provider extension points (default no-op) ----------------
     #
@@ -834,6 +1095,60 @@ class MemoryBackend(ABC):
         """
         return []
 
+    # -- admin stats / owner discovery (#2728) ---------------------------
+
+    def scope_stats(
+        self, tenant_id: UUID, scope: str, scope_id: UUID
+    ) -> MemoryScopeStats | None:
+        """Return backend-neutral admin stats for ONE scope, or ``None``.
+
+        Optional, capability-gated surface (:attr:`MemoryCapabilities.
+        admin_stats`). The default answers ``None`` -- "this backend does not
+        implement the stats contract" -- and the admin service then applies
+        its explicit ORM fallback instead of assuming zeros. A concrete
+        backend SHOULD return stats whose ``count`` equals
+        :meth:`count` for the same scope (the conformance suite pins this) and
+        MUST label :attr:`MemoryScopeStats.source` honestly
+        (``store``/``mirror``/``engine``). Implementations must not raise on a
+        healthy scope; an unreachable store is reported via the returned
+        object's ``degraded=True``/``detail`` when the backend can still
+        construct the answer, or by ``None`` when it cannot.
+        """
+        return None
+
+    def list_scope_owners(self, tenant_id: UUID, scope: str) -> list[UUID]:
+        """Return the distinct owner ids that have LIVE rows in *scope*.
+
+        Companion of :meth:`scope_stats` used by admin overview/list merging to
+        discover which workspace/user/artifact scopes actually carry memory
+        without querying the ORM directly. Optional and capability-gated: the
+        default returns an empty list, and a backend declaring
+        ``admin_stats=True`` MUST override it (the conformance suite checks the
+        owners it wrote). The returned ids are de-duplicated; order is not
+        significant.
+        """
+        return []
+
+    # -- derivation / queue SLO (#2732) -----------------------------------
+
+    def derivation_slo(self, tenant_id: UUID | None = None) -> MemoryDerivationSLO:
+        """Return the backend-neutral derivation/queue SLO snapshot.
+
+        Optional, capability-gated surface (:attr:`MemoryCapabilities.
+        derivation_slo`). The default answers an explicit ``unsupported``
+        snapshot built from :attr:`derivation_status` -- never invented queue
+        numbers. A backend with a real queue/deriver surface (Honcho) overrides
+        this; when *tenant_id* is ``None`` it returns the scope-less capability
+        snapshot (no tenant-scoped engine call is allowed on the
+        unauthenticated health surface), and when given it returns the
+        tenant-scoped best-effort metrics. Implementations never raise: an
+        unreachable engine degrades into ``unknown`` fields plus a bounded
+        ``detail``.
+        """
+        return unsupported_derivation_slo(
+            derivation_status=getattr(self, "derivation_status", "unknown")
+        )
+
     # -- legacy facade (delegates to the canonical-store API) ------------
 
     @abstractmethod
@@ -898,7 +1213,9 @@ class MemoryBackend(ABC):
         """
         if source == "facts":
             return True
-        return bool(self.capabilities.search_derived)
+        if source in ("derived", "all"):
+            return bool(self.capabilities.search_derived)
+        return False
 
     @abstractmethod
     def list_recent(

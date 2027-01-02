@@ -1698,6 +1698,22 @@
       "get"
     ],
     [
+      "/api/v1/search/saved/",
+      "get"
+    ],
+    [
+      "/api/v1/search/saved/",
+      "post"
+    ],
+    [
+      "/api/v1/search/saved/{saved_id}/",
+      "delete"
+    ],
+    [
+      "/api/v1/search/saved/{saved_id}/",
+      "get"
+    ],
+    [
       "/api/v1/search/similar/",
       "post"
     ],
@@ -1724,6 +1740,10 @@
     [
       "/api/v1/system/artifact-vector-settings/",
       "put"
+    ],
+    [
+      "/api/v1/system/artifact-vector-settings/reconcile/",
+      "post"
     ],
     [
       "/api/v1/system/artifact-vector-settings/reset/",
@@ -1764,6 +1784,10 @@
     [
       "/api/v1/system/memory/health/",
       "get"
+    ],
+    [
+      "/api/v1/system/memory/health/retry/",
+      "post"
     ],
     [
       "/api/v1/system/memory/projection/",

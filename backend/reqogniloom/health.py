@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import email.utils as _email_utils
+import json
 import logging
 import threading
 import time
@@ -1630,6 +1631,27 @@ def _strict_readiness() -> bool:
     return bool(getattr(django_settings, "HEALTH_STRICT_READINESS", True))
 
 
+def _json_safe_memory(value: object) -> object:
+    """Return a JSON-safe copy of a memory envelope.
+
+    CWE-209: ``/health`` is reachable without authentication, so the raw
+    backend probe ``detail`` is dropped (the admin health endpoint keeps the
+    full envelope). Every other value is reduced to JSON primitives so a
+    misbehaving or mocked backend can never turn the probe into a 500.
+    """
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {
+            str(key): _json_safe_memory(item)
+            for key, item in value.items()
+            if key != "detail"
+        }
+    if isinstance(value, (list, tuple)):
+        return [_json_safe_memory(item) for item in value]
+    return None
+
+
 def _readiness_payload(*, verbose: bool = False) -> tuple[dict, int]:
     """Build the ``/health/ready`` body and HTTP status (ADR-010 §2/§4/§6).
 
@@ -1681,12 +1703,26 @@ def _readiness_payload(*, verbose: bool = False) -> tuple[dict, int]:
         status_value = "ok"
         http_status = 200
 
+    # #2732: surface the backend-neutral memory SLO/capability snapshot as a
+    # dedicated memory component. Scope-less (no tenant on /health) so the queue
+    # counters stay null/unknown rather than invented; the tenant-scoped view is
+    # the System-Admin derivation health endpoint. Cached, never raises.
+    memory_component: dict[str, object] = {}
+    try:
+        from memory.health import envelope as memory_envelope
+
+        memory_component = _json_safe_memory(memory_envelope())
+    except Exception as exc:  # noqa: BLE001 - health endpoint must never crash
+        logger.warning("Health check: memory envelope failed - %s", exc)
+        memory_component = {"ok": False, "degraded": True}
+
     return {
         "status": status_value,
         "checks": checks,
         "warnings": warnings,
         "dependencies": dependencies,
         "advisory": advisory,
+        "memory": memory_component,
     }, http_status
 
 

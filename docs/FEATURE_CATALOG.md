@@ -51,21 +51,21 @@ Checkliste für eine neue Funktion oder einen neuen Artefakttyp:
 | Artefakt-gestützte Entity-Typen | 16 | `ARTIFACT_TYPE_MODELS` |
 | REST-Router-Collections (kanonisch) | 31 | `rest_api/urls.py` |
 | REST-Router-Registrierungen (inkl. Alt-Aliase) | 36 | `rest_api/urls.py` |
-| REST-`path()`-Routen (§5.2) | 207 | `rest_api/urls.py` |
+| REST-`path()`-Routen (§5.2) | 209 | `rest_api/urls.py` |
 | REST-Routen aus eingebundenen URLconfs (§5.3) | 1 | `rest_api/urls.py` + eingebundene URLconf |
-| ViewSet-`@action`-Decorator-Stellen | 145 | `@action(...)` in `backend/rest_api/**` |
-| Materialisierte `@action`-Routen (§5.4) | 188 | Decorators × Router-Präfix |
+| ViewSet-`@action`-Decorator-Stellen | 147 | `@action(...)` in `backend/rest_api/**` |
+| Materialisierte `@action`-Routen (§5.4) | 190 | Decorators × Router-Präfix |
 | ... davon in einer Basisklasse deklariert | 49 | Vererbungs-Abschluss |
 | ViewSets mit Action-Routen | 31 | Decorators × Router-Präfix |
 | MCP-Tool-Gruppen (Präfixe) | 52 | `tool-manifest.json` |
-| MCP-Tools | 381 | `tool-manifest.json` |
+| MCP-Tools | 385 | `tool-manifest.json` |
 | UI-Seitenrouten | 37 | `NavigationShell.tsx` |
 | UI-Deep-Link-Templates (mit `:param`) | 17 | `NavigationShell.tsx` |
 | Aus der Seitenzählung ausgeschlossene UI-Einträge | 10 | `NavigationShell.tsx` |
 
 Eine `@action`-Stelle ist ein Decorator; eine Stelle kann mehrere Routen
 ergeben, weil jedes ViewSet, das sie erbt, eine eigene Kopie bedient. Genau
-deshalb stehen beide Zahlen hier — 145 Stellen bedeuten nicht 145 Routen.
+deshalb stehen beide Zahlen hier — 147 Stellen bedeuten nicht 147 Routen.
 
 ### 2.1 Die drei Routen-Körbe der Shell
 
@@ -129,7 +129,7 @@ Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 
 | Entity | Workflow-Preset | Artefakt-gestützt | Soft-Delete | REST-Collection | MCP-Gruppe | Hinweis |
 |--------|-----------------|:-----------------:|:-----------:|-----------------|------------|---------|
-| **Artifact** | — | nein | n/a | `/api/v1/artifacts/` | `artifact` (14) | generische Artefakt-Zeile hinter jeder spezialisierten Tabelle |
+| **Artifact** | — | nein | n/a | `/api/v1/artifacts/` | `artifact` (15) | generische Artefakt-Zeile hinter jeder spezialisierten Tabelle |
 | **Requirement** | `minimal` / `standard` / `extended` (tier-getrieben) | ja | ja | `/api/v1/requirements/` | `requirement` (18) | V-Modell-Stufe ist abgeleitet, nicht gespeichert |
 | **StakeholderNeed** | `need_default` | ja | ja | `/api/v1/needs/` | `needs` (10) | zusätzlich unter einem Workspace gemountet |
 | **ArchitectureElement** | `architecture_default` | ja | ja | `/api/v1/architecture/` | `architecture` (11) | Single-Root-Baum, geordnet |
@@ -160,7 +160,7 @@ Outdate-Ausweg ein Flag auf dieser Zeile setzt (`workflow.services.outdate`).
 | **WorkflowDefinition** | — | nein | n/a | `/api/v1/workflows/` | — | State-Machine pro Workspace; die MCP-Gruppe `workflow_default` bearbeitet die mandantenweiten Defaults, nicht diese Zeile (§4 WF-02) |
 | **ApiKey** | — | nein | n/a | `/api/v1/api-keys/` | — | Credential für REST und MCP |
 | **User** | — | nein | n/a | `/api/v1/users/` | `user` (9) | Mandanten-Mitglied; Rollen pro Workspace |
-| **MemoryEntry** | — | nein | n/a | `/api/v1/memory/me/` | `memory` (17) | Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt |
+| **MemoryEntry** | — | nein | n/a | `/api/v1/memory/me/` | `memory` (20) | Tier workspace/user/artifact auf pgvector; kein Workflow, kein Backing-Artefakt |
 | **QualityAssessment** | — | nein | n/a | `/api/v1/workspaces/{workspace_id}/quality/assess/` | `quality` (2) | beratendes LLM-Urteil; wird von der Assess-Action geschrieben |
 | **PromptTemplate** | — | nein | n/a | `/api/v1/prompt-templates/` | `prompt_template` (10) | versionierter Slot pro Mandant und Workspace |
 | **PromptVariable** | — | nein | n/a | `/api/v1/prompt-variables/` | `prompt_variable` (4) | Config-/Daten-Variable der Prompt-Schicht |
@@ -209,7 +209,7 @@ Dateien mit "(kein Test)".
 | `TR-01` | **Trace-Links & Link-Typ-Katalog** | Links anlegen/löschen über einen Katalog mit 20 eingebauten Typen, Workspace-Overrides und Prüfung erlaubter Paare. | `/api/v1/trace-links/`, `/api/v1/link-type-defaults/`, `/api/v1/workspaces/{workspace_id}/link-type-definitions/` | `traceability` (9), `link_type` (6) | `/traceability` | `backend/rest_api/tests/test_tracelink_crud_rest.py`, `backend/link_types/tests/test_catalog.py`, `backend/mcp_server/tests/test_link_type_tool_group.py` |
 | `TR-02` | **Traceability-Graph, Coverage & VCRM** | Graph-Abfragen über TraceLinks: `impact`, `path`, `cycles` und `resolve`; dazu der Requirement→Test-Coverage-Report über `requirements/coverage-report/`. Die Validierungs-Coverage liegt unter `needs/validation-coverage/` (§4 RQ-03). **Nur die VCRM-Matrix ist MCP-only** (`traceability.vcrm`, begründet in `backend/mcp_server/tests/entity_surface_matrix.MCP_ONLY_BY_DESIGN`); der REST-Namensraum `/traceability/` hat Actions, aber kein list/retrieve. | `/api/v1/traceability/impact/`, `/api/v1/traceability/path/`, `/api/v1/traceability/cycles/`, `/api/v1/traceability/resolve/`, `/api/v1/requirements/coverage-report/` | `traceability` (9), `context` (4) | `/traceability`, `/connections`, `/impact` | `backend/traceability/tests/test_coverage_calculator.py`, `backend/traceability/tests/test_vcrm_report_generator.py`, `backend/mcp_server/tests/test_traceability_query_links_1098.py` |
 | `TR-03` | **Gerankte Link-Vorschläge** | Macht aus SE-Auditor-Findings zu fehlenden Links gerankte, persistierte Vorschläge, die ein Mensch annimmt oder ablehnt. | `/api/v1/workspaces/{workspace_id}/traceability/suggest-links/`, `/api/v1/traceability/suggest-links-status/{task_id}/` | `traceability` (9), `suggestion` (4) | — | `backend/application/tests/test_traceability_suggest_service.py`, `backend/mcp_server/tests/test_suggest_links_async_1197.py` |
-| `TR-04` | **Artefakt-Baum, Suche & Bulk-Schreiben** | Generischer Artefakt-Zugriff: Baum, Move, Baseline-Mitgliedschaft, serverseitige Tabellenabfrage, gefiltertes Bulk-Edit und Bulk-Transition. | `/api/v1/artifacts/`, `/api/v1/artifacts/bulk-update/`, `/api/v1/artifacts/bulk-transition/`, `/api/v1/artifacts/table/`, `/api/v1/artifacts/{pk}/move/`, `/api/v1/artifacts/{pk}/baseline-membership/`, `/api/v1/filters/dialects/`, `/api/v1/filters/capabilities/`, `/api/v1/filters/validate/` | `artifact` (14) | — | `backend/rest_api/tests/test_artifact_viewset_rest.py`, `backend/rest_api/tests/test_bulk_transition_view.py`, `backend/mcp_server/tests/test_artifact_lifecycle_tools.py` |
+| `TR-04` | **Artefakt-Baum, Suche & Bulk-Schreiben** | Generischer Artefakt-Zugriff: Baum, Move, Baseline-Mitgliedschaft, serverseitige Tabellenabfrage, gefiltertes Bulk-Edit und Bulk-Transition. | `/api/v1/artifacts/`, `/api/v1/artifacts/bulk-update/`, `/api/v1/artifacts/bulk-transition/`, `/api/v1/artifacts/table/`, `/api/v1/artifacts/{pk}/move/`, `/api/v1/artifacts/{pk}/baseline-membership/`, `/api/v1/filters/dialects/`, `/api/v1/filters/capabilities/`, `/api/v1/filters/validate/` | `artifact` (15) | — | `backend/rest_api/tests/test_artifact_viewset_rest.py`, `backend/rest_api/tests/test_bulk_transition_view.py`, `backend/mcp_server/tests/test_artifact_lifecycle_tools.py` |
 
 ### A4 · Testen
 
@@ -243,7 +243,7 @@ Dateien mit "(kein Test)".
 
 | ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
 |----|----------|-------------|------|------------|----------|-------------------|
-| `WF-01` | **Workflow-Definitionen & Übergänge** | State-Machines pro Workspace (Zustände und Übergänge), Liste erlaubter Übergänge, gegatete Übergänge und der Outdate-/Reactivate-Ausweg für jede workflow-geführte Entity. | `/api/v1/workflows/`, `/api/v1/workflows/definition/`, `/api/v1/workflows/definition/states/`, `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/`, `/api/v1/workflows/definition/transitions/`, `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/`, `/api/v1/workflows/definition/initialize/`, `/api/v1/workflows/definition/reset/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/reactivate/` | `artifact` (14) | `/workflows` | `backend/rest_api/tests/test_workflow_definition_views_rest.py`, `backend/workflow/tests/test_available_transitions.py`, `backend/workflow/tests/test_outdate_reactivate.py` |
+| `WF-01` | **Workflow-Definitionen & Übergänge** | State-Machines pro Workspace (Zustände und Übergänge), Liste erlaubter Übergänge, gegatete Übergänge und der Outdate-/Reactivate-Ausweg für jede workflow-geführte Entity. | `/api/v1/workflows/`, `/api/v1/workflows/definition/`, `/api/v1/workflows/definition/states/`, `/api/v1/workflows/definition/states/(?P<state_id>[^/]+)/`, `/api/v1/workflows/definition/transitions/`, `/api/v1/workflows/definition/transitions/(?P<transition_id>[^/]+)/`, `/api/v1/workflows/definition/initialize/`, `/api/v1/workflows/definition/reset/`, `/api/v1/requirements/{pk}/transitions/`, `/api/v1/requirements/{pk}/reactivate/` | `artifact` (15) | `/workflows` | `backend/rest_api/tests/test_workflow_definition_views_rest.py`, `backend/workflow/tests/test_available_transitions.py`, `backend/workflow/tests/test_outdate_reactivate.py` |
 | `WF-02` | **Globale Workflow-Defaults** | Mandantenweite Default-Graphen (Zustände, Übergänge, Gates), die nicht angepasste Workspaces erben. | `/api/v1/workflow-defaults/` | `workflow_default` (9) | `/workflows` | `backend/rest_api/tests/test_global_default_smoke.py`, `backend/workflow/tests/test_global_definition_store_atomicity.py`, `backend/mcp_server/tests/test_workflow_default_tool_group.py` |
 | `WF-03` | **Attribut-Definitionen & Katalog** | Attribut-Schema pro Typ (globale Defaults, Workspace-Overrides), der wiederverwendbare Katalog und die Schema-Erkundung. | `/api/v1/attribute-catalog/`, `/api/v1/attribute-defaults/`, `/api/v1/workspaces/{workspace_id}/attribute-definitions/{item_type}/`, `/api/v1/attribute-schema/` | `attribute_catalog` (9), `attribute_definition` (13) | `/attributes` | `backend/rest_api/tests/test_attribute_catalog_views.py`, `backend/rest_api/tests/test_attribute_definition_views.py`, `backend/mcp_server/tests/test_attribute_definition_tools.py` |
 | `WF-04` | **Attributwert-Migration (AWMS)** | Deklarative Migrationspläne: Dry-Run, Apply mit Vorher-Bildern und Rollback auf einen früheren Lauf. | `/api/v1/attribute-migration/plan/`, `/api/v1/attribute-migration/apply/`, `/api/v1/attribute-migration/runs/`, `/api/v1/attribute-migration/runs/{run_id}/rollback/` | `attribute_migration` (6) | — | `backend/rest_api/tests/test_attribute_migration_views.py`, `backend/attribute_definitions/tests/test_migration_plans.py`, `backend/mcp_server/tests/test_attribute_migration_tools.py` |
@@ -258,7 +258,7 @@ Dateien mit "(kein Test)".
 |----|----------|-------------|------|------------|----------|-------------------|
 | `AI-01` | **KI-Ableitung** | LLM-Entwürfe als REST-Endpunkte: Needs→Requirements (mit Accept), Requirement-Zerlegung (mit Accept), Architektur-Vorschlag, Testfall-Ableitung, Risiken aus einem Architektur-Element, ADRs aus Freitext und Glossarbegriffe aus dem Workspace. | `/api/v1/needs/{pk}/derive-requirements/`, `/api/v1/needs/{pk}/derive-requirements/accept/`, `/api/v1/requirements/{pk}/decompose-next-level/`, `/api/v1/requirements/{pk}/decompose-next-level/accept/`, `/api/v1/requirements/{pk}/suggest-architecture/`, `/api/v1/requirements/{pk}/derive-testcase/`, `/api/v1/architecture/{pk}/derive-risks/`, `/api/v1/adrs/derive-from-decision/`, `/api/v1/glossary/derive/` | `ai_derivation` (6) | `/requirements`, `/needs`, `/architecture` | `backend/rest_api/tests/test_ai_derivation_rest_parity_1358.py`, `backend/application/tests/test_ai_derivation_service.py`, `backend/mcp_server/tests/test_ai_derivation_tool_group.py` |
 | `AI-02` | **KI-Zusammenfassungen** | Zusammenfassung eines Artefakts auf Abruf, Roster pro Typ und Workspace, manueller Refresh und Degradations-Report. | `/api/v1/artifacts/{artifact_id}/summary/`, `/api/v1/workspaces/{workspace_id}/summaries/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/`, `/api/v1/workspaces/{workspace_id}/summaries/{artifact_type}/refresh/` | `summary` (2) | — | `backend/rest_api/tests/test_artifact_summary_1792.py`, `backend/application/tests/test_artifact_summary_service.py`, `backend/mcp_server/tests/test_summary_tools.py` |
-| `AI-03` | **Langzeit-Memory** | Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (17) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
+| `AI-03` | **Langzeit-Memory** | Memory-Tiers für Workspace/User/Artefakt auf pgvector, semantische Suche, Digest, Ask und DSGVO-Export/Löschung. | `/api/v1/memory/me/`, `/api/v1/workspaces/{workspace_id}/memory/entries/`, `/api/v1/workspaces/{workspace_id}/memory/search/`, `/api/v1/workspaces/{workspace_id}/memory/digest/`, `/api/v1/workspaces/{workspace_id}/memory/ask/`, `/api/v1/artifacts/{artifact_id}/memory/`, `/api/v1/system/memory/entries/`, `/api/v1/system/memory/projection/`, `/api/v1/system/memory/workspaces/` | `memory` (20) | `/memory` | `backend/memory/tests/test_memory_rest.py`, `backend/application/tests/test_memory_settings_service.py`, `backend/mcp_server/tests/test_memory_tool_group.py` |
 | `AI-04` | **Prompt-Templates & Variablen** | Versionierte Prompt-Slots mit Workspace-Overrides, ein Variablen-Katalog und die drei Offline-Validierungsstufen. | `/api/v1/prompt-templates/`, `/api/v1/prompt-templates/slots/`, `/api/v1/prompt-templates/slots/{name}/validate/`, `/api/v1/prompt-templates/slots/{name}/render-preview/`, `/api/v1/prompt-templates/slots/{name}/review/`, `/api/v1/prompt-variables/`, `/api/v1/prompt-variables/{name}/` | `prompt_template` (10), `prompt_variable` (4) | `/settings` | `backend/rest_api/tests/test_prompt_template_slots.py`, `backend/rest_api/tests/test_prompt_validation_2264.py`, `backend/mcp_server/tests/test_prompt_template_tool_group.py` |
 | `AI-05` | **LLM-, Review-Policy- & Context-Graph-Einstellungen** | Mandantenweite LLM-Einstellungen, KI-Review-Policy pro Workspace, der abgeleitete Context Graph und die Admin-Embedding-Pflege. | `/api/v1/llm-settings/`, `/api/v1/workspaces/{workspace_id}/review-policy/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/`, `/api/v1/workspaces/{workspace_id}/context-graph-settings/rebuild/`, `/api/v1/system/artifact-vector-settings/` | — | `/settings` | `backend/rest_api/tests/test_review_policy_views.py`, `backend/rest_api/tests/test_context_graph_settings_views.py`, `backend/llm_adapter/tests/test_provider_contracts.py` |
 
@@ -274,7 +274,7 @@ Dateien mit "(kein Test)".
 
 | ID | Funktion | Was sie tut | REST | MCP-Gruppe | UI-Route | Verifiziert durch |
 |----|----------|-------------|------|------------|----------|-------------------|
-| `SR-01` | **Hybride Artefakt-Suche** | Lexikalische, Volltext- und Embedding-Suche über alle Artefakttypen, RRF-fusioniert, mit absolutem Relevanz-Score. Die Oberfläche ist das Such-Overlay der Shell, keine eigene Seite. | `/api/v1/search/` | `artifact` (14) | `GlobalSearch` (`frontend/src/components/NavigationShell/SidebarNavigation.tsx`) | `backend/rest_api/tests/test_search_views.py`, `backend/application/tests/test_search_service.py`, `backend/application/tests/test_search_semantic_fusion.py` |
+| `SR-01` | **Hybride Artefakt-Suche** | Lexikalische, Volltext- und Embedding-Suche über alle Artefakttypen, RRF-fusioniert, mit absolutem Relevanz-Score. Die Oberfläche ist das Such-Overlay der Shell, keine eigene Seite. | `/api/v1/search/` | `artifact` (15) | `GlobalSearch` (`frontend/src/components/NavigationShell/SidebarNavigation.tsx`) | `backend/rest_api/tests/test_search_views.py`, `backend/application/tests/test_search_service.py`, `backend/application/tests/test_search_semantic_fusion.py` |
 
 ### A11 · Glossar & Terminologie
 
@@ -501,6 +501,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/suggestions/{suggestion_id}/reject/` | `SuggestionRejectView` |
 | `/api/v1/suggestions/capture/` | `SuggestionCaptureView` |
 | `/api/v1/system/artifact-vector-settings/` | `SystemArtifactVectorSettingsView` |
+| `/api/v1/system/artifact-vector-settings/reconcile/` | `SystemArtifactVectorReconcileView` |
 | `/api/v1/system/artifact-vector-settings/reset/` | `SystemArtifactVectorSettingsResetView` |
 | `/api/v1/system/create-form-config/` | `CreateFormConfigGlobalView` |
 | `/api/v1/system/memory-settings/` | `SystemMemorySettingsView` |
@@ -508,6 +509,7 @@ registrierte Collection bietet nicht automatisch einen Listen-Endpunkt.
 | `/api/v1/system/memory/entries/` | `SystemMemoryEntriesListView` |
 | `/api/v1/system/memory/entries/export/` | `SystemMemoryEntriesExportView` |
 | `/api/v1/system/memory/health/` | `SystemMemoryDerivationHealthView` |
+| `/api/v1/system/memory/health/retry/` | `SystemMemoryDerivationRetryView` |
 | `/api/v1/system/memory/projection/` | `SystemMemoryProjectionView` |
 | `/api/v1/system/memory/workspaces/` | `SystemMemoryWorkspaceOverviewView` |
 | `/api/v1/system/memory/workspaces/{workspace_id}/` | `SystemMemoryWorkspaceDeleteView` |
@@ -764,6 +766,8 @@ Allocation-View (`OP-05`).
 | `/api/v1/risks/{pk}/transitions/` | `RiskViewSet` | `get,post` | `WorkflowTransitionsMixin` |
 | `/api/v1/risks/{pk}/versions/` | `RiskViewSet` | `get` | `RiskViewSet` |
 | `/api/v1/risks/{pk}/workflow-history/` | `RiskViewSet` | `get` | `WorkflowTransitionsMixin` |
+| `/api/v1/search/saved/` | `SearchViewSet` | `get,post` | `SearchViewSet` |
+| `/api/v1/search/saved/(?P<saved_id>[^/]+)/` *(Regex)* | `SearchViewSet` | `get,delete` | `SearchViewSet` |
 | `/api/v1/search/similar/` | `SearchViewSet` | `post` | `SearchViewSet` |
 | `/api/v1/test-cases/{pk}/diff/` | `TestCaseViewSet` | `get` | `TestCaseViewSet` |
 | `/api/v1/test-cases/{pk}/reactivate/` | `TestCaseViewSet` | `post` | `WorkflowTransitionsMixin` |
@@ -827,7 +831,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `ai_derivation` | 6 | `ai_derivation.decompose_requirement_next_level`, `ai_derivation.derive_adr_from_decision`, `ai_derivation.derive_glossary_from_workspace`, `ai_derivation.derive_requirements_from_need`, `ai_derivation.derive_risks_from_architecture`, `ai_derivation.suggest_architecture_for_requirement` |
 | `allocation` | 1 | `allocation.query` |
 | `architecture` | 11 | `architecture.create`, `architecture.decompose`, `architecture.decompose_commit`, `architecture.delete`, `architecture.get`, `architecture.link`, `architecture.outdate`, `architecture.query`, `architecture.reactivate`, `architecture.release`, `architecture.update` |
-| `artifact` | 14 | `artifact.bulk_transition`, `artifact.bulk_update`, `artifact.create`, `artifact.delete`, `artifact.diff`, `artifact.get_tree`, `artifact.history`, `artifact.move`, `artifact.search`, `artifact.summary`, `artifact.transition`, `artifact.transitions`, `artifact.update`, `artifact.versions` |
+| `artifact` | 15 | `artifact.bulk_transition`, `artifact.bulk_update`, `artifact.create`, `artifact.delete`, `artifact.diff`, `artifact.find_similar`, `artifact.get_tree`, `artifact.history`, `artifact.move`, `artifact.search`, `artifact.summary`, `artifact.transition`, `artifact.transitions`, `artifact.update`, `artifact.versions` |
 | `attribute_catalog` | 9 | `attribute_catalog.add_to_definition`, `attribute_catalog.create`, `attribute_catalog.deprecate`, `attribute_catalog.export`, `attribute_catalog.import`, `attribute_catalog.list`, `attribute_catalog.reorder`, `attribute_catalog.search`, `attribute_catalog.update` |
 | `attribute_definition` | 13 | `attribute_definition.count_usages`, `attribute_definition.create`, `attribute_definition.create_workspace`, `attribute_definition.delete`, `attribute_definition.delete_workspace`, `attribute_definition.export`, `attribute_definition.export_workspace`, `attribute_definition.get`, `attribute_definition.import`, `attribute_definition.import_workspace`, `attribute_definition.list`, `attribute_definition.reset`, `attribute_definition.update` |
 | `attribute_migration` | 6 | `attribute_migration.apply`, `attribute_migration.dry_run`, `attribute_migration.get_run`, `attribute_migration.list_runs`, `attribute_migration.plan`, `attribute_migration.rollback` |
@@ -848,7 +852,7 @@ Präfix vor dem ersten Punkt. Aufgerufen wird `<prefix>.<tool>`.
 | `issue` | 6 | `issue.create`, `issue.outdate`, `issue.query`, `issue.reactivate`, `issue.read`, `issue.update` |
 | `link_type` | 6 | `link_type.create`, `link_type.delete`, `link_type.get`, `link_type.list`, `link_type.reset`, `link_type.update` |
 | `main_goal` | 6 | `main_goal.approve`, `main_goal.create_manual`, `main_goal.generate`, `main_goal.list_versions`, `main_goal.query`, `main_goal.read` |
-| `memory` | 17 | `memory.ask`, `memory.delete_workspace`, `memory.digest`, `memory.entry_update`, `memory.evidence_ask`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.remember_interaction`, `memory.session_summaries`, `memory.settings`, `memory.write` |
+| `memory` | 20 | `memory.ask`, `memory.delete_workspace`, `memory.derivation_health`, `memory.digest`, `memory.entry_update`, `memory.evidence_ask`, `memory.export`, `memory.forget`, `memory.get`, `memory.list`, `memory.overview`, `memory.projection`, `memory.promote`, `memory.query`, `memory.reconcile_artifact_index`, `memory.remember_interaction`, `memory.retry_derivation`, `memory.session_summaries`, `memory.settings`, `memory.write` |
 | `metrics` | 2 | `metrics.catalog`, `metrics.get` |
 | `milestone` | 7 | `milestone.bind_baseline`, `milestone.create`, `milestone.delete`, `milestone.get`, `milestone.list`, `milestone.record_audit`, `milestone.update` |
 | `needs` | 10 | `needs.accept_derived_requirements`, `needs.create`, `needs.delete`, `needs.derive_requirements`, `needs.get_traces`, `needs.outdate`, `needs.query`, `needs.reactivate`, `needs.read`, `needs.update` |
@@ -909,7 +913,7 @@ Festgehalten, damit eine fehlende Zeile nie für eine fehlende Funktion
 gehalten wird.
 
 1. **`@action`-Routen werden statisch aufgezählt, mit Grenzen.** §5.4
-   materialisiert 188 Routen aus 145 Decorator-Stellen, davon 49 in einer Basisklasse
+   materialisiert 190 Routen aus 147 Decorator-Stellen, davon 49 in einer Basisklasse
    deklariert. Die Vererbung wird nur über die Klassen von
    `backend/rest_api` aufgelöst; eine aus einem anderen Paket geerbte Action
    fehlte. Ein `url_path`, der selbst einen regulären Ausdruck enthält, behält

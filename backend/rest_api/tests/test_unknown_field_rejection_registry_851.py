@@ -745,6 +745,18 @@ _EXEMPT_SERIALIZERS: dict[str, str] = {
         "referenced as part of the 200 body shape, so it never receives a write "
         "payload with unknown fields (T-A4-5)"
     ),
+    "MemoryArtifactIndexHealthSerializer": (
+        "read-only nested response row of GET /system/memory/health/ (#2751)"
+    ),
+    "MemoryDerivationSLOSerializer": (
+        "read-only nested response row of GET /system/memory/health/ (#2732)"
+    ),
+    "MemoryRetryCapabilitiesSerializer": (
+        "read-only nested response block of GET /system/memory/health/ (#2751)"
+    ),
+    "MemoryRetryCapabilitySerializer": (
+        "read-only nested response row of MemoryRetryCapabilitiesSerializer (#2751)"
+    ),
     "MemoryDerivationHealthResponseSerializer": (
         "read-only 200 body of GET /system/memory/health/ (#2735); the route "
         "accepts no request body"

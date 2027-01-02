@@ -1467,6 +1467,46 @@ class TestCrossCuttingToolGroup:
         # Additive only: the pre-T-A2-7 keys are all still there.
         assert {"results", "total_count", "page", "limit", "mode"} <= set(payload)
 
+    def test_artifact_search_coverage_signal_exception_uses_neutral_fallback(self):
+        from application.search_service import SearchResult
+
+        group, _, search_svc, _ = self._group()
+        search_svc.search.return_value = SearchResult(
+            results=[],
+            total_count=0,
+            page=1,
+            limit=20,
+            query="authentication",
+            degraded=True,
+            vector_backend="qdrant",
+            degraded_reason="cross_type_query_failed",
+        )
+
+        with patch(
+            "application.artifact_index_completeness.search_index_signal",
+            side_effect=RuntimeError("probe boom"),
+        ):
+            result = group.execute_tool(
+                tool_name="artifact.search",
+                params={"query": "authentication"},
+                auth_context=EDITOR_CTX,
+                api_key=VALID_API_KEY,
+            )
+
+        assert result.success is True
+        payload = result.data
+        assert payload["partial_index"] is None
+        assert payload["index_complete"] is None
+        assert payload["sparse_ready"] == "unknown"
+        assert payload["degraded"] is True
+        assert payload["degraded_reason"] == "cross_type_query_failed"
+        assert payload["index_coverage"] == {
+            "backend": "qdrant",
+            "applicable": True,
+            "complete": None,
+            "partial_reason": "backend_unavailable",
+        }
+
     def test_artifact_search_rejects_non_numeric_min_score(self):
         """F6b: a non-numeric ``min_score`` is a caller error, not a crash."""
         group, _, search_svc, _ = self._group()

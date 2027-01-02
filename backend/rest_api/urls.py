@@ -52,6 +52,7 @@ from rest_framework.routers import DefaultRouter
 
 from admin_ops.banner_rest import GlobalBannerView, PublicLoginBannerView, WorkspaceBannerView
 from admin_ops.artifact_vector_rest import (
+    SystemArtifactVectorReconcileView,
     SystemArtifactVectorSettingsResetView,
     SystemArtifactVectorSettingsView,
 )
@@ -86,6 +87,7 @@ from memory.memory_rest import (
     MemorySelfServiceSettingsView,
     MemorySelfServiceView,
     SystemMemoryDerivationHealthView,
+    SystemMemoryDerivationRetryView,
     SystemMemoryEntriesExportView,
     SystemMemoryEntriesListView,
     SystemMemoryProjectionView,
@@ -989,11 +991,21 @@ urlpatterns = [
         SystemArtifactVectorSettingsResetView.as_view(),
         name="system-artifact-vector-settings-reset",
     ),
-    # AI Long-Term Memory — System-Admin derivation/index health (issue #2735).
+    path(
+        "system/artifact-vector-settings/reconcile/",
+        SystemArtifactVectorReconcileView.as_view(),
+        name="system-artifact-vector-settings-reconcile",
+    ),
+    # AI Long-Term Memory — System-Admin derivation/index health (issue #2735/#2751).
     path(
         "system/memory/health/",
         SystemMemoryDerivationHealthView.as_view(),
         name="system-memory-health",
+    ),
+    path(
+        "system/memory/health/retry/",
+        SystemMemoryDerivationRetryView.as_view(),
+        name="system-memory-derivation-retry",
     ),
     # AI Long-Term Memory — System-Admin workspace overview + delete
     # (Memory Admin UI Phase 1, spec 2026-08-26).

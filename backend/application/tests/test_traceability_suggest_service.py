@@ -32,7 +32,6 @@ from uuid import UUID
 import pytest
 
 from application.audit_service import AuditFindingView, AuditReport, AuditService
-from application.base import ProducerContextRequiredError
 from application.traceability_suggest_service import TraceabilitySuggestService
 from auth_tenancy.context import AuthContext, AuthMethod
 from auth_tenancy.models import ApiKey
@@ -959,21 +958,32 @@ class TestSuggestLinksPersistsSuggestions:
             }
             assert len(edge_keys) == len(edges), "duplicate trace-link edges were created"
 
-    def test_human_bearer_context_is_refused_fail_closed(
-        self, tenant, workspace, human_ctx
+    def test_human_bearer_write_context_creates_reviewable_proposals(
+        self, tenant, workspace, human_ctx, user
     ):
         with _active(tenant):
             _need(tenant, workspace, "Login authentication need", "auth login")
             _requirement(
                 tenant, workspace, "Login authentication requirement", "auth login"
             )
-            with pytest.raises(ProducerContextRequiredError):
-                TraceabilitySuggestService().suggest_links(
-                    workspace.id, human_ctx, tier="standard"
-                )
-            # Fail-closed wrote nothing: no receipt, no unstamped link.
-            assert not Suggestion.objects.filter(workspace_id=workspace.id).exists()
-            assert not TraceLink.objects.exists()
+            result = TraceabilitySuggestService().suggest_links(
+                workspace.id, human_ctx, tier="standard"
+            )
+
+            persisted = list(Suggestion.objects.filter(workspace_id=workspace.id))
+            assert result.suggestions, "mock provider must rank at least one finding"
+            assert persisted
+            for row in persisted:
+                assert row.kind == "trace_link"
+                assert row.status == Suggestion.Status.OPEN
+                assert row.producer == "traceability.suggest_links"
+                # The human triggered the run; the API-key-only proposer FK is
+                # NULL, while created_by preserves the actual human actor.
+                assert row.proposed_by_id is None
+                assert row.created_by_id == user.id
+                link = TraceLink.objects.get(id=row.target_item_id)
+                assert link.is_proposal is True
+                assert link.proposed_by_id is None
 
 
 class TestSuggestLinksAuditsConfirmedTraceState:

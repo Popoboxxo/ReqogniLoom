@@ -16,7 +16,7 @@ from django.core.cache import cache
 from rest_framework.test import APIClient
 
 from application.traceability_suggest_service import TraceabilitySuggestService
-from auth_tenancy.models import ROLE_VIEWER, UserRole
+from auth_tenancy.models import ROLE_EDITOR, ROLE_VIEWER, UserRole
 from persistence.middleware import clear_request_tenant, set_request_tenant
 from persistence.models import Tenant, User, Workspace
 
@@ -55,6 +55,26 @@ def viewer_client(tenant: Tenant, workspace: Workspace) -> APIClient:
     finally:
         clear_request_tenant()
     return _login("suggestlinksviewer", "hunter2pass")
+
+
+@pytest.fixture
+def editor_client(tenant: Tenant, workspace: Workspace) -> APIClient:
+    """A same-tenant user holding EDITOR in *workspace* (human write access)."""
+    user = User.objects.create(
+        username="suggestlinkseditor",
+        email="suggestlinkseditor@t.test",
+        tenant=tenant,
+    )
+    user.set_password("hunter2pass")
+    user.save(update_fields=["password"])
+    set_request_tenant(tenant.id)
+    try:
+        UserRole.objects.create(
+            tenant=tenant, user=user, workspace=workspace, role=ROLE_EDITOR
+        )
+    finally:
+        clear_request_tenant()
+    return _login("suggestlinkseditor", "hunter2pass")
 
 
 @pytest.fixture
@@ -209,29 +229,156 @@ class TestSuggestLinksStatusView:
 
 
 @pytest.mark.django_db
-class TestSuggestLinksHumanTriggerFailsClosed:
-    """ADR-019 Decision 3/4 + review finding 001-09 (WP5).
+class TestSuggestLinksHumanTriggerPolicy2733:
+    """Issue #2733: normal human REST/UI flows may trigger the capability.
 
-    ``suggest_links`` now persists a suggestion per eligible finding, so the
-    human-bearer REST trigger is out of MVP scope. It must fail closed with
-    409 (PRODUCER_CONTEXT_REQUIRED) instead of silently writing an unstamped,
-    unreviewed proposal — and before the (expensive) auditor/LLM run.
+    The endpoint remains WRITE-gated by DRF/RBAC. The service policy admits a
+    human workspace writer while unauthenticated callers, viewers and foreign
+    workspaces stay denied. Suggestion accept/reject remains a separate,
+    human-only surface covered by ``test_suggestion_views.py``.
     """
 
-    def test_sync_human_trigger_returns_409(
+    def test_sync_admin_trigger_succeeds(
         self, authed_client: APIClient, workspace: Workspace
     ) -> None:
-        resp = authed_client.post(_SUGGEST_URL.format(ws=workspace.id))
+        fake = MagicMock()
+        fake.to_dict.return_value = {"tier": "standard", "suggestions": []}
+        with patch.object(
+            TraceabilitySuggestService, "suggest_links", return_value=fake
+        ) as sync_call:
+            resp = authed_client.post(_SUGGEST_URL.format(ws=workspace.id))
 
-        assert resp.status_code == 409, resp.content
-        assert resp.json()["error"]["code"] == "PRODUCER_CONTEXT_REQUIRED"
+        assert resp.status_code == 200, resp.content
+        assert resp.json() == {"tier": "standard", "suggestions": []}
+        sync_call.assert_called_once()
+        ctx = sync_call.call_args.args[1]
+        assert ctx.api_key_id is None
+        assert "admin" in ctx.active_roles
 
-    def test_async_human_trigger_returns_409(
+    def test_async_admin_trigger_dispatches(
         self, authed_client: APIClient, workspace: Workspace
     ) -> None:
-        resp = authed_client.post(
-            _SUGGEST_URL.format(ws=workspace.id) + "?async=true"
-        )
+        with patch.object(
+            TraceabilitySuggestService,
+            "suggest_links_async",
+            return_value="task-2733",
+        ) as async_call:
+            resp = authed_client.post(
+                _SUGGEST_URL.format(ws=workspace.id) + "?async=true"
+            )
 
-        assert resp.status_code == 409, resp.content
-        assert resp.json()["error"]["code"] == "PRODUCER_CONTEXT_REQUIRED"
+        assert resp.status_code == 202, resp.content
+        assert resp.json() == {"task_id": "task-2733"}
+        async_call.assert_called_once()
+        ctx = async_call.call_args.args[1]
+        assert ctx.api_key_id is None
+        assert "admin" in ctx.active_roles
+
+    def test_sync_viewer_is_denied(
+        self, viewer_client: APIClient, workspace: Workspace
+    ) -> None:
+        from application.base import PermissionDeniedError
+
+        with patch.object(
+            TraceabilitySuggestService,
+            "suggest_links",
+            side_effect=PermissionDeniedError("write access required"),
+        ) as sync_call:
+            resp = viewer_client.post(_SUGGEST_URL.format(ws=workspace.id))
+
+        assert resp.status_code == 403, resp.content
+        assert resp.json()["error"]["code"] == "PERMISSION_DENIED"
+        # The view-level role gate refuses a viewer before any service call.
+        assert not sync_call.called
+
+    def test_unauthenticated_request_is_denied(
+        self, workspace: Workspace
+    ) -> None:
+        with patch.object(TraceabilitySuggestService, "suggest_links") as sync_call:
+            resp = APIClient().post(_SUGGEST_URL.format(ws=workspace.id))
+
+        assert resp.status_code == 401, resp.content
+        sync_call.assert_not_called()
+
+    def test_foreign_workspace_is_denied_or_hidden(
+        self,
+        other_tenant_authed_client: APIClient,
+        workspace: Workspace,
+    ) -> None:
+        from application.base import NotFoundError
+
+        with patch.object(
+            TraceabilitySuggestService,
+            "suggest_links",
+            side_effect=NotFoundError("workspace not found"),
+        ) as sync_call:
+            resp = other_tenant_authed_client.post(
+                _SUGGEST_URL.format(ws=workspace.id)
+            )
+
+        assert resp.status_code in {403, 404}, resp.content
+        assert sync_call.called
+
+    def test_sync_viewer_denied_by_real_policy_path(
+        self, viewer_client: APIClient, workspace: Workspace
+    ) -> None:
+        """Non-mocked policy path: the real service policy denies a human viewer.
+
+        Unlike ``test_sync_viewer_is_denied`` (which patches the service to
+        raise and only proves view-to-error mapping), this exercises the real
+        #2733 execution policy before any audit/LLM work.
+        """
+        resp = viewer_client.post(_SUGGEST_URL.format(ws=workspace.id))
+
+        assert resp.status_code == 403, resp.content
+        assert resp.json()["error"]["code"] == "PERMISSION_DENIED"
+
+    def test_sync_human_editor_passes_real_policy_path(
+        self, editor_client: APIClient, workspace: Workspace
+    ) -> None:
+        """Non-mocked policy path: a human editor passes #2733 policy.
+
+        The real service policy authorizes the editor; audit is stubbed so the
+        test stays fast and does not need an LLM provider.
+        """
+        fake_report = MagicMock()
+        fake_report.findings = []
+        fake_report.tier = "standard"
+        fake_report.truncated = False
+        fake_report.total_findings_available = 0
+
+        with patch("application.traceability_suggest_service.AuditService") as audit_cls:
+            audit_cls.return_value.run_audit.return_value = fake_report
+            resp = editor_client.post(_SUGGEST_URL.format(ws=workspace.id))
+
+        assert resp.status_code == 200, resp.content
+        body = resp.json()
+        assert body["tier"] == "standard"
+        assert body["suggestions"] == []
+        assert body["counts"]["eligible_findings"] == 0
+        # Policy passed and the real service reached the audit stage.
+        audit_cls.return_value.run_audit.assert_called_once()
+
+    def test_sync_human_admin_passes_real_policy_path(
+        self, authed_client: APIClient, workspace: Workspace
+    ) -> None:
+        """Non-mocked policy path: a human admin passes #2733 policy.
+
+        Complements the editor case: both human write roles are admitted by the
+        real service policy (audit stubbed).
+        """
+        fake_report = MagicMock()
+        fake_report.findings = []
+        fake_report.tier = "standard"
+        fake_report.truncated = False
+        fake_report.total_findings_available = 0
+
+        with patch("application.traceability_suggest_service.AuditService") as audit_cls:
+            audit_cls.return_value.run_audit.return_value = fake_report
+            resp = authed_client.post(_SUGGEST_URL.format(ws=workspace.id))
+
+        assert resp.status_code == 200, resp.content
+        body = resp.json()
+        assert body["suggestions"] == []
+        assert body["counts"]["eligible_findings"] == 0
+        audit_cls.return_value.run_audit.assert_called_once()
