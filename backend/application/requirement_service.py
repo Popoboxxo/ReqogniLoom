@@ -739,6 +739,20 @@ class RequirementService(ServiceBase):
         # embedding dispatch and the level refresh above cannot drop it.
         if duplicate_title_warning:
             requirement.duplicate_title_warning = duplicate_title_warning
+        try:
+            from memory.capture import capture_decision
+            capture_decision(
+                ctx,
+                workspace_id=workspace_id,
+                artifact_id=requirement.artifact_id,
+                artifact_type="Requirement",
+                action="created",
+                title=title,
+                rationale=rationale or "",
+                status=str(getattr(requirement, "status", "")),
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return requirement
 
     def derive_requirement(
@@ -1428,6 +1442,20 @@ class RequirementService(ServiceBase):
             except Exception as e:
                 logger.error(f"Error propagating suspect status: {e}", exc_info=True)
 
+        try:
+            from memory.capture import capture_decision
+            capture_decision(
+                ctx,
+                workspace_id=workspace_id,
+                artifact_id=requirement.artifact_id,
+                artifact_type="Requirement",
+                action="updated",
+                title=getattr(requirement, "title", ""),
+                rationale=change_reason or "",
+                status=str(getattr(requirement, "status", "")),
+            )
+        except Exception:  # noqa: BLE001
+            pass
         return requirement
 
     @atomic_transaction

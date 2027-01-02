@@ -324,8 +324,8 @@ def test_raw_names_equal_published_names_in_production_registry() -> None:
     # plus the TestPlan ``delete`` spelling retired by the generic group
     # (382 -> 375), #2592 added the two interview workflow tools (375 -> 377),
     # reaction rules added the two read-only tools (377 -> 379); #2632 added
-    # risk.reset_override (379 -> 380).
-    assert len(raw_names) == len(published) == 380
+    # risk.reset_override (379 -> 380); #2745 added memory.evidence_ask (380 -> 381).
+    assert len(raw_names) == len(published) == 381
 
 
 # ---------------------------------------------------------------------------

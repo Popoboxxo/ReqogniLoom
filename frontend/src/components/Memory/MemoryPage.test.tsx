@@ -19,6 +19,7 @@ vi.mock("../../api/memory", () => ({
     getSelfOverview: vi.fn(),
     deleteSelfMemory: vi.fn(),
     ask: vi.fn(),
+    evidenceAsk: vi.fn(),
     getWorkspaceSessionSummaries: vi.fn(),
   },
   // MemoryAskPanel imports this at module scope and maps over it on render.
@@ -136,12 +137,23 @@ describe("MemoryPage", () => {
       backend: "honcho",
       degraded: false,
     });
-    vi.mocked(memoryApi.ask).mockResolvedValue({
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue({
       answer: "42",
       generated_at: "2026-09-01T12:00:00Z",
       backend: "honcho",
       degraded: false,
       detail: "",
+    });
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue({
+      answer: "42",
+      generated_at: "2026-09-01T12:00:00Z",
+      backend: "honcho",
+      degraded: false,
+      detail: "",
+      memory_entries: [],
+      artifact_hits: [],
+      link_paths: [],
+      no_evidence: false,
     });
   });
 
@@ -389,7 +401,7 @@ describe("MemoryPage", () => {
     await user.click(screen.getByTestId("memory-ask-submit"));
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith("ws-1", {
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith("ws-1", {
         query: "what changed?",
         artifactId: undefined,
         reasoningLevel: undefined,
@@ -412,7 +424,7 @@ describe("MemoryPage", () => {
     await user.click(screen.getByTestId("memory-ask-submit"));
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith(
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(
         "ws-1",
         expect.objectContaining({ query: "why?", artifactId: "art-1" })
       );

@@ -47,6 +47,12 @@ export interface IntentSearchResult {
   fallback: SearchFallback | null;
   /** Rows matching the intent before the display cap. */
   total: number;
+  /** #2750: server says floor removed all reliable candidates. */
+  noReliableMatch: boolean;
+  /** #2750: effective floor applied (null/undefined when unknown). */
+  minScoreApplied: number | null;
+  /** #2750: vector index coverage incomplete (Qdrant partial index). */
+  partialIndex: boolean;
 }
 
 /**
@@ -121,6 +127,9 @@ export async function resolveIntentSearch(
       hits: filtered.slice(0, options.displayLimit).map(requirementToHit),
       fallback: null,
       total: filtered.length,
+      noReliableMatch: false,
+      minScoreApplied: null,
+      partialIndex: false,
     };
   }
 
@@ -161,5 +170,8 @@ export async function resolveIntentSearch(
     hits: hits.slice(0, options.displayLimit),
     fallback: searchFallback(response),
     total: hits.length,
+    noReliableMatch: Boolean(response.no_reliable_match),
+    minScoreApplied: response.min_score_applied ?? null,
+    partialIndex: response.partial_index === true,
   };
 }

@@ -21,6 +21,7 @@ import {
   type InterviewState,
   type ProposalItem,
 } from "../../api/interviews";
+import { memoryApi } from "../../api/memory";
 import { getArtifactRoute } from "../../utils/artifactRoutes";
 import { Spinner } from "../shared/Spinner/Spinner";
 import { ProposalPreviewGraph } from "./ProposalPreviewGraph";
@@ -36,6 +37,7 @@ export function InterviewChatPane({
   interview,
   onStateChange,
   onFormalized,
+  workspaceId,
 }: {
   // `session_kind` now lives on the shared `InterviewState` itself: the
   // backend emits it from get_state()/chat()/start() in both modes, so the
@@ -48,6 +50,7 @@ export function InterviewChatPane({
    * no handler until Task 13 -- defaulting to a no-op avoids breaking it.
    */
   onFormalized?: (created: CreatedArtifactRef[]) => void;
+  workspaceId?: string | null;
 }): JSX.Element {
   const { t } = useTranslation();
   const [draft, setDraft] = useState("");
@@ -57,6 +60,7 @@ export function InterviewChatPane({
   // a second POST.
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionSummary, setSessionSummary] = useState<string>("");
   const [pendingProposal, setPendingProposal] = useState<ProposalItem[] | null>(null);
   const [createdArtifacts, setCreatedArtifacts] = useState<CreatedArtifactRef[] | null>(null);
 
@@ -78,6 +82,31 @@ export function InterviewChatPane({
     setCreatedArtifacts(null);
     setError(null);
   }
+
+  useEffect(() => {
+    const ws = workspaceId;
+    if (!ws || !sessionId) {
+      setSessionSummary("");
+      return;
+    }
+    let cancelled = false;
+    memoryApi
+      .sessionSummaries(ws, sessionId)
+      .then((r) => {
+        if (cancelled) return;
+        const text = (r.summaries || [])
+          .map((s) => s.text)
+          .filter(Boolean)
+          .join("\n");
+        setSessionSummary(text);
+      })
+      .catch(() => {
+        if (!cancelled) setSessionSummary("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, sessionId]);
 
   // Issue #1967: a fresh single-kind session knows its open fields but shows
   // an empty chat view -- the user had to invent a first sentence before the
@@ -207,6 +236,14 @@ export function InterviewChatPane({
           <details className={styles.earlierSummary} data-testid="interview-earlier-summary">
             <summary>{t("interview.multi.earlierConversation")}</summary>
             <p>{interview.transcript_summary}</p>
+          </details>
+        )}
+        {!interview.transcript_summary && sessionSummary && (
+          <details className={styles.earlierSummary} data-testid="interview-session-summary">
+            <summary>
+              {t("interview.sessionSummary", { defaultValue: "Sitzungszusammenfassung" })}
+            </summary>
+            <p>{sessionSummary}</p>
           </details>
         )}
         {interview.transcript.map((msg) => (

@@ -13,7 +13,7 @@ import { memoryApi, type MemoryAnswer } from "../../api/memory";
 import { MemoryAskPanel } from "./MemoryAskPanel";
 
 vi.mock("../../api/memory", () => ({
-  memoryApi: { ask: vi.fn() },
+  memoryApi: { evidenceAsk: vi.fn() },
   MEMORY_REASONING_LEVELS: ["minimal", "low", "medium", "high", "max"],
 }));
 
@@ -60,7 +60,7 @@ async function ask(question = "what about auth?"): Promise<void> {
 describe("MemoryAskPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(memoryApi.ask).mockResolvedValue(answer());
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(answer());
   });
 
   it("renders the engine's answer for a successful ask", async () => {
@@ -71,7 +71,7 @@ describe("MemoryAskPanel", () => {
     expect(await screen.findByTestId("memory-ask-answer")).toHaveTextContent(
       "The team chose OAuth2."
     );
-    expect(memoryApi.ask).toHaveBeenCalledWith(WS, {
+    expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(WS, {
       query: "what about auth?",
       artifactId: undefined,
       reasoningLevel: undefined,
@@ -80,7 +80,7 @@ describe("MemoryAskPanel", () => {
   });
 
   it("renders degraded as a state distinct from an empty answer", async () => {
-    vi.mocked(memoryApi.ask).mockResolvedValue(
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(
       answer({ answer: "", degraded: true, detail: "engine_error:Timeout" })
     );
     render(<MemoryAskPanel workspaceId={WS} />);
@@ -95,7 +95,9 @@ describe("MemoryAskPanel", () => {
   });
 
   it("renders an empty answer distinct from degraded", async () => {
-    vi.mocked(memoryApi.ask).mockResolvedValue(answer({ answer: "", degraded: false, detail: "" }));
+    vi.mocked(memoryApi.evidenceAsk).mockResolvedValue(
+      answer({ answer: "", degraded: false, detail: "" })
+    );
     render(<MemoryAskPanel workspaceId={WS} />);
 
     await ask();
@@ -106,7 +108,7 @@ describe("MemoryAskPanel", () => {
   });
 
   it("surfaces a transport failure as an error, not as an empty answer", async () => {
-    vi.mocked(memoryApi.ask).mockRejectedValue({ error: { message: "boom" } });
+    vi.mocked(memoryApi.evidenceAsk).mockRejectedValue({ error: { message: "boom" } });
     render(<MemoryAskPanel workspaceId={WS} />);
 
     await ask();
@@ -126,7 +128,7 @@ describe("MemoryAskPanel", () => {
     });
 
     expect(await screen.findByTestId("memory-ask-validation")).toBeInTheDocument();
-    expect(memoryApi.ask).not.toHaveBeenCalled();
+    expect(memoryApi.evidenceAsk).not.toHaveBeenCalled();
   });
 
   it("forwards the selected reasoning level", async () => {
@@ -137,7 +139,7 @@ describe("MemoryAskPanel", () => {
     await ask();
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith(
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(
         WS,
         expect.objectContaining({ reasoningLevel: "high" })
       );
@@ -150,7 +152,10 @@ describe("MemoryAskPanel", () => {
     await ask();
 
     await waitFor(() => {
-      expect(memoryApi.ask).toHaveBeenCalledWith(WS, expect.objectContaining({ artifactId: ART }));
+      expect(memoryApi.evidenceAsk).toHaveBeenCalledWith(
+        WS,
+        expect.objectContaining({ artifactId: ART })
+      );
     });
   });
 });

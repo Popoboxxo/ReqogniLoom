@@ -1698,6 +1698,10 @@
       "get"
     ],
     [
+      "/api/v1/search/similar/",
+      "post"
+    ],
+    [
       "/api/v1/suggestions/",
       "get"
     ],
@@ -2654,11 +2658,19 @@
       "post"
     ],
     [
+      "/api/v1/workspaces/{workspace_id}/memory/evidence-ask/",
+      "post"
+    ],
+    [
       "/api/v1/workspaces/{workspace_id}/memory/search/",
       "get"
     ],
     [
       "/api/v1/workspaces/{workspace_id}/memory/sessions/{session_id}/summaries/",
+      "get"
+    ],
+    [
+      "/api/v1/workspaces/{workspace_id}/memory/workspace-summaries/",
       "get"
     ],
     [

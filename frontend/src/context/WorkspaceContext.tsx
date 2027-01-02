@@ -280,7 +280,7 @@ export const DEFAULT_WORKSPACE: Workspace = {
  */
 export type WorkspaceBootstrapStatus = "idle" | "loading" | "loaded" | "failed";
 
-const WorkspaceContext = createContext<WorkspaceState | null>(null);
+export const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 /**
  * Bootstrap status for the shell's no-access gate (#2341).

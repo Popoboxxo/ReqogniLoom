@@ -842,6 +842,17 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
     ),
     _OperationExclusion(
         method="POST",
+        path="/api/v1/search/similar/",
+        reason=(
+            "Duplicate/related candidate lookup is a read-only similarity query "
+            "whose title/description travel in a JSON body; nothing is persisted "
+            "(SearchViewSet.similar). Agents use artifact.search for the same "
+            "retrieval surface."
+        ),
+        issue="#2746",
+    ),
+    _OperationExclusion(
+        method="POST",
         path="/api/v1/documents/projection-status/",
         reason=(
             "Batch read: compares client-computed repository hashes with the "
@@ -1410,6 +1421,9 @@ TOOL_REST_TWINS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     "main_goal.read": (("GET", "/api/v1/main-goals/current/"),),
     "memory.ask": (("POST", "/api/v1/workspaces/{workspace_id}/memory/ask/"),),
+    "memory.evidence_ask": (
+        ("POST", "/api/v1/workspaces/{workspace_id}/memory/evidence-ask/"),
+    ),
     "memory.delete_workspace": (
         ("DELETE", "/api/v1/system/memory/workspaces/{workspace_id}/"),
         ("DELETE", "/api/v1/workspaces/{workspace_id}/memory/entries/"),

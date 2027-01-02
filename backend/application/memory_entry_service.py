@@ -1033,6 +1033,52 @@ class MemoryEntryService(ServiceBase):
                 "detail": "",
             }
 
+    def workspace_scope_summaries(self, ctx: Any, *, workspace_id: Any) -> dict[str, Any]:
+        """Return the active backend's summaries for this workspace's session.
+
+        Used by UI surfaces (review pane) that know a workspace but not the
+        backend's internal session id. Same F9 envelope as session_summaries.
+        """
+        workspace_uuid = parse_uuid_or_none(workspace_id)
+        if workspace_uuid is None:
+            raise ValidationError("workspace_id must be a UUID")
+        with _tenant_context(ctx.tenant_id):
+            self._assert_can_read_scope(
+                ctx, MemoryEntry.SCOPE_WORKSPACE, workspace_id=workspace_uuid, artifact_id=None
+            )
+            backend = get_memory_backend()
+            backend_name = active_memory_backend_name()
+            ref = backend.session_ref_for_scope(
+                ctx.tenant_id, MemoryEntry.SCOPE_WORKSPACE, workspace_uuid
+            )
+            if not ref or not backend.capabilities.summaries:
+                return {
+                    "summaries": [],
+                    "backend": backend_name,
+                    "degraded": False,
+                    "detail": "unsupported",
+                }
+            try:
+                summaries = backend.session_summaries(ctx.tenant_id, ref)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "memory workspace summaries failed for workspace=%s (%s)",
+                    workspace_uuid,
+                    type(exc).__name__,
+                )
+                return {
+                    "summaries": [],
+                    "backend": backend_name,
+                    "degraded": True,
+                    "detail": f"engine_error:{type(exc).__name__}",
+                }
+            return {
+                "summaries": _session_summary_rows(summaries),
+                "backend": backend_name,
+                "degraded": False,
+                "detail": "",
+            }
+
     # ------------------------------------------------------------------
     # Internals — scope + permission plumbing
     # ------------------------------------------------------------------

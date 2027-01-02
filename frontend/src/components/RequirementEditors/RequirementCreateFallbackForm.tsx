@@ -16,7 +16,7 @@
  * only when the fallback actually renders.
  */
 
-import { useCallback, useRef } from "react";
+import { useCallback, useContext, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SAVE_SHORTCUT_ARIA, useSaveShortcut } from "../../hooks/useSaveShortcut";
@@ -26,6 +26,8 @@ import { FormField } from "../shared/FormField";
 import { useRequiredValidation } from "../shared/useRequiredValidation";
 import fieldHints from "../shared/FieldHints.module.css";
 import styles from "./RequirementEditors.module.css";
+import { DuplicateCandidatesPanel } from "./DuplicateCandidatesPanel";
+import { WorkspaceContext } from "../../context/WorkspaceContext";
 
 /**
  * #1393: the title contract for the fallback path.
@@ -69,6 +71,7 @@ export function RequirementCreateFallbackForm({
   focusTitle,
 }: RequirementCreateFallbackFormProps): JSX.Element {
   const { t } = useTranslation();
+  const workspaceId = useContext(WorkspaceContext)?.activeWorkspace?.id;
   // #1100 follow-up: the form owns the shortcut, so the hook can tell a covered
   // surface from the interaction context (see useSaveShortcut).
   const formRef = useRef<HTMLFormElement>(null);
@@ -178,6 +181,13 @@ export function RequirementCreateFallbackForm({
           </option>
         ))}
       </select>
+
+      <DuplicateCandidatesPanel
+        workspaceId={workspaceId}
+        title={title}
+        description={description}
+        artifactType="Requirement"
+      />
 
       {/* #340: the server's own reason (e.g. "contains disallowed content:
           HTML markup is not permitted in free-text fields") belongs directly

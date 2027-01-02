@@ -474,6 +474,33 @@ def transition(
                 actor_user_id=ctx.user_id,
             )
 
+            try:
+                from memory.capture import capture_decision
+                art_id = _artifact_id_for(item_id_uuid, item_type)
+                if art_id:
+                    alternatives = ""
+                    try:
+                        from persistence.models import Artifact
+                        art = Artifact.objects.filter(id=art_id).only("custom_fields").first()
+                        if art is not None:
+                            alternatives = str((art.custom_fields or {}).get("alternatives") or "")
+                    except Exception:  # noqa: BLE001
+                        alternatives = ""
+                    capture_decision(
+                        ctx,
+                        workspace_id=workspace_uuid,
+                        artifact_id=art_id,
+                        artifact_type=item_type,
+                        action="transition",
+                        title="",
+                        rationale=change_reason or "",
+                        status=str(outcome.new_state),
+                        alternatives=alternatives,
+                        extra=f"from={outcome.previous_state}",
+                    )
+            except Exception:  # noqa: BLE001
+                pass
+
     return TransitionResult(
         item_id=item_id_uuid,
         previous_state=outcome.previous_state,

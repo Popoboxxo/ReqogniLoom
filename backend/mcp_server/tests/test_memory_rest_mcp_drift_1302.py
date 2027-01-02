@@ -30,6 +30,7 @@ _MCP_TO_REST_ROUTES: dict[str, set[str]] = {
     "memory.digest": {"workspace-memory-digest", "artifact-memory-digest"},
     "memory.session_summaries": {"workspace-memory-session-summaries"},
     "memory.ask": {"workspace-memory-ask"},
+    "memory.evidence_ask": {"workspace-memory-evidence-ask"},
     "memory.promote": {"memory-entry-promote"},
     "memory.overview": {"system-memory-workspace-overview"},
     "memory.projection": {"system-memory-projection"},
@@ -75,6 +76,9 @@ _REST_ROUTES_WITHOUT_MCP_TOOL: dict[str, str] = {
         "memory-webhooks-honcho): the provider's signature is the only "
         "credential, so an MCP caller would always be rejected. The route "
         "exists so a new provider needs no new URL"
+    ),
+    "workspace-memory-workspace-summaries": (
+        "workspace-level session summaries for review UI context; no agent-facing MCP counterpart"
     ),
     "memory-webhooks-honcho": (
         "inbound Honcho callback (Plan A T-A4-7). It is not a caller capability "

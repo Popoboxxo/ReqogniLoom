@@ -168,7 +168,10 @@
     "workspaceSearchPlaceholder": "Search workspaces…",
     "recentWorkspaces": "Recently used",
     "noWorkspaceMatches": "No matches",
-    "noOtherWorkspaces": "No other workspaces available"
+    "noOtherWorkspaces": "No other workspaces available",
+    "searchNoReliableMatch": "No reliable matches for \"{{query}}\" (threshold {{minScore}}).",
+    "searchApplyThreshold": "Apply threshold ({{minScore}})",
+    "searchPartialIndex": "Index incomplete: search results may be partial."
   },
   "systemHealth": {
     "title": "System Health",
@@ -874,7 +877,9 @@
       "submitting": "Confirming...",
       "cancel": "Cancel",
       "credentialRequired": "A password or TOTP code is required."
-    }
+    },
+    "memorySummary": "Session summary (memory)",
+    "memorySummaryEmpty": "No summary available."
   },
   "suggestions": {
     "mode": "Suggestions",
@@ -2622,7 +2627,12 @@
       "error": "The question could not be asked.",
       "backend": "Backend: {{backend}}",
       "generatedAt": "Generated: {{date}}",
-      "derivation": "Derivation: {{status}}"
+      "derivation": "Derivation: {{status}}",
+      "noEvidence": "No solid evidence found (memory/search/trace).",
+      "evidenceArtifacts": "Artifacts",
+      "evidenceMemory": "Memory",
+      "evidenceLinks": "Trace paths",
+      "evidenceContext": "Context"
     },
     "searchIncludeDerived": "Include derived",
     "searchNoReliableMatch": "No sufficiently relevant matches.",
@@ -2844,6 +2854,17 @@
       "noEmbedding": "No embedding available — similarity search not possible.",
       "unavailable": "Similarity search is temporarily unavailable.",
       "empty": "No similar requirements found."
+    },
+    "duplicates": {
+      "heading": "Possible duplicates / related",
+      "empty": "No similar artifacts found.",
+      "noneReliable": "No reliable similar matches.",
+      "actionLink": "Link / Open",
+      "actionLinkShort": "Link",
+      "actionMerge": "Merge: open existing artifact",
+      "actionMergeShort": "Merge",
+      "actionIgnore": "Ignore",
+      "actionIgnoreShort": "Ignore"
     }
   },
   "audit": {
@@ -3814,7 +3835,8 @@
     },
     "artifact": {
       "formalizeError": "Could not formalize the interview."
-    }
+    },
+    "sessionSummary": "Session summary"
   },
   "workspaceSettings": {
     "defaultStatus": {

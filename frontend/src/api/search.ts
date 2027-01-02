@@ -55,6 +55,14 @@ export interface SearchResponse {
    * `"embedding_timeout"`, `"embedding_failed"` or `""`.
    */
   degraded_reason?: string;
+  /** #2727/#2750: floor removed all candidates. */
+  no_reliable_match?: boolean;
+  /** #2750: effective relevance floor applied by server. */
+  min_score_applied?: number | null;
+  /** #2724/#2750: Qdrant index coverage is partial. */
+  partial_index?: boolean | null;
+  /** #2724/#2750: Qdrant index coverage complete. */
+  index_complete?: boolean | null;
 }
 
 /**
@@ -146,6 +154,15 @@ export function truncateSearchQuery(query: string, max: number = MAX_SEARCH_QUER
   return query.slice(0, cut);
 }
 
+export interface SimilarSearchRequest {
+  workspace_id: UUID;
+  title: string;
+  description?: string;
+  artifact_type?: string;
+  limit?: number;
+  min_score?: number;
+}
+
 export const searchApi = {
   search(
     query: string,
@@ -193,5 +210,10 @@ export const searchApi = {
       params.set("include_outdated", "true");
     }
     return apiClient.get<SearchResponse>(`/search/?${params.toString()}`);
+  },
+
+  /** #2746: find similar/related artifacts for a draft before creation. */
+  similar(payload: SimilarSearchRequest): Promise<SearchResponse> {
+    return apiClient.post<SearchResponse>("/search/similar/", payload);
   },
 };

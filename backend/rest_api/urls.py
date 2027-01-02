@@ -94,6 +94,8 @@ from memory.memory_rest import (
     SystemMemoryWorkspaceDeleteView,
     SystemMemoryWorkspaceOverviewView,
     WorkspaceMemoryAskView,
+    WorkspaceMemoryEvidenceAskView,
+    WorkspaceMemoryWorkspaceSummariesView,
     WorkspaceMemoryDigestView,
     WorkspaceMemoryEntriesView,
     WorkspaceMemorySearchView,
@@ -1083,6 +1085,16 @@ urlpatterns = [
         "workspaces/<uuid:workspace_id>/memory/ask/",
         WorkspaceMemoryAskView.as_view(),
         name="workspace-memory-ask",
+    ),
+    path(
+        "workspaces/<uuid:workspace_id>/memory/evidence-ask/",
+        WorkspaceMemoryEvidenceAskView.as_view(),
+        name="workspace-memory-evidence-ask",
+    ),
+    path(
+        "workspaces/<uuid:workspace_id>/memory/workspace-summaries/",
+        WorkspaceMemoryWorkspaceSummariesView.as_view(),
+        name="workspace-memory-workspace-summaries",
     ),
     # RFC #1002 PR B: global entry detail/forget + promote, artifact memory,
     # and the DSGVO export. Literal sub-paths precede the ``<str:entry_id>``

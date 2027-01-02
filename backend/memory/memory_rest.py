@@ -176,6 +176,7 @@ from memory.schema_serializers import (
     MemorySelfServiceSettingsResponseSerializer,
     MemorySelfServiceSettingsWriteSerializer,
     MemorySessionSummariesResponseSerializer,
+    MemoryEvidenceAnswerResponseSerializer,
     MemoryWorkspaceDeleteResponseSerializer,
     MemoryWorkspaceOverviewResponseSerializer,
     SystemMemorySettingsResponseSerializer,
@@ -1895,6 +1896,65 @@ class WorkspaceMemoryAskView(APIView):
                 "detail": answer.detail,
             }
         )
+
+
+class WorkspaceMemoryWorkspaceSummariesView(APIView):
+    """GET /api/v1/workspaces/<uuid:workspace_id>/memory/workspace-summaries/.
+
+    Workspace-level session summaries for review/context UI (#2749).
+    """
+
+    @extend_schema(
+        tags=["memory"],
+        summary="Read the workspace scope's engine summaries",
+        responses={200: MemorySessionSummariesResponseSerializer},
+    )
+    def get(self, request: Request, workspace_id: UUID, *args: Any, **kwargs: Any) -> Response:
+        lang = detect_lang(request)
+        ctx = _auth_or_401(request, lang)
+        if isinstance(ctx, Response):
+            return ctx
+        try:
+            payload = MemoryEntryService().workspace_scope_summaries(
+                ctx, workspace_id=workspace_id
+            )
+        except (PermissionDeniedError, NotFoundError, ValidationError) as exc:
+            return _memory_error_response(exc, lang)
+        return Response(payload)
+
+
+class WorkspaceMemoryEvidenceAskView(APIView):
+    """POST /api/v1/workspaces/<uuid:workspace_id>/memory/evidence-ask/ (#2745).
+
+    Composed answer: memory.ask + memory.search + artifact.search + context graph.
+    Returns explicit evidence lists so "no evidence" is distinguishable.
+    """
+
+    @extend_schema(
+        tags=["memory"],
+        summary="Ask workspace memory with evidence citations",
+        request=MemoryAskRequestSerializer,
+        responses={200: MemoryEvidenceAnswerResponseSerializer},
+    )
+    def post(self, request: Request, workspace_id: UUID, *args: Any, **kwargs: Any) -> Response:
+        lang = detect_lang(request)
+        ctx = _auth_or_401(request, lang)
+        if isinstance(ctx, Response):
+            return ctx
+        try:
+            artifact_id = _parse_uuid_param(request.data.get("artifact_id"), "artifact_id")
+            from application.evidence_ask_service import compose_evidence_answer
+
+            payload = compose_evidence_answer(
+                ctx,
+                query=request.data.get("query"),
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+                reasoning_level=request.data.get("reasoning_level"),
+            )
+        except (PermissionDeniedError, NotFoundError, ValidationError) as exc:
+            return _memory_error_response(exc, lang)
+        return Response(payload)
 
 
 class MemoryEntryDetailView(APIView):

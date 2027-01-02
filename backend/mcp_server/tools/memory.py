@@ -247,6 +247,7 @@ class MemoryToolGroup(BaseToolGroup):
         "memory.digest": "_handle_digest",
         "memory.session_summaries": "_handle_session_summaries",
         "memory.ask": "_handle_ask",
+        "memory.evidence_ask": "_handle_evidence_ask",
         # Wave-7 memory-MCP stream (#1301/#1302/#1300).
         "memory.promote": "_handle_promote",
         "memory.remember_interaction": "_handle_remember_interaction",
@@ -416,6 +417,27 @@ class MemoryToolGroup(BaseToolGroup):
                         "question": "Why do we prefer REST?",
                     },
                 ],
+            },
+        },
+        {
+            "name": "memory.evidence_ask",
+            "description": (
+                "Composed evidence answer: memory.ask + semantic artifact search "
+                "+ context graph. Returns answer, memory_entries, artifact_hits, "
+                "link_paths, context and explicit no_evidence."
+            ),
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "maxLength": 10000},
+                    "workspace_id": {"type": "string", "format": "uuid"},
+                    "artifact_id": {"type": "string", "format": "uuid"},
+                    "reasoning_level": {
+                        "type": "string",
+                        "enum": list(VALID_REASONING_LEVELS),
+                    },
+                },
+                "required": ["query", "workspace_id"],
             },
         },
         {
@@ -791,6 +813,28 @@ class MemoryToolGroup(BaseToolGroup):
                 auth_context, workspace_id=workspace_id, session_id=session_id
             )
         )
+
+    def _handle_evidence_ask(
+        self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str
+    ) -> ToolResult:
+        """Composed evidence answer (memory + search + context graph) (#2745)."""
+        query = require_param(params, "query")
+        workspace_id = require_param(params, "workspace_id")
+        artifact_id = optional_uuid(params, "artifact_id")
+        reasoning_level = params.get("reasoning_level")
+
+        def _call() -> dict[str, Any]:
+            from application.evidence_ask_service import compose_evidence_answer
+
+            return compose_evidence_answer(
+                auth_context,
+                query=query,
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+                reasoning_level=reasoning_level,
+            )
+
+        return self._service_call(_call)
 
     def _handle_ask(
         self, *, params: dict[str, Any], auth_context: AuthContext, api_key: str

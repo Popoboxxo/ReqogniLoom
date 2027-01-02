@@ -198,6 +198,35 @@ export interface MemoryAnswer {
   derivation_status?: MemoryDerivationStatus;
 }
 
+export interface MemoryEvidenceAnswer extends MemoryAnswer {
+  memory_entries?: MemoryEntry[];
+  artifact_ids?: string[];
+  artifact_hits?: Array<{
+    id: string;
+    artifact_type: string;
+    title: string;
+    relevance_score?: number;
+    status?: string;
+  }>;
+  link_paths?: Array<{
+    link_id: string;
+    source_id: string;
+    target_id: string;
+    link_type: string;
+    path: string[];
+  }>;
+  no_evidence?: boolean;
+  context?: Array<{
+    artifact_id: string;
+    upstream?: Array<{ artifact_id: string; title?: string; link_type?: string }>;
+    downstream?: Array<{ artifact_id: string; title?: string; link_type?: string }>;
+    semantic?: Array<{ artifact_id: string; title?: string }>;
+    open_risks?: unknown[];
+    open_issues?: unknown[];
+    stale?: boolean;
+  }>;
+}
+
 /** `GET /memory/me/` overview; `entries` only present with `include_entries`. */
 export interface MemorySelfOverview extends MemoryEnvelope {
   entry_count: number;
@@ -436,11 +465,44 @@ export const memoryApi = {
    * is the one surface where `degraded` must never be collapsed into "no
    * answer": check `degraded`/`detail` before trusting `answer`.
    */
+  sessionSummaries(
+    workspaceId: UUID,
+    sessionId: string
+  ): Promise<{
+    summaries: Array<{ kind: string; text: string; created_at: string | null }>;
+    backend: string;
+    degraded: boolean;
+    detail: string;
+  }> {
+    return apiClient.get(
+      `/workspaces/${workspaceId}/memory/sessions/${encodeURIComponent(sessionId)}/summaries/`
+    );
+  },
+
+  workspaceSessionSummaries(workspaceId: UUID): Promise<{
+    summaries: Array<{ kind: string; text: string; created_at: string | null }>;
+    backend: string;
+    degraded: boolean;
+    detail: string;
+  }> {
+    return apiClient.get(`/workspaces/${workspaceId}/memory/workspace-summaries/`);
+  },
+
   ask(workspaceId: UUID, query: MemoryAskQuery): Promise<MemoryAnswer> {
     const payload: MemoryAskPayload = { query: query.query };
     if (query.artifactId) payload.artifact_id = query.artifactId;
     if (query.reasoningLevel) payload.reasoning_level = query.reasoningLevel;
     return apiClient.post<MemoryAnswer>(`/workspaces/${workspaceId}/memory/ask/`, payload);
+  },
+
+  evidenceAsk(workspaceId: UUID, query: MemoryAskQuery): Promise<MemoryEvidenceAnswer> {
+    const payload: MemoryAskPayload = { query: query.query };
+    if (query.artifactId) payload.artifact_id = query.artifactId;
+    if (query.reasoningLevel) payload.reasoning_level = query.reasoningLevel;
+    return apiClient.post<MemoryEvidenceAnswer>(
+      `/workspaces/${workspaceId}/memory/evidence-ask/`,
+      payload
+    );
   },
 
   // -- entry detail ------------------------------------------------------

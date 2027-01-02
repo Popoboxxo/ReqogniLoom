@@ -1,0 +1,139 @@
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { searchApi, type SearchHit } from "../../api/search";
+import styles from "./SimilarRequirementsPanel.module.css";
+
+interface Props {
+  workspaceId?: string | null;
+  title: string;
+  description?: string;
+  artifactType?: string;
+}
+
+const ROUTES: Record<string, string> = {
+  ArchitectureElement: "/architecture",
+  Adr: "/adrs",
+  Risk: "/risks",
+  Issue: "/issues",
+  TestCase: "/testcases",
+  StakeholderNeed: "/needs",
+  Requirement: "/requirements",
+};
+
+function routeForHit(hit: SearchHit): string {
+  return `${ROUTES[hit.artifact_type] ?? "/requirements"}/${hit.id}`;
+}
+
+export function DuplicateCandidatesPanel({
+  workspaceId,
+  title,
+  description = "",
+  artifactType = "Requirement",
+}: Props): JSX.Element | null {
+  const { t } = useTranslation();
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [ignored, setIgnored] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [noReliable, setNoReliable] = useState(false);
+
+  useEffect(() => {
+    const q = `${title} ${description}`.trim();
+    if (!workspaceId || q.length < 4) {
+      setHits([]);
+      setNoReliable(false);
+      setSearched(false);
+      return;
+    }
+    setSearched(false);
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await searchApi.similar({
+          workspace_id: workspaceId,
+          title,
+          description,
+          artifact_type: artifactType,
+          limit: 5,
+          min_score: 0.6,
+        });
+        if (cancelled) return;
+        setHits(res.results ?? []);
+        setNoReliable(Boolean(res.no_reliable_match));
+        setSearched(true);
+      } catch {
+        if (!cancelled) {
+          setHits([]);
+          setNoReliable(false);
+          setSearched(true);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [workspaceId, title, description, artifactType]);
+
+  if (!workspaceId || `${title} ${description}`.trim().length < 4) return null;
+
+  const visibleHits = hits.filter((hit) => !ignored.has(hit.id));
+
+  return (
+    <section data-testid="duplicate-candidates-panel" className={styles.panel}>
+      <div className={styles.header}>
+        <h4 className={styles.heading}>{t("requirements.duplicates.heading")}</h4>
+        {loading && <span className={styles.mutedText}>{t("loading")}</span>}
+      </div>
+      {!loading && searched && visibleHits.length === 0 && (
+        <p data-testid="duplicate-candidates-empty" className={styles.mutedText}>
+          {noReliable
+            ? t("requirements.duplicates.noneReliable")
+            : t("requirements.duplicates.empty")}
+        </p>
+      )}
+      {visibleHits.length > 0 && (
+        <ul data-testid="duplicate-candidates-list" className={styles.results}>
+          {visibleHits.map((hit) => (
+            <li key={hit.id} className={styles.resultButton}>
+              <span className={styles.resultName}>{hit.title || hit.id}</span>
+              <span className={styles.resultMeta}>
+                {`${Math.round(hit.relevance_score * 100)}% · ${hit.artifact_type}${hit.status ? ` · ${hit.status}` : ""}`}
+              </span>
+              <span data-testid={`duplicate-actions-${hit.id}`}>
+                <a
+                  data-testid={`duplicate-link-${hit.id}`}
+                  href={routeForHit(hit)}
+                  className="btn-ghost"
+                  title={t("requirements.duplicates.actionLink")}
+                >
+                  {t("requirements.duplicates.actionLinkShort")}
+                </a>
+                <a
+                  data-testid={`duplicate-merge-${hit.id}`}
+                  href={routeForHit(hit)}
+                  className="btn-ghost"
+                  title={t("requirements.duplicates.actionMerge")}
+                >
+                  {t("requirements.duplicates.actionMergeShort")}
+                </a>
+                <button
+                  type="button"
+                  data-testid={`duplicate-ignore-${hit.id}`}
+                  className="btn-ghost"
+                  onClick={() => setIgnored((current) => new Set(current).add(hit.id))}
+                  title={t("requirements.duplicates.actionIgnore")}
+                >
+                  {t("requirements.duplicates.actionIgnoreShort")}
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

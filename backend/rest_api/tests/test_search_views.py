@@ -184,3 +184,33 @@ def test_out_of_range_min_score_returns_400() -> None:
         )
         assert response.status_code == 400, value
         service.search.assert_not_called()
+
+
+def test_search_similar_returns_candidates() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock, patch
+
+    from application.search_service import SearchHit, SearchResult
+
+    factory = APIRequestFactory()
+    req = factory.post(
+        "/api/v1/search/similar/",
+        {"workspace_id": str(uuid.uuid4()), "title": "Login form", "description": "User signs in"},
+        format="json",
+    )
+    req.auth_context = __import__("auth_tenancy.context", fromlist=["AuthContext"]).AuthContext(
+        user_id=uuid.uuid4(),
+        tenant_id=uuid.uuid4(),
+        active_roles=("admin",),
+        auth_method=__import__("auth_tenancy.context", fromlist=["AuthMethod"]).AuthMethod.BEARER_TOKEN,
+    )
+    service = MagicMock()
+    service.search.return_value = SearchResult(
+        results=[SearchHit(id="r1", artifact_type="Requirement", title="Req 1", description="", relevance_score=0.9, workspace_id="w1", status="draft")],
+        total_count=1, page=1, limit=5, query="login", mode_used="hybrid", no_reliable_match=False, min_score_applied=0.6,
+    )
+    with patch("rest_api.views_io.SearchService", return_value=service):
+        response = SearchViewSet.as_view({"post": "similar"})(req)
+    assert response.status_code == 200
+    assert response.data["no_reliable_match"] is False
+    assert response.data["results"][0]["id"] == "r1"

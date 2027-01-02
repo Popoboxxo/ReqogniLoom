@@ -505,6 +505,9 @@ describe("ArtifactForm error-to-field focus (#1087)", () => {
     await pressSave();
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    // Wait for the save's finally block to re-enable the form; asserting
+    // synchronously right after the onSave call raced that state update.
+    await waitFor(() => expect(title).toBeEnabled());
     // Every control is disabled while the save runs, and a real browser blurs
     // a disabled element (jsdom 31 implements the same focus fixup on its next
     // rendering update) - so focus may legitimately end on <body> instead of
