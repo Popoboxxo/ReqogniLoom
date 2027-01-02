@@ -714,13 +714,13 @@ class TraceLinkService(ServiceBase):
             capture_decision(
                 ctx,
                 workspace_id=ws_id,
-                artifact_id=source_id,
+                artifact_id=resolved_source,
                 artifact_type="TraceLink",
                 action="link_created",
                 title=link_type,
                 rationale="",
                 status="active",
-                extra=f"target={target_id};link_id={result.id}",
+                extra=f"target={resolved_target};link_id={result.id}",
             )
         except Exception:  # noqa: BLE001
             pass

@@ -431,27 +431,55 @@ class MemoryProjector:
             return None
 
     @staticmethod
+    def _artifact_exists(artifact_id: UUID) -> bool:
+        """Whether *artifact_id* is a real ``pl_artifact`` row right now.
+
+        Best-effort (no DB in unit tests -> False). Capture only attaches an
+        artifact-scoped memory entry to an id that actually exists; a producer
+        payload may carry a business-entity id under ``artifact_id`` or a
+        since-deleted row, and an invalid FK would otherwise surface later at
+        commit/teardown as a deferred constraint violation.
+        """
+        try:
+            from persistence.models import Artifact
+
+            return Artifact.objects.filter(id=artifact_id).exists()
+        except Exception:  # noqa: BLE001 - best-effort resolution
+            return False
+
+    @staticmethod
     def _resolve_capture_artifact_id(event: DomainEvent, payload: dict) -> UUID | None:
         """Resolve the backing Artifact UUID for *event*, best-effort.
 
         Payload ids win (``artifact_id`` then trace-link endpoints); otherwise
         the domain entity id is mapped to its backing ``Artifact`` row inside
-        the armed tenant context. Returns ``None`` when unknown -- the capture
-        then writes a workspace-scoped entry only.
+        the armed tenant context. Every candidate is validated against
+        ``pl_artifact`` (or resolved through the entity-backing registry first),
+        so capture never writes a dangling ``memory_entry.artifact_id``.
+        Returns ``None`` when unknown -- the capture then writes a
+        workspace-scoped entry only.
         """
+        candidates: list[UUID] = []
         for key in ("artifact_id", "source_artifact_id", "target_artifact_id"):
             resolved = _parse_uuid(payload.get(key))
             if resolved is not None:
-                return resolved
+                candidates.append(resolved)
         entity_id = _parse_uuid(getattr(event, "entity_id", None))
-        if entity_id is None:
-            return None
-        try:
-            from persistence.artifact_backing import resolve_backing_artifact_id
+        if entity_id is not None:
+            candidates.append(entity_id)
+        for candidate in candidates:
+            if MemoryProjector._artifact_exists(candidate):
+                return candidate
+        for candidate in candidates:
+            try:
+                from persistence.artifact_backing import resolve_backing_artifact_id
 
-            return resolve_backing_artifact_id(entity_id)
-        except Exception:  # noqa: BLE001 - best-effort resolution
-            return None
+                backing = resolve_backing_artifact_id(candidate)
+            except Exception:  # noqa: BLE001 - best-effort resolution
+                continue
+            if backing is not None and MemoryProjector._artifact_exists(backing):
+                return backing
+        return None
 
     @staticmethod
     def _describe_capture_event(

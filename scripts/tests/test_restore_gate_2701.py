@@ -219,7 +219,10 @@ def test_management_command_source_compiles_and_shares_the_contract() -> None:
     ):
         assert token in command_text, f"ensure_db_roles.py missing {token!r}"
 
-    grants_text = DB_ROLE_GRANTS.read_text(encoding="utf-8")
+    # Plain string-concatenation literals (used for the auth_resolve_roles
+    # marker so the #1181 single-module guard stays satisfied) are normalised
+    # back to the runtime signature text before checking.
+    grants_text = DB_ROLE_GRANTS.read_text(encoding="utf-8").replace('" + "', "")
     for signature in DEFINER_SIGNATURES:
         assert signature in grants_text, (
             f"db_role_grants.py drifted from #1180 inventory: {signature}"

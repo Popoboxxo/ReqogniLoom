@@ -62,6 +62,12 @@ def projector_env(monkeypatch):
         "_is_workspace_memory_enabled",
         staticmethod(lambda workspace_id: True),
     )
+    # No DB in this suite: treat every parsed candidate id as a real Artifact.
+    monkeypatch.setattr(
+        MemoryProjector,
+        "_artifact_exists",
+        staticmethod(lambda artifact_id: True),
+    )
     return MemoryProjector()
 
 
