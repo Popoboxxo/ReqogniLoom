@@ -34,6 +34,7 @@ import { isOutdatedState } from "../../utils/outdatedStates";
 // frontend/src/components/shared/FieldHints.module.css header comment) —
 // keeping them in one shared place instead of duplicating them per component.
 import fieldHints from "../shared/FieldHints.module.css";
+import { DuplicateCandidatesPanel } from "../RequirementEditors/DuplicateCandidatesPanel";
 import styles from "./NeedList.module.css";
 
 interface NeedListProps {
@@ -345,6 +346,12 @@ export function NeedList({
                 </FormField>
               </>
             )}
+            <DuplicateCandidatesPanel
+              workspaceId={workspaceId ?? null}
+              title={newTitle || ""}
+              description={newDescription || ""}
+              artifactType="StakeholderNeed"
+            />
             {setNewCategory && (
               <>
                 <FormField

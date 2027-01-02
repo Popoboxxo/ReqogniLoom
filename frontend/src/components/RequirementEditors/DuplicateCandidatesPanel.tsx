@@ -41,6 +41,8 @@ export function DuplicateCandidatesPanel({
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [noReliable, setNoReliable] = useState(false);
+  const [error, setError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     const q = `${title} ${description}`.trim();
@@ -48,9 +50,11 @@ export function DuplicateCandidatesPanel({
       setHits([]);
       setNoReliable(false);
       setSearched(false);
+      setError(false);
       return;
     }
     setSearched(false);
+    setError(false);
     let cancelled = false;
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -70,11 +74,13 @@ export function DuplicateCandidatesPanel({
         setHits(res.results ?? []);
         setNoReliable(Boolean(res.no_reliable_match));
         setSearched(true);
+        setError(false);
       } catch {
         if (!cancelled) {
           setHits([]);
           setNoReliable(false);
           setSearched(true);
+          setError(true);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -84,7 +90,7 @@ export function DuplicateCandidatesPanel({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [workspaceId, title, description, artifactType, artifactId, excludeArtifactId]);
+  }, [workspaceId, title, description, artifactType, artifactId, excludeArtifactId, reloadNonce]);
 
   if (!workspaceId || `${title} ${description}`.trim().length < 4) return null;
 
@@ -104,7 +110,20 @@ export function DuplicateCandidatesPanel({
           {t("requirements.duplicates.possibleDuplicate")}
         </p>
       )}
-      {!loading && searched && visibleHits.length === 0 && (
+      {!loading && error && (
+        <p data-testid="duplicate-candidates-error" className={styles.mutedText} role="status">
+          {t("requirements.duplicates.loadError")}{" "}
+          <button
+            type="button"
+            data-testid="duplicate-candidates-retry"
+            className="btn-ghost"
+            onClick={() => setReloadNonce((n) => n + 1)}
+          >
+            {t("common.retry", "Retry")}
+          </button>
+        </p>
+      )}
+      {!loading && !error && searched && visibleHits.length === 0 && (
         <p data-testid="duplicate-candidates-empty" className={styles.mutedText}>
           {noReliable
             ? t("requirements.duplicates.noneReliable")

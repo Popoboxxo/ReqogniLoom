@@ -104,6 +104,9 @@ _MANIFEST_ACCEPT = ", ".join(
     )
 )
 
+#: OCI label that carries the release version stamped into the image (#2707).
+VERSION_LABEL = "org.opencontainers.image.version"
+
 
 class RegistryError(RuntimeError):
     """Base class for registry lookups that did not produce a digest."""
@@ -360,6 +363,36 @@ def verify_registry(
                     f"{pin.image}: pinned digest {pin.digest}, but the manifest "
                     f"of tag {pin.tag} is {actual}"
                 )
+            # #2707: the digest may exist but the image inside may self-report the
+            # wrong release version (beta.16 tag shipped a beta.15 image). Verify
+            # the OCI version label of the pinned digest when the registry supports
+            # config-label inspection.
+            config_labels = getattr(registry, "config_labels", None)
+            if callable(config_labels):
+                try:
+                    labels = config_labels(f"{pin.repo}@{pin.digest}")
+                except NotImplementedError:
+                    labels = None  # registry does not support label inspection
+                except TagNotFound as exc:
+                    problems.append(
+                        f"{pin.repo}@{pin.digest}: pinned digest not found on {_GHCR} ({exc})"
+                    )
+                    labels = None
+                except RegistryUnavailable as exc:
+                    msg = f"{pin.repo}@{pin.digest}: cannot read image config labels ({exc})"
+                    if strict:
+                        problems.append(msg)
+                    else:
+                        logger.warning("%s; skipping label check", msg)
+                    labels = None
+                if isinstance(labels, dict):
+                    actual_version = labels.get(VERSION_LABEL)
+                    if actual_version != pin.tag:
+                        problems.append(
+                            f"{pin.repo}@{pin.digest}: image label {VERSION_LABEL}="
+                            f"{actual_version!r}, expected {pin.tag!r} — the pinned "
+                            f"digest self-reports a different release version (#2707)"
+                        )
 
     unpublished = record.get("unpublished_version")
     if isinstance(unpublished, str) and unpublished:
@@ -393,9 +426,17 @@ def verify_registry(
 
 
 class ManifestRegistry:
-    """The one method :func:`verify_registry` needs (the unit-test seam)."""
+    """The unit-test seam for :func:`verify_registry`.
+
+    ``manifest_digest`` is required. ``config_labels`` is optional (#2707): when
+    present, :func:`verify_registry` also asserts the pinned digest's
+    ``org.opencontainers.image.version`` label matches the release tag.
+    """
 
     def manifest_digest(self, image: str) -> str:  # pragma: no cover - protocol
+        raise NotImplementedError
+
+    def config_labels(self, image_ref: str) -> dict[str, str]:  # pragma: no cover - protocol
         raise NotImplementedError
 
 
@@ -450,6 +491,21 @@ class GhcrRegistry(ManifestRegistry):
             raise RegistryUnavailable("pull token response carried no token")
         return token_value
 
+    def _get_json(self, url: str, token: str, accept: str | None = None) -> object:
+        request = urllib.request.Request(url)
+        request.add_header("Authorization", f"Bearer {token}")
+        if accept:
+            request.add_header("Accept", accept)
+        try:
+            with self._opener(request, timeout=self._timeout) as response:
+                return json.loads(response.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                raise TagNotFound(f"{url}: manifest unknown") from exc
+            raise RegistryUnavailable(f"HTTP {exc.code} for {url}") from exc
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            raise RegistryUnavailable(str(exc)) from exc
+
     def manifest_digest(self, image: str) -> str:
         """Return the manifest digest ``image`` (``repo:tag``) resolves to."""
         if "://" in image:
@@ -478,6 +534,65 @@ class GhcrRegistry(ManifestRegistry):
                 f"{image}: response carried no Docker-Content-Digest header"
             )
         return digest
+
+    def config_labels(self, image_ref: str) -> dict[str, str]:
+        """Return OCI image config labels for *image_ref* (``repo:tag`` or ``repo@digest``).
+
+        Follows manifest lists/indexes to a linux/amd64 image manifest, then reads
+        the config blob. Used by the #2707 version/digest consistency guard.
+        """
+        if "://" in image_ref:
+            raise ValueError(f"expected repo ref, got {image_ref!r}")
+        if "@sha256:" in image_ref:
+            repository, ref = image_ref.split("@", 1)
+        else:
+            repository, _, ref = image_ref.rpartition(":")
+            if not repository or not ref:
+                raise ValueError(f"expected repo:tag or repo@digest, got {image_ref!r}")
+        repository_path = repository.split(f"{_GHCR}/", 1)[-1]
+        token = self._pull_token(repository_path)
+
+        def _manifest(reference: str) -> dict:
+            payload = self._get_json(
+                f"https://{_GHCR}/v2/{repository_path}/manifests/{reference}",
+                token,
+                _MANIFEST_ACCEPT,
+            )
+            if not isinstance(payload, dict):
+                raise RegistryUnavailable(f"{image_ref}: manifest is not a JSON object")
+            return payload
+
+        manifest = _manifest(ref)
+        manifests = manifest.get("manifests")
+        if isinstance(manifests, list):
+            chosen = None
+            for entry in manifests:
+                if not isinstance(entry, dict):
+                    continue
+                platform = entry.get("platform") or {}
+                if platform.get("os") == "linux" and platform.get("architecture") == "amd64":
+                    chosen = entry
+                    break
+            if chosen is None:
+                chosen = next((e for e in manifests if isinstance(e, dict) and e.get("digest")), None)
+            if not isinstance(chosen, dict) or not isinstance(chosen.get("digest"), str):
+                raise RegistryUnavailable(f"{image_ref}: manifest list has no selectable entry")
+            manifest = _manifest(chosen["digest"])
+
+        config_desc = manifest.get("config")
+        if not isinstance(config_desc, dict) or not isinstance(config_desc.get("digest"), str):
+            raise RegistryUnavailable(f"{image_ref}: manifest has no config digest")
+        config = self._get_json(
+            f"https://{_GHCR}/v2/{repository_path}/blobs/{config_desc['digest']}",
+            token,
+        )
+        if not isinstance(config, dict):
+            raise RegistryUnavailable(f"{image_ref}: config blob is not a JSON object")
+        cfg = config.get("config")
+        labels = cfg.get("Labels") if isinstance(cfg, dict) else None
+        if not isinstance(labels, dict):
+            return {}
+        return {str(k): str(v) for k, v in labels.items() if isinstance(k, str) and isinstance(v, str)}
 
 
 def check(

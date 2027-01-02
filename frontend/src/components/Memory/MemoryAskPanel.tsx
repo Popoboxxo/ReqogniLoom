@@ -195,6 +195,15 @@ export function MemoryAskPanel({
             </p>
           )}
 
+          {typeof answer.confidence === "number" && (
+            <p data-testid={`${testIdPrefix}-confidence`} className={styles.detail}>
+              {t("memory.ask.confidence", {
+                value: Math.round(answer.confidence * 100),
+                defaultValue: "Konfidenz: {{value}}%",
+              })}
+            </p>
+          )}
+
           {answer.no_evidence && (
             <InlineAlert
               tone="empty"
@@ -203,6 +212,19 @@ export function MemoryAskPanel({
             >
               {t("memory.ask.noEvidence", {
                 defaultValue: "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace).",
+              })}
+            </InlineAlert>
+          )}
+
+          {!answer.no_evidence && answer.no_reliable_evidence && (
+            <InlineAlert
+              tone="degraded"
+              testId={`${testIdPrefix}-no-reliable-evidence`}
+              className={styles.degraded}
+            >
+              {t("memory.ask.noReliableEvidence", {
+                defaultValue:
+                  "Keine belastbare Evidenz: vorhandene Hinweise liegen unter dem Vertrauensschwellenwert.",
               })}
             </InlineAlert>
           )}

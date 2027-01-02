@@ -27,7 +27,14 @@ vi.mock("../../api/interviews", () => ({
   interviewSessionId: (state: { id?: string; session_id?: string }): string | undefined =>
     state.id ?? state.session_id,
 }));
+vi.mock("../../api/memory", () => ({
+  memoryApi: {
+    sessionSummaries: vi.fn().mockResolvedValue({ summaries: [], backend: "pgvector", degraded: false, detail: "" }),
+    workspaceSessionSummaries: vi.fn().mockResolvedValue({ summaries: [], backend: "pgvector", degraded: false, detail: "" }),
+  },
+}));
 import { interviewsApi } from "../../api/interviews";
+import { memoryApi } from "../../api/memory";
 
 // F2: the pane consumes interview.multi.* keys (placeholder, send label,
 // badge title), so resolve keys against de.json like specs asserting German
@@ -120,6 +127,28 @@ describe("InterviewChatPane", () => {
     renderPane(<InterviewChatPane interview={interview} onStateChange={vi.fn()} />);
 
     expect(screen.queryByTestId("interview-earlier-summary")).not.toBeInTheDocument();
+  });
+
+  it("#2749 shows workspace session summary as resume context when no transcript summary exists", async () => {
+    vi.mocked(memoryApi.sessionSummaries).mockResolvedValue({
+      summaries: [],
+      backend: "pgvector",
+      degraded: false,
+      detail: "",
+    } as never);
+    vi.mocked(memoryApi.workspaceSessionSummaries).mockResolvedValue({
+      summaries: [{ kind: "short", text: "User was drafting login requirement.", created_at: "2026-05-20T10:00:00Z" }],
+      backend: "honcho",
+      degraded: false,
+      detail: "",
+    } as never);
+    const interview = makeInterview({ transcript: [] });
+    renderPane(
+      <InterviewChatPane interview={interview} onStateChange={vi.fn()} workspaceId="ws-1" />
+    );
+
+    expect(await screen.findByTestId("interview-session-summary")).toBeInTheDocument();
+    expect(screen.getByText("User was drafting login requirement.")).toBeInTheDocument();
   });
 
   it("sends a message and calls onStateChange with the refreshed state", async () => {

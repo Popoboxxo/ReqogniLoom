@@ -8,8 +8,11 @@ it keeps the original content-hash key for existing callers.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
+
+logger = logging.getLogger(__name__)
 
 def _uid(ctx: Any) -> UUID | None:
     uid = getattr(ctx, "user_id", None)
@@ -37,7 +40,15 @@ def _already_captured(ctx: Any, event_id: UUID, *, scope: str, workspace_id: Any
         else:
             qs = qs.filter(workspace_id=workspace_id)
         return qs.exists()
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "memory_capture_already_captured_failed scope=%s workspace_id=%s artifact_id=%s error=%s",
+            scope,
+            workspace_id,
+            artifact_id,
+            type(exc).__name__,
+            exc_info=True,
+        )
         return False
 
 
@@ -104,5 +115,14 @@ def capture_decision(
                 change_reason=f"auto-capture {action}",
                 artifact_workspace_id=workspace_id if scope == "artifact" else None,
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "memory_capture_write_failed action=%s scope=%s workspace_id=%s artifact_id=%s error=%s",
+                action,
+                scope,
+                workspace_id,
+                artifact_id,
+                type(exc).__name__,
+                exc_info=True,
+            )
             continue

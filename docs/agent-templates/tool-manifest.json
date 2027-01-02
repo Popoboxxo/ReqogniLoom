@@ -6603,7 +6603,7 @@
       "name": "memory.evidence_ask",
       "prefix": "memory",
       "is_write": true,
-      "description": "Composed evidence answer: memory.ask + semantic artifact search + context graph. Returns answer, memory_entries, artifact_hits, link_paths, context and explicit no_evidence. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "Composed evidence answer: memory.ask + semantic artifact search + context graph. Returns answer, memory_entries, artifact_hits, link_paths, context, explicit no_evidence/no_reliable_evidence and deterministic confidence (0..1, #2737). Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {

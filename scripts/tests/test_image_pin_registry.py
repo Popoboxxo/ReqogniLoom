@@ -364,3 +364,54 @@ def test_main_offline_passes_on_this_checkout(capsys: pytest.CaptureFixture[str]
 
 def test_check_without_a_registry_skips_the_network_half() -> None:
     assert registry_gate.check(registry=None) == []
+
+
+# ---------------------------------------------------------------------------
+# #2707: version label mismatch (digest exists but image self-reports wrong version)
+# ---------------------------------------------------------------------------
+
+
+class FakeRegistryWithLabels(registry_gate.ManifestRegistry):
+    """Registry double that also exposes OCI config labels."""
+
+    def __init__(self, digests: dict[str, str], labels: dict[str, dict[str, str]] | None = None):
+        self._digests = digests
+        self._labels = labels or {}
+
+    def manifest_digest(self, image: str) -> str:
+        try:
+            return self._digests[image]
+        except KeyError:
+            raise registry_gate.TagNotFound(f"{image}: manifest unknown") from None
+
+    def config_labels(self, image_ref: str) -> dict[str, str]:
+        return dict(self._labels.get(image_ref, {}))
+
+
+def test_version_label_mismatch_is_reported() -> None:
+    """#2707: pinned digest exists but reports wrong org.opencontainers.image.version."""
+    digests = _published_digests()
+    labels = {}
+    for pin in PINS.values():
+        # Simulate the beta.16 bug: digest exists, manifest matches, but label says beta.15.
+        labels[f"{pin.repo}@{RECORD['images'][pin.name]}"] = {
+            registry_gate.VERSION_LABEL: "1.9.0-beta.15",
+        }
+    problems = registry_gate.verify_registry(PINS, RECORD, FakeRegistryWithLabels(digests, labels))
+    assert problems
+    assert any("self-reports a different release version" in p for p in problems)
+    assert any("1.9.0-beta.15" in p for p in problems)
+
+
+def test_version_label_match_passes() -> None:
+    digests = _published_digests()
+    labels = {
+        f"{pin.repo}@{RECORD['images'][pin.name]}": {registry_gate.VERSION_LABEL: RECORD["version"]}
+        for pin in PINS.values()
+    }
+    assert registry_gate.verify_registry(PINS, RECORD, FakeRegistryWithLabels(digests, labels)) == []
+
+
+def test_version_label_check_skipped_when_registry_has_no_label_support() -> None:
+    """Backward compat: existing manifest-only fakes do not trigger label checks."""
+    assert registry_gate.verify_registry(PINS, RECORD, FakeRegistry(_published_digests())) == []

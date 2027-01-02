@@ -116,4 +116,34 @@ describe("DuplicateCandidatesPanel", () => {
       })
     );
   });
+
+  it("shows explicit error state on API failure and retries", async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchApi.similar).mockRejectedValueOnce(new Error("boom"));
+    renderPanel(
+      <DuplicateCandidatesPanel
+        workspaceId="ws-1"
+        title="Login requirement"
+        description="User logs in"
+      />
+    );
+
+    expect(await screen.findByTestId("duplicate-candidates-error")).toHaveTextContent(
+      "requirements.duplicates.loadError"
+    );
+    expect(screen.queryByTestId("duplicate-candidates-empty")).not.toBeInTheDocument();
+
+    vi.mocked(searchApi.similar).mockResolvedValueOnce({
+      results: [hit],
+      total_count: 1,
+      page: 1,
+      limit: 5,
+      query: "Login",
+      no_reliable_match: false,
+    });
+    await user.click(screen.getByTestId("duplicate-candidates-retry"));
+
+    expect(await screen.findByTestId("duplicate-candidates-list")).toBeInTheDocument();
+    expect(screen.queryByTestId("duplicate-candidates-error")).not.toBeInTheDocument();
+  });
 });

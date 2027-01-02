@@ -118,6 +118,7 @@ const NAV_ITEMS: NavItem[] = [
   // workspace member (no preset/role gate); server-side RBAC still applies per
   // scope inside the page.
   { path: "/memory", labelKey: "nav.memory", feature: "dashboard", group: "overview" },
+  { path: "/observability", labelKey: "nav.observability", feature: "dashboard", group: "overview" },
   // Always visible (like glossary/workflows/audit below) — the interview flow
   // itself is the entry point for brainstorming any artifact type, so it must
   // not disappear behind a preset that hides one of its target types.

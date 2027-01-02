@@ -450,4 +450,52 @@ describe("GlobalSearch (#2103)", () => {
     expect(results).toHaveLength(1);
     expect(results[0]).toHaveTextContent("Begrüßung doppelt");
   });
+
+  it("#2750 shows no-reliable-match state and allows showing all results", async () => {
+    vi.mocked(searchApi.search)
+      .mockResolvedValueOnce(
+        response({
+          results: [],
+          total_count: 0,
+          no_reliable_match: true,
+          min_score_applied: 0.4,
+          partial_index: false,
+        })
+      )
+      .mockResolvedValueOnce(
+        response({
+          results: [hit("r1", "Weak hit", 0.02)],
+          total_count: 1,
+          no_reliable_match: false,
+          min_score_applied: 0,
+        })
+      );
+    renderSearch();
+
+    await typeQuery("zzzzqqqq");
+    expect(await screen.findByTestId("global-search-empty")).toBeInTheDocument();
+    const showAll = await screen.findByTestId("global-search-show-all");
+    fireEvent.click(showAll);
+
+    expect(await screen.findByText("Weak hit")).toBeInTheDocument();
+    expect(searchApi.search).toHaveBeenLastCalledWith("zzzzqqqq", "ws-1", {
+      limit: 10,
+      minScore: 0,
+    });
+  });
+
+  it("#2750 shows partial-index coverage warning", async () => {
+    vi.mocked(searchApi.search).mockResolvedValue(
+      response({
+        results: [hit("r1", "Hit")],
+        total_count: 1,
+        partial_index: true,
+      })
+    );
+    renderSearch();
+
+    await typeQuery("login");
+    expect(await screen.findByTestId("global-search-result")).toBeInTheDocument();
+    expect(screen.getByTestId("global-search-partial-index")).toBeInTheDocument();
+  });
 });

@@ -50,6 +50,11 @@ jobs:
         with:
           fetch-depth: 0  # Full history needed for git merge-base
 
+      - name: Release consistency guard (#2707)
+        # Static check: VERSION / compose default tags / first-party-release.json /
+        # .env.example must agree so a release cannot ship a version/digest mismatch.
+        run: python3 scripts/check_release_consistency.py
+
       - name: Determine deployed URL
         id: url
         env:

@@ -728,7 +728,11 @@ class MemoryProjectionResponseSerializer(MemoryEnvelopeSerializer):
     mirror_derived = serializers.BooleanField(required=False)
 
 class MemoryEvidenceAnswerResponseSerializer(serializers.Serializer):
-    """``POST /workspaces/{id}/memory/evidence-ask/`` — composed answer (#2745)."""
+    """``POST /workspaces/{id}/memory/evidence-ask/`` — composed answer (#2745, #2737).
+
+    #2737 adds deterministic evidence confidence so clients can distinguish
+    "no evidence at all" from "evidence exists but is too weak to trust".
+    """
 
     answer = serializers.CharField(allow_blank=True)
     generated_at = serializers.DateTimeField()
@@ -741,3 +745,5 @@ class MemoryEvidenceAnswerResponseSerializer(serializers.Serializer):
     link_paths = serializers.ListField(child=serializers.DictField(), default=list)
     context = serializers.ListField(child=serializers.DictField(), default=list)
     no_evidence = serializers.BooleanField()
+    confidence = serializers.FloatField(min_value=0.0, max_value=1.0)
+    no_reliable_evidence = serializers.BooleanField()

@@ -1,8 +1,21 @@
-"""Composed evidence answer: memory + artifact search + context graph (#2745)."""
+"""Composed evidence answer: memory + artifact search + context graph (#2745).
+
+#2737 adds deterministic evidence confidence:
+- confidence is in [0, 1], 0.0 when there is no evidence at all.
+- no_evidence keeps the #2745 meaning: no memory entries, no artifact hits,
+  no link paths.
+- no_reliable_evidence is true when there is no evidence OR confidence is below
+  EVIDENCE_CONFIDENCE_THRESHOLD (weak evidence only).
+"""
 from __future__ import annotations
 
 from typing import Any
 from uuid import UUID
+
+# Confidence threshold for #2737: below this, evidence exists but is too weak to
+# be presented as reliable. 0.45 keeps a single unscored memory hit (presence
+# baseline 0.35) below the line while accepting a solid artifact match (>=0.45).
+EVIDENCE_CONFIDENCE_THRESHOLD = 0.45
 
 
 def _as_dict(node: Any) -> dict[str, Any]:
@@ -111,6 +124,10 @@ def compose_evidence_answer(
             degraded_reasons.append(f"context:{exc.__class__.__name__}")
 
     memory_items = memory_hits.get("items", []) if isinstance(memory_hits, dict) else []
+    confidence = _compute_evidence_confidence(
+        memory_items=memory_items, artifact_hits=artifact_hits
+    )
+    no_evidence = not memory_items and not artifact_hits and not link_paths
     return {
         "answer": answer.text,
         "generated_at": answer.generated_at.isoformat(),
@@ -122,5 +139,53 @@ def compose_evidence_answer(
         "artifact_hits": artifact_hits,
         "link_paths": link_paths,
         "context": context_items,
-        "no_evidence": not memory_items and not artifact_hits and not link_paths,
+        "no_evidence": no_evidence,
+        "confidence": confidence,
+        "no_reliable_evidence": no_evidence or confidence < EVIDENCE_CONFIDENCE_THRESHOLD,
     }
+
+
+def _clamp01(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number:  # NaN
+        return 0.0
+    return max(0.0, min(1.0, number))
+
+
+def _compute_evidence_confidence(
+    *, memory_items: list[dict[str, Any]], artifact_hits: list[dict[str, Any]]
+) -> float:
+    """Deterministic confidence in [0, 1] from top memory/artifact evidence.
+
+    Formula (#2737):
+    - 0.0 when there is no evidence at all.
+    - top_artifact = max(relevance_score) over artifact_hits, clamped to [0, 1].
+    - top_memory = max(explicit score/confidence/similarity) over memory hits,
+      clamped to [0, 1]. When memory hits exist but expose no numeric score, use
+      a conservative presence baseline of 0.35 (evidence exists, strength unknown).
+    - confidence = round(min(1.0, max(top_artifact, top_memory)), 3)
+
+    Only returned evidence is considered (not LLM answer text).
+    """
+    if not memory_items and not artifact_hits:
+        return 0.0
+
+    top_artifact = max(
+        (_clamp01(hit.get("relevance_score")) for hit in artifact_hits),
+        default=0.0,
+    )
+
+    memory_scores: list[float] = []
+    for item in memory_items:
+        if not isinstance(item, dict):
+            continue
+        for key in ("score", "confidence", "similarity", "relevance_score"):
+            if key in item and item[key] is not None:
+                memory_scores.append(_clamp01(item[key]))
+                break
+    top_memory = max(memory_scores, default=0.35 if memory_items else 0.0)
+
+    return round(min(1.0, max(top_artifact, top_memory)), 3)

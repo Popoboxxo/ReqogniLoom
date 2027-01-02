@@ -216,6 +216,10 @@ export interface MemoryEvidenceAnswer extends MemoryAnswer {
     path: string[];
   }>;
   no_evidence?: boolean;
+  /** Deterministic 0..1 confidence from top memory/artifact evidence (#2737). */
+  confidence?: number;
+  /** True when no evidence exists or evidence is below reliability threshold (#2737). */
+  no_reliable_evidence?: boolean;
   context?: Array<{
     artifact_id: string;
     upstream?: Array<{ artifact_id: string; title?: string; link_type?: string }>;

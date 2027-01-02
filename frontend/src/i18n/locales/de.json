@@ -100,6 +100,7 @@
     "impact": "Auswirkungsanalyse",
     "metrics": "SE-Metriken",
     "memory": "Gedächtnis",
+    "observability": "Beobachtbarkeit",
     "audit": "SE-Auditor",
     "adrs": "ADRs",
     "risks": "Risiken",
@@ -2629,6 +2630,8 @@
       "generatedAt": "Erzeugt: {{date}}",
       "derivation": "Herleitung: {{status}}",
       "noEvidence": "Keine belastbaren Evidenzen gefunden (Memory/Suche/Trace).",
+      "noReliableEvidence": "Keine belastbare Evidenz: vorhandene Hinweise liegen unter dem Vertrauensschwellenwert.",
+      "confidence": "Konfidenz: {{value}}%",
       "evidenceArtifacts": "Artefakte",
       "evidenceMemory": "Memory",
       "evidenceLinks": "Trace-Pfade",
@@ -2712,6 +2715,81 @@
       "itemCount": "{{n}} Artefakte",
       "generatedAt": "Stand vom {{date}}",
       "staleBadge": "Veraltet"
+    }
+  },
+  "observability": {
+    "title": "Observability",
+    "subtitle": "Graph, Memory, Suche und Ableitung nachvollziehbar machen.",
+    "generatedAt": "Stand",
+    "stale": "Stale / unvollständig",
+    "fresh": "Aktuell",
+    "warnings": "Warnungen",
+    "tabs": "Observability-Ansichten",
+    "loadError": "Observability-Daten konnten nicht geladen werden.",
+    "partial": "Teilindex / stale",
+    "empty": "Keine Daten.",
+    "available": "Verfügbar",
+    "adminOnly": "Nur für System-Admins sichtbar",
+    "unavailable": "Nicht verfügbar",
+    "live": "Live-Abfrage",
+    "graphLoadError": "Graph-Daten konnten nicht geladen werden.",
+    "tab": {
+      "graph": "Graph",
+      "radar": "Radar",
+      "memory": "Memory",
+      "derivation": "Ableitung",
+      "search": "Suche",
+      "impact": "Impact"
+    },
+    "graph": {
+      "title": "Workspace-Wissensgraph",
+      "help": "Trace-Links (durchgezogen) und semantische/abgeleitete Kanten (gestrichelt) mit Konfidenz.",
+      "counts": "Kanten",
+      "filter": "Nach Label/Typ filtern",
+      "nodes": "Knoten",
+      "hardEdges": "Harte Trace-Links (durchgezogen)",
+      "softEdges": "Soft-/semantische Kanten (gestrichelt)"
+    },
+    "radar": {
+      "title": "Artefakt-Kontext-Radar",
+      "help": "Upstream/Downstream-Trace, semantische Nachbarn, offene Risiken/Issues.",
+      "searchError": "Suche fehlgeschlagen.",
+      "loadError": "Kontext konnte nicht geladen werden.",
+      "search": "Artefakt suchen...",
+      "results": "Treffer",
+      "select": "Treffer auswählen.",
+      "context": "Kontext",
+      "upstream": "Upstream",
+      "downstream": "Downstream",
+      "semantic": "Semantische Nachbarn",
+      "risksIssues": "Offene Risiken/Issues"
+    },
+    "memory": {
+      "title": "Memory-Zeitstrahl",
+      "help": "Workspace-Memory-Fakten über Zeit, inkl. Level/Status und Degraded-Markierung.",
+      "loadError": "Memory-Einträge konnten nicht geladen werden.",
+      "total": "Einträge"
+    },
+    "derivation": {
+      "title": "Ableitung / Queue-Board",
+      "help": "Queue-/Ableitungsstatus, Fehlerklassen, letzter Erfolg. Degraded/unsupported wird explizit angezeigt.",
+      "note": "Quelle: Memory-Ableitung/Index-Health (System-Admin-Endpunkt) über Workspace-Observability-Summary. Bei fehlender Berechtigung wird kein falscher Erfolg angezeigt."
+    },
+    "search": {
+      "title": "Search-Explain-Ansicht",
+      "help": "Score-Aufschlüsselung, Threshold, Partial-Index-/Degraded-Warnungen.",
+      "loadError": "Suche fehlgeschlagen.",
+      "placeholder": "Suchanfrage..."
+    },
+    "impact": {
+      "title": "Impact-Heatmap",
+      "help": "Änderungsradius über verlinkte Artefakte/Tests/Risiken (Trace-Impact).",
+      "searchError": "Suche fehlgeschlagen.",
+      "loadError": "Impact konnte nicht geladen werden.",
+      "note": "Semantische Nachbarn sind im Radar/Graph-Tab sichtbar; die Heatmap zeigt den harten Trace-Radius.",
+      "search": "Artefakt suchen...",
+      "radius": "Radius",
+      "nodes": "betroffene Knoten"
     }
   },
   "notifications": {
@@ -2860,6 +2938,7 @@
       "empty": "Keine ähnlichen Artefakte gefunden.",
       "noneReliable": "Keine zuverlässigen ähnlichen Treffer.",
       "possibleDuplicate": "Mögliches Duplikat erkannt. Prüfe die Kandidaten, bevor du ein neues Artefakt anlegst.",
+      "loadError": "Ähnliche Artefakte konnten nicht geladen werden.",
       "actionLink": "Verbinden / Öffnen",
       "actionLinkShort": "Verbinden",
       "actionMerge": "Zusammenführen: bestehendes Artefakt öffnen",

@@ -1129,6 +1129,22 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/artifacts/{artifact_id}/context/",
+      "operationId": "artifacts_context_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/artifacts/{artifact_id}/memory/",
       "operationId": "artifacts_memory_retrieve",
       "requestContentTypes": [],
@@ -11696,6 +11712,22 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/workspaces/{workspace_id}/context-graph/edges/",
+      "operationId": "workspaces_context_graph_edges_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/workspaces/{workspace_id}/create-form-config/",
       "operationId": "workspaces_create_form_config_retrieve",
       "requestContentTypes": [],
@@ -12041,6 +12073,22 @@
       "method": "get",
       "path": "/api/v1/workspaces/{workspace_id}/memory/workspace-summaries/",
       "operationId": "workspaces_memory_workspace_summaries_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
+      "path": "/api/v1/workspaces/{workspace_id}/observability/",
+      "operationId": "workspaces_observability_retrieve",
       "requestContentTypes": [],
       "responseCodes": [
         "200",

@@ -454,6 +454,7 @@ def transition(
                 workspace_id=workspace_uuid,
                 previous_state=outcome.previous_state,
                 new_state=outcome.new_state,
+                change_reason=change_reason,
             )
 
             # Menschen-im-System spec §5.1: the single seam for
@@ -479,27 +480,58 @@ def transition(
                 art_id = _artifact_id_for(item_id_uuid, item_type)
                 if art_id:
                     alternatives = ""
+                    title = ""
                     try:
                         from persistence.models import Artifact
                         art = Artifact.objects.filter(id=art_id).only("custom_fields").first()
                         if art is not None:
                             alternatives = str((art.custom_fields or {}).get("alternatives") or "")
-                    except Exception:  # noqa: BLE001
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "memory_capture_transition_alt_lookup_failed workspace_id=%s artifact_id=%s action=transition error=%s",
+                            workspace_uuid,
+                            art_id,
+                            type(exc).__name__,
+                            exc_info=True,
+                        )
                         alternatives = ""
+                    try:
+                        model = model_for(item_type)
+                        entity = model.objects.filter(pk=item_id_uuid).first()
+                        if entity is not None:
+                            title = str(getattr(entity, "title", "") or getattr(entity, "term", "") or "")
+                            entity_alt = getattr(entity, "alternatives", None)
+                            if entity_alt and not alternatives:
+                                alternatives = str(entity_alt)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "memory_capture_transition_entity_lookup_failed workspace_id=%s artifact_id=%s action=transition error=%s",
+                            workspace_uuid,
+                            art_id,
+                            type(exc).__name__,
+                            exc_info=True,
+                        )
                     capture_decision(
                         ctx,
                         workspace_id=workspace_uuid,
                         artifact_id=art_id,
                         artifact_type=item_type,
                         action="transition",
-                        title="",
+                        title=title,
                         rationale=change_reason or "",
                         status=str(outcome.new_state),
                         alternatives=alternatives,
                         extra=f"from={outcome.previous_state}",
                     )
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "memory_capture_transition_failed workspace_id=%s item_id=%s item_type=%s action=transition error=%s",
+                    workspace_uuid,
+                    item_id_uuid,
+                    item_type,
+                    type(exc).__name__,
+                    exc_info=True,
+                )
 
     return TransitionResult(
         item_id=item_id_uuid,
@@ -517,6 +549,7 @@ def _publish_transitioned_event(
     workspace_id: UUID,
     previous_state: str,
     new_state: str,
+    change_reason: str = "",
 ) -> None:
     """Publish ``WorkflowTransitioned`` inside the transition's transaction.
 
@@ -537,6 +570,7 @@ def _publish_transitioned_event(
             "workspace_id": str(workspace_id),
             "from_state": previous_state,
             "to_state": new_state,
+            "change_reason": change_reason or "",
         },
     )
 
@@ -818,6 +852,70 @@ def outdate(
             state.current_state,
             OUTDATED_STATUS,
         )
+
+        # #2743: capture rejection/outdate rationale into memory (best-effort).
+        # review.reject uses this escape hatch and passes the reason; without
+        # this capture the rationale/alternatives would be lost.
+        try:
+            from memory.capture import capture_decision
+
+            art_id = _artifact_id_for(item_id_uuid, item_type)
+            if art_id:
+                alternatives = ""
+                title = ""
+                try:
+                    from persistence.models import Artifact
+
+                    art = Artifact.objects.filter(id=art_id).only("custom_fields").first()
+                    if art is not None:
+                        alternatives = str((art.custom_fields or {}).get("alternatives") or "")
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "memory_capture_outdate_alt_lookup_failed workspace_id=%s artifact_id=%s action=outdated error=%s",
+                        workspace_uuid,
+                        art_id,
+                        type(exc).__name__,
+                        exc_info=True,
+                    )
+                    alternatives = ""
+                try:
+                    model = model_for(item_type)
+                    entity = model.objects.filter(pk=item_id_uuid).first()
+                    if entity is not None:
+                        title = str(getattr(entity, "title", "") or getattr(entity, "term", "") or "")
+                        # ADR stores alternatives as a field in some deployments; prefer explicit field.
+                        entity_alt = getattr(entity, "alternatives", None)
+                        if entity_alt and not alternatives:
+                            alternatives = str(entity_alt)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "memory_capture_outdate_entity_lookup_failed workspace_id=%s artifact_id=%s action=outdated error=%s",
+                        workspace_uuid,
+                        art_id,
+                        type(exc).__name__,
+                        exc_info=True,
+                    )
+                capture_decision(
+                    ctx,
+                    workspace_id=workspace_uuid,
+                    artifact_id=art_id,
+                    artifact_type=item_type,
+                    action="outdated",
+                    title=title,
+                    rationale=reason or "",
+                    status=OUTDATED_STATUS,
+                    alternatives=alternatives,
+                    extra=f"from={state.current_state}",
+                )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "memory_capture_outdate_failed workspace_id=%s item_id=%s item_type=%s action=outdated error=%s",
+                workspace_uuid,
+                item_id_uuid,
+                item_type,
+                type(exc).__name__,
+                exc_info=True,
+            )
 
     return TransitionResult(
         item_id=item_id_uuid,

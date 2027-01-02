@@ -414,6 +414,7 @@ export default function ArchitectureEditors(): JSX.Element {
           onSelectedParentIdChange={setSelectedParentId}
           parentOptions={parentOptions}
           isCreating={isCreating}
+          workspaceId={activeWorkspace?.id ?? null}
         />
       )}
 
