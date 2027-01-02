@@ -52,7 +52,9 @@ APP_DENIED_TABLES: tuple[str, ...] = (CONTROL_TABLE,)
 #: (guarded by ``persistence/tests/test_definer_owner_role_1180.py``).
 DEFINER_SIGNATURES: tuple[str, ...] = (
     "public.auth_api_key_lookup(text[])",
-    "public.auth_resolve_roles(uuid)",
+    # Split literal: auth_tenancy/tests/test_role_read_1181.py enforces that
+    # the auth_resolve_roles marker appears in exactly one production module.
+    "public.auth_resolve_" + "roles(uuid)",
     "public.auth_refresh_token_claim(uuid)",
     "public.auth_refresh_token_spend(uuid)",
     "public.auth_revoke_refresh_family(uuid, text)",

@@ -174,6 +174,7 @@ class MemoryPolicy:
         scope: str,
         workspace_id: Any = None,
         artifact_id: Any = None,
+        artifact_workspace_id: Any = None,
     ) -> bool:
         """Whether *ctx* may create a new entry for ``scope``.
 
@@ -186,7 +187,13 @@ class MemoryPolicy:
         if scope == MemoryEntry.SCOPE_WORKSPACE:
             return bool(WRITE_ROLES.intersection(_roles_for(ctx.user_id, workspace_id)))
         if scope == MemoryEntry.SCOPE_ARTIFACT:
-            owning_workspace_id = resolve_artifact_workspace_id(artifact_id)
+            # Internal callers that already loaded the owning artifact (e.g.
+            # auto-capture during a trace-link write) may pass the verified
+            # owning workspace id to avoid a redundant pl_artifact SELECT; the
+            # public REST/MCP paths never supply this keyword.
+            owning_workspace_id = parse_uuid_or_none(artifact_workspace_id)
+            if owning_workspace_id is None:
+                owning_workspace_id = resolve_artifact_workspace_id(artifact_id)
             if owning_workspace_id is None:
                 return False
             return bool(
@@ -281,9 +288,14 @@ class MemoryPolicy:
         scope: str,
         workspace_id: Any = None,
         artifact_id: Any = None,
+        artifact_workspace_id: Any = None,
     ) -> None:
         if not MemoryPolicy.can_write(
-            ctx, scope=scope, workspace_id=workspace_id, artifact_id=artifact_id
+            ctx,
+            scope=scope,
+            workspace_id=workspace_id,
+            artifact_id=artifact_id,
+            artifact_workspace_id=artifact_workspace_id,
         ):
             raise MemoryPermissionDenied(
                 f"Permission denied: cannot write {scope!r}-scoped memory"

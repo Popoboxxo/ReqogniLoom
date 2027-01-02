@@ -76,10 +76,10 @@ def test_redis_maxmemory_is_tunable_and_leaves_container_headroom(path: Path) ->
     command = " ".join(str(redis["command"]).split())
     env = redis.get("environment") or {}
 
-    # env-tunable with a safer default than the old hard 256mb.
-    assert "REDIS_MAXMEMORY:-192mb" in command
+    # env-tunable with a safer default than the old 192mb/256mb sizes (#2702).
+    assert "REDIS_MAXMEMORY:-512mb" in command
     assert "maxmemory 256mb" not in command
-    assert env.get("REDIS_MAXMEMORY") == "${REDIS_MAXMEMORY:-192mb}"
+    assert env.get("REDIS_MAXMEMORY") == "${REDIS_MAXMEMORY:-512mb}"
     # broker safety: writes must fail loudly rather than evicting queue keys.
     assert "--maxmemory-policy noeviction" in command
 

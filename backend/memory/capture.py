@@ -102,6 +102,7 @@ def capture_decision(
                 confidence=conf,
                 source_event_id=event_id,
                 change_reason=f"auto-capture {action}",
+                artifact_workspace_id=workspace_id if scope == "artifact" else None,
             )
         except Exception:  # noqa: BLE001
             continue

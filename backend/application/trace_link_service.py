@@ -706,10 +706,11 @@ class TraceLinkService(ServiceBase):
             recompute_requirement_levels([resolved_source])
         try:
             from memory.capture import capture_decision
+            from persistence.identifiers import parse_uuid_or_none
 
-            ws_id = getattr(ctx, "workspace_id", None) or getattr(
-                source_artifact, "workspace_id", None
-            )
+            ws_id = parse_uuid_or_none(
+                getattr(ctx, "workspace_id", None)
+            ) or getattr(source_artifact, "workspace_id", None)
             capture_decision(
                 ctx,
                 workspace_id=ws_id,
@@ -1042,7 +1043,9 @@ class TraceLinkService(ServiceBase):
             from memory.capture import capture_decision
             from persistence.models import Artifact
 
-            ws_id = getattr(ctx, "workspace_id", None)
+            from persistence.identifiers import parse_uuid_or_none
+
+            ws_id = parse_uuid_or_none(getattr(ctx, "workspace_id", None))
             if not ws_id:
                 ws_id = (
                     Artifact.objects.filter(id=link.source_id)
@@ -1471,7 +1474,11 @@ class TraceLinkService(ServiceBase):
             try:
                 from memory.capture import capture_decision
 
-                ws_id = getattr(ctx, "workspace_id", None) or row.get("source__workspace_id")
+                from persistence.identifiers import parse_uuid_or_none
+
+                ws_id = parse_uuid_or_none(
+                    getattr(ctx, "workspace_id", None)
+                ) or row.get("source__workspace_id")
                 capture_decision(
                     ctx,
                     workspace_id=ws_id,

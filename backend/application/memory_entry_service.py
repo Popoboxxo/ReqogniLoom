@@ -211,6 +211,7 @@ class MemoryEntryService(ServiceBase):
         confidence: float = 1.0,
         source_event_id: Any = None,
         change_reason: str | None = None,
+        artifact_workspace_id: Any = None,
     ) -> dict[str, Any]:
         """Create one memory entry for ``scope`` and return its view.
 
@@ -228,7 +229,11 @@ class MemoryEntryService(ServiceBase):
 
         with _tenant_context(ctx.tenant_id), transaction.atomic():
             MemoryPolicy.assert_can_write(
-                ctx, scope=scope, workspace_id=workspace_id, artifact_id=artifact_id
+                ctx,
+                scope=scope,
+                workspace_id=workspace_id,
+                artifact_id=artifact_id,
+                artifact_workspace_id=artifact_workspace_id,
             )
             check_write_rate_limit(ctx)
             backend = get_memory_backend()
