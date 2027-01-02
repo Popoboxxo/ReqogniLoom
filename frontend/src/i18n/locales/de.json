@@ -2623,7 +2623,29 @@
       "generatedAt": "Erzeugt: {{date}}",
       "derivation": "Herleitung: {{status}}"
     },
-    "searchIncludeDerived": "Ableitungen einbeziehen"
+    "searchIncludeDerived": "Ableitungen einbeziehen",
+    "searchNoReliableMatch": "Keine ausreichend relevanten Treffer.",
+    "searchPartialIndex": "Der Suchindex ist unvollständig — Treffer können fehlen.",
+    "sessionSummaries": {
+      "heading": "Session-Zusammenfassungen",
+      "placeholder": "Session-ID eingeben",
+      "load": "Laden",
+      "empty": "Noch keine Zusammenfassungen.",
+      "degraded": "Zusammenfassungen nicht verfügbar.",
+      "error": "Zusammenfassungen konnten nicht geladen werden.",
+      "kind": {
+        "short": "Kurz",
+        "long": "Lang"
+      }
+    },
+    "level": {
+      "explicit": "Explizit",
+      "deductive": "Abgeleitet (deduktiv)",
+      "inductive": "Abgeleitet (induktiv)",
+      "contradiction": "Widerspruch",
+      "derivedMessage": "Abgeleitet (Nachricht)",
+      "unknown": "Abgeleitet"
+    }
   },
   "comments": {
     "ariaLabel": "Kommentare",

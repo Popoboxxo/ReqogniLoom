@@ -20,6 +20,8 @@ from datetime import datetime
 from typing import Any, ClassVar, Literal, Union
 from uuid import UUID
 
+from memory.relevance import MEMORY_DEFAULT_MIN_SCORE
+
 
 #: Q1 preference key (global + workspace levels) holding the memory search
 #: relevance floor as a decimal string in ``[0, 1]`` (#2261). Registered in
@@ -30,7 +32,7 @@ SEARCH_MIN_SCORE_KEY = "memory.search.min_score"
 #: Cosine similarity of unrelated sentence embeddings clusters around zero, so
 #: a floor above it turns "the nearest ten rows, whatever they are" into an
 #: honest empty list. Configurable through :data:`SEARCH_MIN_SCORE_KEY`.
-DEFAULT_SEARCH_MIN_SCORE = 0.25
+DEFAULT_SEARCH_MIN_SCORE = MEMORY_DEFAULT_MIN_SCORE
 
 
 #: Identifier of a persisted memory entry, as issued by the *active* backend.
@@ -205,6 +207,10 @@ class MemoryEntryRef:
     #: foreign conclusion (memory.tasks' supersede branch keys off it), yet the
     #: search surface still needs a real relevance signal to apply a floor.
     score: float | None = None
+    #: #2736: Honcho conclusion level (``explicit``/``deductive``/``inductive``/
+    #: ``contradiction``) or ``derived_message`` for message-level recall.
+    #: ``None`` for backends that do not classify facts.
+    level: str | None = None
 
 
 def _score_from_distance(distance: float | None) -> float | None:

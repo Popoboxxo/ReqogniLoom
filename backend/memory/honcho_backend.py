@@ -2572,7 +2572,13 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
                 pending_indexes.append(len(data))
                 pending_texts.append(str(conclusion.content or ""))
             data.append(
-                {"conclusion": conclusion, "local": local, "distance": distance, "score": score}
+                {
+                    "conclusion": conclusion,
+                    "local": local,
+                    "distance": distance,
+                    "score": score,
+                    "level": str(getattr(conclusion, "level", "") or "") or None,
+                }
             )
 
         for index, vector in zip(
@@ -2588,7 +2594,10 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
             if local is not None:
                 refs.append(
                     _ref_from_entry(
-                        local, distance=item["distance"], score=item["score"]
+                        local,
+                        distance=item["distance"],
+                        score=item["score"],
+                        level=item.get("level"),
                     )
                 )
                 continue
@@ -2598,6 +2607,7 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
                     content=item["conclusion"].content,
                     scope=scope,
                     score=item["score"],
+                    level=item.get("level"),
                 )
             )
         return refs
@@ -2662,6 +2672,7 @@ class HonchoMemoryBackend(HonchoProviderHooksMixin, MemoryBackend):
                     score=_score_from_distance(
                         _cosine_distance(query_embedding, vector)
                     ),
+                    level="derived_message",
                 )
             )
         return refs

@@ -71,6 +71,8 @@ export interface MemoryEntry {
   source_session_id: string | null;
   confidence: number;
   language: string;
+  /** #2736: Honcho conclusion level (explicit/deductive/inductive/contradiction) */
+  memory_level?: string | null;
   created_at: string | null;
   superseded_by: string | null;
   backend: string;
@@ -94,6 +96,22 @@ export interface MemorySearchResult extends MemoryEnvelope {
   items: MemoryEntry[];
   query: string;
   scopes: MemoryScope[];
+  /** #2730: shared retrieval relevance contract. */
+  min_score_applied?: number;
+  no_reliable_match?: boolean;
+  partial_index?: boolean;
+  score_scale?: string;
+}
+
+export interface MemorySessionSummary {
+  kind: "short" | "long";
+  text: string;
+  created_at: string | null;
+}
+
+export interface MemorySessionSummaries extends MemoryEnvelope {
+  summaries: MemorySessionSummary[];
+  detail?: string;
 }
 
 /**
@@ -369,6 +387,16 @@ export const memoryApi = {
       source: query.source,
     });
     return apiClient.get<MemorySearchResult>(`/workspaces/${workspaceId}/memory/search/${qs}`);
+  },
+
+  /** GET /workspaces/{ws}/memory/sessions/{session_id}/summaries/ — session summaries. */
+  getWorkspaceSessionSummaries(
+    workspaceId: UUID,
+    sessionId: string
+  ): Promise<MemorySessionSummaries> {
+    return apiClient.get<MemorySessionSummaries>(
+      `/workspaces/${workspaceId}/memory/sessions/${encodeURIComponent(sessionId)}/summaries/`
+    );
   },
 
   /** GET /workspaces/{ws}/memory/digest/ — consolidated workspace digest. */

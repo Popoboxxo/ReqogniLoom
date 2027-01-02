@@ -39,6 +39,8 @@ export interface UseMemorySearchResult {
   includeDerived: boolean;
   setIncludeDerived: (value: boolean) => void;
   searchResults: MemoryEntry[] | null;
+  noReliableMatch: boolean;
+  partialIndex: boolean;
   isSearching: boolean;
   searchError: string | null;
   setSearchInput: (value: string) => void;
@@ -57,12 +59,16 @@ export function useMemorySearch({
   const [searchInput, setSearchInput] = useState("");
   const [includeDerived, setIncludeDerived] = useState(false);
   const [searchResults, setSearchResults] = useState<MemoryEntry[] | null>(null);
+  const [noReliableMatch, setNoReliableMatch] = useState(false);
+  const [partialIndex, setPartialIndex] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
   useEffect(() => {
     setSearchResults(null);
     setSearchError(null);
+    setNoReliableMatch(false);
+    setPartialIndex(false);
   }, [resetKey]);
 
   const handleSearch = useCallback((): void => {
@@ -84,6 +90,8 @@ export function useMemorySearch({
       })
       .then((result) => {
         setSearchResults(result.items);
+        setNoReliableMatch(Boolean(result.no_reliable_match));
+        setPartialIndex(Boolean(result.partial_index));
         onDegraded(result.degraded);
       })
       .catch((err: unknown) => {
@@ -99,6 +107,8 @@ export function useMemorySearch({
     setSearchInput("");
     setSearchResults(null);
     setSearchError(null);
+    setNoReliableMatch(false);
+    setPartialIndex(false);
   }, []);
 
   return {
@@ -106,6 +116,8 @@ export function useMemorySearch({
     includeDerived,
     setIncludeDerived,
     searchResults,
+    noReliableMatch,
+    partialIndex,
     isSearching,
     searchError,
     setSearchInput,

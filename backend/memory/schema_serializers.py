@@ -92,6 +92,9 @@ class MemorySearchItemSerializer(serializers.Serializer):
     #: null on non-search reads (list/get), which have no query.
     score = serializers.FloatField(required=False, allow_null=True)
     distance = serializers.FloatField(required=False, allow_null=True)
+    #: #2736: Honcho conclusion level (explicit/deductive/inductive/contradiction)
+    #: or ``derived_message``; null for backends without derivation levels.
+    memory_level = serializers.CharField(required=False, allow_null=True)
     # Health envelope copied onto every item.
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
@@ -115,6 +118,11 @@ class MemorySearchResponseSerializer(serializers.Serializer):
     scopes = serializers.ListField(child=serializers.CharField())
     #: #2261: the effective relevance floor this answer applied (0 = disabled).
     min_score = serializers.FloatField(required=False)
+    #: #2730: shared retrieval relevance contract.
+    min_score_applied = serializers.FloatField(required=False)
+    no_reliable_match = serializers.BooleanField(required=False)
+    partial_index = serializers.BooleanField(required=False)
+    score_scale = serializers.CharField(required=False)
     backend = serializers.CharField(required=False)
     ok = serializers.BooleanField(required=False)
     detail = serializers.CharField(required=False, allow_null=True)

@@ -1,0 +1,41 @@
+.panel {
+  margin-top: 1rem;
+}
+.heading {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+}
+.controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.row {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.kindBadge {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.meta {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.error {
+  margin-top: 0.5rem;
+}

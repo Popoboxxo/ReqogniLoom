@@ -2623,7 +2623,29 @@
       "generatedAt": "Generated: {{date}}",
       "derivation": "Derivation: {{status}}"
     },
-    "searchIncludeDerived": "Include derived"
+    "searchIncludeDerived": "Include derived",
+    "searchNoReliableMatch": "No sufficiently relevant matches.",
+    "searchPartialIndex": "The search index is incomplete — hits may be missing.",
+    "sessionSummaries": {
+      "heading": "Session summaries",
+      "placeholder": "Enter session ID",
+      "load": "Load",
+      "empty": "No summaries yet.",
+      "degraded": "Summaries unavailable.",
+      "error": "Could not load summaries.",
+      "kind": {
+        "short": "Short",
+        "long": "Long"
+      }
+    },
+    "level": {
+      "explicit": "Explicit",
+      "deductive": "Derived (deductive)",
+      "inductive": "Derived (inductive)",
+      "contradiction": "Contradiction",
+      "derivedMessage": "Derived (message)",
+      "unknown": "Derived"
+    }
   },
   "comments": {
     "ariaLabel": "Comments",

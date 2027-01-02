@@ -452,11 +452,18 @@ class MemoryEntryService(ServiceBase):
                 # plus an explicit degradation reason. ``ok=False`` keeps the
                 # envelope invariant ``degraded == (not ok) or health.degraded``
                 # intact -- this call could not answer what was asked.
+                from memory.relevance import relevance_metadata
+
                 response = {
                     "items": [],
                     "query": query,
                     "scopes": scope_list,
                     "min_score": score_floor,
+                    **relevance_metadata(
+                        min_score=score_floor,
+                        total_count=0,
+                        partial_index=True,
+                    ),
                     **envelope(),
                 }
                 response["ok"] = False
@@ -511,13 +518,20 @@ class MemoryEntryService(ServiceBase):
             item["degraded"] = degraded
             if backend_error is not None:
                 item["detail"] = backend_error
+        from memory.relevance import relevance_metadata
+
+        degraded_for_response = is_degraded() or backend_error is not None
+        reliability = relevance_metadata(
+            min_score=score_floor,
+            total_count=len(items),
+            partial_index=degraded_for_response,
+        )
         response = {
             "items": items,
             "query": query,
             "scopes": scope_list,
             "min_score": score_floor,
-            "min_score_applied": score_floor,
-            "no_reliable_match": (len(items) == 0 and score_floor > 0),
+            **reliability,
             **envelope(),
         }
         if backend_error is not None:
@@ -1338,6 +1352,7 @@ class MemoryEntryService(ServiceBase):
                 # query exists.
                 "score": score,
                 "distance": distance,
+                "memory_level": ref.level if ref is not None else None,
                 **backend_env,
             }
         if ref is None:
@@ -1369,6 +1384,7 @@ class MemoryEntryService(ServiceBase):
             "backend_ref": ref.backend_ref,
             "score": score,
             "distance": distance,
+            "memory_level": ref.level,
             **backend_env,
         }
 

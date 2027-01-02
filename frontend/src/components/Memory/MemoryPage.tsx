@@ -30,6 +30,7 @@ import { InlineAlert } from "../shared/InlineAlert/InlineAlert";
 import { PageHeader } from "../shared/PageHeader";
 import { AddMemoryFactDialog } from "./AddMemoryFactDialog";
 import { MemoryAskPanel } from "./MemoryAskPanel";
+import { MemorySessionSummariesPanel } from "./MemorySessionSummariesPanel";
 import { contributorLabel, formatMemoryDate } from "./memory-format";
 import { useMemoryDigest } from "./use-memory-digest";
 import { useMemoryEntryActions } from "./use-memory-entry-actions";
@@ -43,6 +44,14 @@ const TAB_LABEL_KEYS: Record<MemoryTab, string> = {
   workspace: "memory.tab.workspace",
   user: "memory.tab.user",
   artifact: "memory.tab.artifact",
+};
+
+const MEMORY_LEVEL_LABEL_KEYS: Record<string, string> = {
+  explicit: "memory.level.explicit",
+  deductive: "memory.level.deductive",
+  inductive: "memory.level.inductive",
+  contradiction: "memory.level.contradiction",
+  derived_message: "memory.level.derivedMessage",
 };
 
 const SCOPE_LABEL_KEYS: Record<MemoryScope, string> = {
@@ -88,6 +97,8 @@ export function MemoryPage(): JSX.Element {
     includeDerived,
     setIncludeDerived,
     searchResults,
+    noReliableMatch,
+    partialIndex,
     isSearching,
     searchError,
     setSearchInput,
@@ -143,6 +154,14 @@ export function MemoryPage(): JSX.Element {
             <span className={styles.scopeBadge} data-testid={`memory-scope-${entry.entry_id}`}>
               {t(SCOPE_LABEL_KEYS[entry.scope], entry.scope)}
             </span>
+            {entry.memory_level && (
+              <span className={styles.badge} data-testid={`memory-level-${entry.entry_id}`}>
+                {t(
+                  MEMORY_LEVEL_LABEL_KEYS[entry.memory_level] ?? "memory.level.unknown",
+                  entry.memory_level
+                )}
+              </span>
+            )}
             <span className={styles.badge} data-testid={`memory-contributor-${entry.entry_id}`}>
               {contributorLabel(entry, t)}
             </span>
@@ -349,6 +368,8 @@ export function MemoryPage(): JSX.Element {
         artifactId={activeTab === "artifact" && artifactId ? artifactId : undefined}
       />
 
+      <MemorySessionSummariesPanel workspaceId={activeWorkspace.id} />
+
       <div className={styles.controlsRow}>
         <div className={styles.searchGroup}>
           <input
@@ -502,6 +523,27 @@ export function MemoryPage(): JSX.Element {
 
       {isShowingSearch && (
         <div data-testid="memory-search-results">
+          {noReliableMatch && !isSearching && (
+            <InlineAlert
+              tone="empty"
+              testId="memory-search-no-reliable-match"
+              className={styles.empty}
+            >
+              {t("memory.searchNoReliableMatch", "Keine ausreichend relevanten Treffer.")}
+            </InlineAlert>
+          )}
+          {partialIndex && !isSearching && (
+            <InlineAlert
+              tone="degraded"
+              testId="memory-search-partial-index"
+              className={styles.degraded}
+            >
+              {t(
+                "memory.searchPartialIndex",
+                "Der Suchindex ist unvollständig — Treffer können fehlen."
+              )}
+            </InlineAlert>
+          )}
           {isSearching && (
             <InlineAlert tone="loading" testId="memory-search-loading" className={styles.loading}>
               {t("loading", "Loading...")}
