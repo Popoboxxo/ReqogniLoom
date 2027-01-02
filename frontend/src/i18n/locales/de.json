@@ -1659,7 +1659,8 @@
       "lastError": "Letzter Fehler",
       "rebuildNow": "Jetzt neu aufbauen",
       "rebuilding": "Wird neu aufgebaut...",
-      "rebuildQueued": "Neuaufbau eingereiht"
+      "rebuildQueued": "Neuaufbau eingereiht",
+      "stale": "Kontext-Graph ist veraltet oder deaktiviert."
     },
     "memory": {
       "title": "KI-Gedächtnis",

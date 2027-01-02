@@ -167,7 +167,7 @@ export function ContextGraphSettingsSection({ workspaceId }: Props): JSX.Element
         )}
         {(!settings.enabled || settings.last_error) && (
           <div className={styles.lastError} data-testid="context-graph-stale-status">
-            {t("settings.contextGraph.stale", "Context graph is stale or disabled.")}
+            {t("settings.contextGraph.stale")}
           </div>
         )}
       </div>

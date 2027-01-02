@@ -82,10 +82,7 @@ export function MemoryDerivationHealthSection(): JSX.Element {
           <dd data-testid="memory-derivation-health-queue-status">
             {health.queue.supported
               ? health.queue.status
-              : t(
-                  "systemSettings.memoryHealth.queueUnsupported",
-                  "Nicht unterstützt (Backend liefert keine Queue-Interna)"
-                )}
+              : t("systemSettings.memoryHealth.queueUnsupported")}
           </dd>
           <dt>{t("systemSettings.memoryHealth.lastError")}</dt>
           <dd data-testid="memory-derivation-health-last-error">

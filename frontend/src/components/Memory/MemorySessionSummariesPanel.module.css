@@ -2,7 +2,7 @@
   margin-top: 1rem;
 }
 .heading {
-  font-size: 1rem;
+  font-size: var(--font-size-base);
   margin-bottom: 0.5rem;
 }
 .controls {
@@ -25,7 +25,7 @@
   border-radius: var(--radius-sm);
 }
 .kindBadge {
-  font-size: 0.75rem;
+  font-size: var(--font-size-xs);
   font-weight: 600;
 }
 .text {
@@ -33,7 +33,7 @@
   white-space: pre-wrap;
 }
 .meta {
-  font-size: 0.75rem;
+  font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }
 .error {

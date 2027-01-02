@@ -7,7 +7,10 @@ vi.mock("../../api/memory", () => ({
   memoryApi: { getDerivationHealth: vi.fn() },
 }));
 vi.mock("react-i18next", () => {
-  const t = (key: string, fallback?: string): string => fallback ?? key;
+  const t = (key: string, fallback?: string): string => {
+    if (key === "systemSettings.memoryHealth.queueUnsupported") return "Nicht unterstützt";
+    return fallback ?? key;
+  };
   return { useTranslation: () => ({ t }) };
 });
 

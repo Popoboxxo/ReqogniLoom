@@ -156,10 +156,7 @@ export function MemoryPage(): JSX.Element {
             </span>
             {entry.memory_level && (
               <span className={styles.badge} data-testid={`memory-level-${entry.entry_id}`}>
-                {t(
-                  MEMORY_LEVEL_LABEL_KEYS[entry.memory_level] ?? "memory.level.unknown",
-                  entry.memory_level
-                )}
+                {t(MEMORY_LEVEL_LABEL_KEYS[entry.memory_level] ?? "memory.level.unknown")}
               </span>
             )}
             <span className={styles.badge} data-testid={`memory-contributor-${entry.entry_id}`}>
@@ -529,7 +526,7 @@ export function MemoryPage(): JSX.Element {
               testId="memory-search-no-reliable-match"
               className={styles.empty}
             >
-              {t("memory.searchNoReliableMatch", "Keine ausreichend relevanten Treffer.")}
+              {t("memory.searchNoReliableMatch")}
             </InlineAlert>
           )}
           {partialIndex && !isSearching && (
@@ -538,10 +535,7 @@ export function MemoryPage(): JSX.Element {
               testId="memory-search-partial-index"
               className={styles.degraded}
             >
-              {t(
-                "memory.searchPartialIndex",
-                "Der Suchindex ist unvollständig — Treffer können fehlen."
-              )}
+              {t("memory.searchPartialIndex")}
             </InlineAlert>
           )}
           {isSearching && (

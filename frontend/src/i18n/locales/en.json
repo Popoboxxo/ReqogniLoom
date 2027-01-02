@@ -1659,7 +1659,8 @@
       "lastError": "Last error",
       "rebuildNow": "Rebuild now",
       "rebuilding": "Rebuilding...",
-      "rebuildQueued": "Rebuild queued"
+      "rebuildQueued": "Rebuild queued",
+      "stale": "Context graph is stale or disabled."
     },
     "memory": {
       "title": "AI Memory",

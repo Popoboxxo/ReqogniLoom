@@ -35,9 +35,7 @@ export function MemorySessionSummariesPanel({
     try {
       setResult(await memoryApi.getWorkspaceSessionSummaries(workspaceId, trimmed));
     } catch {
-      setError(
-        t("memory.sessionSummaries.error", "Zusammenfassungen konnten nicht geladen werden.")
-      );
+      setError(t("memory.sessionSummaries.error"));
     } finally {
       setIsLoading(false);
     }
@@ -47,19 +45,17 @@ export function MemorySessionSummariesPanel({
     <section
       className={styles.panel}
       data-testid="memory-session-summaries"
-      aria-label={t("memory.sessionSummaries.heading", "Session-Zusammenfassungen")}
+      aria-label={t("memory.sessionSummaries.heading")}
     >
-      <h3 className={styles.heading}>
-        {t("memory.sessionSummaries.heading", "Session-Zusammenfassungen")}
-      </h3>
+      <h3 className={styles.heading}>{t("memory.sessionSummaries.heading")}</h3>
       <div className={styles.controls}>
         <input
           type="text"
           className="input"
           data-testid="memory-session-summaries-input"
           value={sessionId}
-          placeholder={t("memory.sessionSummaries.placeholder", "Session-ID eingeben")}
-          aria-label={t("memory.sessionSummaries.placeholder", "Session-ID eingeben")}
+          placeholder={t("memory.sessionSummaries.placeholder")}
+          aria-label={t("memory.sessionSummaries.placeholder")}
           onChange={(e) => setSessionId(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -75,7 +71,7 @@ export function MemorySessionSummariesPanel({
           disabled={isLoading || !sessionId.trim()}
           onClick={() => void loadSummaries()}
         >
-          {isLoading ? "…" : t("memory.sessionSummaries.load", "Laden")}
+          {isLoading ? "…" : t("memory.sessionSummaries.load")}
         </button>
       </div>
       {error && (
@@ -89,12 +85,12 @@ export function MemorySessionSummariesPanel({
           testId="memory-session-summaries-degraded"
           className={styles.error}
         >
-          {t("memory.sessionSummaries.degraded", "Zusammenfassungen nicht verfügbar.")}
+          {t("memory.sessionSummaries.degraded")}
         </InlineAlert>
       )}
       {result && !result.degraded && result.summaries.length === 0 && (
         <InlineAlert tone="empty" testId="memory-session-summaries-empty" className={styles.error}>
-          {t("memory.sessionSummaries.empty", "Noch keine Zusammenfassungen.")}
+          {t("memory.sessionSummaries.empty")}
         </InlineAlert>
       )}
       {result && result.summaries.length > 0 && (
