@@ -308,6 +308,30 @@ export interface MemoryProjection extends MemoryEnvelope {
   excluded_no_embedding: number;
 }
 
+export interface MemoryDerivationHealth {
+  backend: string;
+  ok?: boolean;
+  degraded: boolean;
+  detail?: string | null;
+  derivation_status?: string;
+  consolidation: {
+    by_source: Record<string, number>;
+    total: number;
+    last_consolidation_at: string | null;
+  };
+  queue: {
+    supported: boolean;
+    status: string;
+    last_error: string | null;
+    last_error_at: string | null;
+    last_success_at: string | null;
+    pending: number | null;
+    in_progress: number | null;
+    total: number | null;
+    completed: number | null;
+  };
+}
+
 export interface SystemMemoryEntryQuery {
   scope: SystemMemoryVizScope;
   workspaceId?: UUID;
@@ -501,6 +525,11 @@ export const memoryApi = {
   },
 
   // -- system admin ------------------------------------------------------
+
+  /** GET /system/memory/health/ — derivation/index SLO snapshot (#2735). */
+  getDerivationHealth(): Promise<MemoryDerivationHealth> {
+    return apiClient.get<MemoryDerivationHealth>("/system/memory/health/");
+  },
 
   /** GET /system/memory/workspaces/ — per-workspace overview. */
   listSystemWorkspaceOverview(): Promise<{ results: WorkspaceMemoryOverviewRow[] }> {
