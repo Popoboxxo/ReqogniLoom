@@ -607,6 +607,8 @@ class SearchResult:
     #: "below reliability threshold".
     no_reliable_match: bool = False
     min_score_applied: float | None = None
+    score_scale: str = "cosine_similarity"
+    partial_index: bool = False
 
 
 # ---------- Query parser ----------
@@ -2597,6 +2599,13 @@ class SearchService(ServiceBase):
             mode_used = "keyword"
         else:
             mode_used = mode
+        from memory.relevance import relevance_metadata
+
+        relevance = relevance_metadata(
+            min_score=resolved_min_score,
+            total_count=total_count,
+            partial_index=bool(port.degraded),
+        )
         return SearchResult(
             results=page_hits,
             total_count=total_count,
@@ -2607,8 +2616,10 @@ class SearchService(ServiceBase):
             vector_backend=port.vector_backend,
             degraded_reason=port.degraded_reason,
             mode_used=mode_used,
-            no_reliable_match=(total_count == 0),
-            min_score_applied=resolved_min_score,
+            no_reliable_match=relevance["no_reliable_match"],
+            min_score_applied=relevance["min_score_applied"],
+            score_scale=relevance["score_scale"],
+            partial_index=relevance["partial_index"],
         )
 
     # ---------- Per-type search ----------

@@ -1428,7 +1428,10 @@ _IMPACT_WARNING = inline_serializer(
                 "impact_analysis_not_available, graph_truncated, "
                 "findings_truncated, audit_section_hidden, item_hidden, "
                 "policy_clamped, finding_outdated, "
-                "change_set_item_without_trace, no_baseline, truncated_scope."
+                "change_set_item_without_trace, no_baseline, "
+                "truncated_scope, semantic_neighbors_unavailable, "
+                "related_memory_unavailable, "
+                "related_decisions_unavailable."
             )
         ),
         "detail": serializers.CharField(allow_null=True, required=False),
@@ -1489,6 +1492,16 @@ _IMPACT_CONTEXT_RESPONSE = inline_serializer(
         ),
         "baseline": serializers.JSONField(
             allow_null=True, help_text="{id, name, drift} or null (no_baseline)."
+        ),
+        "enrichment": serializers.JSONField(
+            help_text=(
+                "Additive memory/context enrichment (#2747): status, "
+                "degraded, note, semantic_neighbors (list), "
+                "semantic_neighbors_status/_degraded/_note, related_memory "
+                "(list), related_memory_status/_degraded/_note, "
+                "related_decisions (list), "
+                "related_decisions_status/_degraded/_note."
+            )
         ),
         "warnings": serializers.ListField(child=_IMPACT_WARNING),
     },
@@ -5559,8 +5572,10 @@ class ChangeRequestViewSet(WorkflowTransitionsMixin, BaseEntityViewSet):
             "change set with lock_version/revision/status, effective impact "
             "policy with per-key source, latest analysis, findings with their "
             "effect chains, impact statistics, requirement coverage, test "
-            "evidence, gated audit findings, baseline and the typed warning "
-            "list (`contract_version` 1). Read-only; viewers may read, the "
+            "evidence, gated audit findings, baseline, memory/context "
+            "enrichment (semantic neighbors, related memory, related "
+            "decisions) and the typed warning list (`contract_version` 1). "
+            "Read-only; viewers may read, the "
             "audit section is empty for non-Approver/Admin callers."
         ),
         parameters=[

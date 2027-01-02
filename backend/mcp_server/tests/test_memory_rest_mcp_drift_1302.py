@@ -88,6 +88,12 @@ _REST_ROUTES_WITHOUT_MCP_TOOL: dict[str, str] = {
         "advertise a surface no agent can use; the registration side of the "
         "same feature is a management command, not a tool"
     ),
+    "system-memory-health": (
+        "System-Admin derivation/index health snapshot (issue #2735): "
+        "consolidation counters and explicit unsupported queue/SLO fields; "
+        "operational health surface, not an agent memory tool (the MCP admin "
+        "overview already carries the memory status via memory.overview)"
+    ),
 }
 
 #: REST memory routes owned by a PARALLEL stream (#1300 REST half / #1302) that

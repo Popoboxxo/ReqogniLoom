@@ -278,6 +278,7 @@ def test_contract_version_and_top_level_keys(tenant, workspace, ctx):
         "test_evidence",
         "audit_findings",
         "baseline",
+        "enrichment",
         "warnings",
     }
     assert payload["change_request"]["id"] == str(cr.id)

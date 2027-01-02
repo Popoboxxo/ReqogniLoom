@@ -1664,7 +1664,8 @@
       "lastError": "Letzter Fehler",
       "rebuildNow": "Jetzt neu aufbauen",
       "rebuilding": "Wird neu aufgebaut...",
-      "rebuildQueued": "Neuaufbau eingereiht"
+      "rebuildQueued": "Neuaufbau eingereiht",
+      "stale": "Kontext-Graph ist veraltet oder deaktiviert."
     },
     "memory": {
       "title": "KI-Gedächtnis",
@@ -2632,6 +2633,29 @@
       "evidenceMemory": "Memory",
       "evidenceLinks": "Trace-Pfade",
       "evidenceContext": "Kontext"
+    },
+    "searchIncludeDerived": "Ableitungen einbeziehen",
+    "searchNoReliableMatch": "Keine ausreichend relevanten Treffer.",
+    "searchPartialIndex": "Der Suchindex ist unvollständig — Treffer können fehlen.",
+    "sessionSummaries": {
+      "heading": "Session-Zusammenfassungen",
+      "placeholder": "Session-ID eingeben",
+      "load": "Laden",
+      "empty": "Noch keine Zusammenfassungen.",
+      "degraded": "Zusammenfassungen nicht verfügbar.",
+      "error": "Zusammenfassungen konnten nicht geladen werden.",
+      "kind": {
+        "short": "Kurz",
+        "long": "Lang"
+      }
+    },
+    "level": {
+      "explicit": "Explizit",
+      "deductive": "Abgeleitet (deduktiv)",
+      "inductive": "Abgeleitet (induktiv)",
+      "contradiction": "Widerspruch",
+      "derivedMessage": "Abgeleitet (Nachricht)",
+      "unknown": "Abgeleitet"
     }
   },
   "comments": {
@@ -3672,6 +3696,19 @@
       "acknowledgeLabel_one": "Ich habe die ausstehende Abweichung geprüft und akzeptiere die aktuelle Anzahl von {{count}} vor dem Wechsel zu autoritativer Durchsetzung.",
       "acknowledgeLabel_other": "Ich habe die ausstehenden Abweichungen geprüft und akzeptiere die aktuelle Anzahl von {{count}} vor dem Wechsel zu autoritativer Durchsetzung.",
       "staleCountError": "Die Anzahl ausstehender Abweichungen hat sich während der Prüfung auf {{count}} geändert. Bitte erneut prüfen und die neue Anzahl bestätigen."
+    },
+    "memoryHealth": {
+      "heading": "Ableitungs-/Index-Gesundheit",
+      "hint": "Konsolidierungszähler, letzter Erfolg und expliziter Queue-/SLO-Status ohne DB-Zugriff.",
+      "refresh": "Aktualisieren",
+      "loadError": "Gesundheitsstatus konnte nicht geladen werden.",
+      "degraded": "Backend/Index ist beeinträchtigt — Ableitungen können unvollständig sein.",
+      "backend": "Backend",
+      "consolidationsTotal": "Konsolidierungen gesamt",
+      "lastSuccess": "Letzter Erfolg",
+      "queueStatus": "Queue-Status",
+      "queueUnsupported": "Nicht unterstützt (Backend liefert keine Queue-Interna)",
+      "lastError": "Letzter Fehler"
     }
   },
   "profile": {

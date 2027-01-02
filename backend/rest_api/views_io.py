@@ -750,11 +750,12 @@ class SearchViewSet(viewsets.ViewSet):
             "vector_backend": result.vector_backend,
             "degraded": result.degraded,
             "degraded_reason": result.degraded_reason,
-            # #2727: additive reliability signal.
+            # #2727 / #2730: additive shared retrieval relevance contract.
             "no_reliable_match": getattr(result, "no_reliable_match", result.total_count == 0),
             "min_score_applied": getattr(result, "min_score_applied", None),
+            "score_scale": getattr(result, "score_scale", "cosine_similarity"),
             # #2724: Qdrant index coverage diagnostic.
-            "partial_index": False,
+            "partial_index": getattr(result, "partial_index", False),
             "index_complete": True,
         }
         if result.vector_backend == "qdrant":

@@ -161,6 +161,7 @@ from memory.schema_serializers import (
     MemoryAdminEntryListResponseSerializer,
     MemoryAnswerResponseSerializer,
     MemoryAskRequestSerializer,
+    MemoryDerivationHealthResponseSerializer,
     MemoryDigestResponseSerializer,
     MemoryEntryExportResponseSerializer,
     MemoryEntryForgetResponseSerializer,
@@ -1028,6 +1029,46 @@ class SystemMemoryWorkspaceDeleteView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return Response({**result, **envelope()})
+
+
+class SystemMemoryDerivationHealthView(APIView):
+    """``GET /api/v1/system/memory/health/`` — System-Admin only.
+
+    Read-only derivation/index health snapshot (issue #2735): consolidation
+    counter totals, backend/degraded status, derivation_status (when
+    available), last consolidation timestamp, and queue/SLO fields. Queue
+    fields are explicit unsupported/unknown values when no stable backend
+    surface exists — never invented.
+    """
+
+    permission_classes = [HasOperationPermission]
+
+    @extend_schema(
+        tags=["memory"],
+        summary="Read memory derivation/index health (System-Admin)",
+        responses={
+            200: MemoryDerivationHealthResponseSerializer,
+            401: OpenApiResponse(description="No valid credential."),
+            403: OpenApiResponse(description="System-Admin role required."),
+        },
+    )
+    def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        lang = detect_lang(request)
+        try:
+            ctx = get_auth_context(request)
+        except NotAuthenticated:
+            return Response(
+                build_error_response("AUTHENTICATION_REQUIRED", lang),
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        try:
+            result = MemoryAdminService().get_derivation_health(ctx)
+        except PermissionDeniedError:
+            return Response(
+                build_error_response("PERMISSION_DENIED", lang),
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response({**envelope(), **result})
 
 
 class _SystemMemoryVisualizationView(APIView):

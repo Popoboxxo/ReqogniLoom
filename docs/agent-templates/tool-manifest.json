@@ -3282,13 +3282,17 @@
       "name": "context.change_impact",
       "prefix": "context",
       "is_write": false,
-      "description": "Return entities potentially affected by a proposed change to a single Requirement/ArchitectureElement/TestCase/StakeholderNeed, for AI-agent context building. Gathers upstream+downstream TraceLink neighbours plus (for an ArchitectureElement anchor) direct decomposition children, then asks the LLM adapter (mock by default) to annotate each with a rough affected/rationale verdict against ``change_description``. Response: result.affected_entities (list of {id, entity_type, title, link_type, relation, likely_affected, rationale}) and result.change_description (echoed back). ``include_outdated`` (default false) excludes outdated neighbours. Read-only/advisory -- nothing is persisted. ID SEMANTICS (#1362c): ``entity_id`` is the ENTITY's own id (e.g. the Requirement row id returned as ``id`` by requirement.get), NOT the backing artifact id \u2014 unlike context.query/context.related, which take an artifact_id. ``entity_type`` values are PascalCase and case-sensitive (lowercase values are rejected with VALIDATION_ERROR).",
+      "description": "Return entities potentially affected by a proposed change to a single Requirement/ArchitectureElement/TestCase/StakeholderNeed, for AI-agent context building. Gathers upstream+downstream TraceLink neighbours plus (for an ArchitectureElement anchor) direct decomposition children, then asks the LLM adapter (mock by default) to annotate each with a rough affected/rationale verdict against ``change_description``. Response: result.affected_entities (list of {id, entity_type, title, link_type, relation, likely_affected, rationale}) and result.change_description (echoed back). ``include_outdated`` (default false) excludes outdated neighbours. Read-only/advisory -- nothing is persisted. ID SEMANTICS (#1362c): ``entity_id`` is the ENTITY's own id (e.g. the Requirement row id returned as ``id`` by requirement.get), NOT the backing artifact id — unlike context.query/context.related, which take an artifact_id. ``artifact_id`` is accepted as an alias for ``entity_id`` (issue #2731) and resolves the entity through its backing artifact; ``entity_type`` accepts the aliases ``artifact_type``/``type``. ``entity_type`` values are PascalCase and case-sensitive (lowercase values are rejected with VALIDATION_ERROR).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "entity_id": {
             "type": "string",
-            "description": "UUID of the entity being changed \u2014 the entity's own id (e.g. requirement.get's ``id``), not its backing artifact_id."
+            "description": "UUID of the entity being changed — the entity's own id (e.g. requirement.get's ``id``), not its backing artifact_id (use 'artifact_id' for that)."
+          },
+          "artifact_id": {
+            "type": "string",
+            "description": "Alias for 'entity_id' (issue #2731) carrying the BACKING Artifact UUID instead; the handler resolves the entity through its artifact relation."
           },
           "entity_type": {
             "type": "string",
@@ -3300,6 +3304,26 @@
             ],
             "description": "Type of the entity being changed. PascalCase and case-sensitive \u2014 'requirement' is rejected."
           },
+          "artifact_type": {
+            "type": "string",
+            "enum": [
+              "Requirement",
+              "ArchitectureElement",
+              "TestCase",
+              "StakeholderNeed"
+            ],
+            "description": "Alias for 'entity_type' (issue #2731). PascalCase and case-sensitive — 'requirement' is rejected."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Requirement",
+              "ArchitectureElement",
+              "TestCase",
+              "StakeholderNeed"
+            ],
+            "description": "Alias for 'entity_type' (issue #2731). PascalCase and case-sensitive — 'requirement' is rejected."
+          },
           "change_description": {
             "type": "string",
             "description": "Natural-language description of the proposed change."
@@ -3309,9 +3333,53 @@
             "description": "Include outdated neighbours (default false)."
           }
         },
-        "required": [
-          "entity_id",
-          "entity_type"
+        "required": [],
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "entity_id"
+                ]
+              },
+              {
+                "required": [
+                  "artifact_id"
+                ]
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "entity_type"
+                ]
+              },
+              {
+                "required": [
+                  "artifact_type"
+                ]
+              },
+              {
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "entity_id": "00000000-0000-0000-0000-000000000000",
+            "entity_type": "Requirement",
+            "change_description": "Rename the field for clarity"
+          },
+          {
+            "artifact_id": "00000000-0000-0000-0000-000000000000",
+            "type": "Requirement",
+            "change_description": "Rename the field for clarity"
+          }
         ]
       }
     },
@@ -6296,7 +6364,7 @@
       "name": "memory.ask",
       "prefix": "memory",
       "is_write": true,
-      "description": "Answer a natural-language question from one memory scope (the backend's dialectic surface; workspace, or one artifact in it). Degrades on backends without a generative engine. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "Answer a natural-language question from one memory scope (the backend's dialectic surface; workspace, or one artifact in it). Pass 'query' (canonical) or its alias 'question'. Degrades on backends without a generative engine. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6342,6 +6410,17 @@
             "required": [
               "question"
             ]
+          }
+        ],
+        "examples": [
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "query": "Why do we prefer REST?",
+            "reasoning_level": "medium"
+          },
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "question": "Why do we prefer REST?"
           }
         ]
       }
@@ -6549,7 +6628,7 @@
       "name": "memory.overview",
       "prefix": "memory",
       "is_write": true,
-      "description": "System-Admin overview of every workspace's memory in the active tenant: enabled flag, per-tier entry counts, contributor count and last consolidation timestamp. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "System-Admin overview of every workspace's memory in the active tenant: enabled flag, per-tier entry counts, contributor count and last consolidation timestamp. This is the capabilities surface and carries the additive 'tool_contracts' discovery block (required parameters, accepted aliases and supported modes for the memory/context tools, issue #2731). Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -6560,7 +6639,7 @@
       "name": "memory.projection",
       "prefix": "memory",
       "is_write": true,
-      "description": "System-Admin 2D PCA projection + similarity clustering of the scoped memory embeddings. scope='workspace' needs workspace_id; scope='global' spans the tenant. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "System-Admin 2D PCA projection + similarity clustering of the scoped memory embeddings. scope='workspace' needs workspace_id; scope='global' spans the tenant. Pass 'scope' explicitly, or only 'workspace_id' to imply scope='workspace' (issue #2731). Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6569,15 +6648,39 @@
             "enum": [
               "workspace",
               "global"
-            ]
+            ],
+            "description": "Projection scope: 'workspace' (requires workspace_id) or 'global' (whole tenant). May be omitted when 'workspace_id' is supplied."
           },
           "workspace_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Workspace to project (required for scope='workspace'); supplying it without 'scope' implies scope='workspace'."
           }
         },
-        "required": [
-          "scope"
+        "required": [],
+        "anyOf": [
+          {
+            "required": [
+              "scope"
+            ]
+          },
+          {
+            "required": [
+              "workspace_id"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "scope": "workspace",
+            "workspace_id": "00000000-0000-0000-0000-000000000000"
+          },
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000"
+          },
+          {
+            "scope": "global"
+          }
         ]
       }
     },
@@ -6610,7 +6713,7 @@
       "name": "memory.query",
       "prefix": "memory",
       "is_write": false,
-      "description": "Semantic search over one or more memory scopes (workspace, user, artifact). 'source' selects what is searched: 'facts' (default) the backend's stored/derived conclusions, 'derived' its message-level (raw messages) recall, 'all' both. On a backend without a second recall surface 'derived'/'all' answer an empty list with degraded=true. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "Semantic search over one or more memory scopes (workspace, user, artifact). Pass 'query' (canonical) or its alias 'question'. 'source' selects what is searched: 'facts' (default) the backend's stored/derived conclusions, 'derived' its message-level (raw messages) recall, 'all' both. On a backend without a second recall surface 'derived'/'all' answer an empty list with degraded=true. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6642,7 +6745,12 @@
             "format": "uuid"
           },
           "query": {
-            "type": "string"
+            "type": "string",
+            "description": "Search query text (preferred name)."
+          },
+          "question": {
+            "type": "string",
+            "description": "Alias for 'query' (issue #2731)."
           },
           "top_k": {
             "type": "integer",
@@ -6664,8 +6772,29 @@
             "default": "facts"
           }
         },
-        "required": [
-          "query"
+        "anyOf": [
+          {
+            "required": [
+              "query"
+            ]
+          },
+          {
+            "required": [
+              "question"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "scope": "workspace",
+            "query": "deployment constraints"
+          },
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "scope": "workspace",
+            "question": "deployment constraints"
+          }
         ]
       }
     },
@@ -6703,21 +6832,48 @@
       "name": "memory.session_summaries",
       "prefix": "memory",
       "is_write": false,
-      "description": "Engine summaries of ONE memory session (read): the session must belong to this workspace's peer or to the caller's own user peer, otherwise NOT_FOUND. A backend without a session surface cannot confirm any session, so it answers NOT_FOUND as well. Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
+      "description": "Engine summaries of ONE memory session (read): the session must belong to this workspace's peer or to the caller's own user peer, otherwise NOT_FOUND. A backend without a session surface cannot confirm any session, so it answers NOT_FOUND as well. Pass 'session_id' (canonical) or its alias 'session' (issue #2731). Conversation memory ('what was said', Honcho) is not Loom work state ('where the work stands', work_item.*/documents, explicit and queryable); Loom work state is not duplicated here.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspace_id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "UUID of the workspace that scopes the memory session."
           },
           "session_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Session identifier to read summaries for (preferred name). The session must belong to this workspace's peer or to the caller's own user peer."
+          },
+          "session": {
+            "type": "string",
+            "description": "Alias for 'session_id' (issue #2731)."
           }
         },
         "required": [
-          "workspace_id",
-          "session_id"
+          "workspace_id"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "session_id"
+            ]
+          },
+          {
+            "required": [
+              "session"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "session_id": "s_example_session"
+          },
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "session": "s_example_session"
+          }
         ]
       }
     },
@@ -10673,13 +10829,21 @@
       "name": "traceability.query",
       "prefix": "traceability",
       "is_write": false,
-      "description": "Return the upstream/downstream TraceLink graph for an artifact.",
+      "description": "Return the upstream/downstream TraceLink graph for an artifact. Pass 'artifact_id' (canonical); 'entity_id' and 'source_id' are accepted aliases (issue #2731). Both the business-entity id and the backing artifact id are resolved to the Artifact, so either spelling of the id works.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "artifact_id": {
             "type": "string",
-            "description": "UUID of the artifact."
+            "description": "UUID of the artifact (preferred name). A business-entity id (e.g. Requirement.id) and a backing Artifact id both resolve to the Artifact."
+          },
+          "entity_id": {
+            "type": "string",
+            "description": "Alias for 'artifact_id' (issue #2731)."
+          },
+          "source_id": {
+            "type": "string",
+            "description": "Alias for 'artifact_id' (issue #2731); useful when the id was copied from a link's 'source_id'."
           },
           "direction": {
             "type": "string",
@@ -10691,8 +10855,32 @@
             "description": "Traversal direction (default 'both')."
           }
         },
-        "required": [
-          "artifact_id"
+        "required": [],
+        "anyOf": [
+          {
+            "required": [
+              "artifact_id"
+            ]
+          },
+          {
+            "required": [
+              "entity_id"
+            ]
+          },
+          {
+            "required": [
+              "source_id"
+            ]
+          }
+        ],
+        "examples": [
+          {
+            "artifact_id": "00000000-0000-0000-0000-000000000000",
+            "direction": "both"
+          },
+          {
+            "entity_id": "00000000-0000-0000-0000-000000000000"
+          }
         ]
       }
     },
@@ -11921,17 +12109,18 @@
       "name": "workspace.context_graph_settings",
       "prefix": "workspace",
       "is_write": true,
-      "description": "Create/update the Context Graph settings of a workspace (write, audited, ADMIN-tier API key + admin role). The MCP twin of PUT /api/v1/workspaces/{id}/context-graph-settings/. Enabling it for the first time (or flipping False -> True) queues an async rebuild; disabling it keeps the derived edges until the next refresh. The response is the resulting settings row.",
+      "description": "Create/update the Context Graph settings of a workspace (write, audited, ADMIN-tier API key + admin role). The MCP twin of PUT /api/v1/workspaces/{id}/context-graph-settings/. Enabling it for the first time (or flipping False -> True) queues an async rebuild; disabling it keeps the derived edges until the next refresh. 'enabled' must be a JSON boolean (true/false, not the string \"true\"). The response is the resulting settings row.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspace_id": {
             "type": "string",
+            "format": "uuid",
             "description": "UUID of the workspace."
           },
           "enabled": {
             "type": "boolean",
-            "description": "Whether the derived soft-edge layer is on."
+            "description": "Whether the derived soft-edge layer is on. Must be a JSON boolean (true/false) — a string or number is rejected with VALIDATION_ERROR."
           },
           "enabled_generators": {
             "type": "array",
@@ -11944,6 +12133,15 @@
         "required": [
           "workspace_id",
           "enabled"
+        ],
+        "examples": [
+          {
+            "workspace_id": "00000000-0000-0000-0000-000000000000",
+            "enabled": true,
+            "enabled_generators": [
+              "glossary"
+            ]
+          }
         ]
       }
     },

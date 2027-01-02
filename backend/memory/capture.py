@@ -1,7 +1,10 @@
 """Best-effort auto-capture of domain decisions into memory (#2742/#2743).
 
 Never raises: memory is an aid, not a write gate. Captures are idempotent per
-deterministic source_event_id so replays do not duplicate facts.
+deterministic source_event_id so replays do not duplicate facts. Since #2734,
+event-driven callers may pass the outbox ``event_id`` as ``source_event_id``
+(verbatim UUID, or hashed deterministically for a non-UUID string); omitting
+it keeps the original content-hash key for existing callers.
 """
 from __future__ import annotations
 
@@ -38,6 +41,23 @@ def _already_captured(ctx: Any, event_id: UUID, *, scope: str, workspace_id: Any
         return False
 
 
+def _normalize_source_event_id(source_event_id: UUID | str | None) -> UUID | None:
+    """Coerce a caller-supplied event id into the UUID stored on the entry.
+
+    A real ``UUID`` (or UUID-shaped string) is used verbatim; any other
+    non-empty value is hashed deterministically so even a non-UUID producer
+    correlation id stays replay-idempotent without raising.
+    """
+    if source_event_id is None:
+        return None
+    if isinstance(source_event_id, UUID):
+        return source_event_id
+    try:
+        return UUID(str(source_event_id))
+    except (TypeError, ValueError, AttributeError):
+        return _event_id(str(source_event_id))
+
+
 def capture_decision(
     ctx: Any,
     *,
@@ -50,17 +70,25 @@ def capture_decision(
     status: str = "",
     alternatives: str = "",
     extra: str = "",
+    source_event_id: UUID | str | None = None,
 ) -> None:
-    if not workspace_id or not artifact_id:
+    if not workspace_id:
         return
     actor = _uid(ctx) or "anon"
-    key = f"{artifact_type}:{artifact_id}:{action}:{status}:{actor}:{rationale}:{alternatives}"
-    event_id = _event_id(key)
+    if source_event_id is not None:
+        # Event-driven capture path (#2734): the outbox ``event_id`` is the
+        # idempotency key. Distinct events with identical content still get
+        # distinct entries; a replay of the same event never duplicates.
+        event_id = _normalize_source_event_id(source_event_id)
+    else:
+        key = f"{artifact_type}:{artifact_id}:{action}:{status}:{actor}:{rationale}:{alternatives}"
+        event_id = _event_id(key)
     content = (
         f"{artifact_type} {action}: {title}. status={status}. rationale={rationale}. "
-        f"alternatives={alternatives}. linked_ids={artifact_id}. actor={actor}. {extra}"
+        f"alternatives={alternatives}. linked_ids={artifact_id or 'n/a'}. actor={actor}. {extra}"
     ).strip()
-    for scope, conf in (("artifact", 0.9), ("workspace", 0.8)):
+    scopes = (("artifact", 0.9), ("workspace", 0.8)) if artifact_id else (("workspace", 0.8),)
+    for scope, conf in scopes:
         if _already_captured(ctx, event_id, scope=scope, workspace_id=workspace_id, artifact_id=artifact_id):
             continue
         try:
@@ -74,6 +102,7 @@ def capture_decision(
                 confidence=conf,
                 source_event_id=event_id,
                 change_reason=f"auto-capture {action}",
+                artifact_workspace_id=workspace_id if scope == "artifact" else None,
             )
         except Exception:  # noqa: BLE001
             continue

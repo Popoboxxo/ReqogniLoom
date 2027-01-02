@@ -103,20 +103,20 @@ services:
     environment:
       <<: *tz-env
       REDISCLI_AUTH: ${REDIS_PASSWORD:-}
-      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-192mb}
+      REDIS_MAXMEMORY: ${REDIS_MAXMEMORY:-512mb}
     # Shell wrapper because Compose `command:` can't branch on whether
     # REDIS_PASSWORD is set — this makes the password optional from ONE
     # file. `--requirepass ""` (empty, not omitted) is not reliably
     # "no password" across Redis versions, so the empty case skips the flag.
-    # maxmemory is env-tunable and defaults to 192mb to leave headroom inside
+    # maxmemory is env-tunable and defaults to 512mb to leave headroom inside
     # the container for AOF-rewrite fork overhead; noeviction stays intentional.
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         if [ -z "${REDIS_PASSWORD}" ]; then
-          exec redis-server --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction --appendonly yes
+          exec redis-server --maxmemory "${REDIS_MAXMEMORY:-512mb}" --maxmemory-policy noeviction --appendonly yes
         else
-          exec redis-server --requirepass "${REDIS_PASSWORD}" --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction --appendonly yes
+          exec redis-server --requirepass "${REDIS_PASSWORD}" --maxmemory "${REDIS_MAXMEMORY:-512mb}" --maxmemory-policy noeviction --appendonly yes
         fi
     logging:
       driver: "json-file"

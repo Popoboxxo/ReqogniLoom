@@ -36,6 +36,9 @@ vi.mock("./BannerSection", () => ({ BannerSection: () => null }));
 vi.mock("./ThemeManagementSection", () => ({ ThemeManagementSection: () => null }));
 vi.mock("./PermissionDefaultsTab", () => ({ PermissionDefaultsTab: () => null }));
 vi.mock("./MemoryManagementSection", () => ({ MemoryManagementSection: () => null }));
+vi.mock("./MemoryDerivationHealthSection", () => ({
+  MemoryDerivationHealthSection: () => null,
+}));
 vi.mock("./MemorySystemSettingsSection", () => ({
   MemorySystemSettingsSection: () => null,
 }));

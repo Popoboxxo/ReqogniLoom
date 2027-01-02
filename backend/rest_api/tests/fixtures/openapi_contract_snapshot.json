@@ -7891,6 +7891,22 @@
     },
     {
       "method": "get",
+      "path": "/api/v1/system/memory/health/",
+      "operationId": "system_memory_health_retrieve",
+      "requestContentTypes": [],
+      "responseCodes": [
+        "200",
+        "400",
+        "401",
+        "403",
+        "404",
+        "405",
+        "415",
+        "500"
+      ]
+    },
+    {
+      "method": "get",
       "path": "/api/v1/system/memory/projection/",
       "operationId": "system_memory_projection_retrieve",
       "requestContentTypes": [],
@@ -12681,6 +12697,8 @@
     "MemoryAdminEntryRow",
     "MemoryAnswerResponse",
     "MemoryAskRequestRequest",
+    "MemoryConsolidationHealth",
+    "MemoryDerivationHealthResponse",
     "MemoryDigestResponse",
     "MemoryEntryContentRequest",
     "MemoryEntryExportResponse",
@@ -12692,6 +12710,7 @@
     "MemoryEvidenceAnswerResponse",
     "MemoryProjectionPoint",
     "MemoryProjectionResponse",
+    "MemoryQueueHealth",
     "MemoryScopePurgeResponse",
     "MemorySearchItem",
     "MemorySearchResponse",

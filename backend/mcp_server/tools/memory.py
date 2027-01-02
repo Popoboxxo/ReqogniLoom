@@ -70,7 +70,9 @@ from mcp_server.protocol_handler import ToolResult
 from mcp_server.tools.base import (
     BaseToolGroup,
     ParameterError,
+    alias_param,
     optional_uuid,
+    require_alias_param,
     require_param,
     require_uuid,
 )
@@ -116,6 +118,120 @@ LOOM_MEMORY_BOUNDARY = (
     "('where the work stands', work_item.*/documents, explicit and queryable); "
     "Loom work state is not duplicated here."
 )
+
+
+#: Issue #2731: additive discovery block served by ``memory.overview`` -- the
+#: one capabilities surface (issue #2038). It documents the accepted parameter
+#: spellings, required combinations and supported modes for the memory/context
+#: read tools, so an agent can learn the alias contract without first tripping
+#: over a ``-32602`` for a synonym. Purely descriptive: the handlers and
+#: ``inputSchema`` declarations remain the source of truth.
+MEMORY_CONTEXT_TOOL_CONTRACTS: dict[str, dict[str, Any]] = {
+    "memory.ask": {
+        "required": ["workspace_id"],
+        "required_one_of": [["query", "question"]],
+        "aliases": {"query": ["question"]},
+        "modes": ["workspace scope (default)", "artifact scope via artifact_id"],
+        "notes": (
+            "Ask a natural-language question; 'question' is an alias for "
+            "'query'. Degrades on backends without a dialectic engine."
+        ),
+    },
+    "memory.query": {
+        "required": [],
+        "required_one_of": [["query", "question"]],
+        "aliases": {"query": ["question"]},
+        "modes": [
+            "scopes: workspace | user | artifact",
+            "source: facts | derived | all",
+        ],
+        "notes": (
+            "Semantic search; 'question' is an alias for 'query' and the "
+            "singular 'scope' is accepted for 'scopes'."
+        ),
+    },
+    "memory.digest": {
+        "required": ["workspace_id"],
+        "required_one_of": [],
+        "aliases": {},
+        "modes": ["workspace scope (default)", "artifact scope via artifact_id"],
+        "notes": "Consolidated digest of one scope.",
+    },
+    "memory.session_summaries": {
+        "required": ["workspace_id"],
+        "required_one_of": [["session_id", "session"]],
+        "aliases": {"session_id": ["session"]},
+        "modes": ["one session of this workspace's peer or the caller's user peer"],
+        "notes": "Engine summaries of one session; 'session' is an alias for 'session_id'.",
+    },
+    "memory.projection": {
+        "required": [],
+        "required_one_of": [["scope", "workspace_id"]],
+        "aliases": {},
+        "modes": ["scope=workspace (needs workspace_id)", "scope=global"],
+        "notes": (
+            "System-Admin projection; passing only 'workspace_id' implies "
+            "scope='workspace'."
+        ),
+    },
+    "memory.overview": {
+        "required": [],
+        "required_one_of": [],
+        "aliases": {},
+        "modes": ["System-Admin"],
+        "notes": "Capabilities/health surface; carries this 'tool_contracts' block.",
+    },
+    "traceability.query": {
+        "required": [],
+        "required_one_of": [["artifact_id", "entity_id", "source_id"]],
+        "aliases": {"artifact_id": ["entity_id", "source_id"]},
+        "modes": ["direction: upstream | downstream | both"],
+        "notes": (
+            "Accepts the business-entity id or the backing artifact id; both "
+            "are resolved to the Artifact."
+        ),
+    },
+    "context.query": {
+        "required": ["artifact_id"],
+        "required_one_of": [],
+        "aliases": {},
+        "modes": ["depth 1-20", "include: upstream/downstream/semantic/risks/issues"],
+        "notes": "artifact_id is the BACKING Artifact UUID, not the entity id.",
+    },
+    "context.related": {
+        "required": ["artifact_id"],
+        "required_one_of": [],
+        "aliases": {},
+        "modes": ["scope: workspace"],
+        "notes": "artifact_id is the BACKING Artifact UUID, not the entity id.",
+    },
+    "context.change_impact": {
+        "required": [],
+        "required_one_of": [
+            ["entity_id", "artifact_id"],
+            ["entity_type", "artifact_type", "type"],
+        ],
+        "aliases": {
+            "entity_id": ["artifact_id"],
+            "entity_type": ["artifact_type", "type"],
+        },
+        "modes": [
+            "entity_type: Requirement | ArchitectureElement | TestCase | "
+            "StakeholderNeed (PascalCase, case-sensitive)"
+        ],
+        "notes": (
+            "'artifact_id' resolves the entity through its backing artifact; "
+            "'entity_id' is the entity's own UUID."
+        ),
+    },
+    "workspace.context_graph_settings": {
+        "required": ["workspace_id", "enabled"],
+        "required_one_of": [],
+        "aliases": {},
+        "modes": ["enabled is a JSON boolean (true/false), not a string"],
+        "notes": "Admin-only; enabling queues an async context-graph rebuild.",
+    },
+}
 
 
 class MemoryToolGroup(BaseToolGroup):
@@ -214,15 +330,45 @@ class MemoryToolGroup(BaseToolGroup):
                 "must belong to this workspace's peer or to the caller's own "
                 "user peer, otherwise NOT_FOUND. A backend without a session "
                 "surface cannot confirm any session, so it answers NOT_FOUND "
-                "as well."
+                "as well. Pass 'session_id' (canonical) or its alias "
+                "'session' (issue #2731)."
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "workspace_id": {"type": "string", "format": "uuid"},
-                    "session_id": {"type": "string"},
+                    "workspace_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "UUID of the workspace that scopes the memory session.",
+                    },
+                    "session_id": {
+                        "type": "string",
+                        "description": (
+                            "Session identifier to read summaries for (preferred "
+                            "name). The session must belong to this workspace's "
+                            "peer or to the caller's own user peer."
+                        ),
+                    },
+                    "session": {
+                        "type": "string",
+                        "description": "Alias for 'session_id' (issue #2731).",
+                    },
                 },
-                "required": ["workspace_id", "session_id"],
+                "required": ["workspace_id"],
+                "anyOf": [
+                    {"required": ["session_id"]},
+                    {"required": ["session"]},
+                ],
+                "examples": [
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "session_id": "s_example_session",
+                    },
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "session": "s_example_session",
+                    },
+                ],
             },
         },
         {
@@ -230,7 +376,8 @@ class MemoryToolGroup(BaseToolGroup):
             "description": (
                 "Answer a natural-language question from one memory scope "
                 "(the backend's dialectic surface; workspace, or one artifact "
-                "in it). Degrades on backends without a generative engine."
+                "in it). Pass 'query' (canonical) or its alias 'question'. "
+                "Degrades on backends without a generative engine."
             ),
             "inputSchema": {
                 "type": "object",
@@ -259,6 +406,17 @@ class MemoryToolGroup(BaseToolGroup):
                     {"required": ["query"]},
                     {"required": ["question"]},
                 ],
+                "examples": [
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "query": "Why do we prefer REST?",
+                        "reasoning_level": "medium",
+                    },
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "question": "Why do we prefer REST?",
+                    },
+                ],
             },
         },
         {
@@ -286,7 +444,8 @@ class MemoryToolGroup(BaseToolGroup):
             "name": "memory.query",
             "description": (
                 "Semantic search over one or more memory scopes "
-                "(workspace, user, artifact). 'source' selects what is "
+                "(workspace, user, artifact). Pass 'query' (canonical) or its "
+                "alias 'question'. 'source' selects what is "
                 "searched: 'facts' (default) the backend's stored/derived "
                 "conclusions, 'derived' its message-level (raw messages) "
                 "recall, 'all' both. On a backend without a second recall "
@@ -303,7 +462,14 @@ class MemoryToolGroup(BaseToolGroup):
                     },
                     "workspace_id": {"type": "string", "format": "uuid"},
                     "artifact_id": {"type": "string", "format": "uuid"},
-                    "query": {"type": "string"},
+                    "query": {
+                        "type": "string",
+                        "description": "Search query text (preferred name).",
+                    },
+                    "question": {
+                        "type": "string",
+                        "description": "Alias for 'query' (issue #2731).",
+                    },
                     "top_k": {"type": "integer", "default": 5},
                     "min_score": {
                         "type": "number",
@@ -324,7 +490,22 @@ class MemoryToolGroup(BaseToolGroup):
                         "default": "facts",
                     },
                 },
-                "required": ["query"],
+                "anyOf": [
+                    {"required": ["query"]},
+                    {"required": ["question"]},
+                ],
+                "examples": [
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "scope": "workspace",
+                        "query": "deployment constraints",
+                    },
+                    {
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                        "scope": "workspace",
+                        "question": "deployment constraints",
+                    },
+                ],
             },
         },
         {
@@ -410,7 +591,10 @@ class MemoryToolGroup(BaseToolGroup):
             "description": (
                 "System-Admin overview of every workspace's memory in the "
                 "active tenant: enabled flag, per-tier entry counts, contributor "
-                "count and last consolidation timestamp."
+                "count and last consolidation timestamp. This is the capabilities "
+                "surface and carries the additive 'tool_contracts' discovery "
+                "block (required parameters, accepted aliases and supported "
+                "modes for the memory/context tools, issue #2731)."
             ),
             "inputSchema": {"type": "object", "properties": {}, "required": []},
         },
@@ -419,15 +603,43 @@ class MemoryToolGroup(BaseToolGroup):
             "description": (
                 "System-Admin 2D PCA projection + similarity clustering of the "
                 "scoped memory embeddings. scope='workspace' needs workspace_id; "
-                "scope='global' spans the tenant."
+                "scope='global' spans the tenant. Pass 'scope' explicitly, or "
+                "only 'workspace_id' to imply scope='workspace' (issue #2731)."
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "scope": {"type": "string", "enum": ["workspace", "global"]},
-                    "workspace_id": {"type": "string", "format": "uuid"},
+                    "scope": {
+                        "type": "string",
+                        "enum": ["workspace", "global"],
+                        "description": (
+                            "Projection scope: 'workspace' (requires "
+                            "workspace_id) or 'global' (whole tenant). May be "
+                            "omitted when 'workspace_id' is supplied."
+                        ),
+                    },
+                    "workspace_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": (
+                            "Workspace to project (required for scope='workspace'); "
+                            "supplying it without 'scope' implies scope='workspace'."
+                        ),
+                    },
                 },
-                "required": ["scope"],
+                "required": [],
+                "anyOf": [
+                    {"required": ["scope"]},
+                    {"required": ["workspace_id"]},
+                ],
+                "examples": [
+                    {
+                        "scope": "workspace",
+                        "workspace_id": "00000000-0000-0000-0000-000000000000",
+                    },
+                    {"workspace_id": "00000000-0000-0000-0000-000000000000"},
+                    {"scope": "global"},
+                ],
             },
         },
         {
@@ -595,7 +807,7 @@ class MemoryToolGroup(BaseToolGroup):
         (``VALIDATION_ERROR``) or simply matches no session (``NOT_FOUND``).
         """
         workspace_id = require_uuid(params, "workspace_id")
-        session_id = str(require_param(params, "session_id"))
+        session_id = str(require_alias_param(params, "session_id", "session"))
         return self._service_call(
             lambda: MemoryEntryService().session_summaries(
                 auth_context, workspace_id=workspace_id, session_id=session_id
@@ -648,10 +860,7 @@ class MemoryToolGroup(BaseToolGroup):
         Registered as a WRITE tool (``_WRITE_TOOL_PREFIXES``): the call drives a
         generative LLM, so a read_only/Viewer key must not reach it.
         """
-        raw_query = params.get("query")
-        if raw_query is None or (isinstance(raw_query, str) and not raw_query.strip()):
-            raw_query = params.get("question")
-        query = require_param({"query": raw_query}, "query")
+        query = require_alias_param(params, "query", "question")
         workspace_id = require_param(params, "workspace_id")
         artifact_id = optional_uuid(params, "artifact_id")
         reasoning_level = params.get("reasoning_level")
@@ -683,7 +892,7 @@ class MemoryToolGroup(BaseToolGroup):
         it against ``VALID_QUERY_SOURCES`` and maps an unsupported source to an
         empty, ``degraded=true``, ``detail="unsupported"`` answer.
         """
-        query_text = require_param(params, "query")
+        query_text = require_alias_param(params, "query", "question")
         scopes = params.get("scopes") or params.get("scope")
         workspace_id = optional_uuid(params, "workspace_id")
         artifact_id = optional_uuid(params, "artifact_id")
@@ -843,6 +1052,9 @@ class MemoryToolGroup(BaseToolGroup):
                     MemoryAdminService().list_workspace_overview(auth_context)
                 ),
                 **envelope(),
+                # Issue #2731: additive discovery block; existing keys keep
+                # their exact names and shapes.
+                "tool_contracts": MEMORY_CONTEXT_TOOL_CONTRACTS,
             }
         )
 
@@ -855,8 +1067,24 @@ class MemoryToolGroup(BaseToolGroup):
         and the ``workspace_id`` requirement for ``scope='workspace'`` are owned
         by ``MemoryAdminService.get_projection`` (System-Admin asserted there),
         so a bad scope is a clear ``VALIDATION_ERROR`` rather than a raw 500.
+
+        Issue #2731: ``workspace_id`` without ``scope`` implies
+        ``scope='workspace'``; with neither supplied the handler raises a
+        ``ParameterError`` naming both accepted spellings.
         """
-        scope = require_param(params, "scope")
+        scope = alias_param(params, "scope")
+        if scope is None:
+            if alias_param(params, "workspace_id") is not None:
+                # Issue #2731: a caller that names the workspace unambiguously
+                # asked for that workspace's projection; infer instead of
+                # rejecting a call the handler can resolve without ambiguity.
+                scope = "workspace"
+            else:
+                raise ParameterError(
+                    "Required parameter 'scope' is missing or empty (accepted "
+                    "values: 'workspace', 'global'; supplying 'workspace_id' "
+                    "without 'scope' implies scope='workspace')."
+                )
         workspace_id = optional_uuid(params, "workspace_id")
         return self._service_call(
             lambda: {

@@ -85,6 +85,7 @@ from memory.memory_rest import (
     MemoryEntryPromoteView,
     MemorySelfServiceSettingsView,
     MemorySelfServiceView,
+    SystemMemoryDerivationHealthView,
     SystemMemoryEntriesExportView,
     SystemMemoryEntriesListView,
     SystemMemoryProjectionView,
@@ -987,6 +988,12 @@ urlpatterns = [
         "system/artifact-vector-settings/reset/",
         SystemArtifactVectorSettingsResetView.as_view(),
         name="system-artifact-vector-settings-reset",
+    ),
+    # AI Long-Term Memory — System-Admin derivation/index health (issue #2735).
+    path(
+        "system/memory/health/",
+        SystemMemoryDerivationHealthView.as_view(),
+        name="system-memory-health",
     ),
     # AI Long-Term Memory — System-Admin workspace overview + delete
     # (Memory Admin UI Phase 1, spec 2026-08-26).

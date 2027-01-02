@@ -1664,7 +1664,8 @@
       "lastError": "Last error",
       "rebuildNow": "Rebuild now",
       "rebuilding": "Rebuilding...",
-      "rebuildQueued": "Rebuild queued"
+      "rebuildQueued": "Rebuild queued",
+      "stale": "Context graph is stale or disabled."
     },
     "memory": {
       "title": "AI Memory",
@@ -2632,6 +2633,29 @@
       "evidenceMemory": "Memory",
       "evidenceLinks": "Trace paths",
       "evidenceContext": "Context"
+    },
+    "searchIncludeDerived": "Include derived",
+    "searchNoReliableMatch": "No sufficiently relevant matches.",
+    "searchPartialIndex": "The search index is incomplete — hits may be missing.",
+    "sessionSummaries": {
+      "heading": "Session summaries",
+      "placeholder": "Enter session ID",
+      "load": "Load",
+      "empty": "No summaries yet.",
+      "degraded": "Summaries unavailable.",
+      "error": "Could not load summaries.",
+      "kind": {
+        "short": "Short",
+        "long": "Long"
+      }
+    },
+    "level": {
+      "explicit": "Explicit",
+      "deductive": "Derived (deductive)",
+      "inductive": "Derived (inductive)",
+      "contradiction": "Contradiction",
+      "derivedMessage": "Derived (message)",
+      "unknown": "Derived"
     }
   },
   "comments": {
@@ -3672,6 +3696,19 @@
       "acknowledgeLabel_one": "I have reviewed the pending mismatch and accept the current count of {{count}} before switching to authoritative enforcement.",
       "acknowledgeLabel_other": "I have reviewed the pending mismatches and accept the current count of {{count}} before switching to authoritative enforcement.",
       "staleCountError": "The pending mismatch count changed to {{count}} while you were reviewing. Please review and confirm the new count."
+    },
+    "memoryHealth": {
+      "heading": "Derivation/index health",
+      "hint": "Consolidation counters, last success and explicit queue/SLO status without DB access.",
+      "refresh": "Refresh",
+      "loadError": "Could not load derivation health.",
+      "degraded": "Backend/index is degraded — derivation may be incomplete.",
+      "backend": "Backend",
+      "consolidationsTotal": "Total consolidations",
+      "lastSuccess": "Last success",
+      "queueStatus": "Queue status",
+      "queueUnsupported": "Unsupported (backend exposes no queue internals)",
+      "lastError": "Last error"
     }
   },
   "profile": {

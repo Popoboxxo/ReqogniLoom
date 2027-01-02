@@ -31,6 +31,7 @@ import { WorkspaceAdminSection } from "./WorkspaceAdminSection";
 import { BannerSection } from "./BannerSection";
 import { ThemeManagementSection } from "./ThemeManagementSection";
 import { PermissionDefaultsTab } from "./PermissionDefaultsTab";
+import { MemoryDerivationHealthSection } from "./MemoryDerivationHealthSection";
 import { MemoryManagementSection } from "./MemoryManagementSection";
 import { MemorySystemSettingsSection } from "./MemorySystemSettingsSection";
 import { ArtifactVectorSettingsSection } from "./ArtifactVectorSettingsSection";
@@ -278,6 +279,7 @@ export default function SystemSettings(): JSX.Element {
             <MemorySystemSettingsSection
               onDirtyChange={(dirty) => markSectionDirty("memory", dirty)}
             />
+            <MemoryDerivationHealthSection />
             <MemoryManagementSection />
             <MemoryVisualizationSection />
           </>
