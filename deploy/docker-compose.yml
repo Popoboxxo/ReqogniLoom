@@ -452,6 +452,11 @@ services:
       # fixed; the host path lives only in the overlay.
       BACKUP_OFFHOST_ENABLED: ${BACKUP_OFFHOST_ENABLED:-false}
       BACKUP_OFFHOST_DIR: /offhost
+      # #2701: emit a companion roles/globals artifact
+      # (reqogniloom_<ts>.roles.sql, pg_dumpall --roles-only --no-role-passwords)
+      # alongside every verified .sql.gz. Default on; set false only when an
+      # external role-provisioning path is authoritative.
+      BACKUP_ROLES_ENABLED: ${BACKUP_ROLES_ENABLED:-true}
     volumes:
       - postgres_backup_data:/backups
     # bash, not sh: the exit-code check needs `set -o pipefail`, which dash/
@@ -470,6 +475,7 @@ services:
         BACKUP_ONCE="$${BACKUP_ONCE:-false}"
         BACKUP_OFFHOST_ENABLED="$${BACKUP_OFFHOST_ENABLED:-false}"
         BACKUP_OFFHOST_DIR="$${BACKUP_OFFHOST_DIR:-/offhost}"
+        BACKUP_ROLES_ENABLED="$${BACKUP_ROLES_ENABLED:-true}"
         # Dot-prefixed so the retention glob (reqogniloom_*.sql.gz) never
         # matches it. Written on EVERY attempt, success or failure: this is the
         # file docs/DEPLOY_RUNBOOK.md reads to decide whether the last backup
@@ -486,10 +492,13 @@ services:
         # 0 = a verified, restorable backup exists. Non-zero = NO backup file is
         # left behind and the caller must treat this as a failed backup.
         run_once() {
-          local timestamp outfile dumpfile copies
+          local timestamp outfile dumpfile rolesfile copies
           timestamp=$$(date +%Y%m%d_%H%M%S)
           outfile="$${BACKUP_DIR}/reqogniloom_$${timestamp}.sql.gz"
           dumpfile="$${BACKUP_DIR}/reqogniloom_$${timestamp}.sql"
+          # Companion roles artifact (#2701). Deliberately NOT *.sql.gz so the
+          # dump discovery/retention glob never mistakes it for a database dump.
+          rolesfile="$${BACKUP_DIR}/reqogniloom_$${timestamp}.roles.sql"
 
           echo "[backup] dumping $${POSTGRES_DB} from $${POSTGRES_HOST} to $${outfile}"
 
@@ -539,6 +548,29 @@ services:
             return 1
           fi
 
+          # Companion roles/globals artifact (#2701): the portable dump above
+          # carries no roles, grants or ownership. pg_dumpall --roles-only with
+          # --no-role-passwords records role definitions/memberships without
+          # leaking password verifiers; post-restore grants/ownership are
+          # re-asserted by `manage.py ensure_db_roles` (or
+          # deploy/postgres/ensure-roles-grants.sql).
+          if [ "$${BACKUP_ROLES_ENABLED}" = "true" ]; then
+            if ! pg_dumpall --host="$${POSTGRES_HOST}" --username="$${POSTGRES_USER}" \
+                --dbname="$${POSTGRES_DB}" --roles-only --no-role-passwords \
+                --file="$${rolesfile}"; then
+              echo "[backup] FAILED: pg_dumpall --roles-only exited non-zero — no backup file kept" >&2
+              rm -f "$${outfile}" "$${rolesfile}"
+              record_status failed "$${copies}" none
+              return 1
+            fi
+            if [ ! -s "$${rolesfile}" ] || ! grep -q '^CREATE ROLE ' "$${rolesfile}"; then
+              echo "[backup] FAILED: roles artifact $${rolesfile} is empty or has no CREATE ROLE — no backup file kept" >&2
+              rm -f "$${outfile}" "$${rolesfile}"
+              record_status failed "$${copies}" none
+              return 1
+            fi
+          fi
+
           # Off-host export (ADR-012, DATA-02), opt-in via the offhost overlay.
           # The local dump is already verified and is deliberately NOT deleted
           # if this fails — the data is safe on-host. The failure is still
@@ -555,6 +587,13 @@ services:
               record_status offhost_failed "$${copies}" "$${outfile}"
               return 1
             fi
+            if [ "$${BACKUP_ROLES_ENABLED}" = "true" ]; then
+              if ! cp "$${rolesfile}" "$${BACKUP_OFFHOST_DIR}/"; then
+                echo "[backup] FAILED: could not copy $${rolesfile} to off-host $${BACKUP_OFFHOST_DIR} — local dump kept" >&2
+                record_status offhost_failed "$${copies}" "$${outfile}"
+                return 1
+              fi
+            fi
             echo "[backup] exported $$(basename "$${outfile}") to off-host $${BACKUP_OFFHOST_DIR}"
           fi
 
@@ -567,6 +606,9 @@ services:
           ls -1t "$${BACKUP_DIR}"/reqogniloom_*.sql.gz 2>/dev/null \
             | tail -n "+$$(( BACKUP_RETENTION + 1 ))" \
             | while read -r old; do echo "[backup] pruning old backup $${old}"; rm -f "$${old}"; done
+          ls -1t "$${BACKUP_DIR}"/reqogniloom_*.roles.sql 2>/dev/null \
+            | tail -n "+$$(( BACKUP_RETENTION + 1 ))" \
+            | while read -r old; do echo "[backup] pruning old roles artifact $${old}"; rm -f "$${old}"; done
         }
 
         if [ "$${BACKUP_ONCE}" = "true" ]; then

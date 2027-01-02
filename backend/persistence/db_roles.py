@@ -35,3 +35,14 @@ APP_DB_ROLE = config("DB_APP_USER", default="reqogniloom_app")
 #: The role is created and every definer function is transferred to it by
 #: persistence/migrations/0110_security_definer_owner_role.py.
 DEFINER_DB_ROLE = config("DB_DEFINER_USER", default="reqogniloom_definer")
+
+#: Dedicated audit-retention maintenance role (issue #1180 follow-up /
+#: audit/0020_retention_purge_function.py). The only role allowed to execute
+#: ``audit_ops.purge_entries_before(timestamptz)``; the runtime app role gets
+#: that capability only through explicit, revocable membership.
+#:
+#: ``NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS`` —
+#: no login, no superuser, no RLS bypass. The purge function itself is
+#: deliberately owned by the migration/table owner (a superuser) because it must
+#: disable the append-only trigger, which only the table owner may do.
+ARCHIVER_DB_ROLE = config("DB_ARCHIVER_USER", default="reqogniloom_archiver")

@@ -65,11 +65,13 @@ gunzip -c /backups/reqogniloom_<ts>.sql.gz | head -50   # real DDL, not just a h
 ```
 
 **Failure semantics** — the sidecar exits non-zero when `pg_dump` fails, when the
-dump has fewer than `BACKUP_MIN_COPY_BLOCKS` `COPY` blocks, when `gzip` fails, or
-when the published file is not a valid gzip stream. A failed dump is **deleted**,
-never left behind looking like a backup. After `BACKUP_MAX_CONSECUTIVE_FAILURES`
-(3) consecutive failures the process exits non-zero on purpose, so the container
-shows as restarting in `docker ps` instead of rotating empty files forever.
+dump has fewer than `BACKUP_MIN_COPY_BLOCKS` `COPY` blocks, when `gzip` fails,
+when the published file is not a valid gzip stream, or when the companion roles
+artifact (`reqogniloom_<ts>.roles.sql`, #2701) cannot be written. A failed backup
+is **deleted**, never left behind looking like a backup. After
+`BACKUP_MAX_CONSECUTIVE_FAILURES` (3) consecutive failures the process exits
+non-zero on purpose, so the container shows as restarting in `docker ps` instead
+of rotating empty files forever.
 
 Regression self-check for the script itself (needs bash, docker, python3+PyYAML):
 
@@ -116,6 +118,36 @@ next to live traffic.
 `/health` deliberately stays **HTTP 200** on a width mismatch (it disables
 semantic search without making the service unhealthy), so a container probe will
 never restart-loop over it — this gate is the only thing that catches it.
+
+### 2.1 Redis memory sizing — `celery_worker=error` is often a Redis OOM (#2702)
+
+The `redis` service doubles as Celery broker + result backend with
+`maxmemory-policy noeviction`, so once Redis reaches `REDIS_MAXMEMORY` every
+write fails with `OOM command not allowed when used memory > 'maxmemory'`
+(commonly first visible as `SETEX celery-task-meta-*` failures). The stack stays
+up and `/health/` turns `degraded` with `celery_worker=error`, which looks like
+a Celery crash until Redis is inspected.
+
+Diagnose before resizing:
+
+```bash
+$DC exec redis sh -c 'redis-cli $([ -n "$REDISCLI_AUTH" ] && echo "-a $REDISCLI_AUTH") INFO memory' \
+  | grep -E 'used_memory_human|maxmemory_human|maxmemory_policy'
+$DC logs --tail=200 redis | grep -E 'OOM|maxmemory'
+```
+
+Tune `REDIS_MAXMEMORY` in `.env` (default in `deploy/docker-compose.yml` and
+`.env.example` is `512mb`; old `192mb` defaults OOM under normal task/result
+churn):
+
+- keep it **below** the Redis container/machine memory limit; AOF rewrite forks
+  a copy of the dataset and needs headroom (leave at least ~30–40 % headroom).
+- `noeviction` stays: evicting broker keys silently loses queued jobs/results.
+  Raising `REDIS_MAXMEMORY` is the safe lever, not switching to `allkeys-lru`.
+- task results are transient Celery metadata; if memory keeps growing, inspect
+  `result_expires` / `CELERY_RESULT_EXPIRES` and bound the task-result TTL in
+  addition to sizing. Check `/health/` for `outbox` backlog symptoms after the
+  OOM window, since expired task metadata can hide errors.
 
 ---
 
@@ -395,10 +427,11 @@ restore was not atomic. There is no second path.
 | Property | Value |
 |----------|-------|
 | Producer | `postgres-backup` sidecar only (`deploy/docker-compose.yml`) |
-| Format | plain `pg_dump` SQL, gzip-compressed: **`reqogniloom_<YYYYmmdd_HHMMSS>.sql.gz`** |
+| Format | plain `pg_dump` SQL, gzip-compressed: **`reqogniloom_<YYYYmmdd_HHMMSS>.sql.gz`** (+ companion **`reqogniloom_<YYYYmmdd_HHMMSS>.roles.sql`**, #2701) |
+| Companion roles artifact | `pg_dumpall --roles-only --no-role-passwords` (roles + memberships only, **no password verifiers**); default on via `BACKUP_ROLES_ENABLED=true`; deliberately not `*.sql.gz` |
 | Location | named Docker volume **`postgres_backup_data`**, mounted at `/backups` inside the sidecar — **never** a host `./backups` folder |
 | Marker | `/backups/.last_backup_status` = `<iso8601> status=<ok\|failed\|offhost_failed> copy_blocks=<n> file=<path>` |
-| Retention | newest `BACKUP_RETENTION` dumps (default 7) every `BACKUP_INTERVAL` s (default 21600 = 6 h) → default horizon ≈ 42 h |
+| Retention | newest `BACKUP_RETENTION` dumps (default 7) every `BACKUP_INTERVAL` s (default 21600 = 6 h) → default horizon ≈ 42 h; applies to `.sql.gz` and `.roles.sql` pairs |
 | Not part of the contract | no `.dump`/`.sql`-only variant, no second producer |
 
 The recovery horizon is only `BACKUP_RETENTION × BACKUP_INTERVAL`; widen both in
@@ -414,9 +447,10 @@ docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.offhost.yml
   --project-directory . up -d postgres-backup
 ```
 
-The sidecar then copies each verified `.sql.gz` to the mount. If the copy fails
-the **local dump is kept** and the run reports `status=offhost_failed` (non-zero)
-— an absent off-host copy is never silent. Without the overlay nothing changes.
+The sidecar then copies each verified `.sql.gz` and (with #2701) its companion
+`.roles.sql` to the mount. If a copy fails the **local dump is kept** and the run
+reports `status=offhost_failed` (non-zero) — an absent off-host copy is never
+silent. Without the overlay nothing changes.
 
 **Residual risks (ADR-012 — named, not fixed here):** the exported artifact is
 still **unencrypted** (`gzip` is compression, not encryption); **remote
@@ -425,14 +459,53 @@ the repository cannot verify that the configured path is genuinely off-host.
 Media/user uploads are not in the dump and the **minimal stack has no sidecar at
 all** (`docker-compose.minimal.yml`) — those two require a manual route.
 
-### 6.2a Restore-Grenze Rollen/Grants (#2701)
+### 6.2a Restore-Grenze Rollen/Grants/Owner (#2701)
 
-Der Standard-Dump ist portabel (`--no-owner --no-privileges`) und enthält keine
-Cluster-Rollen/Grants/SECURITY-DEFINER-OWNER. Für Disaster-Recovery deshalb:
+Der Standard-Dump ist bewusst portabel (`pg_dump --no-owner --no-privileges`) und
+enthält **keine** Cluster-Rollen, Grants, `ALTER DEFAULT PRIVILEGES` oder
+`SECURITY DEFINER`-Ownership. Der Sidecar schreibt deshalb standardmäßig ein
+Companion-Artefakt (seit #2701) daneben: `reqogniloom_<ts>.roles.sql` aus
+`pg_dumpall --roles-only --no-role-passwords` (Rollen + Memberships, keine
+Passwörter; `BACKUP_ROLES_ENABLED=true`, abschaltbar `false`). Retention und
+Offhost-Export gelten für beide Dateien.
 
-1. Rollen separat sichern: `pg_dumpall --globals-only ... > globals.sql` (getrennt, geheim halten).
-2. App-Schema-Rechte nach Restore über Migrationen/bootstrap neu herstellen.
-3. Vor Traffic-Freigabe prüfen: erwartete Rollen existieren, RLS/Definer-Funktionen laufen unter erwartetem Owner, Grants entsprechen `deploy/postgres/init.sql`.
+**Der `.sql.gz`-Dump allein ist für Disaster-Recovery auf einem frischen Cluster
+NICHT ausreichend.** Ohne den Ensure-Schritt fehlen `DB_APP_USER`
+(`reqogniloom_app`), `DB_DEFINER_USER` (`reqogniloom_definer`) und
+`DB_ARCHIVER_USER` (`reqogniloom_archiver`); Tabellen-/Sequenz-Grants und
+Default-Privileges sind weg; `SECURITY DEFINER`-Funktionen wären wieder dem
+Restore-Superuser zugeordnet und hätten PostgreSQLs Default-`PUBLIC EXECUTE`.
+Der Companion `.roles.sql` ist Referenz/Inventar — nicht blind in ein bestehendes
+Cluster einspielen (CREATE-ROLE-Konflikte/Bootstrap-Superuser); Passwörter kommen
+ausschließlich aus der Umgebung (`DB_APP_PASSWORD`).
+
+**Restore-Reihenfolge (frisches Cluster / DR):**
+
+1. Ziel-DB anlegen und den neuesten `.sql.gz`-Dump atomar einspielen
+   (`psql --single-transaction -v ON_ERROR_STOP=1`, §6.3). Rollen sind
+   cluster-global und nicht Bestandteil des Dumps.
+2. Rollen/Grants/Owner nachziehen — idempotent, mit **Superuser/Owner-Verbindung**
+   (`DB_USER`/`DB_PASSWORD`, nie die App-Rolle):
+   - bevorzugt im Backend-Image über den `migrate`-Service (Besitzer-Creds +
+     `.env`):
+     `docker compose -f deploy/docker-compose.yml --project-directory . run --rm migrate python manage.py ensure_db_roles`
+     (verlangt `DB_APP_PASSWORD`; setzt Rollenattribute,
+     `LOGIN`/`BYPASSRLS` wie in den Migrationen, Passwort, Grants, Default
+     Privileges, Definer-Ownership, PUBLIC-EXECUTE-Revoke und
+     Archiver-Membership), oder
+   - ohne Backend-Image mit `deploy/postgres/ensure-roles-grants.sql`:
+     `psql -v ON_ERROR_STOP=1 -d "$DB_NAME" -f deploy/postgres/ensure-roles-grants.sql`
+     (liest `DB_APP_PASSWORD` per `\getenv` aus der Umgebung;
+     `DB_APP_USER`/`DB_DEFINER_USER`/`DB_ARCHIVER_USER` optional).
+3. Vor Traffic-Freigabe verifizieren:
+   `python manage.py ensure_db_roles --check` (read-only, Exit != 0 bei Drift)
+   bzw. `deploy/verify-restore.sh`. Geprüft werden Rollenattribute
+   (`LOGIN NOSUPERUSER NOBYPASSRLS` / `NOLOGIN NOSUPERUSER BYPASSRLS`),
+   Tabellen-/Sequenz-Grants, Default Privileges, SECURITY-DEFINER-Owner =
+   `DB_DEFINER_USER` mit `NOT rolsuper`, `PUBLIC`-EXECUTE widerrufen,
+   Audit-Archiver-Grants/Membership und Extension `vector`.
+4. Erst danach Backend/Celery starten (und Qdrant-Vektorindex ggf. neu
+   aufbauen, §6.0).
 
 ### 6.3 Atomic restore into an isolated target
 
@@ -472,8 +545,15 @@ replaces the old non-atomic restore.
 
 **Automated gate (preferred):** `deploy/verify-restore.sh` runs this whole
 procedure against a self-contained 15-table source using the **real** inlined
-sidecar command block, asserts **15/15 tables / 0 errors**, and proves that an
-injected error rolls back to zero tables.
+sidecar command block, asserts **15/15 tables / 0 errors**, proves that an
+injected error rolls back to zero tables, and since #2701 also proves the
+security/privilege restore contract: companion `.roles.sql` present without
+password verifiers, the idempotent post-restore ensure step
+(`deploy/postgres/ensure-roles-grants.sql`) succeeds twice, roles exist with
+expected attributes, app table/sequence privileges + default privileges are
+restored, the `SECURITY DEFINER` function is owned by
+`reqogniloom_definer` (non-superuser, `PUBLIC` EXECUTE revoked), and the
+`vector` extension is present.
 
 ```bash
 deploy/verify-restore.sh
@@ -516,6 +596,7 @@ between cut and publish.
 |---|-------|-------------|
 | #1074 | `COPY` blocks in the newest dump + `status=ok`; `BACKUP_ONCE` run exits 0 | `COPY blocks >= 1` |
 | ADR-012 | `deploy/verify-restore.sh` / §6 atomic isolated restore | ALL CASES PASSED (15/15, 0 errors, rollback) |
+| #2701 | `verify-restore.sh` roles/grants/definer assertions + `ensure_db_roles` / §6.2a | companion `.roles.sql` ok, roles/grants/default privileges/definer owner pass |
 | #1053 | `/health` `status: ok`, `embedding_dimensions` not `mismatch` | both |
 | #1050 | `llm-preflight` OK, session reaches the container, one real LLM call succeeds | no `MissingSessionID` |
 | #1051 | Honcho engine PID 1 carries the 9 `…EXTRA_HEADERS__x-opencode-session` names (3d) **and** logs `derived x-opencode-session for 9 engine module(s)` | 9, and the log line |
