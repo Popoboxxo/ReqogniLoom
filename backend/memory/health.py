@@ -48,8 +48,9 @@ health read still said ``healthy``.
 """
 from __future__ import annotations
 
+import json
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -288,7 +289,7 @@ def slo_to_dict(slo: Any) -> dict[str, Any]:
     through unchanged. Accepts any object with the SLO dataclass attributes
     (test doubles) via :func:`dataclasses.asdict` only when it is a dataclass.
     """
-    if hasattr(slo, "__dataclass_fields__"):
+    if is_dataclass(slo) and not isinstance(slo, type):
         data = asdict(slo)
     elif isinstance(slo, dict):
         data = dict(slo)
@@ -327,12 +328,13 @@ def slo_to_dict(slo: Any) -> dict[str, Any]:
 
 def _slo_backend_name(fallback: str = "") -> str:
     """Best-effort active backend name for an SLO dict; never raises."""
-    if fallback:
+    if isinstance(fallback, str) and fallback:
         return fallback
     try:
-        return memory_health().backend or ""
+        name = memory_health().backend
     except Exception:  # noqa: BLE001 - naming must never break the snapshot
         return ""
+    return name if isinstance(name, str) else ""
 
 
 def _scope_less_slo() -> dict[str, Any]:
@@ -348,7 +350,14 @@ def _scope_less_slo() -> dict[str, Any]:
         data = slo_to_dict(
             unsupported_derivation_slo(derivation_status="unknown")
         )
-    if not data.get("backend"):
+    if not isinstance(data.get("backend"), str) or not data.get("backend"):
+        data["backend"] = _slo_backend_name()
+    try:
+        json.dumps(data)
+    except (TypeError, ValueError):
+        data = slo_to_dict(
+            unsupported_derivation_slo(derivation_status="unknown")
+        )
         data["backend"] = _slo_backend_name()
     return data
 
@@ -386,7 +395,14 @@ def derivation_slo_snapshot(
             data = slo_to_dict(
                 unsupported_derivation_slo(derivation_status="unknown")
             )
-        if not data.get("backend"):
+        if not isinstance(data.get("backend"), str) or not data.get("backend"):
+            data["backend"] = _slo_backend_name()
+        try:
+            json.dumps(data)
+        except (TypeError, ValueError):
+            data = slo_to_dict(
+                unsupported_derivation_slo(derivation_status="unknown")
+            )
             data["backend"] = _slo_backend_name()
         return data
 
