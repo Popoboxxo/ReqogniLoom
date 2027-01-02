@@ -2638,19 +2638,9 @@ class TestArtifactVectorReconcileRest:
 
     def test_reconcile_unsupported_on_pgvector(self, _clear_memory_cache):
         with active_tenant() as tenant:
-            # create a real django superuser
-            from django.contrib.auth import get_user_model
-            from rest_framework_simplejwt.tokens import AccessToken
-            User = get_user_model()
-            user = User.objects.create_user(
-                username="sv1", email="sv1@example.com", password="x", is_superuser=True, is_staff=True
-            )
-            # ensure tenant admin role not required for this endpoint but auth is
-            from auth_tenancy.models import TenantRole
-            TenantRole.objects.get_or_create(user=user, tenant=tenant, defaults={"role": "admin"})
-            token = str(AccessToken.for_user(user))
+            _user, auth = _superuser_and_token(tenant)
             client = APIClient()
-            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {auth}")
             response = client.post(self._URL, {"dry_run": True}, format="json")
             assert response.status_code == 200
             # default backend is pgvector => unsupported external index reconcile
@@ -2661,17 +2651,9 @@ class TestArtifactVectorReconcileRest:
 
     def test_reconcile_rejects_invalid_payload(self, _clear_memory_cache):
         with active_tenant() as tenant:
-            from django.contrib.auth import get_user_model
-            from rest_framework_simplejwt.tokens import AccessToken
-            from auth_tenancy.models import TenantRole
-            User = get_user_model()
-            user = User.objects.create_user(
-                username="sv2", email="sv2@example.com", password="x", is_superuser=True, is_staff=True
-            )
-            TenantRole.objects.get_or_create(user=user, tenant=tenant, defaults={"role": "admin"})
-            token = str(AccessToken.for_user(user))
+            _user, auth = _superuser_and_token(tenant)
             client = APIClient()
-            client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+            client.credentials(HTTP_AUTHORIZATION=f"Bearer {auth}")
             response = client.post(self._URL, {"max_entities": 0}, format="json")
             assert response.status_code == 400
 

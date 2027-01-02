@@ -74,6 +74,7 @@ from django.utils import timezone
 from application.base import (
     NotFoundError,
     PermissionDeniedError,
+    ProducerContextRequiredError,
     ServiceBase,
     ValidationError,
     require_capture_context,

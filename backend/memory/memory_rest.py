@@ -1087,7 +1087,10 @@ class SystemMemoryDerivationRetryView(APIView):
         summary="Trigger memory derivation/consolidation retry (System-Admin)",
         request=None,
         responses={
-            200: OpenApiResponse(description="Accepted/queued/unsupported/failed result."),
+            200: OpenApiResponse(
+                description="Accepted/queued/unsupported/failed result.",
+                response=OpenApiTypes.OBJECT,
+            ),
             401: OpenApiResponse(description="No valid credential."),
             403: OpenApiResponse(description="System-Admin role required."),
         },

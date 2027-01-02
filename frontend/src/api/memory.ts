@@ -386,6 +386,29 @@ export interface MemoryRetryCapability {
   backend?: string | null;
 }
 
+export interface MemoryDerivationSlo {
+  derivation_status?: string;
+  queue_status?: string;
+  supported?: boolean;
+  source?: string;
+  backend?: string;
+  last_success_at?: string | null;
+  last_error_at?: string | null;
+  last_error?: string | null;
+  last_error_class?: string | null;
+  queue_error_rate?: number | null;
+  queue_depth?: number | null;
+  queue_processed?: number | null;
+  queue_errored?: number | null;
+  queue_pending?: number | null;
+  queue_in_progress?: number | null;
+  queue_total?: number | null;
+  queue_completed?: number | null;
+  thresholds?: Record<string, unknown>;
+  breaches?: Record<string, unknown>;
+  detail?: string;
+}
+
 export interface MemoryDerivationHealth {
   backend: string;
   ok?: boolean;
@@ -398,7 +421,7 @@ export interface MemoryDerivationHealth {
     last_consolidation_at: string | null;
   };
   queue: MemoryDerivationQueueHealth;
-  derivation_slo?: Record<string, unknown>;
+  derivation_slo?: MemoryDerivationSlo;
   artifact_index?: MemoryArtifactIndexHealth;
   retry?: {
     derivation?: MemoryRetryCapability;

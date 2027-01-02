@@ -895,9 +895,3 @@ def import_workspace_snapshot(
                 )
 
 
-# Issue #2738: register the artifact-index reconcile task with the Celery app.
-# Imported for its @shared_task side effect: Celery autodiscovers this module
-# (application.tasks), while the service/command live in their own modules.
-from application.artifact_index_reconcile import (  # noqa: E402,F401
-    reconcile_artifact_index_task,
-)

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotAuthenticated
@@ -217,7 +218,10 @@ class SystemArtifactVectorReconcileView(APIView):
         summary="Trigger bounded artifact index reconcile/reindex (System-Admin)",
         request=ArtifactVectorReconcileRequestSerializer,
         responses={
-            200: OpenApiResponse(description="Reconcile report or queued/accepted/rejected status."),
+            200: OpenApiResponse(
+                description="Reconcile report or queued/accepted/rejected status.",
+                response=OpenApiTypes.OBJECT,
+            ),
             400: OpenApiResponse(description="Invalid request."),
             401: OpenApiResponse(description="No valid credential."),
             403: OpenApiResponse(description="Django superuser required."),

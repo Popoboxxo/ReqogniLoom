@@ -111,3 +111,4 @@ app.autodiscover_tasks()
 # module imports ``change_impact_dispatch`` (see ``change_impact_scheduler``).
 app.autodiscover_tasks(['application'], related_name='change_impact_tasks')
 app.autodiscover_tasks(['application'], related_name='change_impact_scheduler')
+app.autodiscover_tasks(['application'], related_name='artifact_index_reconcile')

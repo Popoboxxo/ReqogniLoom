@@ -96,7 +96,7 @@ def test_hidden_aliases_are_well_formed_and_invisible() -> None:
     # ``delete`` tools plus the TestPlan ``delete`` spelling (382 -> 375) and
     # #2592's interview workflow pair (375 -> 377); reaction rules added the
     # two read-only tools reaction_rule.list/get (377 -> 379).
-    assert len(published) == 381
+    assert len(published) == 385
 
     aliases = ToolRegistry().hidden_tool_aliases()
     assert aliases, "the legacy verb aliases disappeared — republish the metadata"

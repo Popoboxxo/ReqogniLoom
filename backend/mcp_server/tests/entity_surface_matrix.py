@@ -684,6 +684,17 @@ REST_WRITE_ONLY_BY_DESIGN: tuple[_OperationExclusion, ...] = (
         issue="#1302",
     ),
     *_writes(
+        ("POST", "/api/v1/search/saved/"),
+        ("DELETE", "/api/v1/search/saved/{saved_id}/"),
+        reason=(
+            "Saved artifact searches (#2741) are a personal/workspace UI "
+            "convenience layered over the agent-facing artifact.search filters; "
+            "MCP clients can pass the same filters directly and do not need a "
+            "persisted search CRUD surface."
+        ),
+        issue="#2741",
+    ),
+    *_writes(
         ("PATCH", "/api/v1/permission-defaults/"),
         ("PUT", "/api/v1/permission-defaults/"),
         ("POST", "/api/v1/permission-defaults/enforcement/flip/"),
