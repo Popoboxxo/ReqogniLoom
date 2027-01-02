@@ -29,18 +29,56 @@ _MAX_RESOLVE_REFERENCES = 50
 _TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
         "name": "traceability.query",
-        "description": "Return the upstream/downstream TraceLink graph for an artifact.",
+        "description": (
+            "Return the upstream/downstream TraceLink graph for an artifact. "
+            "Pass 'artifact_id' (canonical); 'entity_id' and 'source_id' are "
+            "accepted aliases (issue #2731). Both the business-entity id and "
+            "the backing artifact id are resolved to the Artifact, so either "
+            "spelling of the id works."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "artifact_id": {"type": "string", "description": "UUID of the artifact."},
+                "artifact_id": {
+                    "type": "string",
+                    "description": (
+                        "UUID of the artifact (preferred name). A business-entity "
+                        "id (e.g. Requirement.id) and a backing Artifact id both "
+                        "resolve to the Artifact."
+                    ),
+                },
+                "entity_id": {
+                    "type": "string",
+                    "description": "Alias for 'artifact_id' (issue #2731).",
+                },
+                "source_id": {
+                    "type": "string",
+                    "description": (
+                        "Alias for 'artifact_id' (issue #2731); useful when the id "
+                        "was copied from a link's 'source_id'."
+                    ),
+                },
                 "direction": {
                     "type": "string",
                     "enum": ["upstream", "downstream", "both"],
                     "description": "Traversal direction (default 'both').",
                 },
             },
-            "required": ["artifact_id"],
+            "required": [],
+            "anyOf": [
+                {"required": ["artifact_id"]},
+                {"required": ["entity_id"]},
+                {"required": ["source_id"]},
+            ],
+            "examples": [
+                {
+                    "artifact_id": "00000000-0000-0000-0000-000000000000",
+                    "direction": "both",
+                },
+                {
+                    "entity_id": "00000000-0000-0000-0000-000000000000",
+                },
+            ],
         },
     },
     {
@@ -960,6 +998,10 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
             "(e.g. the Requirement row id returned as ``id`` by "
             "requirement.get), NOT the backing artifact id — unlike "
             "context.query/context.related, which take an artifact_id. "
+            "``artifact_id`` is accepted as an alias for ``entity_id`` "
+            "(issue #2731) and resolves the entity through its backing "
+            "artifact; ``entity_type`` accepts the aliases "
+            "``artifact_type``/``type``. "
             "``entity_type`` values are PascalCase and case-sensitive "
             "(lowercase values are rejected with VALIDATION_ERROR)."
         ),
@@ -971,7 +1013,15 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "description": (
                         "UUID of the entity being changed — the entity's "
                         "own id (e.g. requirement.get's ``id``), not its "
-                        "backing artifact_id."
+                        "backing artifact_id (use 'artifact_id' for that)."
+                    ),
+                },
+                "artifact_id": {
+                    "type": "string",
+                    "description": (
+                        "Alias for 'entity_id' (issue #2731) carrying the "
+                        "BACKING Artifact UUID instead; the handler resolves "
+                        "the entity through its artifact relation."
                     ),
                 },
                 "entity_type": {
@@ -987,6 +1037,32 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                         "case-sensitive — 'requirement' is rejected."
                     ),
                 },
+                "artifact_type": {
+                    "type": "string",
+                    "enum": [
+                        "Requirement",
+                        "ArchitectureElement",
+                        "TestCase",
+                        "StakeholderNeed",
+                    ],
+                    "description": (
+                        "Alias for 'entity_type' (issue #2731). PascalCase and "
+                        "case-sensitive — 'requirement' is rejected."
+                    ),
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "Requirement",
+                        "ArchitectureElement",
+                        "TestCase",
+                        "StakeholderNeed",
+                    ],
+                    "description": (
+                        "Alias for 'entity_type' (issue #2731). PascalCase and "
+                        "case-sensitive — 'requirement' is rejected."
+                    ),
+                },
                 "change_description": {
                     "type": "string",
                     "description": "Natural-language description of the proposed change.",
@@ -996,7 +1072,34 @@ _TOOL_SCHEMAS: list[dict[str, Any]] = [
                     "description": "Include outdated neighbours (default false).",
                 },
             },
-            "required": ["entity_id", "entity_type"],
+            "required": [],
+            "allOf": [
+                {
+                    "anyOf": [
+                        {"required": ["entity_id"]},
+                        {"required": ["artifact_id"]},
+                    ]
+                },
+                {
+                    "anyOf": [
+                        {"required": ["entity_type"]},
+                        {"required": ["artifact_type"]},
+                        {"required": ["type"]},
+                    ]
+                },
+            ],
+            "examples": [
+                {
+                    "entity_id": "00000000-0000-0000-0000-000000000000",
+                    "entity_type": "Requirement",
+                    "change_description": "Rename the field for clarity",
+                },
+                {
+                    "artifact_id": "00000000-0000-0000-0000-000000000000",
+                    "type": "Requirement",
+                    "change_description": "Rename the field for clarity",
+                },
+            ],
         },
     },
     {

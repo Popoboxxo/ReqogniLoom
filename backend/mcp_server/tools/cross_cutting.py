@@ -60,6 +60,7 @@ from application.change_impact_service import (  # R2S-003: Layer 2 façade only
     ChangeImpactService,
     legacy_decomposition_children,
     legacy_get_anchor,
+    legacy_get_anchor_by_artifact,
     legacy_resolve_architecture_neighbors,
     legacy_resolve_mirrored_neighbors,
 )
@@ -85,11 +86,13 @@ from mcp_server.tools.artifact_lifecycle import (
     ArtifactLifecycleHandlers,
 )
 from mcp_server.tools.base import (
+    alias_param,
     coerce_bool,
     BaseToolGroup,
     ParameterError,
     mcp_audit_handoff,
     optional_uuid,
+    require_alias_param,
     require_param,
     require_uuid,
     validation_error,
@@ -497,7 +500,15 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         rather than an empty link list, so a typo is no longer indistinguishable
         from an artifact that genuinely has no links.
         """
-        artifact_id = require_uuid(params, "artifact_id")
+        artifact_id = require_alias_param(
+            params, "artifact_id", "entity_id", "source_id"
+        )
+        try:
+            artifact_id = UUID(str(artifact_id))
+        except (ValueError, AttributeError):
+            raise ParameterError(
+                f"Parameter 'artifact_id' is not a valid UUID: '{artifact_id}'"
+            ) from None
         direction: str = params.get("direction", "both")
 
         if direction not in ("upstream", "downstream", "both"):
@@ -2168,20 +2179,34 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         that step degrades gracefully (never raises) so an LLM outage still
         returns the raw candidate list with a neutral default annotation.
         """
-        entity_id_str = params.get("entity_id")
-        entity_type = params.get("entity_type")
+        # Issue #2731: accept the documented aliases. The canonical spelling
+        # wins when both are supplied; ``artifact_id`` is resolved through the
+        # entity's backing-artifact relation (a different id space than
+        # ``entity_id``), never misread as an entity id.
+        entity_id_value = alias_param(params, "entity_id")
+        artifact_id_value: Any = None
+        if entity_id_value is None:
+            artifact_id_value = alias_param(params, "artifact_id")
+        entity_type = alias_param(params, "entity_type", "artifact_type", "type")
         change_description = params.get("change_description", "") or ""
         include_outdated = coerce_bool(params.get("include_outdated", False))
 
-        if not entity_id_str or not entity_type:
+        if (
+            (entity_id_value is None and artifact_id_value is None)
+            or entity_type is None
+        ):
             return ToolResult.error(
-                "VALIDATION_ERROR", "entity_id and entity_type are required"
+                "VALIDATION_ERROR",
+                "entity_id (or alias artifact_id) and entity_type (or aliases "
+                "artifact_type/type) are required",
             )
+        by_artifact = entity_id_value is None
+        raw_anchor_id = artifact_id_value if by_artifact else entity_id_value
         try:
-            entity_id = UUID(str(entity_id_str))
+            anchor_id = UUID(str(raw_anchor_id))
         except (ValueError, AttributeError):
             return ToolResult.error(
-                "VALIDATION_ERROR", f"'{entity_id_str}' is not a valid UUID"
+                "VALIDATION_ERROR", f"'{raw_anchor_id}' is not a valid UUID"
             )
 
         if entity_type not in self._CHANGE_IMPACT_ENTITY_TYPES:
@@ -2196,16 +2221,31 @@ class CrossCuttingToolGroup(ArtifactLifecycleHandlers, BaseToolGroup):
         # paths use the same tenant-scoped query; a missing anchor keeps the
         # exact former NOT_FOUND mapping.
         if service_backed_queries_enabled():
-            entity = self._change_impact.get_anchor(
-                entity_type, entity_id, tenant_id=auth_context.tenant_id
-            )
+            if by_artifact:
+                entity = self._change_impact.get_anchor_by_artifact(
+                    entity_type, anchor_id, tenant_id=auth_context.tenant_id
+                )
+            else:
+                entity = self._change_impact.get_anchor(
+                    entity_type, anchor_id, tenant_id=auth_context.tenant_id
+                )
         else:
-            entity = legacy_get_anchor(
-                entity_type, entity_id, tenant_id=auth_context.tenant_id
-            )
+            if by_artifact:
+                entity = legacy_get_anchor_by_artifact(
+                    entity_type, anchor_id, tenant_id=auth_context.tenant_id
+                )
+            else:
+                entity = legacy_get_anchor(
+                    entity_type, anchor_id, tenant_id=auth_context.tenant_id
+                )
         if entity is None:
+            if by_artifact:
+                return ToolResult.error(
+                    "NOT_FOUND",
+                    f"{entity_type} with artifact_id {anchor_id} not found",
+                )
             return ToolResult.error(
-                "NOT_FOUND", f"{entity_type} {entity_id} not found"
+                "NOT_FOUND", f"{entity_type} {anchor_id} not found"
             )
 
         raw_neighbors = self._gather_change_impact_neighbors(
